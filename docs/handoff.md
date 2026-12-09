@@ -267,6 +267,8 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
   with gaps stay (the upper ones change only slightly). So the game's dig removes the connected dirt above the dug spot (the water sim
   sees one ground height per position); not a file problem. Editor consequence: build dirt from the ground up; tall connected shapes
   are "fast removable walls"; later, warn about overhangs/stacks in the preview.
+  Overhangs from spheres only (`34_L_sphere_overhangs`: arch, ledge, mushroom): user verdict "works close enough, nothing that would
+  feel off for a map maker"; bigger spheres probably smooth it further. Dirt export is considered done for now.
   The vehicle loader is now placed next to the player start on free ground (first spot on rings around the
   start where a 9 x 9 m square touches no dirt area), 20 uu above the ground: the template spot could end up inside dirt.
 - Open question for later: write the newer layout (with materials) so the current wrapper can be used.
