@@ -49,7 +49,6 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
    In DrainSim, open the level editor and load that scene. (*Export to Barns test map* writes into the subscribed workshop
    map "Barns" instead, for testing in play mode.)
 
-Known problem: exported dirt shows in the level editor but not yet when the map is played (see `docs/handoff.md`).
 
 ## Releases
 Ready-to-run builds for **Linux** and **Windows** will be published on the

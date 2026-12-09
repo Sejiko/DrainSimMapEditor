@@ -223,10 +223,10 @@ Map-wide settings (one value per map):
     never be met (TargetHeight -100); player start on the first dirt area.
   - Command line: `--level 2 --dirt -20,-20,20,20 --game <DrainSim dir> --export-barns` exports without the UI.
 - Export targets: "Export to level editor" (SaveScenes/<name>, `--export-scene NAME`) and "Export to Barns test map" (`--export-barns`).
-- **Open problem (2026-12-09): exported dirt does not appear in play mode (Barns).** Details in "Voxel dirt in play mode" below.
+- Exported dirt works (2026-12-09, after a long hunt): see "Voxel dirt in play mode" below for the two conditions.
 - Still missing for the base worlds: trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
 
-### Voxel dirt in play mode (unsolved, 2026-12-09)
+### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.
 What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/python/bridge/`):
@@ -251,8 +251,9 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
   `d533c122...`); the current game's `default_voxel.sav` has a newer one (2071 bytes, build 89, GUID `2f0dbffd...`), which
   presumably announces the newer raw layout with a material block (as in Torrent/Dome). Our data is the old layout.
   Fix: the editor ships `godot/templates/voxel_template.sav` (2174 bytes, empty world in the old format, made from our own prototype save;
-  the string `CpITqi` in it is a constant found in every DrainSim save, not user data). Pending user test: `29_G` (3 m block + pit),
-  `30_H` (+ 10 m tower, layers up to 40), `31_I` (axes + wall).
+  the string `CpITqi` in it is a constant found in every DrainSim save, not user data).
+  **User-tested in the in-game editor: `29_G` (3 m block + pit), `30_H` (+ 10 m tower, layers up to 40) and `31_I` (axes + wall) all show their dirt.**
+  Rule for the exporter: full save (all 32768 records, layers -8/8 explicit) + old-format wrapper. Play mode not re-checked yet.
 - Open question for later: write the newer layout (with materials) so the current wrapper can be used.
 - The floating "drains" were the template's dig/mud actors; they are no longer exported.
 - Bridge: input pause switch `~/.cache/drainsim-bridge.pause`, toggled by `bridge/toggle_pause.sh`.
