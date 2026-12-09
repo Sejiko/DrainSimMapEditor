@@ -245,8 +245,15 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
 - Full saves (all 32768 records, every column of layers -8/8 written explicitly, prototype value rule) show; a raised block works
   both with its surface at the top of layer 8 and inside it (`21_A`, `23_C`; also in play mode through Barns).
 - Sparse saves (records only for changed chunks) show nothing (`22_B`, `24`, `25`).
-- The exporter now writes full saves with that rule (`VoxelWriter.AddGround` + `SetColumn` over the whole column). Pending user test:
-  `26_D` (3 m block + pit, layers -8/8 only), `27_E` (+ 10 m tower, layers up to 40), `28_F` (axes + wall).
+- The exporter now writes full saves with that rule (`VoxelWriter.AddGround` + `SetColumn` over the whole column).
+  `26_D`/`27_E`/`28_F` (full, but wrapper from the game's current `default_voxel.sav`) still showed nothing.
+- Second condition: the wrapper. Working files have the older GVAS front (2015 bytes, engine build byte 52 = 87, raw head GUID
+  `d533c122...`); the current game's `default_voxel.sav` has a newer one (2071 bytes, build 89, GUID `2f0dbffd...`), which
+  presumably announces the newer raw layout with a material block (as in Torrent/Dome). Our data is the old layout.
+  Fix: the editor ships `godot/templates/voxel_template.sav` (2174 bytes, empty world in the old format, made from our own prototype save;
+  the string `CpITqi` in it is a constant found in every DrainSim save, not user data). Pending user test: `29_G` (3 m block + pit),
+  `30_H` (+ 10 m tower, layers up to 40), `31_I` (axes + wall).
+- Open question for later: write the newer layout (with materials) so the current wrapper can be used.
 - The floating "drains" were the template's dig/mud actors; they are no longer exported.
 - Bridge: input pause switch `~/.cache/drainsim-bridge.pause`, toggled by `bridge/toggle_pause.sh`.
 - The player spawns before the voxels are built; a mesh spawn pad (`Editor_SpawnPad`) at the dirt top keeps the player from falling in.

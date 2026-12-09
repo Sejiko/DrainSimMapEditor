@@ -266,7 +266,7 @@ public partial class Main : Node3D
         try
         {
             var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
-            string msg = ex.Export(dir, name, paths.VoxelTemplate);
+            string msg = ex.Export(dir, name);
             _status.Text = $"Exported {msg}.\n{hint}";
             GD.Print(_status.Text);
         }

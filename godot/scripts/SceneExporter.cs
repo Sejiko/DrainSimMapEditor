@@ -25,12 +25,11 @@ public class SceneExporter
     public DirtAreas Dirt;
     public Image Thumbnail;
 
-    public string Export(string dir, string name, string voxelTemplate)
+    public string Export(string dir, string name)
     {
-        if (voxelTemplate == null) throw new InvalidOperationException("No voxel save from the game found (default_voxel.sav). Open the game's level editor once.");
         Directory.CreateDirectory(dir);
         string prefix = Path.Combine(dir, name);
-        int columns = WriteVoxels(prefix + "_voxel.sav", voxelTemplate);
+        int columns = WriteVoxels(prefix + "_voxel.sav");
         WriteImages(prefix);
         WriteJson(prefix + ".json");
         if (Thumbnail != null)
@@ -42,7 +41,7 @@ public class SceneExporter
         return $"{name}: {Dirt.Areas.Count} dirt areas ({columns} columns), base world {Level}";
     }
 
-    int WriteVoxels(string path, string template)
+    int WriteVoxels(string path)
     {
         var v = new VoxelWriter();
         // pit: carve below the default surface
@@ -59,7 +58,7 @@ public class SceneExporter
                 tops[(x, y)] = tops.TryGetValue((x, y), out double o) ? Math.Max(o, t) : t;
             }
         foreach (var ((x, y), t) in tops) v.SetColumn(x, y, t);
-        v.Write(path, template);
+        v.Write(path, Godot.FileAccess.GetFileAsBytes("res://templates/voxel_template.sav"));
         return tops.Count;
     }
 

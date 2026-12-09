@@ -8,7 +8,9 @@ namespace DrainSimMapEditor.Formats;
 
 /// <summary>
 /// Writes a scene's diggable terrain (&lt;scene&gt;_voxel.sav): a GVAS save holding a zlib-compressed Voxel Plugin world.
-/// The GVAS wrapper is copied from a save the game wrote itself (its default_voxel.sav in the user's Saved folder).
+/// The GVAS wrapper comes from res://templates/voxel_template.sav: an empty world in the older save format (engine build
+/// and custom versions as in the prototype saves that work). The game's current default_voxel.sav announces a newer data
+/// layout; with that wrapper the game drops our data (tested in the in-game editor, 2026-12-09).
 /// The world is written in full, like the prototype saves that work in game: all 32768 chunk records in the game's
 /// Morton order, and every column of chunk layers -8 and 8 written explicitly (default ground where nothing is placed).
 /// Sparse saves (only changed chunks) are ignored by the game when we write them (tested in the editor, 2026-12-09).
@@ -103,13 +105,12 @@ public class VoxelWriter
         return v;
     }
 
-    /// <summary>Write the save. `template` = a voxel save written by the game (for its GVAS wrapper).</summary>
-    public void Write(string path, string template)
+    /// <summary>Write the save. `t` = bytes of a voxel save in the right format (for its GVAS wrapper and raw header).</summary>
+    public void Write(string path, byte[] t)
     {
-        byte[] t = File.ReadAllBytes(template);
         int i = IndexOf(t, Encoding.ASCII.GetBytes("VoxelCompressedWorldSave"), 0);
         int j = IndexOf(t, Magic, i);
-        if (i < 0 || j < 0) throw new InvalidDataException($"{template}: not a voxel save");
+        if (i < 0 || j < 0) throw new InvalidDataException("voxel template: not a voxel save");
         int k = j + 92;
         long csizeOld = BitConverter.ToInt64(t, j + 4);
         byte[] trailer = t[(int)(k + csizeOld)..];

@@ -20,6 +20,7 @@ builds/
 *.ubulk
 *.umap
 *.sav
+!godot/templates/voxel_template.sav
 cache/
 previews/
 backups/

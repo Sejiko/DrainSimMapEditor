@@ -34,20 +34,6 @@ public class GamePaths
 
     public string BarnsDir => Path.Combine(SteamApps, "workshop", "content", AppId, BarnsItem);
 
-    /// <summary>A voxel save written by the game itself, used for its file wrapper.</summary>
-    public string VoxelTemplate
-    {
-        get
-        {
-            foreach (var n in new[] { "default_voxel.sav", "00_Editor_Temp_Voxel.sav" })
-            {
-                var p = Path.Combine(SavedDir, "SaveGames", n);
-                if (File.Exists(p)) return p;
-            }
-            return null;
-        }
-    }
-
     /// <summary>Find DrainSim in the usual Steam libraries (including every library listed in libraryfolders.vdf).</summary>
     public static string Detect()
     {
