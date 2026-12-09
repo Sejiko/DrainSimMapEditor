@@ -404,6 +404,8 @@ Product owner's test of phase 1, and what changed:
 - Fine fit (2026-12-10, fence + ruler screenshot, about +-0.3 m): the area is off-centre, X -7.3..+5.8 m (long side = van side),
   Y -2.9..+1.9 m (`VehicleAreaMin/MaxX/Y`); the van runs from about +1 m to -4.25 m along X. Whether the van side is local -X or +X
   comes from the screenshot's camera direction; the product owner checks it with the fence in `build_test`.
+- Final (2026-12-10): widened for margin as the product owner asked (length +0.75 m at both ends, +0.25 m each side):
+  X -8.05..+6.55 m, Y -3.15..+2.15 m (14.6 x 5.3 m).
 - Note: weather must be selectable somewhere (see `docs/ui-spec.md`, Notes for later).
 - The product owner's own editor projects (`sda`, `slide_v2`, `waterslide`) were moved to the desktop trash on request and replaced with
   the test levels `build_test` (phase 2 test), `test_run` and `water_slide`.

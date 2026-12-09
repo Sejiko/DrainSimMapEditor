@@ -246,9 +246,9 @@ public class SceneExporter
     const double SpawnPadSize = 240, SpawnPadThick = 30;
     /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 15 m along the
     /// loader's X, where the van points, and 6 m across).</summary>
-    /// Edges in the loader's own axes (uu), fitted to an in-game screenshot with a 1 m ruler (2026-12-10, about +-30 uu):
-    /// the van side (-X) reaches 7.3 m, the other end 5.8 m; across 2.9 m to -Y and 1.9 m to +Y.
-    public const double VehicleAreaMinX = -730, VehicleAreaMaxX = 580, VehicleAreaMinY = -290, VehicleAreaMaxY = 190;
+    /// Edges in the loader's own axes (uu), fitted to in-game screenshots with a 1 m ruler (2026-12-10), then widened as asked by the
+    /// product owner (more margin is better): +0.75 m at both ends, +0.25 m on both sides.
+    public const double VehicleAreaMinX = -805, VehicleAreaMaxX = 655, VehicleAreaMinY = -315, VehicleAreaMaxY = 215;
     public const double VehicleAreaX = VehicleAreaMaxX - VehicleAreaMinX, VehicleAreaY = VehicleAreaMaxY - VehicleAreaMinY;
 
     /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>
