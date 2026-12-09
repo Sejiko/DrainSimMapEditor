@@ -117,6 +117,14 @@ Findings:
 - `CustomLevel` story levels: neither the package path (`/Game/DrainSim/LevelEditor/SubLevels/StoryLevels/01_HomeStreetEditor`) nor the bare name (`01_HomeStreetEditor`) loads anything, in the editor or in game (2026-12-09): the level looks like `blank`. `Level` 1 with the path (as North Works does) only loads `Level` 1 (flat grass, identical to `level1`), so the story levels are not offered as base worlds. Probably `CustomLevel` only resolves maps inside a mounted workshop `.pak`. Untested: the `Package.Asset` form.
 - Previews of all 13 presets are in `previews/` (4588x1920, game monitor at full resolution; the "Water Level Overall" panel is still in the top-left corner). A full run (`capture_previews.py --start`) takes about 18 min: level load 48 s, about 93 s per preset.
 
+### Reading the game's packages (checked 2026-12-09)
+- 23 `pakchunk0*-Windows.pak` files, pak **version 11**, index **not encrypted** (no AES key needed), compression **Oodle**.
+- Every landscape file is Oodle-compressed (`LVL_0n_LandscapeN.umap/.uexp/.ubulk`; the `.ubulk` is 695272 bytes uncompressed for each landscape,
+  probably the heightmap textures). Listing tool: `../DrainSimMapEditor-dev/python/pak_index.py <pak> [filter]` (reads the pak v11 directory index).
+- The game has no separate Oodle library (it is linked into the exe). Open-source decoders exist (`powzix/ooz`, `baconwaifu/ooz`,
+  the Rust crate `oozextract`), but none of them has a license file, so they can't be shipped in this public project as they are.
+  CUE4Parse itself expects the official `oo2core` library.
+
 ## Feature catalogue for the editor
 Compared on 2026-12-09: every actor class and setting in the 19 other workshop maps against `03_feature_test`.
 The editor's catalogue should offer all of these.
