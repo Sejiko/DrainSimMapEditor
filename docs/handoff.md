@@ -122,8 +122,19 @@ Findings:
 - Every landscape file is Oodle-compressed (`LVL_0n_LandscapeN.umap/.uexp/.ubulk`; the `.ubulk` is 695272 bytes uncompressed for each landscape,
   probably the heightmap textures). Listing tool: `../DrainSimMapEditor-dev/python/pak_index.py <pak> [filter]` (reads the pak v11 directory index).
 - The game has no separate Oodle library (it is linked into the exe). Open-source decoders exist (`powzix/ooz`, `baconwaifu/ooz`,
-  the Rust crate `oozextract`), but none of them has a license file, so they can't be shipped in this public project as they are.
+  the Rust crate `oozextract`), but none of them has a license file, so none is shipped in this repo.
   CUE4Parse itself expects the official `oo2core` library.
+- **Landscape heights (user's decision 2026-12-09: decode with Oodle, publish only the heights):** `data/landscapes/level1..7.r16` + `landscapes.json`.
+  Made by `../DrainSimMapEditor-dev/python/extract_landscapes.py` with a local build of `baconwaifu/ooz` (dev folder only).
+  - Storage: `LandscapeTextureStorageProvider` heightmap = big-endian int16 deltas, running sum over the stream from 32768, top mip 512 x 512.
+  - Tiles of 63 x 63 quads share edge pixels; unique grid 505 x 505 (504 quads per side).
+  - Placement: location (-25200, -25200, z0), scale 100: the landscape spans +-25200 uu around the world origin.
+    z0 = -3140 (Level 4: -3168.125); z = z0 + (h - 32768) * 100 / 128.
+  - Levels 3 and 7 have the same heights as 2 and 6 (they only add trees). Level 1 is flat at -3140, 46 uu above the default dirt surface,
+    which is why the dirt square is hidden in the `level1` preview.
+  - Check against the in-game previews: a point render of Level 4 from the preview camera has the same horizon shape (low left, peak left of centre,
+    plateau falling to the right); the hills come out 1.5-2x taller than on screen, probably because the game's FOV is unknown (not confirmed).
+  - Textures, materials and foliage are not extracted; the editor uses its own.
 
 ## Feature catalogue for the editor
 Compared on 2026-12-09: every actor class and setting in the 19 other workshop maps against `03_feature_test`.

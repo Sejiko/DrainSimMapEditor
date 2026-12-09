@@ -14,8 +14,14 @@ pre-filled water, puzzle gates and batch placement.
   models and textures) is found from there, on your own PC.
 - Maps are saved into DrainSim's level editor folder (`SaveScenes`). Open them in the game's editor to test them,
   and publish them to the Steam Workshop from there.
-- The editor ships **no game files**. Models, textures and landscapes are read at runtime from your own DrainSim install.
+- The editor ships **no game files**. Models and textures are read at runtime from your own DrainSim install. The only
+  game-derived data in this repository are the height grids of the seven base worlds (see below); the editor draws them with its own textures.
   Workshop maps by other players are never read or copied; they only taught us how the scene format works.
+
+## Repository contents
+- `docs/handoff.md`: the reverse-engineered scene format, what has been proven in game, and the roadmap.
+- `data/landscapes/`: height data of DrainSim's seven editor base worlds (`Level` 1-7), 505 x 505 16-bit grids with their
+  placement in `landscapes.json`. Only heights: no textures, models or other game files.
 
 ## Built with AI
 More than 99% of this project, code and documentation alike, was written by AI (Claude, by Anthropic).
@@ -52,6 +58,3 @@ build it yourself from source as described above.
 ## Not affiliated
 DrainSimMapEditor is a fan project. It is not made, endorsed or supported by Codepeas, the developers of DrainSim.
 DrainSim and its content belong to their owners.
-
-## For developers
-`docs/handoff.md` holds the reverse-engineered scene format, what has been proven in game, and the roadmap.
