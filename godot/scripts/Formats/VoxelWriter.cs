@@ -9,9 +9,10 @@ namespace DrainSimMapEditor.Formats;
 /// <summary>
 /// Writes a scene's diggable terrain (&lt;scene&gt;_voxel.sav): a GVAS save holding a zlib-compressed Voxel Plugin world.
 /// The GVAS wrapper is copied from a save the game wrote itself (its default_voxel.sav in the user's Saved folder).
-/// Like the game's own current saves the world is sparse: only chunks that differ from the game's flat generator
-/// (default dirt surface at voxel z 0.304) are stored, their records sorted along the game's Morton curve.
-/// See docs/handoff.md.
+/// The world is written in full, like the prototype saves that work in game: all 32768 chunk records in the game's
+/// Morton order, and every column of chunk layers -8 and 8 written explicitly (default ground where nothing is placed).
+/// Sparse saves (only changed chunks) are ignored by the game when we write them (tested in the editor, 2026-12-09).
+/// See docs/handoff.md, "Voxel dirt in play mode".
 /// </summary>
 public class VoxelWriter
 {
@@ -39,6 +40,27 @@ public class VoxelWriter
         }
     }
 
+    public VoxelWriter() => AddGround();
+
+    /// <summary>Default ground (surface at voxel z 0.304) written explicitly into chunk layers -8 and 8 of every column.</summary>
+    void AddGround()
+    {
+        var lo = new short[ChunkValues]; var hi = new short[ChunkValues];
+        for (int z = -16; z < 16; z++)
+        {
+            short v = (short)CellValue(z, 0);
+            var c = z < 0 ? lo : hi;
+            int lz = z < 0 ? z + 16 : z;
+            for (int i = 0; i < 256; i++) c[i + 256 * lz] = v;
+        }
+        for (int cx = -248; cx <= 248; cx += 16)
+        for (int cy = -248; cy <= 248; cy += 16)
+        {
+            Chunks[(cx, cy, -8)] = (short[])lo.Clone();
+            Chunks[(cx, cy, 8)] = (short[])hi.Clone();
+        }
+    }
+
     public short[] Chunk(int cx, int cy, int cz)
     {
         if (!Chunks.TryGetValue((cx, cy, cz), out var c))
@@ -50,9 +72,8 @@ public class VoxelWriter
     }
 
     /// <summary>
-    /// Make one voxel column solid up to `top` (voxel z, fractional) and air above it, for voxel z from `bottom` up.
-    /// Values follow the default ground profile; outside the int16 range they become "untouched" where the game's
-    /// generator gives the same result (solid below the slab, air above the default surface).
+    /// Make one voxel column solid up to `top` (voxel z, fractional) and air above it, over the whole column of chunk
+    /// layers -8 and 8 (and higher layers when the top reaches them).
     /// </summary>
     public void SetColumn(int vx, int vy, double top)
     {
@@ -60,11 +81,8 @@ public class VoxelWriter
         double surface = top - GameUnits.DefaultSurface;
         int cx = ChunkCentre(vx), cy = ChunkCentre(vy);
         int lx = vx - (cx - 8), ly = vy - (cy - 8);
-        // raised columns: from the default surface up (below it the generator is solid anyway);
-        // lowered columns (pits): from the depth of the pit up to the default surface
-        int bottom = top >= GameUnits.DefaultSurface ? 0 : (int)Math.Floor(top) - 2;
-        int last = Math.Max((int)Math.Ceiling(top) + 2, 1);
-        for (int z = bottom; z <= last; z++)
+        int last = Math.Max((int)Math.Ceiling(top) + 2, 15);
+        for (int z = -16; z <= last; z++)
         {
             int cz = ChunkCentre(z);
             var c = Chunk(cx, cy, cz);
@@ -73,14 +91,15 @@ public class VoxelWriter
     }
 
     /// <summary>
-    /// Value of one cell for ground with the given surface: the default ground profile clamped to int16.
-    /// -32768 means "untouched" (the generator decides: solid below the default surface, air above), as in the game's saves.
+    /// Value of one cell for ground with the given surface: the default ground profile clamped to int16, with the
+    /// prototype's rule for the clamped cells (proven in game): solid from voxel z -4 up is -32767, deeper solid stays
+    /// -32768; air at voxel z &lt;= 1 is 32767, higher air stays -32768.
     /// </summary>
     public static int CellValue(int z, double surface)
     {
         int v = GameUnits.GroundValue(z, surface);
-        if (v < -32767) return -32767;                 // solid
-        if (v > 32767) return z <= 0 ? 32767 : -32768;  // air: explicit where the generator would be solid, else untouched
+        if (v < -32767) return z >= -4 ? -32767 : -32768;
+        if (v > 32767) return z <= 1 ? 32767 : -32768;
         return v;
     }
 
@@ -107,18 +126,19 @@ public class VoxelWriter
 
         var raw = new MemoryStream();
         var rw = new BinaryWriter(raw);
-        var stored = new List<(int, int, int)>(ChunkOrder()).FindAll(Chunks.ContainsKey);
+        var order = new List<(int, int, int)>(ChunkOrder());
+        var stored = order.FindAll(Chunks.ContainsKey);
         rw.Write(head);
         rw.Write(stored.Count * ChunkValues);
         var buf = new byte[ChunkValues * 2];
         foreach (var key in stored) { Buffer.BlockCopy(Chunks[key], 0, buf, 0, buf.Length); rw.Write(buf); }
         rw.Write(pre);
-        rw.Write(stored.Count);
+        rw.Write(order.Count);                     // all 32768 records; -1 = no data for that chunk
         int n = 0;
-        foreach (var key in stored)
+        foreach (var key in order)
         {
             rw.Write(key.Item1); rw.Write(key.Item2); rw.Write(key.Item3);
-            rw.Write(n++ * ChunkValues);
+            rw.Write(Chunks.ContainsKey(key) ? n++ * ChunkValues : -1);
             rw.Write(-1); rw.Write(0);
         }
         rw.Write(tail);

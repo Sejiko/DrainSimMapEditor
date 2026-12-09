@@ -19,7 +19,7 @@ public class SceneExporter
     // water pit in the far corner with a measuring area whose goal can never be met (TargetHeight below zero depth).
     const int PitX0 = -246, PitX1 = -238, PitY0 = -246, PitY1 = -238;
     const double PitFloor = -4.0, PitDepth = 90.0, ScanUu = 151.7;
-    static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume", "FluxNiagaraActorDig", "FluxNiagaraActorMud", "WaterBlocker" };
+    static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume" };
 
     public int Level;
     public DirtAreas Dirt;

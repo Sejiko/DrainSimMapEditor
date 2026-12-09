@@ -241,6 +241,14 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
 - Game-written workshop saves (structure only): current maps are sparse (only changed chunks get records, Morton-sorted, records with value
   index -1 also occur), store shapes in layers 8..88, and some recent ones carry an extra material block after the values
   (`pre` starts with a count, then int16 data). The exporter now writes sparse saves like these.
+**Bisection result (2026-12-09 evening, user-tested in the in-game editor):**
+- Full saves (all 32768 records, every column of layers -8/8 written explicitly, prototype value rule) show; a raised block works
+  both with its surface at the top of layer 8 and inside it (`21_A`, `23_C`; also in play mode through Barns).
+- Sparse saves (records only for changed chunks) show nothing (`22_B`, `24`, `25`).
+- The exporter now writes full saves with that rule (`VoxelWriter.AddGround` + `SetColumn` over the whole column). Pending user test:
+  `26_D` (3 m block + pit, layers -8/8 only), `27_E` (+ 10 m tower, layers up to 40), `28_F` (axes + wall).
+- The floating "drains" were the template's dig/mud actors; they are no longer exported.
+- Bridge: input pause switch `~/.cache/drainsim-bridge.pause`, toggled by `bridge/toggle_pause.sh`.
 - The player spawns before the voxels are built; a mesh spawn pad (`Editor_SpawnPad`) at the dirt top keeps the player from falling in.
 Next step: `SaveScenes/16_editor_dirt_test` (blank world, pad, 15 m tower, 1/2/3 m strips) was exported for the user to open and save
 in the in-game editor; the game then writes its own voxel save for the same dirt, which can be compared value by value with ours.
