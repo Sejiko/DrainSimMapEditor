@@ -396,7 +396,11 @@ Product owner's test of phase 1, and what changed:
 - Vehicle area in the game's editor: about 15 m long (twice the 7 m ruler plus one bar) and 6 m wide, along the van's long side
   (Unreal Y), centred on the spawn point. `SceneExporter.VehicleAreaX/Y` = 600 x 1500 uu: drawn in the editor and kept free of dirt
   when the editor places the truck itself (then with a straight rotation).
-- Drain grate size: not checked yet.
+- Drain grate size (checked 2026-12-10): in game about 1.2 x 0.65 m next to a 1 m ball, so the grate blueprint shows `sm_grateFrame`
+  (2.1 x 4.1 m) at about 0.3x; `prefab_sizes.json` stores the grate and grate cover at 0.3x (estimate from the screenshot).
+- Van direction (checked 2026-12-10 with a fence around the area): in game the van and its 15 m area lie along the vehicle loader's
+  own X axis (the loader turns the van mesh, which is modelled along Y, by 90 degrees). `prefab_sizes.json` stores the van turned;
+  `VehicleAreaX/Y` = 1500 x 600.
 - Note: weather must be selectable somewhere (see `docs/ui-spec.md`, Notes for later).
 - The product owner's own editor projects (`sda`, `slide_v2`, `waterslide`) were moved to the desktop trash on request and replaced with
   the test levels `build_test` (phase 2 test), `test_run` and `water_slide`.

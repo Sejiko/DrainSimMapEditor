@@ -244,8 +244,9 @@ public class SceneExporter
     }
 
     const double SpawnPadSize = 240, SpawnPadThick = 30;
-    /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 6 x 15 m).</summary>
-    public const double VehicleAreaX = 600, VehicleAreaY = 1500;
+    /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 15 m along the
+    /// loader's X, where the van points, and 6 m across).</summary>
+    public const double VehicleAreaX = 1500, VehicleAreaY = 600;
     const double TruckHalfX = VehicleAreaX / 2, TruckHalfY = VehicleAreaY / 2;   // kept free of dirt when the editor places the truck
 
     /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>

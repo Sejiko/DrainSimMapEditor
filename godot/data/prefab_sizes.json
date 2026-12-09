@@ -16,29 +16,31 @@
   },
   "grate": {
    "min": [
-    -106.4,
-    -206.5,
-    -8.6
+    -31.9,
+    -61.9,
+    -2.6
    ],
    "max": [
-    106.4,
-    206.5,
-    11.2
+    31.9,
+    61.9,
+    3.4
    ],
-   "mesh": "sm_grateFrame"
+   "mesh": "sm_grateFrame",
+   "note": "shown at about 0.3x by the grate blueprint (in-game check)"
   },
   "grate_cover": {
    "min": [
-    -100.0,
-    -200.0,
-    -4.3
+    -30.0,
+    -60.0,
+    -1.3
    ],
    "max": [
-    100.0,
-    200.0,
-    11.1
+    30.0,
+    60.0,
+    3.3
    ],
-   "mesh": "sm_grate"
+   "mesh": "sm_grate",
+   "note": "shown at about 0.3x by the grate blueprint (in-game check)"
   },
   "hydrant": {
    "min": [
@@ -289,16 +291,17 @@
   },
   "truck_spawn": {
    "min": [
-    -115.2,
     -272.6,
+    -115.2,
     -0.4
    ],
    "max": [
-    115.2,
     252.7,
+    115.2,
     194.2
    ],
-   "mesh": "SM_Cargo_Van_Car"
+   "mesh": "SM_Cargo_Van_Car",
+   "note": "mesh turned 90 degrees by the vehicle loader (in-game check)"
   }
  }
 }
