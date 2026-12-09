@@ -211,7 +211,21 @@ Map-wide settings (one value per map):
 - `shaders/terrain.gdshader`: our own look (procedural noise grass, dry patches, rock by slope); no game textures.
 - `scripts/Main.cs`: sky, sun, fog, base-world picker, fly camera (`FlyCamera.cs`: horizontal FOV 90 like Unreal), "Preview camera" button.
   Command line: `Godot --path godot -- --level N --shot out.png [--size 1600x670] [--zscale 100]` renders the preview view and quits.
-- Still missing for the base worlds: the default dirt square, trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
+- `scripts/DirtAreas.cs`: dirt areas on the voxel grid (rectangles, 30 uu cells), drawn following the ground and raised `RaiseUu` (50 uu)
+  above it; plus the default dirt slab (+-7680 uu at -3186). Tool: "Place dirt" + left-drag on the ground.
+- `scripts/SceneExporter.cs` + `scripts/Formats/` (C# port of the prototype's writers): "Export to Barns test map" writes
+  barns.json / _voxel.sav / _Ground/_Height/_Velocity.exr / _Thumbnail.jpg into the Barns slot (`GamePaths.cs` derives every path from
+  the DrainSim folder; auto-detected from Steam's libraryfolders.vdf, saved in user://settings.json).
+  - Voxel save: GVAS wrapper from the game's own `Saved/SaveGames/default_voxel.sav` (fallback `00_Editor_Temp_Voxel.sav`); chunk order =
+    Morton curve over the 32^3 chunk grid (bit b of x, y, z -> bits 3b, 3b+1, 3b+2; verified equal to the game's order). No workshop file needed.
+  - EXR: header and offset table byte-identical to the game's own captures (chromaticities 0.68/0.32, 0.265/0.69, 0.15/0.06, 0.3127/0.329).
+  - Scene: base_scene.json (the user's own `testlevel_first`) reduced to the required actors + a water pit with a measuring area that can
+    never be met (TargetHeight -100); player start on the first dirt area.
+  - Command line: `--level 2 --dirt -20,-20,20,20 --game <DrainSim dir> --export-barns` exports without the UI.
+- Tested in game 2026-12-09: Level 2 + one 41 x 41 voxel area loads in 52 s, the player spawns on the raised square.
+  The top of the area shows the landscape's grass texture, not brown dirt (probably the game blends the landscape look onto voxels).
+  Digging it has not been tested yet.
+- Still missing for the base worlds: trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
 
 ## Product decisions (user, 2026-12-09)
 - **One folder setting:** the user picks their DrainSim install folder; everything else is derived from it, with a manual override only as a fallback.

@@ -6,8 +6,8 @@ It writes the same scene files as the game's built-in level editor, so maps made
 editor map. The goal is to build maps faster and with more freedom than the in-game editor allows: terrain sculpting,
 pre-filled water, puzzle gates and batch placement.
 
-> **Status: early development.** The file formats are worked out and proven in game. The Godot editor so far shows
-> DrainSim's seven base worlds with its own terrain look; editing tools come next.
+> **Status: early development.** The file formats are worked out and proven in game. The Godot editor shows
+> DrainSim's seven base worlds with its own terrain look, lets you mark areas of diggable dirt, and exports a playable map.
 
 ![Base world 2 in the editor](docs/images/godot_base_world_level2.jpg)
 
@@ -44,7 +44,10 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 1. Start the Godot .NET editor and import `godot/project.godot`.
 2. Build the C# project (the hammer icon, or *Project > Tools > C# > Build*), then press *Run*.
 3. Pick a base world at the top left. Hold the right mouse button to look around, W/A/S/D/Q/E to move.
-   (Choosing your DrainSim folder comes with the editing tools.)
+4. Turn on *Place dirt* and drag on the ground to mark areas of diggable dirt.
+5. Check the DrainSim folder (found automatically when possible) and press *Export to Barns test map*. This currently
+   writes into the subscribed workshop map "Barns" for testing; in DrainSim open the mission board > Workshop > Barns.
+   (Saving into the level editor's own folder comes next.)
 
 ## Releases
 Ready-to-run builds for **Linux** and **Windows** will be published on the

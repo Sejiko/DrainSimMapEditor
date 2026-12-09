@@ -1,0 +1,162 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DrainSimMapEditor.Formats;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Writes a playable DrainSim scene: the selected base world, the default dirt slab, the marked dirt areas,
+/// and the minimum the game needs to load a level. Files: &lt;name&gt;.json, _voxel.sav, _Ground/_Height/_Velocity.exr,
+/// _Thumbnail.jpg (see docs/handoff.md, "Scene format").
+/// </summary>
+public class SceneExporter
+{
+    // A level without a measuring area over water hangs on "Loading Meshes..." (found 2026-12-09). The scene gets a small
+    // water pit in the far corner with a measuring area whose goal can never be met (TargetHeight below zero depth).
+    const int PitX0 = -246, PitX1 = -238, PitY0 = -246, PitY1 = -238;
+    const double PitFloor = -4.0, PitDepth = 90.0, ScanUu = 151.7;
+    static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume" };
+
+    public int Level;
+    public DirtAreas Dirt;
+    public Image Thumbnail;
+
+    public string Export(string dir, string name, string voxelTemplate)
+    {
+        if (voxelTemplate == null) throw new InvalidOperationException("No voxel save from the game found (default_voxel.sav). Open the game's level editor once.");
+        Directory.CreateDirectory(dir);
+        string prefix = Path.Combine(dir, name);
+        int columns = WriteVoxels(prefix + "_voxel.sav", voxelTemplate);
+        WriteImages(prefix);
+        WriteJson(prefix + ".json");
+        if (Thumbnail != null)
+        {
+            var t = (Image)Thumbnail.Duplicate();
+            t.Resize(1920, 1080, Image.Interpolation.Bilinear);
+            t.SaveJpg(prefix + "_Thumbnail.jpg", 0.9f);
+        }
+        return $"{name}: {Dirt.Areas.Count} dirt areas ({columns} columns), base world {Level}";
+    }
+
+    int WriteVoxels(string path, string template)
+    {
+        var v = new VoxelWriter();
+        v.AddDefaultSlab();
+        // pit: carve below the default surface
+        for (int x = PitX0; x <= PitX1; x++)
+        for (int y = PitY0; y <= PitY1; y++)
+            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
+        int n = 0;
+        foreach (var a in Dirt.Areas)
+            for (int x = a.X0; x <= a.X1; x++)
+            for (int y = a.Y0; y <= a.Y1; y++, n++)
+                v.SetColumn(x, y, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y)));
+        v.Write(path, template);
+        return n;
+    }
+
+    /// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
+    void WriteImages(string prefix)
+    {
+        int s = GameUnits.CaptureSize, n = s * s;
+        var ground = new float[n]; var height = new float[n];
+        var vr = new float[n]; var vg = new float[n]; var vb = new float[n]; var zero = new float[n];
+        double flat = GameUnits.Capture(GameUnits.DefaultSurfaceZ);
+        double floor = GameUnits.Capture(GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface));
+        double pa0 = GameUnits.WorldToPixel(PitX0 * GameUnits.Voxel), pa1 = GameUnits.WorldToPixel(PitY0 * GameUnits.Voxel);
+        double pb0 = GameUnits.WorldToPixel(PitX1 * GameUnits.Voxel), pb1 = GameUnits.WorldToPixel(PitY1 * GameUnits.Voxel);
+
+        // dirt tops per pixel (pixels are 15.36 uu, voxels 30 uu)
+        var top = new double[n];
+        Array.Fill(top, flat);
+        foreach (var a in Dirt.Areas)
+        {
+            int px0 = (int)Math.Ceiling(GameUnits.WorldToPixel(a.X0 * GameUnits.Voxel));
+            int px1 = (int)Math.Floor(GameUnits.WorldToPixel((a.X1 + 1) * GameUnits.Voxel));
+            int py0 = (int)Math.Ceiling(GameUnits.WorldToPixel(a.Y0 * GameUnits.Voxel));
+            int py1 = (int)Math.Floor(GameUnits.WorldToPixel((a.Y1 + 1) * GameUnits.Voxel));
+            for (int py = Math.Max(py0, 0); py <= Math.Min(py1, s - 1); py++)
+            for (int px = Math.Max(px0, 0); px <= Math.Min(px1, s - 1); px++)
+            {
+                int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel);
+                int vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
+                vx = Math.Clamp(vx, a.X0, a.X1); vy = Math.Clamp(vy, a.Y0, a.Y1);
+                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.DirtTopUu(vx, vy)));
+            }
+        }
+
+        for (int py = 0; py < s; py++)
+        for (int px = 0; px < s; px++)
+        {
+            int i = py * s + px;
+            bool wet = px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
+            double g = wet ? floor : top[i];
+            ground[i] = (float)(GameUnits.GroundBase - g);
+            height[i] = (float)(wet ? g + PitDepth + 9 : g);
+            vr[i] = 0.5f; vg[i] = 0.5f; vb[i] = wet ? (float)PitDepth : 0f;
+        }
+        ExrWriter.Write(prefix + "_Ground.exr", ground, ground, ground, zero);
+        ExrWriter.Write(prefix + "_Height.exr", height, height, height, zero);
+        ExrWriter.Write(prefix + "_Velocity.exr", vr, vg, vb, zero);
+    }
+
+    void WriteJson(string path)
+    {
+        var data = JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/base_scene.json"))!.AsObject();
+        var actors = data["Actors"]!.AsArray();
+        JsonNode measureTemplate = actors.First(a => Class(a).Contains("MeasureVolume")).DeepClone();
+        var kept = actors.Where(a => Keep.Any(k => Class(a).Contains(k))).Select(a => a.DeepClone()).ToList();
+        actors.Clear();
+        foreach (var a in kept) actors.Add(a);
+
+        var loader = actors.First(a => Tags(a).Contains("EditorStreamLevelLoader"));
+        loader["Level"] = Level; loader["Background"] = 0; loader["CustomLevel"] = "";
+        loader["CustomLocation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0 };
+
+        // player start: on the first dirt area, else at the world centre
+        var ps = actors.First(a => Class(a).Contains("PlayerStart"));
+        double sx = 0, sy = 0;
+        if (Dirt.Areas.Count > 0)
+        {
+            var a = Dirt.Areas[0];
+            sx = (a.X0 + a.X1 + 1) / 2.0 * GameUnits.Voxel; sy = (a.Y0 + a.Y1 + 1) / 2.0 * GameUnits.Voxel;
+        }
+        int cvx = (int)Math.Floor(sx / GameUnits.Voxel), cvy = (int)Math.Floor(sy / GameUnits.Voxel);
+        double sz = (Dirt.Areas.Count > 0 ? Dirt.DirtTopUu(cvx, cvy) : Dirt.GroundUu(cvx, cvy)) + 95;
+        ps["Transform"]!["translation"] = Vec(sx, sy, sz);
+
+        actors.Add(MeasureArea(measureTemplate));
+        File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+    }
+
+    JsonNode MeasureArea(JsonNode m)
+    {
+        double cx = (PitX0 + PitX1) / 2.0, cy = (PitY0 + PitY1) / 2.0;
+        double x = cx * GameUnits.Voxel, y = cy * GameUnits.Voxel, z = GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface);
+        double hx = (PitX1 - PitX0) * GameUnits.Voxel / 2, halfZ = 100;
+        m["QuietComponent"] = new JsonObject { ["Guid"] = Guid.NewGuid().ToString("N").ToUpperInvariant(), ["Name"] = "Editor_WaterArea" };
+        m["Transform"] = new JsonObject
+        {
+            ["rotation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 1 },
+            ["translation"] = Vec(x, y, z + halfZ),
+            ["scale3D"] = new JsonObject { ["x"] = 1, ["y"] = 1, ["z"] = 1 },
+        };
+        m["AreaSize"] = Vec(hx, hx, halfZ);
+        m["AreaLocation"] = Vec(0, 0, 0);
+        m["Location"] = "Editor water pit";
+        m["MaxHeight"] = PitDepth;
+        m["TargetHeight"] = -100.0;
+        m["ScanSize"] = Vec(hx / ScanUu, hx / ScanUu, 1);
+        m["ScanLocation"] = Vec(0, 0, 0);
+        m["Tags"] = new JsonArray("CheckWaterHeight", "FluxHide", "Objective");
+        return m;
+    }
+
+    static JsonObject Vec(double x, double y, double z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
+    static string Class(JsonNode a) => a["Class"]?.GetValue<string>() ?? "";
+    static string[] Tags(JsonNode a) => a["Tags"]?.AsArray().Select(t => t.GetValue<string>()).ToArray() ?? Array.Empty<string>();
+}

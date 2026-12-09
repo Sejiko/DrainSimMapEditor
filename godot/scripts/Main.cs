@@ -1,13 +1,19 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using Godot;
 
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Base-world viewer: sky, sun, the selected landscape, a free camera and a base-world picker.
-/// Command line (after "--"): --level N  --shot path.png  [--size WxH]
-///   renders the preview view of level N, saves it and quits (used to compare with in-game screenshots).
+/// Editor main scene: sky, sun, base world, dirt areas, free camera, and the side panel
+/// (base world, dirt tool, DrainSim folder, export to the Barns test slot).
+/// Command line (after "--"):
+///   --level N              base world 0-7
+///   --shot path.png        render the preview view, save it and quit   [--size WxH]
+///   --dirt x0,y0,x1,y1     add a dirt area in voxel coordinates (repeatable)
+///   --game DIR             DrainSim install folder
+///   --export-barns         export to the Barns slot and quit (after --dirt/--level)
 /// </summary>
 public partial class Main : Node3D
 {
@@ -15,6 +21,7 @@ public partial class Main : Node3D
     // platform top 2314 uu at (-6600, -6600), eye about 160 uu above it, looking 45 deg towards the centre, about 7 deg down.
     static readonly Vector3 PreviewEyeUnreal = new(-6600, -6600, 2314 + 160);
     const float PreviewYawUnreal = 45f, PreviewPitchDeg = -7f;
+    const string SettingsPath = "user://settings.json";
 
     static readonly string[] LevelNames =
     {
@@ -23,28 +30,46 @@ public partial class Main : Node3D
     };
 
     Landscape _landscape;
+    DirtAreas _dirt;
     FlyCamera _camera;
+    CanvasLayer _ui;
     OptionButton _levelPicker;
+    CheckButton _dirtMode;
+    Label _dirtLabel, _status;
+    LineEdit _gameDir;
+    FileDialog _browse;
+    Vector2I? _dragStart;
 
     public override void _Ready()
     {
         BuildEnvironment();
         _landscape = new Landscape { Name = "Landscape" };
         AddChild(_landscape);
+        _dirt = new DirtAreas { Name = "Dirt", Landscape = _landscape };
+        AddChild(_dirt);
         _camera = new FlyCamera { Name = "Camera" };
         AddChild(_camera);
         BuildUi();
+        LoadSettings();
 
         var args = OS.GetCmdlineUserArgs();
-        int level = IntArg(args, "--level") ?? 2;
-        if (StrArg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, System.Globalization.CultureInfo.InvariantCulture);
-        SetLevel(level);
+        if (StrArg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, CultureInfo.InvariantCulture);
+        if (StrArg(args, "--game") is string g) _gameDir.Text = g;
+        SetLevel(IntArg(args, "--level") ?? 2);
+        for (int i = 0; i < args.Length - 1; i++)
+            if (args[i] == "--dirt")
+            {
+                var v = args[i + 1].Split(',').Select(int.Parse).ToArray();
+                _dirt.Add(DirtAreas.MakeArea(new Vector2I(v[0], v[1]), new Vector2I(v[2], v[3])));
+            }
+        UpdateDirtLabel();
         PreviewView();
 
-        string shot = StrArg(args, "--shot");
-        if (shot != null) TakeShotAndQuit(shot, StrArg(args, "--size"));
+        if (StrArg(args, "--shot") is string shot) TakeShotAndQuit(shot, StrArg(args, "--size"));
+        else if (args.Contains("--export-barns")) ExportBarns(quit: true);
     }
 
+    // ---------------------------------------------------------------- scene
     void BuildEnvironment()
     {
         var sky = new ProceduralSkyMaterial
@@ -70,47 +95,175 @@ public partial class Main : Node3D
         };
         AddChild(new WorldEnvironment { Environment = env });
 
-        var sun = new DirectionalLight3D
-        {
-            Name = "Sun",
-            LightEnergy = 1.2f,
-            ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 600,
-        };
+        var sun = new DirectionalLight3D { Name = "Sun", LightEnergy = 1.2f, ShadowEnabled = true, DirectionalShadowMaxDistance = 600 };
         AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, -30, 0);
     }
 
+    // ---------------------------------------------------------------- UI
     void BuildUi()
     {
-        var layer = new CanvasLayer();
-        AddChild(layer);
-        var panel = new PanelContainer { Position = new Vector2(12, 12) };
-        layer.AddChild(panel);
+        _ui = new CanvasLayer();
+        AddChild(_ui);
+        var panel = new PanelContainer { Position = new Vector2(12, 12), CustomMinimumSize = new Vector2(330, 0) };
+        _ui.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
-        box.AddChild(new Label { Text = "Base world" });
+
+        box.AddChild(Header("Base world"));
         _levelPicker = new OptionButton();
         foreach (var n in LevelNames) _levelPicker.AddItem(n);
         _levelPicker.ItemSelected += i => SetLevel((int)i);
         box.AddChild(_levelPicker);
-        var previewButton = new Button { Text = "Preview camera" };
-        previewButton.Pressed += PreviewView;
-        box.AddChild(previewButton);
-        box.AddChild(new Label { Text = "Right mouse: look   WASD/QE: move   Shift: fast   Wheel: speed" });
+        box.AddChild(MakeButton("Preview camera", PreviewView));
+
+        box.AddChild(new HSeparator());
+        box.AddChild(Header("Diggable dirt"));
+        _dirtMode = new CheckButton { Text = "Place dirt (left-drag on the ground)" };
+        box.AddChild(_dirtMode);
+        var row = new HBoxContainer();
+        row.AddChild(MakeButton("Undo last", () => { _dirt.UndoLast(); UpdateDirtLabel(); }));
+        row.AddChild(MakeButton("Clear all", () => { _dirt.Clear(); UpdateDirtLabel(); }));
+        box.AddChild(row);
+        _dirtLabel = new Label();
+        box.AddChild(_dirtLabel);
+
+        box.AddChild(new HSeparator());
+        box.AddChild(Header("DrainSim folder"));
+        var dirRow = new HBoxContainer();
+        _gameDir = new LineEdit { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, PlaceholderText = ".../steamapps/common/DrainSim" };
+        _gameDir.TextChanged += _ => SaveSettings();
+        dirRow.AddChild(_gameDir);
+        _browse = new FileDialog { FileMode = FileDialog.FileModeEnum.OpenDir, Access = FileDialog.AccessEnum.Filesystem, Title = "DrainSim folder", Size = new Vector2I(900, 600) };
+        _browse.DirSelected += d => { _gameDir.Text = d; SaveSettings(); };
+        _ui.AddChild(_browse);
+        dirRow.AddChild(MakeButton("Browse", () => _browse.PopupCentered()));
+        box.AddChild(dirRow);
+
+        box.AddChild(MakeButton("Export to Barns test map", () => ExportBarns(quit: false)));
+        _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(320, 0) };
+        box.AddChild(_status);
+
+        box.AddChild(new HSeparator());
+        box.AddChild(new Label { Text = "Right mouse: look   WASD/QE: move\nShift: fast   Wheel: speed" });
     }
+
+    static Label Header(string t) => new() { Text = t, ThemeTypeVariation = "HeaderSmall" };
+
+    static Button MakeButton(string text, Action onPressed)
+    {
+        var b = new Button { Text = text };
+        b.Pressed += onPressed;
+        return b;
+    }
+
+    void UpdateDirtLabel() => _dirtLabel.Text = _dirt.Areas.Count == 0
+        ? "No dirt areas. Dirt fits inside the default dirt square (153.6 m)."
+        : $"{_dirt.Areas.Count} dirt area(s); the player starts on the first one.";
 
     void SetLevel(int level)
     {
         level = Math.Clamp(level, 0, LevelNames.Length - 1);
         _landscape.Load(level);
         _levelPicker.Select(level);
+        _dirt.Rebuild();
     }
 
     void PreviewView() =>
         _camera.Set(WorldCoords.FromUnreal(PreviewEyeUnreal.X, PreviewEyeUnreal.Y, PreviewEyeUnreal.Z),
                     WorldCoords.YawFromUnreal(PreviewYawUnreal), Mathf.DegToRad(PreviewPitchDeg));
 
+    // ---------------------------------------------------------------- dirt tool
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!_dirtMode.ButtonPressed) return;
+        if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
+        {
+            var v = GroundVoxel(mb.Position);
+            if (mb.Pressed && v.HasValue) { _dragStart = v; _dirt.ShowPreview(DirtAreas.MakeArea(v.Value, v.Value)); }
+            else if (!mb.Pressed && _dragStart.HasValue)
+            {
+                var end = v ?? _dragStart.Value;
+                _dirt.ShowPreview(null);
+                _dirt.Add(DirtAreas.MakeArea(_dragStart.Value, end));
+                _dragStart = null;
+                UpdateDirtLabel();
+            }
+            GetViewport().SetInputAsHandled();
+        }
+        else if (e is InputEventMouseMotion mm && _dragStart.HasValue && GroundVoxel(mm.Position) is Vector2I cur)
+            _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
+    }
+
+    /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
+    Vector2I? GroundVoxel(Vector2 screen)
+    {
+        var from = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (hit.Count > 0) return DirtAreas.VoxelAt(hit["position"].AsVector3());
+        float y = (float)(Formats.GameUnits.DefaultSurfaceZ / 100);
+        if (Mathf.Abs(dir.Y) < 1e-4f) return null;
+        float t = (y - from.Y) / dir.Y;
+        return t > 0 ? DirtAreas.VoxelAt(from + dir * t) : null;
+    }
+
+    // ---------------------------------------------------------------- export
+    async void ExportBarns(bool quit)
+    {
+        var paths = new GamePaths(_gameDir.Text.Trim());
+        if (!paths.IsValid)
+        {
+            _status.Text = "Choose the DrainSim folder first (the one with DrainSim.exe).";
+            if (quit) { GD.PrintErr(_status.Text); GetTree().Quit(1); }
+            return;
+        }
+        if (!System.IO.Directory.Exists(paths.BarnsDir))
+        {
+            _status.Text = $"Barns is not subscribed: {paths.BarnsDir} is missing.";
+            if (quit) { GD.PrintErr(_status.Text); GetTree().Quit(1); }
+            return;
+        }
+        _status.Text = "Exporting...";
+        _ui.Visible = false;
+        for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var thumb = GetViewport().GetTexture().GetImage();
+        _ui.Visible = true;
+        try
+        {
+            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
+            string msg = ex.Export(paths.BarnsDir, GamePaths.BarnsName, paths.VoxelTemplate);
+            _status.Text = $"Exported {msg}.\nIn DrainSim: mission board > Workshop > Barns.";
+            GD.Print(_status.Text);
+        }
+        catch (Exception err)
+        {
+            _status.Text = "Export failed: " + err.Message;
+            GD.PrintErr(err.ToString());
+        }
+        if (quit) GetTree().Quit();
+    }
+
+    // ---------------------------------------------------------------- settings
+    void LoadSettings()
+    {
+        string dir = null;
+        if (FileAccess.FileExists(SettingsPath))
+        {
+            var d = Json.ParseString(FileAccess.GetFileAsString(SettingsPath)).AsGodotDictionary();
+            if (d.ContainsKey("game_dir")) dir = d["game_dir"].AsString();
+        }
+        _gameDir.Text = string.IsNullOrEmpty(dir) ? GamePaths.Detect() ?? "" : dir;
+    }
+
+    void SaveSettings()
+    {
+        using var f = FileAccess.Open(SettingsPath, FileAccess.ModeFlags.Write);
+        f?.StoreString(Json.Stringify(new Godot.Collections.Dictionary { ["game_dir"] = _gameDir.Text }));
+    }
+
+    // ---------------------------------------------------------------- command line helpers
     async void TakeShotAndQuit(string path, string size)
     {
         if (size != null)
@@ -118,7 +271,7 @@ public partial class Main : Node3D
             var wh = size.Split('x').Select(int.Parse).ToArray();
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
-        foreach (var c in GetChildren().OfType<CanvasLayer>()) c.Visible = false;
+        _ui.Visible = false;
         for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"saved {path}");

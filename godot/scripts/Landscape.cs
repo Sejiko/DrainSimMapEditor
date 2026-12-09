@@ -21,6 +21,24 @@ public partial class Landscape : Node3D
     public double ZScale = 100.0;
     public Godot.Collections.Dictionary Meta { get; private set; }
 
+    // height grid of the loaded level, Unreal units (for dirt areas and export)
+    float[] _gridZ;      // uu
+    int _gw, _gh;
+    double _ox, _oy, _spacing;
+
+    /// <summary>Landscape height in uu at Unreal (x, y), bilinear; null when there is no landscape there.</summary>
+    public double? HeightAtUnreal(double x, double y)
+    {
+        if (_gridZ == null) return null;
+        double fx = (x - _ox) / _spacing, fy = (y - _oy) / _spacing;
+        if (fx < 0 || fy < 0 || fx > _gw - 1 || fy > _gh - 1) return null;
+        int x0 = Math.Min((int)fx, _gw - 2), y0 = Math.Min((int)fy, _gh - 2);
+        double tx = fx - x0, ty = fy - y0;
+        double a = _gridZ[y0 * _gw + x0], b = _gridZ[y0 * _gw + x0 + 1];
+        double c = _gridZ[(y0 + 1) * _gw + x0], d = _gridZ[(y0 + 1) * _gw + x0 + 1];
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    }
+
     public override void _Ready()
     {
         Meta = Json.ParseString(FileAccess.GetFileAsString($"{DataDir}/landscapes.json")).AsGodotDictionary();
@@ -33,6 +51,7 @@ public partial class Landscape : Node3D
     {
         Level = level;
         _body?.QueueFree(); _body = null;
+        _gridZ = null;
         if (level <= 0) { _mesh.Mesh = null; return; }
 
         var levels = Meta["levels"].AsGodotDictionary();
@@ -44,15 +63,20 @@ public partial class Landscape : Node3D
         double ox = origin[0].AsDouble(), oy = origin[1].AsDouble();
         double spacing = Meta["spacing"].AsDouble();
 
+        _material.SetShaderParameter("height_low", (float)(info["z_min"].AsDouble() / WorldCoords.UnitsPerMetre));
+        _material.SetShaderParameter("height_high", (float)(info["z_max"].AsDouble() / WorldCoords.UnitsPerMetre));
+
         byte[] raw = FileAccess.GetFileAsBytes($"{DataDir}/{info["file"].AsString()}");
         if (raw.Length != w * h * 2) throw new Exception($"level{level}: expected {w * h * 2} bytes, got {raw.Length}");
 
-        // heights in Godot metres
+        // heights in Godot metres (mesh) and uu (queries)
         var heights = new float[w * h];
+        _gridZ = new float[w * h]; _gw = w; _gh = h; _ox = ox; _oy = oy; _spacing = spacing;
         for (int i = 0; i < w * h; i++)
         {
             int v = raw[2 * i] | (raw[2 * i + 1] << 8);
-            heights[i] = (float)((z0 + (v - 32768) * ZScale / 128.0) / WorldCoords.UnitsPerMetre);
+            _gridZ[i] = (float)(z0 + (v - 32768) * ZScale / 128.0);
+            heights[i] = (float)(_gridZ[i] / WorldCoords.UnitsPerMetre);
         }
 
         float step = (float)(spacing / WorldCoords.UnitsPerMetre);
