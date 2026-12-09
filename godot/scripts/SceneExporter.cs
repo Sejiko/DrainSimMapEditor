@@ -137,18 +137,14 @@ public class SceneExporter
                         "/Game/TownShops/Materials/Tileable/SideWalk/MI_ConcreteStreet.MI_ConcreteStreet"));
         ps["Transform"]!["translation"] = Vec(sx, sy, padTop + 95);
 
-        // vehicle spawn: the template keeps it at a fixed height (truck and cones hung in the air); put it on the ground
-        // under it (dirt, landscape or default dirt), 20 uu above it like on the prototype's concrete slab
+        // vehicle spawn: next to the player start on free ground (the template's fixed spot can end up inside dirt, and its
+        // fixed height left the truck in the air), 20 uu above the ground like on the prototype's concrete slab
         var vl = actors.FirstOrDefault(a => Class(a).Contains("VehicleLoader"));
         if (vl != null)
         {
-            var t = vl["Transform"]!["translation"]!;
-            double vx = t["x"]!.GetValue<double>(), vy = t["y"]!.GetValue<double>();
+            var (vx, vy) = FreeSpotNear(sx, sy);
             int gx = (int)Math.Floor(vx / GameUnits.Voxel), gy = (int)Math.Floor(vy / GameUnits.Voxel);
-            double ground = Dirt.GroundUu(gx, gy);
-            foreach (var a in Dirt.Areas)
-                if (gx >= a.X0 && gx <= a.X1 && gy >= a.Y0 && gy <= a.Y1) ground = Math.Max(ground, Dirt.DirtTopUu(gx, gy, a));
-            t["z"] = ground + 20;
+            vl["Transform"]!["translation"] = Vec(vx, vy, Dirt.GroundUu(gx, gy) + 20);
         }
 
         actors.Add(MeasureArea(measureTemplate));
@@ -179,6 +175,32 @@ public class SceneExporter
     }
 
     const double SpawnPadSize = 240, SpawnPadThick = 30;
+    const double TruckHalfX = 450, TruckHalfY = 450;   // keep-free square for the truck and the items it brings (uu)
+
+    /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>
+    (double, double) FreeSpotNear(double x, double y)
+    {
+        bool Free(double cx, double cy)
+        {
+            double lim = (GameUnits.HalfVoxels - DirtAreas.EdgeMargin) * GameUnits.Voxel - Math.Max(TruckHalfX, TruckHalfY);
+            if (Math.Abs(cx) > lim || Math.Abs(cy) > lim) return false;
+            foreach (var a in Dirt.Areas)
+            {
+                double ax0 = a.X0 * GameUnits.Voxel, ax1 = (a.X1 + 1) * GameUnits.Voxel;
+                double ay0 = a.Y0 * GameUnits.Voxel, ay1 = (a.Y1 + 1) * GameUnits.Voxel;
+                if (cx + TruckHalfX > ax0 && cx - TruckHalfX < ax1 && cy + TruckHalfY > ay0 && cy - TruckHalfY < ay1) return false;
+            }
+            return true;
+        }
+        for (double r = 800; r <= 6000; r += 300)
+            for (int k = 0; k < 16; k++)
+            {
+                double ang = k * Math.PI / 8;
+                double cx = x + r * Math.Cos(ang), cy = y + r * Math.Sin(ang);
+                if (Free(cx, cy)) return (cx, cy);
+            }
+        return (x + 800, y);   // no free spot found: beside the start
+    }
 
     /// <summary>A StaticMeshActor with the editor's basic cube (100 uu, centred pivot), solid, ignored by the water sim.</summary>
     static JsonObject Cube(string name, double x, double y, double z, double sx, double sy, double sz, string material) => new()
