@@ -19,6 +19,11 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
                      string Material = "concrete", bool BlocksWater = true, bool Unique = false, string Hint = "",
                      string Template = null, Color? Color = null, float Pitch = 0, float Lift = 0)
 {
+    /// <summary>Centre of the model's box relative to the pivot (uu, the object's own axes). Measured from the game's mesh
+    /// (data/prefab_sizes.json) where known; else the bottom sits on the pivot (game objects) or the pivot is the centre.</summary>
+    public Vector3 Offset { get; init; }
+    /// <summary>True when Size and Offset come from the game's own mesh.</summary>
+    public bool Measured { get; init; }
     public string MeshPath => Shape switch
     {
         PrefabShape.Cylinder => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cylinder.SM_Cylinder'",
@@ -58,7 +63,7 @@ public static class Prefabs
         Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
         Water = new(0.30f, 0.60f, 0.95f), Light = new(1.0f, 0.92f, 0.60f);
 
-    public static readonly Prefab[] All =
+    public static readonly Prefab[] All = ApplyMeasured(new Prefab[]
     {
         // building: the level editor's basic shapes
         new("wall", "Wall", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 30, 300), Hint: "4 m long, 3 m high"),
@@ -107,7 +112,27 @@ public static class Prefabs
         // spawns
         new("player_start", "Player start", "Spawns", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears"),
         new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(530, 230, 240), Unique: true, Hint: "the van and its tools; keep the square free"),
-    };
+    });
+
+    /// <summary>Sizes and pivots measured from the game's meshes (see data/prefab_sizes.json).</summary>
+    static Prefab[] ApplyMeasured(Prefab[] raw)
+    {
+        Godot.Collections.Dictionary measured = null;
+        if (FileAccess.FileExists("res://data/prefab_sizes.json"))
+            measured = Json.ParseString(FileAccess.GetFileAsString("res://data/prefab_sizes.json")).AsGodotDictionary()["prefabs"].AsGodotDictionary();
+        return raw.Select(p =>
+        {
+            if (measured != null && measured.ContainsKey(p.Id))
+            {
+                var m = measured[p.Id].AsGodotDictionary();
+                var mn = m["min"].AsGodotArray(); var mx = m["max"].AsGodotArray();
+                var lo = new Vector3((float)mn[0], (float)mn[1], (float)mn[2]);
+                var hi = new Vector3((float)mx[0], (float)mx[1], (float)mx[2]);
+                return p with { Size = (hi - lo).Max(new Vector3(1, 1, 1)), Offset = (lo + hi) / 2, Measured = true };
+            }
+            return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
+        }).ToArray();
+    }
 
     public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Spawns" };
 

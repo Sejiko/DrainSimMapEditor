@@ -123,22 +123,28 @@ public partial class ObjectLayer : Node3D
         var mat = Mat(color);
         var dark = Mat(color.Darkened(0.35f));
         // models stand on the pivot (game objects, spawns) or are centred on it (basic shapes)
-        var c0 = p.BasePivot ? new Vector3(0, size.Y / 2, 0) : Vector3.Zero;
-        float bottom = p.BasePivot ? 0 : -size.Y / 2;
+        var off = o.ScaledOffset;
+        var c0 = new Vector3(off.X / 100, off.Z / 100, off.Y / 100);   // model centre in Godot local axes
+        float bottom = c0.Y - size.Y / 2;
+        // everything is drawn around the box centre horizontally: a node shifted to the measured centre
+        var shift = new Node3D { Name = "Model", Position = new Vector3(c0.X, 0, c0.Z) };
+        root.AddChild(shift);
+        c0 = new Vector3(0, c0.Y, 0);
+        Node3D target = shift;
 
         void Part(Mesh mesh, Vector3 at, StandardMaterial3D m = null, Vector3? rot = null, bool editorOnly = false)
         {
             var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = m ?? mat, Position = at };
             if (rot.HasValue) mi.RotationDegrees = rot.Value;
             if (ghost || editorOnly) mi.Layers = DirtAreas.EditorOnlyLayer;
-            root.AddChild(mi);
+            target.AddChild(mi);
         }
         void Collider(Shape3D shape, Vector3 at)
         {
             if (ghost) return;
             var body = new StaticBody3D { CollisionLayer = PickLayer, CollisionMask = 0, Position = at };
             body.AddChild(new CollisionShape3D { Shape = shape });
-            root.AddChild(body);
+            shift.AddChild(body);
         }
         CylinderMesh Cyl(float r, float h, float top = -1) => new() { TopRadius = top < 0 ? r : top, BottomRadius = r, Height = h, RadialSegments = 24 };
 
@@ -196,19 +202,21 @@ public partial class ObjectLayer : Node3D
                 break;
             case PrefabShape.Truck:     // truck spawn: a cargo van (the game's preview), cab at the front (+X), and the floor it keeps free
             {
-                float len = size.X, ht = size.Y, wid = size.Z;
+                bool alongY = size.Z > size.X;   // the game's van is long along Unreal Y
+                float len = Mathf.Max(size.X, size.Z), ht = size.Y, wid = Mathf.Min(size.X, size.Z);
+                target = new Node3D { Position = new Vector3(0, bottom, 0), RotationDegrees = new Vector3(0, alongY ? -90 : 0, 0) };
+                shift.AddChild(target);
                 var body = Mat(color); var glass = Mat(new Color(0.55f, 0.70f, 0.80f)); var tyre = Mat(new Color(0.07f, 0.07f, 0.07f));
                 var trim = Mat(new Color(0.15f, 0.15f, 0.16f)); var lamp = Mat(new Color(1f, 0.95f, 0.75f));
                 float floor = 0.42f;
                 Part(new BoxMesh { Size = new Vector3(len * 0.98f, 0.18f, wid * 0.92f) }, new Vector3(0, floor - 0.05f, 0), trim);              // chassis
                 Part(new BoxMesh { Size = new Vector3(len * 0.72f, ht - floor, wid) }, new Vector3(-len * 0.14f, floor + (ht - floor) / 2, 0), body); // cargo box
-                Part(new BoxMesh { Size = new Vector3(len * 0.26f, (ht - floor) * 0.62f, wid * 0.98f) }, new Vector3(len * 0.36f, floor + (ht - floor) * 0.31f, 0), body); // cab
-                Part(new BoxMesh { Size = new Vector3(len * 0.2f, (ht - floor) * 0.3f, wid * 0.98f) }, new Vector3(len * 0.33f, floor + (ht - floor) * 0.7f, 0), body, new Vector3(0, 0, 28)); // sloped windscreen
-                Part(new BoxMesh { Size = new Vector3(0.05f, (ht - floor) * 0.26f, wid * 0.84f) }, new Vector3(len * 0.43f, floor + (ht - floor) * 0.72f, 0), glass, new Vector3(0, 0, 28)); // windscreen glass
+                Part(new BoxMesh { Size = new Vector3(len * 0.26f, (ht - floor) * 0.86f, wid * 0.98f) }, new Vector3(len * 0.36f, floor + (ht - floor) * 0.43f, 0), body); // cab
+                Part(new BoxMesh { Size = new Vector3(0.04f, (ht - floor) * 0.34f, wid * 0.86f) }, new Vector3(len * 0.49f, floor + (ht - floor) * 0.64f, 0), glass); // windscreen
                 foreach (float sz in new[] { -1f, 1f })
                 {
-                    Part(new BoxMesh { Size = new Vector3(len * 0.16f, (ht - floor) * 0.22f, 0.02f) }, new Vector3(len * 0.33f, floor + (ht - floor) * 0.55f, sz * wid * 0.5f), glass); // side window
-                    Part(new BoxMesh { Size = new Vector3(0.08f, 0.16f, 0.1f) }, new Vector3(len * 0.42f, floor + (ht - floor) * 0.55f, sz * (wid * 0.5f + 0.08f)), trim); // mirror
+                    Part(new BoxMesh { Size = new Vector3(len * 0.16f, (ht - floor) * 0.22f, 0.02f) }, new Vector3(len * 0.38f, floor + (ht - floor) * 0.64f, sz * wid * 0.5f), glass); // side window
+                    Part(new BoxMesh { Size = new Vector3(0.08f, 0.16f, 0.1f) }, new Vector3(len * 0.45f, floor + (ht - floor) * 0.6f, sz * (wid * 0.5f + 0.08f)), trim); // mirror
                     Part(new BoxMesh { Size = new Vector3(0.04f, 0.12f, 0.25f) }, new Vector3(len * 0.495f, floor + 0.35f, sz * wid * 0.34f), lamp); // headlight
                 }
                 Part(new BoxMesh { Size = new Vector3(0.06f, 0.25f, wid * 0.96f) }, new Vector3(len * 0.5f, floor + 0.12f, 0), trim);   // bumper
@@ -224,6 +232,7 @@ public partial class ObjectLayer : Node3D
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 };
                 Part(new PlaneMesh { Size = new Vector2(9, 9) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
+                target = shift;
                 break;
             }
         }

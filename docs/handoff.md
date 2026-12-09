@@ -374,6 +374,21 @@ Product owner's test of phase 1, and what changed:
   Water sources and lights hang with their centre above the aimed point, with a thin guide line down (editor only).
 - Ramp: while placing it, the wheel tilts it in 5° steps (0-45°); Z + wheel turns it.
 
+### Real prefab sizes from the game (solved 2026-12-09)
+- `../DrainSimMapEditor-dev/python/mesh_vertices.py` reads each cooked static mesh's position vertex buffer
+  (`FPositionVertexBuffer`: int32 stride 12, int32 NumVertices, int32 element size 12, int32 count, count x float3; in .uexp or .ubulk,
+  the largest buffer = LOD0) and takes min/max. Checked: SM_Cube/SM_Cylinder/SM_Sphere/1M_Cube_Chamfer are exactly +-50 uu.
+- `python/measure_prefabs.py` writes `godot/data/prefab_sizes.json` (numbers only: min/max in uu at the template's scale) for 23 prefabs.
+  Examples: cone 20 x 20 x 42.5 (pivot at the bottom), van 230 x 525 x 195 (long along Y), generator 75 x 102 x 66, pump hangs 70 below
+  its pivot, stairs start at a corner (0..300 x 0..290 x 0..200), street light 10.8 m, beech 16 m, large fir 36 m.
+  Dropped: the wrench (2 cm: a sub-part). Doubtful: the drain grate frame (2.1 x 4.1 m; the blueprint may scale it), to check in game.
+  No mesh: water source, lights, broken pipe (estimates stay).
+- Editor: `Prefab.Size` and `Prefab.Offset` (box centre relative to the pivot) come from the file; models are drawn inside that box,
+  the van turned along its long side; placement lifts the pivot so the box bottom touches the surface (also when turned);
+  export scale = template scale x size / measured size.
+- The player's capsule/jump and the vehicle area's size are blueprint data (unversioned), still unknown: the jump row and the
+  ruler in `phase2_build_test` are for the product owner to measure.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

@@ -48,6 +48,18 @@ public class PlacedObject
         return new Transform3D(basis, WorldCoords.FromUnreal(Position.X, Position.Y, Position.Z));
     }
 
+    /// <summary>The prefab's centre offset, scaled with this object's size (uu, own axes).</summary>
+    public Vector3 ScaledOffset
+    {
+        get
+        {
+            var p = Prefab;
+            if (p == null) return Vector3.Zero;
+            var d = p.Size;
+            return new Vector3(d.X > 0 ? p.Offset.X * Size.X / d.X : 0, d.Y > 0 ? p.Offset.Y * Size.Y / d.Y : 0, d.Z > 0 ? p.Offset.Z * Size.Z / d.Z : 0);
+        }
+    }
+
     /// <summary>Size in Godot metres along the local axes (x = length, y = height, z = width).</summary>
     public Vector3 GodotSize => new(Size.X / 100, Size.Z / 100, Size.Y / 100);
 
@@ -66,11 +78,14 @@ public class PlacedObject
     {
         var p = Prefab;
         if (p == null) return 0;
-        if (p.Hangs) return p.Lift;
-        if (p.BasePivot) return 0;
-        if (p.Kind != PrefabKind.Mesh) return 0;
+        if (p.Hangs && !p.Measured) return p.Lift;
+        if (p.IsDirt) return 0;
+        // lowest point of the turned box = centre offset (turned) minus the turned half height; lift the pivot by that much
         var (ax, ay, az) = UnrealAxes();
-        return 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
+        var off = ScaledOffset;
+        float centreZ = ax.Z * off.X + ay.Z * off.Y + az.Z * off.Z;
+        float half = 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
+        return half - centreZ;
     }
 
     // ---------------------------------------------------------------- level.json
