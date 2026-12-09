@@ -84,12 +84,10 @@ public static class Prefabs
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a drain that takes water away"),
         G("grate_cover", "Grate cover", "Water", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
         G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300) with { Settings = WaterSettings(2, 0) },
-        G("water_spout", "Water spout", "Water", PrefabShape.Glow, 100, 100, 100, Water, "throws water sideways in an arc, like a waterfall (Velocity)", lift: 300)
-            with { Template = "water_source", Settings = WaterSettings(2, 300) },
         G("water_sink", "Water sink", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water (negative intensity)", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
-        G("broken_pipe", "Broken pipe", "Water", PrefabShape.Pipe, 30, 30, 60, Steel, "sprays water until fixed"),
+        G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Pipe, 30, 30, 60, Steel, "a leak that sprays water until the player fixes it; put it at a pipe end"),
         // machines and tools
         G("pump", "Pump", "Machines & tools", PrefabShape.Box, 80, 60, 60, Yellow, "pick-up pump with hoses"),
         G("generator", "Generator", "Machines & tools", PrefabShape.Box, 120, 80, 90, Orange, "power, with outlets"),
