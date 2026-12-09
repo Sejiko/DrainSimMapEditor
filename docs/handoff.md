@@ -222,10 +222,28 @@ Map-wide settings (one value per map):
   - Scene: base_scene.json (the user's own `testlevel_first`) reduced to the required actors + a water pit with a measuring area that can
     never be met (TargetHeight -100); player start on the first dirt area.
   - Command line: `--level 2 --dirt -20,-20,20,20 --game <DrainSim dir> --export-barns` exports without the UI.
-- Tested in game 2026-12-09: Level 2 + one 41 x 41 voxel area loads in 52 s, the player spawns on the raised square.
-  The top of the area shows the landscape's grass texture, not brown dirt (probably the game blends the landscape look onto voxels).
-  Digging it has not been tested yet.
+- Export targets: "Export to level editor" (SaveScenes/<name>, `--export-scene NAME`) and "Export to Barns test map" (`--export-barns`).
+- **Open problem (2026-12-09): exported dirt does not appear in play mode (Barns).** Details in "Voxel dirt in play mode" below.
 - Still missing for the base worlds: trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
+
+### Voxel dirt in play mode (unsolved, 2026-12-09)
+Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
+(walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.
+What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/python/bridge/`):
+- The game reads our file: on every load it copies `barns_voxel.sav` byte for byte into `Saved/SaveGames/00_Editor_Temp_Voxel.sav`.
+- Our C# writer and the Python prototype writer produce byte-identical files from the same chunks.
+- The prototype's `02_construction_site_voxel.sav` (full save, all columns raised to voxel 9.3 and basins carved below) renders in play mode
+  with our JSON and EXRs. So JSON, EXRs, player start and slot are fine; the difference is in the voxel content.
+- Not the cause: chunk layers above 8, the water pit, explicit vs untouched (-32768) cells, the default-slab pattern, the area order,
+  raised vs lowered areas, full (32768 records) vs sparse saves, a one-load lag, save games.
+- A uniform plain at voxel 9.3 (written like the construction site's outside chunks) renders; areas above or below it in the same file do not.
+  A plain at the default height (0.3) is hidden under the blank level's own floor (about -3140 uu, its tile-patterned "dirt square").
+- Game-written workshop saves (structure only): current maps are sparse (only changed chunks get records, Morton-sorted, records with value
+  index -1 also occur), store shapes in layers 8..88, and some recent ones carry an extra material block after the values
+  (`pre` starts with a count, then int16 data). The exporter now writes sparse saves like these.
+- The player spawns before the voxels are built; a mesh spawn pad (`Editor_SpawnPad`) at the dirt top keeps the player from falling in.
+Next step: `SaveScenes/16_editor_dirt_test` (blank world, pad, 15 m tower, 1/2/3 m strips) was exported for the user to open and save
+in the in-game editor; the game then writes its own voxel save for the same dirt, which can be compared value by value with ours.
 
 ## Product decisions (user, 2026-12-09)
 - **One folder setting:** the user picks their DrainSim install folder; everything else is derived from it, with a manual override only as a fallback.

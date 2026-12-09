@@ -45,9 +45,11 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 2. Build the C# project (the hammer icon, or *Project > Tools > C# > Build*), then press *Run*.
 3. Pick a base world at the top left. Hold the right mouse button to look around, W/A/S/D/Q/E to move.
 4. Turn on *Place dirt* and drag on the ground to mark areas of diggable dirt.
-5. Check the DrainSim folder (found automatically when possible) and press *Export to Barns test map*. This currently
-   writes into the subscribed workshop map "Barns" for testing; in DrainSim open the mission board > Workshop > Barns.
-   (Saving into the level editor's own folder comes next.)
+5. Check the DrainSim folder (found automatically when possible), enter a scene name and press *Export to level editor*.
+   In DrainSim, open the level editor and load that scene. (*Export to Barns test map* writes into the subscribed workshop
+   map "Barns" instead, for testing in play mode.)
+
+Known problem: exported dirt shows in the level editor but not yet when the map is played (see `docs/handoff.md`).
 
 ## Releases
 Ready-to-run builds for **Linux** and **Windows** will be published on the

@@ -19,7 +19,7 @@ public class SceneExporter
     // water pit in the far corner with a measuring area whose goal can never be met (TargetHeight below zero depth).
     const int PitX0 = -246, PitX1 = -238, PitY0 = -246, PitY1 = -238;
     const double PitFloor = -4.0, PitDepth = 90.0, ScanUu = 151.7;
-    static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume" };
+    static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume", "FluxNiagaraActorDig", "FluxNiagaraActorMud", "WaterBlocker" };
 
     public int Level;
     public DirtAreas Dirt;
@@ -45,18 +45,22 @@ public class SceneExporter
     int WriteVoxels(string path, string template)
     {
         var v = new VoxelWriter();
-        v.AddDefaultSlab();
         // pit: carve below the default surface
         for (int x = PitX0; x <= PitX1; x++)
         for (int y = PitY0; y <= PitY1; y++)
-            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
-        int n = 0;
+            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);   // lowered column
+        // dirt: where areas overlap, the higher top wins
+        var tops = new System.Collections.Generic.Dictionary<(int, int), double>();
         foreach (var a in Dirt.Areas)
             for (int x = a.X0; x <= a.X1; x++)
-            for (int y = a.Y0; y <= a.Y1; y++, n++)
-                v.SetColumn(x, y, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y)));
+            for (int y = a.Y0; y <= a.Y1; y++)
+            {
+                double t = GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y, a));
+                tops[(x, y)] = tops.TryGetValue((x, y), out double o) ? Math.Max(o, t) : t;
+            }
+        foreach (var ((x, y), t) in tops) v.SetColumn(x, y, t);
         v.Write(path, template);
-        return n;
+        return tops.Count;
     }
 
     /// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
@@ -85,7 +89,7 @@ public class SceneExporter
                 int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel);
                 int vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
                 vx = Math.Clamp(vx, a.X0, a.X1); vy = Math.Clamp(vy, a.Y0, a.Y1);
-                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.DirtTopUu(vx, vy)));
+                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.DirtTopUu(vx, vy, a)));
             }
         }
 
@@ -126,8 +130,13 @@ public class SceneExporter
             sx = (a.X0 + a.X1 + 1) / 2.0 * GameUnits.Voxel; sy = (a.Y0 + a.Y1 + 1) / 2.0 * GameUnits.Voxel;
         }
         int cvx = (int)Math.Floor(sx / GameUnits.Voxel), cvy = (int)Math.Floor(sy / GameUnits.Voxel);
-        double sz = (Dirt.Areas.Count > 0 ? Dirt.DirtTopUu(cvx, cvy) : Dirt.GroundUu(cvx, cvy)) + 95;
-        ps["Transform"]!["translation"] = Vec(sx, sy, sz);
+        double groundTop = Dirt.Areas.Count > 0 ? Math.Max(Dirt.DirtTopUu(cvx, cvy, Dirt.Areas[0]), Dirt.GroundUu(cvx, cvy)) : Dirt.GroundUu(cvx, cvy);
+        // The player spawns before the voxel terrain is built: on bare voxels it falls into the dirt and stands inside it
+        // (found 2026-12-09). A small mesh pad at the dirt top exists at once and holds the player.
+        double padTop = groundTop + 5;
+        actors.Add(Cube("Editor_SpawnPad", sx, sy, padTop - SpawnPadThick / 2, SpawnPadSize, SpawnPadSize, SpawnPadThick,
+                        "/Game/TownShops/Materials/Tileable/SideWalk/MI_ConcreteStreet.MI_ConcreteStreet"));
+        ps["Transform"]!["translation"] = Vec(sx, sy, padTop + 95);
 
         actors.Add(MeasureArea(measureTemplate));
         File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
@@ -155,6 +164,39 @@ public class SceneExporter
         m["Tags"] = new JsonArray("CheckWaterHeight", "FluxHide", "Objective");
         return m;
     }
+
+    const double SpawnPadSize = 240, SpawnPadThick = 30;
+
+    /// <summary>A StaticMeshActor with the editor's basic cube (100 uu, centred pivot), solid, ignored by the water sim.</summary>
+    static JsonObject Cube(string name, double x, double y, double z, double sx, double sy, double sz, string material) => new()
+    {
+        ["QuietComponent"] = new JsonObject { ["Guid"] = Guid.NewGuid().ToString("N").ToUpperInvariant(), ["Name"] = name },
+        ["Class"] = "/Script/CoreUObject.Class'/Script/Engine.StaticMeshActor'",
+        ["Transform"] = new JsonObject
+        {
+            ["rotation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 1 },
+            ["translation"] = Vec(x, y, z),
+            ["scale3D"] = Vec(sx / 100, sy / 100, sz / 100),
+        },
+        ["Tags"] = new JsonArray("FluxHide"),
+        ["Hidden"] = false,
+        ["Socket"] = "None",
+        ["ComponentsTree"] = new JsonObject
+        {
+            ["Mobility"] = "Movable",
+            ["CollisionProfileName"] = "BlockAll",
+            ["CastShadow"] = true,
+            ["Visible"] = true,
+            ["HiddenInGame"] = false,
+            ["StaticMesh"] = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cube.SM_Cube'",
+            ["Materials"] = new JsonArray(new JsonObject
+            {
+                ["Class"] = "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+                ["Material"] = $"/Script/Engine.MaterialInstanceConstant'{material}'",
+            }),
+        },
+        ["AttachedActors"] = new JsonArray(),
+    };
 
     static JsonObject Vec(double x, double y, double z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
     static string Class(JsonNode a) => a["Class"]?.GetValue<string>() ?? "";

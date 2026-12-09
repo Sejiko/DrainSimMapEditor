@@ -8,8 +8,10 @@ namespace DrainSimMapEditor.Formats;
 
 /// <summary>
 /// Writes a scene's diggable terrain (&lt;scene&gt;_voxel.sav): a GVAS save holding a zlib-compressed Voxel Plugin world.
-/// The GVAS wrapper is copied from a save the game wrote itself (its default_voxel.sav in the user's Saved folder),
-/// the 32768 chunk records follow the game's own order (a Morton curve over x, y, z). See docs/handoff.md.
+/// The GVAS wrapper is copied from a save the game wrote itself (its default_voxel.sav in the user's Saved folder).
+/// Like the game's own current saves the world is sparse: only chunks that differ from the game's flat generator
+/// (default dirt surface at voxel z 0.304) are stored, their records sorted along the game's Morton curve.
+/// See docs/handoff.md.
 /// </summary>
 public class VoxelWriter
 {
@@ -37,31 +39,6 @@ public class VoxelWriter
         }
     }
 
-    /// <summary>The default dirt slab: chunk layers -8 and 8 for every column (as the game's own full saves store it).</summary>
-    public static short[] DefaultSlabChunk(int cz)
-    {
-        var o = new short[ChunkValues];
-        Array.Fill(o, (short)-32768);
-        for (int z = 0; z < 16; z++)
-        {
-            int v = GameUnits.GroundValue(cz - 8 + z, 0);
-            if (v < -32767 || v > 32767) continue;
-            for (int i = 0; i < 256; i++) o[i + 256 * z] = (short)v;
-        }
-        return o;
-    }
-
-    public void AddDefaultSlab()
-    {
-        var lo = DefaultSlabChunk(-8); var hi = DefaultSlabChunk(8);
-        for (int cx = -248; cx <= 248; cx += 16)
-        for (int cy = -248; cy <= 248; cy += 16)
-        {
-            Chunks[(cx, cy, -8)] = (short[])lo.Clone();
-            Chunks[(cx, cy, 8)] = (short[])hi.Clone();
-        }
-    }
-
     public short[] Chunk(int cx, int cy, int cz)
     {
         if (!Chunks.TryGetValue((cx, cy, cz), out var c))
@@ -77,21 +54,34 @@ public class VoxelWriter
     /// Values follow the default ground profile; outside the int16 range they become "untouched" where the game's
     /// generator gives the same result (solid below the slab, air above the default surface).
     /// </summary>
-    public void SetColumn(int vx, int vy, double top, int bottom = -16)
+    public void SetColumn(int vx, int vy, double top)
     {
+        top = Math.Min(top, GameUnits.MaxTopVoxel);
         double surface = top - GameUnits.DefaultSurface;
         int cx = ChunkCentre(vx), cy = ChunkCentre(vy);
         int lx = vx - (cx - 8), ly = vy - (cy - 8);
-        int zTop = (int)Math.Ceiling(top) + 1;
-        for (int z = bottom; z <= Math.Max(zTop, 15); z++)
+        // raised columns: from the default surface up (below it the generator is solid anyway);
+        // lowered columns (pits): from the depth of the pit up to the default surface
+        int bottom = top >= GameUnits.DefaultSurface ? 0 : (int)Math.Floor(top) - 2;
+        int last = Math.Max((int)Math.Ceiling(top) + 2, 1);
+        for (int z = bottom; z <= last; z++)
         {
             int cz = ChunkCentre(z);
             var c = Chunk(cx, cy, cz);
-            int v = GameUnits.GroundValue(z, surface);
-            if (v < -32767) v = z >= -4 ? -32767 : -32768;
-            else if (v > 32767) v = z <= 1 ? 32767 : -32768;
-            c[lx + 16 * ly + 256 * (z - (cz - 8))] = (short)v;
+            c[lx + 16 * ly + 256 * (z - (cz - 8))] = (short)CellValue(z, surface);
         }
+    }
+
+    /// <summary>
+    /// Value of one cell for ground with the given surface: the default ground profile clamped to int16.
+    /// -32768 means "untouched" (the generator decides: solid below the default surface, air above), as in the game's saves.
+    /// </summary>
+    public static int CellValue(int z, double surface)
+    {
+        int v = GameUnits.GroundValue(z, surface);
+        if (v < -32767) return -32767;                 // solid
+        if (v > 32767) return z <= 0 ? 32767 : -32768;  // air: explicit where the generator would be solid, else untouched
+        return v;
     }
 
     /// <summary>Write the save. `template` = a voxel save written by the game (for its GVAS wrapper).</summary>
@@ -117,19 +107,18 @@ public class VoxelWriter
 
         var raw = new MemoryStream();
         var rw = new BinaryWriter(raw);
-        var order = new List<(int, int, int)>(ChunkOrder());
-        var stored = order.FindAll(Chunks.ContainsKey);
+        var stored = new List<(int, int, int)>(ChunkOrder()).FindAll(Chunks.ContainsKey);
         rw.Write(head);
         rw.Write(stored.Count * ChunkValues);
         var buf = new byte[ChunkValues * 2];
         foreach (var key in stored) { Buffer.BlockCopy(Chunks[key], 0, buf, 0, buf.Length); rw.Write(buf); }
         rw.Write(pre);
-        rw.Write(order.Count);
+        rw.Write(stored.Count);
         int n = 0;
-        foreach (var key in order)
+        foreach (var key in stored)
         {
             rw.Write(key.Item1); rw.Write(key.Item2); rw.Write(key.Item3);
-            rw.Write(Chunks.ContainsKey(key) ? n++ * ChunkValues : -1);
+            rw.Write(n++ * ChunkValues);
             rw.Write(-1); rw.Write(0);
         }
         rw.Write(tail);

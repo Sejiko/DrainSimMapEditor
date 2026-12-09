@@ -19,6 +19,9 @@ public static class GameUnits
     /// <summary>Voxel world: 32 x 32 x 32 chunks of 16 voxels, chunk centres -248 .. 248.</summary>
     public const int ChunkSize = 16, Chunks = 32, HalfVoxels = Chunks * ChunkSize / 2;   // 256 voxels each side
     public static double HalfWorld => HalfVoxels * Voxel;                                 // 7680 uu
+    /// <summary>Highest dirt top (voxel z): the voxel world reaches voxel z 255 (chunk layers up to 248).</summary>
+    public const double MaxTopVoxel = 250.0;
+    public static double MaxTopZ => Z0 + MaxTopVoxel * Voxel;
 
     /// <summary>Water-sim capture images: 1024 x 1024 pixels, pixel = 511.5 + world / 15.36.</summary>
     public const int CaptureSize = 1024;

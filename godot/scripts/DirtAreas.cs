@@ -13,7 +13,8 @@ namespace DrainSimMapEditor;
 public partial class DirtAreas : Node3D
 {
     /// <summary>Rectangle in voxel coordinates, inclusive (x0 <= x1, y0 <= y1); x = Unreal +X, y = Unreal +Y.</summary>
-    public record struct Area(int X0, int Y0, int X1, int Y1);
+    /// <summary>Raise: dirt top above the ground in uu (NaN = use RaiseUu).</summary>
+    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN);
 
     public readonly List<Area> Areas = new();
     /// <summary>How far the dirt top rises above the ground under it, in uu.</summary>
@@ -74,7 +75,8 @@ public partial class DirtAreas : Node3D
     }
 
     /// <summary>Dirt top (uu) of a column inside an area.</summary>
-    public double DirtTopUu(int vx, int vy) => GroundUu(vx, vy) + RaiseUu;
+    public double DirtTopUu(int vx, int vy, Area a) =>
+        Math.Min(GroundUu(vx, vy) + (double.IsNaN(a.Raise) ? RaiseUu : a.Raise), GameUnits.MaxTopZ);
 
     public void Add(Area a) { Areas.Add(a); Rebuild(); }
     public void UndoLast() { if (Areas.Count > 0) { Areas.RemoveAt(Areas.Count - 1); Rebuild(); } }
@@ -108,7 +110,7 @@ public partial class DirtAreas : Node3D
         Vector3 P(int vx, int vy, bool top)
         {
             int cx = Math.Clamp(vx, a.X0, a.X1), cy = Math.Clamp(vy, a.Y0, a.Y1);
-            double z = top ? DirtTopUu(cx, cy) : GroundUu(cx, cy) - 30;
+            double z = top ? DirtTopUu(cx, cy, a) : GroundUu(cx, cy) - 30;
             return new Vector3(vx * (float)GameUnits.Voxel / 100, (float)(z / 100) + lift, vy * (float)GameUnits.Voxel / 100);
         }
         void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3)   // p0..p3 clockwise seen from outside

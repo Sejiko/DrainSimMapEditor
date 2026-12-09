@@ -11,9 +11,10 @@ namespace DrainSimMapEditor;
 /// Command line (after "--"):
 ///   --level N              base world 0-7
 ///   --shot path.png        render the preview view, save it and quit   [--size WxH]
-///   --dirt x0,y0,x1,y1     add a dirt area in voxel coordinates (repeatable)
+///   --dirt x0,y0,x1,y1[,raise]  add a dirt area in voxel coordinates, optional raise above ground in uu (repeatable)
 ///   --game DIR             DrainSim install folder
 ///   --export-barns         export to the Barns slot and quit (after --dirt/--level)
+///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
 /// </summary>
 public partial class Main : Node3D
 {
@@ -36,7 +37,7 @@ public partial class Main : Node3D
     OptionButton _levelPicker;
     CheckButton _dirtMode;
     Label _dirtLabel, _status;
-    LineEdit _gameDir;
+    LineEdit _gameDir, _sceneName;
     FileDialog _browse;
     Vector2I? _dragStart;
 
@@ -59,14 +60,17 @@ public partial class Main : Node3D
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i] == "--dirt")
             {
-                var v = args[i + 1].Split(',').Select(int.Parse).ToArray();
-                _dirt.Add(DirtAreas.MakeArea(new Vector2I(v[0], v[1]), new Vector2I(v[2], v[3])));
+                var v = args[i + 1].Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+                var area = DirtAreas.MakeArea(new Vector2I((int)v[0], (int)v[1]), new Vector2I((int)v[2], (int)v[3]));
+                if (v.Length > 4) area = area with { Raise = v[4] };
+                _dirt.Add(area);
             }
         UpdateDirtLabel();
         PreviewView();
 
         if (StrArg(args, "--shot") is string shot) TakeShotAndQuit(shot, StrArg(args, "--size"));
         else if (args.Contains("--export-barns")) ExportBarns(quit: true);
+        else if (StrArg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
     }
 
     // ---------------------------------------------------------------- scene
@@ -140,6 +144,11 @@ public partial class Main : Node3D
         dirRow.AddChild(MakeButton("Browse", () => _browse.PopupCentered()));
         box.AddChild(dirRow);
 
+        var nameRow = new HBoxContainer();
+        _sceneName = new LineEdit { Text = "editor_map", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, PlaceholderText = "scene name" };
+        nameRow.AddChild(_sceneName);
+        nameRow.AddChild(MakeButton("Export to level editor", () => ExportScene(_sceneName.Text.Trim(), quit: false)));
+        box.AddChild(nameRow);
         box.AddChild(MakeButton("Export to Barns test map", () => ExportBarns(quit: false)));
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(320, 0) };
         box.AddChild(_status);
@@ -210,18 +219,36 @@ public partial class Main : Node3D
     }
 
     // ---------------------------------------------------------------- export
-    async void ExportBarns(bool quit)
+    /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
+    void ExportScene(string name, bool quit)
     {
         var paths = new GamePaths(_gameDir.Text.Trim());
-        if (!paths.IsValid)
+        if (string.IsNullOrEmpty(name) || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
         {
-            _status.Text = "Choose the DrainSim folder first (the one with DrainSim.exe).";
+            _status.Text = "Choose a scene name without special characters.";
+            if (quit) GetTree().Quit(1);
+            return;
+        }
+        Export(paths, paths.SaveScenesDir, name, "In DrainSim: level editor > load \"" + name + "\".", quit);
+    }
+
+    void ExportBarns(bool quit)
+    {
+        var paths = new GamePaths(_gameDir.Text.Trim());
+        if (paths.IsValid && !System.IO.Directory.Exists(paths.BarnsDir))
+        {
+            _status.Text = $"Barns is not subscribed: {paths.BarnsDir} is missing.";
             if (quit) { GD.PrintErr(_status.Text); GetTree().Quit(1); }
             return;
         }
-        if (!System.IO.Directory.Exists(paths.BarnsDir))
+        Export(paths, paths.BarnsDir, GamePaths.BarnsName, "In DrainSim: mission board > Workshop > Barns.", quit);
+    }
+
+    async void Export(GamePaths paths, string dir, string name, string hint, bool quit)
+    {
+        if (!paths.IsValid)
         {
-            _status.Text = $"Barns is not subscribed: {paths.BarnsDir} is missing.";
+            _status.Text = "Choose the DrainSim folder first (the one with DrainSim.exe).";
             if (quit) { GD.PrintErr(_status.Text); GetTree().Quit(1); }
             return;
         }
@@ -233,8 +260,8 @@ public partial class Main : Node3D
         try
         {
             var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
-            string msg = ex.Export(paths.BarnsDir, GamePaths.BarnsName, paths.VoxelTemplate);
-            _status.Text = $"Exported {msg}.\nIn DrainSim: mission board > Workshop > Barns.";
+            string msg = ex.Export(dir, name, paths.VoxelTemplate);
+            _status.Text = $"Exported {msg}.\n{hint}";
             GD.Print(_status.Text);
         }
         catch (Exception err)
