@@ -210,10 +210,14 @@ public partial class EditorScreen
         if (floating > 0)
             list.Add(new(Severity.Warning, $"{floating} dirt sphere(s) float above the ground. Dug from below, connected dirt above collapses (game rule)."));
 
-        list.Add(new(Severity.Ok, _dirt.Areas.Count > 0
-            ? "Player start: placed on the first dirt area when exporting."
-            : "Player start: placed in the middle of the map when exporting."));
-        list.Add(new(Severity.Ok, "Truck spawn: placed on free ground next to the player start when exporting."));
+        bool hasStart = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.PlayerStart);
+        bool hasTruck = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.TruckSpawn);
+        list.Add(hasStart ? new(Severity.Ok, "Player start placed.")
+            : new(Severity.Info, _dirt.Areas.Count > 0 ? "Player start: not placed, so it goes on the first dirt area." : "Player start: not placed, so it goes in the middle of the map."));
+        list.Add(hasTruck ? new(Severity.Ok, "Truck spawn placed.")
+            : new(Severity.Info, "Truck spawn: not placed, so it goes on free ground next to the player start."));
+        int meshes = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh);
+        if (meshes > 0) list.Add(new(Severity.Ok, $"{meshes} building piece(s)."));
         list.Add(new(Severity.Info, "Goal: none yet (goal areas come with the water tools). The level gets a hidden goal that is never met, so it never ends by itself."));
 
         if (string.IsNullOrWhiteSpace(_project.Description))

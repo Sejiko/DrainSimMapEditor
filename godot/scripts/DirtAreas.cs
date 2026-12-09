@@ -64,6 +64,9 @@ public partial class DirtAreas : Node3D
             Position = new Vector3(0, (float)(GameUnits.DefaultSurfaceZ / 100), 0),
         };
         AddChild(slab);
+        var slabBody = new StaticBody3D { Name = "DefaultSlabCollision", Position = slab.Position - new Vector3(0, 0.5f, 0) };
+        slabBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3((float)(2 * half / 100), 1, (float)(2 * half / 100)) } });
+        AddChild(slabBody);
     }
 
     /// <summary>Render layer of editor-only helpers (map border, drag preview): pictures and exports leave it out.</summary>
@@ -180,8 +183,15 @@ public partial class DirtAreas : Node3D
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
+    /// <summary>When set, the editor keeps one history for dirt and objects; this is called before every change.</summary>
+    public Action BeforeChange;
+
+    /// <summary>Replace all dirt (undo/redo from the editor's history).</summary>
+    public void SetState(IEnumerable<Area> areas, IEnumerable<Sphere> spheres) => Restore((areas.ToArray(), spheres.ToArray()));
+
     void Remember()
     {
+        if (BeforeChange != null) { BeforeChange(); return; }
         _undo.Add((Areas.ToArray(), Spheres.ToArray()));
         if (_undo.Count > HistoryLimit) _undo.RemoveAt(0);
         _redo.Clear();

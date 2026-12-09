@@ -32,6 +32,8 @@ public class AppSettings
     public bool Maximized;
     public float UiScale = 1f;
     public bool ShowExportTutorial = true;
+    /// <summary>Prefab ids on the hotbar (keys 1-9).</summary>
+    public string[] Hotbar = System.Array.Empty<string>();
 
     /// <summary>Not saved: a different projects folder for this run only (command line --projects).</summary>
     public string ProjectsDirRunOverride;
@@ -71,6 +73,7 @@ public class AppSettings
                 s.LastScreen = (int)Num("last_screen", -1);
                 s.Maximized = d.ContainsKey("maximized") && d["maximized"].AsBool();
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
+                if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
             }
         }
@@ -98,6 +101,7 @@ public class AppSettings
             ["maximized"] = Maximized,
             ["ui_scale"] = UiScale,
             ["show_export_tutorial"] = ShowExportTutorial,
+            ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
         };
         using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);
         f?.StoreString(Json.Stringify(d, "  "));

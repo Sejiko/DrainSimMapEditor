@@ -1,0 +1,555 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DrainSimMapEditor.Objects;
+using DrainSimMapEditor.Ui;
+using Godot;
+using static DrainSimMapEditor.Ui.Widgets;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Phase 2 tools (docs/ui-spec.md): prefabs in hand (Tab menu, hotbar 1-9, middle click), placing with a ghost at the
+/// crosshair, selecting (right click, Ctrl adds), the toolbelt wheel (hold Q or G: select, move, rotate, scale, dirt,
+/// duplicate, delete, snap), the properties panel, the keymap and one undo history for dirt and objects.
+/// </summary>
+public partial class EditorScreen
+{
+    enum Tool { Select, Move, Rotate, Scale, Dirt, Place }
+
+    ObjectLayer _objects;
+    Tool _tool = Tool.Select;
+    PlacedObject _template;          // the prefab in hand (Place tool)
+    PlacedObject _ghost;
+    bool _snap = true;
+    ToolWheel _wheel;
+    PrefabMenu _menu;
+    Hotbar _hotbar;
+    KeymapPanel _keymap;
+    PanelContainer _props;
+    Label _toolLabel, _toolHint;
+    bool _keymapHidden;
+    // move drag
+    bool _moving;
+    PlacedObject _movePrimary;
+    Dictionary<PlacedObject, Vector3> _moveStart;
+    float _moveLift;
+    // history
+    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects);
+    readonly List<Snapshot> _undo = new(), _redo = new();
+    string _lastOp;
+    ulong _lastOpMs;
+
+    static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Dirt", "Duplicate", "Delete", "Snap" };
+    static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "ball", "dirt", "player_start", "truck_spawn" };
+
+    bool DirtMode => _tool == Tool.Dirt;
+    bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
+    float AngleStep => _snap ? 15f : 5f;
+
+    // ---------------------------------------------------------------- setup
+    void BuildTools()
+    {
+        _objects = new ObjectLayer { Name = "Objects" };
+        AddChild(_objects);
+        _objects.Objects.AddRange(_project.Objects.Select(o => o.Clone()));
+        _objects.Rebuild();
+        _dirt.BeforeChange = () => Remember();
+
+        _wheel = new ToolWheel();
+        foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
+        _hud.AddChild(Fill(_wheel));
+
+        _hotbar = new Hotbar();
+        _hotbar.AnchorLeft = _hotbar.AnchorRight = 0.5f;
+        _hotbar.AnchorTop = _hotbar.AnchorBottom = 1;
+        _hotbar.GrowHorizontal = Control.GrowDirection.Both;
+        _hotbar.GrowVertical = Control.GrowDirection.Begin;
+        _hotbar.OffsetBottom = -14;
+        for (int i = 0; i < 9; i++) _hotbar.Ids[i] = Settings.Hotbar.Length > i && Prefabs.Get(Settings.Hotbar[i]) != null ? Settings.Hotbar[i] : DefaultHotbar[i];
+        _hotbar.Refresh();
+        _hud.AddChild(_hotbar);
+
+        _keymap = new KeymapPanel();
+        _keymap.AnchorLeft = _keymap.AnchorRight = 1;
+        _keymap.GrowHorizontal = Control.GrowDirection.Begin;
+        _keymap.OffsetRight = -14; _keymap.OffsetTop = 64;
+        _hud.AddChild(_keymap);
+
+        _props = new PanelContainer { ThemeTypeVariation = "Overlay", Visible = false, CustomMinimumSize = new Vector2(330, 0) };
+        _props.AnchorLeft = _props.AnchorRight = 1;
+        _props.AnchorTop = _props.AnchorBottom = 1;
+        _props.GrowHorizontal = Control.GrowDirection.Begin;
+        _props.GrowVertical = Control.GrowDirection.Begin;
+        _props.OffsetRight = -14; _props.OffsetBottom = -14;
+        _hud.AddChild(_props);
+
+        _menu = new PrefabMenu();
+        _menu.Picked = p => { CloseMenu(); Hold(p); };
+        _menu.Assigned = (slot, p) => { _hotbar.Ids[slot] = p.Id; _hotbar.Refresh(); Settings.Hotbar = _hotbar.Ids.ToArray(); if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
+        _ui.AddChild(_menu);
+
+        _camera.WalkingChanged = () => { UpdateKeymap(); ShowStatus(_camera.Walking ? "Walking: W A S D, Space jumps, Ctrl runs. Double Space flies again." : "Flying again."); };
+        SetTool(Tool.Select);
+    }
+
+    static string WheelHint(string t) => t switch
+    {
+        "Select" => "Pick objects (right click works with any tool)",
+        "Move" => "Drag objects along the ground",
+        "Rotate" => "Wheel turns the selection",
+        "Scale" => "Wheel resizes the selection",
+        "Dirt" => "Sweep diggable dirt over the ground",
+        "Duplicate" => "Copy the selection (Ctrl+D)",
+        "Delete" => "Remove the selection (Del)",
+        "Snap" => "Grid 0.5 m and 15° steps on / off",
+        _ => "",
+    };
+
+    void SetTool(Tool t)
+    {
+        if (_moving) EndMove();
+        _tool = t;
+        if (t != Tool.Place) { _template = null; _objects.ShowGhost(null, true); _hotbar.Active = -1; _hotbar.Refresh(); }
+        if (t != Tool.Dirt) { _dragStart = null; _dirt.ShowPreview(null); }
+        _toolLabel.Text = t == Tool.Place ? $"Placing: {_template?.Prefab?.Name}" : $"Tool: {t}";
+        _toolHint.Text = t switch
+        {
+            Tool.Select => "Click objects to select them. Ctrl+click adds more.",
+            Tool.Move => "Hold left on an object and look where it should go.",
+            Tool.Rotate => "Mouse wheel turns the selection. Hold X or Y for the other axes.",
+            Tool.Scale => "Mouse wheel resizes the selection. Hold X, Y or Z for one side.",
+            Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
+            Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
+            _ => "",
+        };
+        UpdateKeymap();
+        UpdateProps();
+    }
+
+    void Hold(Prefab p, PlacedObject like = null)
+    {
+        if (p.Kind == PrefabKind.DirtTool) { SetTool(Tool.Dirt); return; }
+        _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
+        if (like == null) _template.Yaw = _camera != null ? Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f - 90f : 0;
+        _tool = Tool.Place;
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        SetTool(Tool.Place);
+        _hotbar.Active = Array.IndexOf(_hotbar.Ids, p.Id);
+        _hotbar.Refresh();
+    }
+
+    // ---------------------------------------------------------------- keymap
+    void UpdateKeymap()
+    {
+        if (_keymap == null) return;
+        _keymap.Visible = !_keymapHidden;
+        var keys = new List<(string, string)>
+        {
+            ("Mouse", "look"), ("W A S D", "move"), ("Space / Shift", "up / down"), ("Ctrl", "faster"),
+            ("Double Space", _camera?.Walking == true ? "back to flying" : "walk (gravity)"),
+            ("Q or G (hold)", "toolbelt"), ("Tab", "prefabs"), ("1 - 9", "hotbar"),
+        };
+        switch (_tool)
+        {
+            case Tool.Place: keys.Add(("Left click", "place")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(("Right click", "stop placing")); break;
+            case Tool.Move: keys.Add(("Left (hold)", "drag")); keys.Add(("Wheel (drag)", "raise / lower")); keys.Add(("X / Y (hold)", "only along X / Y")); keys.Add(("Z (hold)", "only up / down")); break;
+            case Tool.Rotate: keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(("X / Y (hold)", "roll / pitch")); break;
+            case Tool.Scale: keys.Add(("Wheel", "bigger / smaller")); keys.Add(("X / Y / Z (hold)", "one side only")); break;
+            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt")); break;
+            default: keys.Add(("Left click", "select")); keys.Add(("Ctrl + click", "add to selection")); break;
+        }
+        keys.Add(("Right click", "select object"));
+        keys.Add(("Middle click", "take that prefab"));
+        keys.Add(("Ctrl+D / Del", "duplicate / delete"));
+        keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
+        keys.Add(("Alt (hold)", "mouse for panels"));
+        keys.Add(("Esc", "menu"));
+        _keymap.Show($"{(_tool == Tool.Place ? "Placing" : _tool.ToString())}   ·   snap {(_snap ? "on" : "off")}", keys);
+    }
+
+    // ---------------------------------------------------------------- history (dirt and objects)
+    /// <summary>Remember the state before a change. Steps of the same kind in quick succession (wheel notches, typing a number) merge.</summary>
+    void Remember(string op = null)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (op != null && op == _lastOp && now - _lastOpMs < 900) { _lastOpMs = now; return; }
+        _lastOp = op; _lastOpMs = now;
+        _undo.Add(Capture());
+        if (_undo.Count > 200) _undo.RemoveAt(0);
+        _redo.Clear();
+    }
+
+    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray());
+
+    bool UndoRedo(bool redo)
+    {
+        var from = redo ? _redo : _undo;
+        var to = redo ? _undo : _redo;
+        if (from.Count == 0) return false;
+        if (_moving) EndMove();
+        to.Add(Capture());
+        var s = from[^1]; from.RemoveAt(from.Count - 1);
+        _lastOp = null;
+        _objects.Objects.Clear();
+        _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        _objects.Rebuild();
+        _dirt.SetState(s.Areas, s.Spheres);
+        ObjectsChanged();
+        return true;
+    }
+
+    void ObjectsChanged()
+    {
+        _dirty = true;
+        UpdateSavedLabel();
+        UpdateDirtLabel();
+        UpdateProps();
+    }
+
+    // ---------------------------------------------------------------- input
+    /// <summary>Keys that must work even while a text field has focus or before the GUI sees them (wheel, Tab).</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (_escMenu.Visible || FinishOpen) return;
+        if (e is InputEventKey { Echo: false } k)
+        {
+            if (k.Keycode == Key.Tab && k.Pressed) { if (_menu.Visible) CloseMenu(); else OpenMenu(); GetViewport().SetInputAsHandled(); return; }
+            if (_menu.Visible)
+            {
+                if (k.Pressed && k.Keycode == Key.Escape) { CloseMenu(); GetViewport().SetInputAsHandled(); }
+                return;   // typing in the search box
+            }
+            if (k.Keycode is Key.Q or Key.G && !k.CtrlPressed)
+            {
+                if (k.Pressed && !_wheel.Visible) { _wheel.Open(); _camera.InputEnabled = false; }
+                else if (!k.Pressed && _wheel.Visible) CloseWheel(apply: true);
+                GetViewport().SetInputAsHandled();
+            }
+        }
+        else if (e is InputEventMouseMotion mm && _wheel.Visible)
+        {
+            _wheel.Feed(mm.Relative);
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    void OpenMenu() { _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
+    void CloseMenu() { _menu.Close(); _camera.InputEnabled = true; }
+
+    void CloseWheel(bool apply)
+    {
+        int pick = _wheel.Hovered;
+        _wheel.Visible = false;
+        _camera.InputEnabled = true;
+        if (!apply || pick < 0) return;
+        switch (WheelTools[pick])
+        {
+            case "Select": SetTool(Tool.Select); break;
+            case "Move": SetTool(Tool.Move); break;
+            case "Rotate": SetTool(Tool.Rotate); break;
+            case "Scale": SetTool(Tool.Scale); break;
+            case "Dirt": SetTool(Tool.Dirt); break;
+            case "Duplicate": Duplicate(); break;
+            case "Delete": DeleteSelection(); break;
+            case "Snap": _snap = !_snap; ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 15° steps" : "off")}"); UpdateKeymap(); break;
+        }
+    }
+
+    /// <summary>Tool keys and clicks (called from _UnhandledInput). True when handled.</summary>
+    bool HandleToolInput(InputEvent e)
+    {
+        if (ToolMenusOpen) return false;
+        if (e is InputEventKey { Pressed: true, Echo: false } k)
+        {
+            if (k.Keycode is >= Key.Key1 and <= Key.Key9 && !k.CtrlPressed)
+            {
+                int slot = (int)(k.Keycode - Key.Key1);
+                if (Prefabs.Get(_hotbar.Ids[slot] ?? "") is Prefab p) { Hold(p); _hotbar.Active = slot; _hotbar.Refresh(); }
+                return true;
+            }
+            if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
+            if (k.Keycode == Key.D && k.CtrlPressed) { Duplicate(); return true; }
+            if (k.Keycode is Key.Delete or Key.Backspace) { DeleteSelection(); return true; }
+        }
+        if (e is InputEventMouseButton mb)
+        {
+            var at = PointerPosition(mb.Position);
+            if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && WheelUsedByTool())
+            {
+                OnWheel(mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
+                return true;
+            }
+            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _moving) { EndMove(); return true; }
+            if (!mb.Pressed) return false;
+            switch (mb.ButtonIndex)
+            {
+                case MouseButton.Right:
+                    if (_tool == Tool.Place || _tool == Tool.Dirt) SetTool(Tool.Select);
+                    SelectAt(at, mb.CtrlPressed);
+                    return true;
+                case MouseButton.Middle:
+                    if (PickObject(at) is PlacedObject src && src.Prefab != null) Hold(src.Prefab, src);
+                    return true;
+                case MouseButton.Left:
+                    switch (_tool)
+                    {
+                        case Tool.Place: PlaceHeld(); return true;
+                        case Tool.Move: StartMove(at); return true;
+                        case Tool.Select: case Tool.Rotate: case Tool.Scale: SelectAt(at, mb.CtrlPressed); return true;
+                    }
+                    break;
+            }
+        }
+        return false;
+    }
+
+    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale || _moving;
+
+    void OnWheel(int dir)
+    {
+        bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
+        if (_moving) { _moveLift += dir * (_snap ? 25 : 10); return; }
+        if (_tool == Tool.Place && _template != null) { _template.Yaw = Mathf.PosMod(_template.Yaw + dir * AngleStep, 360); return; }
+        if (_objects.Selected.Count == 0) { ShowStatus("Select something first (right click)."); return; }
+        Remember(_tool == Tool.Rotate ? "rotate" : "scale");
+        foreach (var o in _objects.Selected)
+        {
+            if (_tool == Tool.Rotate)
+            {
+                float d = dir * AngleStep;
+                if (ax) o.Roll = Wrap(o.Roll + d); else if (ay) o.Pitch = Wrap(o.Pitch + d); else o.Yaw = Wrap(o.Yaw + d);
+            }
+            else if (o.Prefab?.Kind == PrefabKind.Mesh)
+            {
+                float f = dir > 0 ? 1.1f : 1 / 1.1f;
+                var s = o.Size;
+                if (ax) s.X *= f; else if (ay) s.Y *= f; else if (az) s.Z *= f; else s *= f;
+                o.Size = new Vector3(Mathf.Clamp(s.X, 5, 20000), Mathf.Clamp(s.Y, 5, 20000), Mathf.Clamp(s.Z, 5, 20000));
+            }
+            _objects.Refresh(o);
+        }
+        ObjectsChanged();
+    }
+
+    static float Wrap(float deg) => Mathf.PosMod(deg + 180, 360) - 180;
+
+    // ---------------------------------------------------------------- picking
+    Godot.Collections.Dictionary Ray(Vector2 screen, uint mask, Rid[] exclude = null)
+    {
+        var from = _camera.ProjectRayOrigin(screen);
+        var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000, mask);
+        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
+        return GetWorld3D().DirectSpaceState.IntersectRay(q);
+    }
+
+    PlacedObject PickObject(Vector2 screen)
+    {
+        var hit = Ray(screen, ObjectLayer.PickLayer);
+        return hit.Count > 0 ? _objects.ObjectOf(hit["rid"].AsRid()) : null;
+    }
+
+    /// <summary>Surface point under the crosshair (ground, dirt or objects) in Unreal uu, null when nothing is hit.</summary>
+    Vector3? SurfaceAt(Vector2 screen, Rid[] exclude = null)
+    {
+        var hit = Ray(screen, 1u | ObjectLayer.PickLayer, exclude);
+        if (hit.Count == 0) return null;
+        var p = hit["position"].AsVector3();
+        return new Vector3(p.X * 100, p.Z * 100, p.Y * 100);
+    }
+
+    Vector3 Snapped(Vector3 uu) => _snap ? new Vector3(Mathf.Snapped(uu.X, 50), Mathf.Snapped(uu.Y, 50), uu.Z) : uu;
+
+    void SelectAt(Vector2 screen, bool add)
+    {
+        var o = PickObject(screen);
+        var sel = add ? _objects.Selected.ToList() : new List<PlacedObject>();
+        if (o != null) { if (add && sel.Contains(o)) sel.Remove(o); else sel.Add(o); }
+        _objects.SetSelection(sel);
+        UpdateProps();
+    }
+
+    // ---------------------------------------------------------------- placing
+    void UpdateGhost()
+    {
+        if (_tool != Tool.Place || _template == null || ToolMenusOpen) { if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
+        var center = GetViewport().GetVisibleRect().Size / 2;
+        var at = Input.MouseMode == Input.MouseModeEnum.Captured ? center : GetViewport().GetMousePosition();
+        if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
+        _ghost = _template.Clone();
+        var pos = Snapped(hit);
+        pos.Z = hit.Z + _ghost.HalfHeightUu();
+        _ghost.Position = pos;
+        _objects.ShowGhost(_ghost, true);
+    }
+
+    void PlaceHeld()
+    {
+        if (_ghost == null) { ShowStatus("Aim at the ground to place it."); return; }
+        Remember();
+        var o = _ghost.Clone();
+        if (o.Prefab.Unique) _objects.Objects.RemoveAll(x => x.PrefabId == o.PrefabId);
+        _objects.Objects.Add(o);
+        _objects.Rebuild();
+        ShowStatus(o.Prefab.Unique ? $"{o.Prefab.Name} placed (there is only one)." : "");
+        ObjectsChanged();
+    }
+
+    // ---------------------------------------------------------------- moving
+    void StartMove(Vector2 screen)
+    {
+        var o = PickObject(screen);
+        if (o != null && !_objects.Selected.Contains(o)) _objects.SetSelection(new[] { o });
+        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object to move it."); return; }
+        Remember();
+        _moving = true;
+        _movePrimary = o ?? _objects.Selected.First();
+        _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position);
+        _moveLift = 0;
+        UpdateProps();
+    }
+
+    void UpdateMove()
+    {
+        if (!_moving) return;
+        var center = GetViewport().GetVisibleRect().Size / 2;
+        var at = Input.MouseMode == Input.MouseModeEnum.Captured ? center : GetViewport().GetMousePosition();
+        var start = _moveStart[_movePrimary];
+        var target = start;
+        bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
+        if (!az && SurfaceAt(at, _objects.BodiesOf(_objects.Selected)) is Vector3 hit)
+        {
+            target = Snapped(hit);
+            target.Z = hit.Z + _movePrimary.HalfHeightUu();
+        }
+        var delta = target - start;
+        if (ax) delta = new Vector3(delta.X, 0, 0);
+        else if (ay) delta = new Vector3(0, delta.Y, 0);
+        else if (az) delta = Vector3.Zero;
+        delta.Z += _moveLift;
+        foreach (var (o, p) in _moveStart)
+        {
+            o.Position = p + delta;
+            _objects.UpdateTransform(o);
+        }
+    }
+
+    void EndMove()
+    {
+        _moving = false;
+        _objects.Rebuild();   // colliders follow
+        ObjectsChanged();
+    }
+
+    // ---------------------------------------------------------------- duplicate / delete
+    void Duplicate()
+    {
+        if (_objects.Selected.Count == 0) { ShowStatus("Select something to duplicate (right click)."); return; }
+        if (_objects.Selected.Any(o => o.Prefab?.Unique == true)) { ShowStatus("The player start and the truck spawn exist only once."); return; }
+        Remember();
+        var copies = _objects.Selected.Select(o => { var c = o.Clone(); c.Position += new Vector3(100, 100, 0); return c; }).ToList();
+        _objects.Objects.AddRange(copies);
+        _objects.SetSelection(copies);
+        _objects.Rebuild();
+        SetTool(Tool.Move);
+        ShowStatus($"Duplicated {copies.Count} object(s). Hold left on one to move them.");
+        ObjectsChanged();
+    }
+
+    void DeleteSelection()
+    {
+        if (_objects.Selected.Count == 0) { ShowStatus("Nothing selected."); return; }
+        Remember();
+        int n = _objects.Selected.Count;
+        _objects.Objects.RemoveAll(o => _objects.Selected.Contains(o));
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        _objects.Rebuild();
+        ShowStatus($"Deleted {n} object(s). Ctrl+Z brings them back.");
+        ObjectsChanged();
+    }
+
+    // ---------------------------------------------------------------- properties panel
+    readonly Dictionary<string, SpinBox> _fields = new();
+
+    void UpdateProps()
+    {
+        if (_props == null) return;
+        foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
+        _fields.Clear();
+        var sel = _objects.Selected.ToList();
+        _props.Visible = sel.Count > 0 && _tool != Tool.Place && _tool != Tool.Dirt;
+        if (!_props.Visible) return;
+        var box = VBox(6);
+        _props.AddChild(box);
+        var o = sel[0];
+        box.AddChild(Lbl(sel.Count == 1 ? o.Prefab?.Name ?? o.PrefabId : $"{sel.Count} objects", "HeaderSmall"));
+        box.AddChild(Lbl("Hold Alt to edit with the mouse.", "Muted"));
+        if (sel.Count == 1)
+        {
+            Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
+            Row3(box, "Turn (°)", "r", new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
+            if (o.Prefab?.Kind == PrefabKind.Mesh)
+                Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05);
+        }
+        if (sel.All(x => x.Prefab?.Kind == PrefabKind.Mesh))
+        {
+            var mat = new OptionButton { FocusMode = Control.FocusModeEnum.None };
+            for (int i = 0; i < Prefabs.Materials.Length; i++) mat.AddItem(Prefabs.Materials[i].Name, i);
+            mat.Select(Array.FindIndex(Prefabs.Materials, m => m.Id == o.Material));
+            mat.ItemSelected += i => { Remember(); foreach (var x in sel) { x.Material = Prefabs.Materials[i].Id; _objects.Refresh(x); } ObjectsChanged(); };
+            var row = HBox(8); var l = Lbl("Material"); l.CustomMinimumSize = new Vector2(96, 0); row.AddChild(l); row.AddChild(mat);
+            box.AddChild(row);
+            var water = new CheckBox { Text = "Water flows around it", ButtonPressed = sel.All(x => x.BlocksWater), FocusMode = Control.FocusModeEnum.None };
+            water.Toggled += on => { Remember(); foreach (var x in sel) x.BlocksWater = on; ObjectsChanged(); };
+            box.AddChild(water);
+        }
+    }
+
+    void Row3(VBoxContainer box, string label, string key, Vector3 v, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")
+    {
+        var row = HBox(4);
+        var l = Lbl(label); l.CustomMinimumSize = new Vector2(96, 0);
+        row.AddChild(l);
+        var spins = new SpinBox[3];
+        string[] names = { a, b, c };
+        float[] vals = { v.X, v.Y, v.Z };
+        for (int i = 0; i < 3; i++)
+        {
+            var s = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = step, Value = vals[i], CustomMinimumSize = new Vector2(70, 0), TooltipText = names[i], SelectAllOnFocus = true };
+            s.GetLineEdit().AddThemeFontSizeOverride("font_size", 13);
+            spins[i] = s;
+            _fields[$"{key}{i}"] = s;
+            row.AddChild(s);
+        }
+        foreach (var s in spins)
+            s.ValueChanged += _ =>
+            {
+                Remember($"prop:{key}");
+                set(new Vector3((float)spins[0].Value, (float)spins[1].Value, (float)spins[2].Value));
+                foreach (var x in _objects.Selected.ToList()) _objects.Refresh(x);
+                _dirty = true; UpdateSavedLabel();
+            };
+        box.AddChild(row);
+    }
+
+    /// <summary>Keep the panel's numbers in step while a tool changes the object (no change events).</summary>
+    void SyncPropsNumbers()
+    {
+        if (_fields.Count == 0 || _objects.Selected.Count != 1) return;
+        var o = _objects.Selected.First();
+        void Set(string k, float v) { if (_fields.TryGetValue(k, out var s) && !s.GetLineEdit().HasFocus()) s.SetValueNoSignal(v); }
+        Set("p0", o.Position.X / 100); Set("p1", o.Position.Y / 100); Set("p2", o.Position.Z / 100);
+        Set("r0", o.Yaw); Set("r1", o.Pitch); Set("r2", o.Roll);
+        Set("s0", o.Size.X / 100); Set("s1", o.Size.Y / 100); Set("s2", o.Size.Z / 100);
+    }
+
+    /// <summary>Per frame: ghost, move drag, wheel speed, panel numbers.</summary>
+    void ProcessTools()
+    {
+        _camera.WheelChangesSpeed = !WheelUsedByTool();
+        UpdateGhost();
+        UpdateMove();
+        SyncPropsNumbers();
+    }
+}

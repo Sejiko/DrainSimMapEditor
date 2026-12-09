@@ -18,6 +18,15 @@ public partial class FlyCamera : Camera3D
     public bool HoldToLook;
     /// <summary>False while a menu is open: no looking or moving.</summary>
     public bool InputEnabled = true;
+    /// <summary>False while a tool uses the mouse wheel.</summary>
+    public bool WheelChangesSpeed = true;
+    /// <summary>Walk mode (double-tap Space): gravity and a player-sized body, to check jumps and gaps.</summary>
+    public bool Walking { get; private set; }
+    public System.Action WalkingChanged;
+    CharacterBody3D _body;
+    ulong _lastSpace;
+    Vector3 _walkStart;
+    const float EyeAboveCentre = 0.75f, WalkSpeed = 4.5f, RunSpeed = 7.5f, JumpSpeed = 5.5f, Gravity = 20f;
     float _yaw, _pitch;
     bool _rightHeld;
 
@@ -65,8 +74,14 @@ public partial class FlyCamera : Camera3D
                 _rightHeld = mb.Pressed;
                 Input.MouseMode = _rightHeld ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
             }
-            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) Speed *= 1.25f;
-            else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) Speed /= 1.25f;
+            else if (mb.Pressed && WheelChangesSpeed && mb.ButtonIndex == MouseButton.WheelUp) Speed *= 1.25f;
+            else if (mb.Pressed && WheelChangesSpeed && mb.ButtonIndex == MouseButton.WheelDown) Speed /= 1.25f;
+        }
+        else if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Space })
+        {
+            ulong now = Time.GetTicksMsec();
+            if (now - _lastSpace < 300) { SetWalking(!Walking); _lastSpace = 0; }
+            else _lastSpace = now;
         }
         else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && (!HoldToLook || _rightHeld))
         {
@@ -76,9 +91,51 @@ public partial class FlyCamera : Camera3D
         }
     }
 
+    public void SetWalking(bool on)
+    {
+        if (on == Walking) return;
+        Walking = on;
+        if (on)
+        {
+            _body = new CharacterBody3D { Name = "Walker", CollisionLayer = 0, CollisionMask = 1u | (1u << 1), FloorSnapLength = 0.3f };
+            _body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f } });
+            GetParent().AddChild(_body);
+            _body.GlobalPosition = GlobalPosition - new Vector3(0, EyeAboveCentre, 0);
+            _walkStart = _body.GlobalPosition;
+        }
+        else { _body?.QueueFree(); _body = null; }
+        WalkingChanged?.Invoke();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (!Walking || _body == null) return;
+        float dt = (float)delta;
+        var v = _body.Velocity;
+        var dir = Vector3.Zero;
+        if (InputEnabled)
+        {
+            var fwd = new Vector3(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
+            var right = new Vector3(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
+            if (Input.IsPhysicalKeyPressed(Key.W)) dir += fwd;
+            if (Input.IsPhysicalKeyPressed(Key.S)) dir -= fwd;
+            if (Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
+            if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
+            if (Input.IsPhysicalKeyPressed(Key.Space) && _body.IsOnFloor()) v.Y = JumpSpeed;
+        }
+        float speed = Input.IsKeyPressed(Key.Ctrl) ? RunSpeed : WalkSpeed;
+        dir = dir.Normalized() * speed;
+        v.X = dir.X; v.Z = dir.Z;
+        v.Y -= Gravity * dt;
+        _body.Velocity = v;
+        _body.MoveAndSlide();
+        if (_body.GlobalPosition.Y < -200) { _body.GlobalPosition = _walkStart; _body.Velocity = Vector3.Zero; }
+        GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
+    }
+
     public override void _Process(double delta)
     {
-        if (!InputEnabled) return;
+        if (!InputEnabled || Walking) return;
         // Ctrl = fly faster, like sprinting: only forward, up and down, so Ctrl+S/Z/D shortcuts never move the camera
         bool fast = Input.IsKeyPressed(Key.Ctrl);
         var dir = Vector3.Zero;

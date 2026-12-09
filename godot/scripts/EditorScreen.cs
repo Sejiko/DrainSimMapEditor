@@ -36,7 +36,6 @@ public partial class EditorScreen : Node3D
     FlyCamera _camera;
     CanvasLayer _ui;
     Control _hud, _escMenu;
-    CheckButton _dirtMode;
     Label _dirtLabel, _status, _saved;
     Vector2I? _dragStart;
     Crosshair _crosshair;
@@ -75,6 +74,7 @@ public partial class EditorScreen : Node3D
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();
+        BuildTools();
         BuildFinish();
 
         // the level
@@ -118,12 +118,19 @@ public partial class EditorScreen : Node3D
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (args.Contains("--finish")) OpenFinish();
-        if (args.Contains("--dirt-tool")) _dirtMode.ButtonPressed = true;
+        if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
         if (args.Contains("--photo")) StartPhoto();
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();
+        if (args.Contains("--test-tools")) TestToolsAndQuit();
+        if (args.Contains("--test-walk")) TestWalkAndQuit();
+        if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
+        if (args.Contains("--tab")) OpenMenu();
+        if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
+        { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(Tool.Rotate); }
+        if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
         if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
 
@@ -191,17 +198,19 @@ public partial class EditorScreen : Node3D
         box.AddChild(Lbl(BaseWorlds.Get(_project.BaseWorld).Name + (_project.IsTemporary ? "   ·   temporary level" : $"   ·   projects/{_project.Name}"), "Muted"));
 
         box.AddChild(new HSeparator());
-        box.AddChild(Lbl("DIGGABLE DIRT", "HeaderSmall"));
-        _dirtMode = new CheckButton { Text = "Place dirt (left-drag on the ground)", FocusMode = Control.FocusModeEnum.None };
-        box.AddChild(_dirtMode);
+        _toolLabel = Lbl("", "HeaderSmall");
+        box.AddChild(_toolLabel);
+        _toolHint = Lbl("", "Muted", wrap: true);
+        _toolHint.CustomMinimumSize = new Vector2(310, 0);
+        box.AddChild(_toolHint);
         var row = HBox();
-        var undo = Btn("Undo", () => _dirt.Undo());
+        var undo = Btn("Undo", () => UndoRedo(false));
         undo.TooltipText = "Ctrl+Z";
         row.AddChild(undo);
-        var redo = Btn("Redo", () => _dirt.Redo());
+        var redo = Btn("Redo", () => UndoRedo(true));
         redo.TooltipText = "Ctrl+Y or Ctrl+Shift+Z";
         row.AddChild(redo);
-        row.AddChild(Btn("Clear all", () => Confirm(_hud, "Clear dirt", "Remove all dirt areas and spheres?", "Clear", () => _dirt.Clear())));
+        row.AddChild(Btn("Clear dirt", () => Confirm(_hud, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear())));
         box.AddChild(row);
         _dirtLabel = Lbl("", "Muted", wrap: true);
         box.AddChild(_dirtLabel);
@@ -222,13 +231,6 @@ public partial class EditorScreen : Node3D
         finish.GrowHorizontal = Control.GrowDirection.Begin;
         _hud.AddChild(finish);
 
-        var help = new PanelContainer { ThemeTypeVariation = "Overlay" };
-        help.AnchorTop = help.AnchorBottom = 1;
-        help.OffsetLeft = 14; help.OffsetBottom = -14;
-        help.GrowVertical = Control.GrowDirection.Begin;
-        help.AddChild(Lbl((Settings.HoldRightToLook ? "Right mouse: look   ·   " : "Mouse: look   ·   Alt (hold): use the mouse on panels   ·   ")
-            + "W A S D: move   ·   Space / Shift: up / down   ·   Ctrl: faster   ·   Wheel: speed   ·   Ctrl+S: save   ·   Esc: menu", "Muted"));
-        _hud.AddChild(help);
 
         _crosshair = new Crosshair { MouseFilter = Control.MouseFilterEnum.Ignore };
         _crosshair.SetAnchorsPreset(Control.LayoutPreset.Center);
@@ -316,13 +318,15 @@ public partial class EditorScreen : Node3D
             {
                 bool redo = k.Keycode == Key.Y || k.ShiftPressed;
                 _dragStart = null; _dirt.ShowPreview(null);
-                if (!(redo ? _dirt.Redo() : _dirt.Undo())) ShowStatus(redo ? "Nothing to redo." : "Nothing to undo.");
+                if (!UndoRedo(redo)) ShowStatus(redo ? "Nothing to redo." : "Nothing to undo.");
                 else ShowStatus("");
                 GetViewport().SetInputAsHandled();
                 return;
             }
         }
-        if (_escMenu.Visible || FinishOpen || !_dirtMode.ButtonPressed) return;
+        if (_escMenu.Visible || FinishOpen) return;
+        if (HandleToolInput(e)) { GetViewport().SetInputAsHandled(); return; }
+        if (!DirtMode) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
         {
             var v = GroundVoxel(PointerPosition(mb.Position));
@@ -353,7 +357,7 @@ public partial class EditorScreen : Node3D
     void UpdateMouseMode()
     {
         if (!MouseLook || !DisplayServer.WindowIsFocused()) return;
-        bool free = _escMenu.Visible || _finish.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
+        bool free = _escMenu.Visible || _finish.Visible || _menu.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
         var want = free ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (Input.MouseMode != want) Input.MouseMode = want;
     }
@@ -366,7 +370,7 @@ public partial class EditorScreen : Node3D
         if (!MouseLook)
         {
             // classic mode: a "not allowed" mouse cursor over ground where dirt cannot go
-            bool no = _dirtMode.ButtonPressed && _dragStart == null && !_escMenu.Visible && !FinishOpen
+            bool no = DirtMode && _dragStart == null && !_escMenu.Visible && !FinishOpen
                       && !(GroundVoxel(GetViewport().GetMousePosition()) is Vector2I m && DirtAreas.Inside(m));
             Input.SetDefaultCursorShape(no ? Input.CursorShape.Forbidden : Input.CursorShape.Arrow);
             return;
@@ -376,7 +380,7 @@ public partial class EditorScreen : Node3D
         if (!captured) return;
         var center = GetViewport().GetVisibleRect().Size / 2;
         var v = GroundVoxel(center);
-        bool blocked = _dirtMode.ButtonPressed && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
+        bool blocked = DirtMode && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
         _crosshair.SetBlocked(blocked);
         if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
     }
@@ -399,6 +403,7 @@ public partial class EditorScreen : Node3D
     {
         UpdateMouseMode();
         UpdateCrosshair();
+        ProcessTools();
         _labelTick -= delta;
         if (_labelTick <= 0) { _labelTick = 5; UpdateSavedLabel(); }
         if (_project.IsTemporary || Settings.AutosaveMinutes <= 0) return;
@@ -422,6 +427,7 @@ public partial class EditorScreen : Node3D
     void CopyToProject()
     {
         _project.Areas.Clear(); _project.Areas.AddRange(_dirt.Areas);
+        _project.Objects.Clear(); _project.Objects.AddRange(_objects.Objects.Select(o => o.Clone()));
         _project.Spheres.Clear(); _project.Spheres.AddRange(_dirt.Spheres);
         var p = _camera.Position;
         _project.Camera = new[] { p.X, p.Y, p.Z, _camera.Yaw, _camera.Pitch };
@@ -517,7 +523,7 @@ public partial class EditorScreen : Node3D
         if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
         try
         {
-            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
+            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
@@ -562,7 +568,7 @@ public partial class EditorScreen : Node3D
     /// <summary>Test: with the mouse captured, press left at the crosshair, strafe sideways (D), release; print the new area.</summary>
     async void TestDirtDragAndQuit()
     {
-        _dirtMode.ButtonPressed = true;
+        SetTool(Tool.Dirt);
         for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GD.Print($"mouse mode {Input.MouseMode}, aiming at {GroundVoxel(GetViewport().GetVisibleRect().Size / 2)}");
         int before = _dirt.Areas.Count;
@@ -599,6 +605,68 @@ public partial class EditorScreen : Node3D
         await Key(Godot.Key.Y); GD.Print($"after Ctrl+Y: {_dirt.Areas.Count} areas");
         await Key(Godot.Key.Z, shift: true); GD.Print($"after Ctrl+Shift+Z: {_dirt.Areas.Count} areas, top {_dirt.SurfaceUu(0, 0):0.0}");
         GetTree().Quit();
+    }
+
+    /// <summary>Test: walk mode from the air lands on the ground at eye height; double Space switches back.</summary>
+    async void TestWalkAndQuit()
+    {
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        GD.Print($"start: camera y {_camera.Position.Y:0.00} m, ground {_dirt.SurfaceUu(DirtAreas.VoxelAt(_camera.Position).X, DirtAreas.VoxelAt(_camera.Position).Y) / 100:0.00} m");
+        _camera.SetWalking(true);
+        for (int i = 0; i < 240; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        GD.Print($"walking {_camera.Walking}: camera y {_camera.Position.Y:0.00} m (eye 1.65 m above the feet)");
+        _camera.SetWalking(false);
+        GD.Print($"walking {_camera.Walking}");
+        GetTree().Quit();
+    }
+
+    /// <summary>Test: the phase 2 tools through real input events, then an export.</summary>
+    async void TestToolsAndQuit()
+    {
+        async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        async System.Threading.Tasks.Task Key(Key k, bool ctrl = false)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true, CtrlPressed = ctrl });
+            Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+            await Frames(2);
+        }
+        async System.Threading.Tasks.Task Click(MouseButton b, bool pressed = true, bool release = true)
+        {
+            var c = GetViewport().GetVisibleRect().Size / 2;
+            if (pressed) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = b, Pressed = true, Position = c });
+            if (release) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = b, Pressed = false, Position = c });
+            await Frames(3);
+        }
+        string Desc(Objects.PlacedObject o) => $"{o.PrefabId} at ({o.Position.X:0},{o.Position.Y:0},{o.Position.Z:0}) yaw {o.Yaw:0} size ({o.Size.X:0},{o.Size.Y:0},{o.Size.Z:0})";
+        await Frames(10);
+        _objects.Objects.Clear(); _objects.Rebuild();
+        await Key(Godot.Key.Key1);
+        GD.Print($"1: tool {_tool}, holding {_template?.PrefabId}, ghost {(_ghost != null ? Desc(_ghost) : "none")}");
+        await Click(MouseButton.Left);
+        GD.Print($"placed: {_objects.Objects.Count} -> {Desc(_objects.Objects[0])}");
+        await Click(MouseButton.Right);
+        GD.Print($"right click: tool {_tool}, selected {_objects.Selected.Count}");
+        SetTool(Tool.Rotate);
+        await Click(MouseButton.WheelUp); await Click(MouseButton.WheelUp);
+        GD.Print($"rotate x2: {Desc(_objects.Objects[0])}");
+        SetTool(Tool.Scale);
+        await Click(MouseButton.WheelUp);
+        GD.Print($"scale: {Desc(_objects.Objects[0])}");
+        await Key(Godot.Key.D, ctrl: true);
+        GD.Print($"ctrl+d: {_objects.Objects.Count} objects, tool {_tool}, selected {_objects.Selected.Count}");
+        await Key(Godot.Key.Delete);
+        GD.Print($"del: {_objects.Objects.Count} objects");
+        await Key(Godot.Key.Z, ctrl: true);
+        GD.Print($"ctrl+z: {_objects.Objects.Count} objects");
+        await Key(Godot.Key.Y, ctrl: true);
+        GD.Print($"ctrl+y: {_objects.Objects.Count} objects");
+        await Key(Godot.Key.Key8);
+        await Click(MouseButton.Left);
+        await Key(Godot.Key.Key9);
+        await Click(MouseButton.Left);
+        GD.Print($"spawns: {string.Join(", ", _objects.Objects.Select(Desc))}");
+        if (App.Arg(_args, "--scenes") != null) ExportScene("tools_test", quit: true);
+        else GetTree().Quit();
     }
 
     /// <summary>Test: take the finish picture from the current view (as photo mode does) and quit.</summary>

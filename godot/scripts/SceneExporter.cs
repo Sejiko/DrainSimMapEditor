@@ -23,6 +23,8 @@ public class SceneExporter
 
     public int Level;
     public DirtAreas Dirt;
+    /// <summary>Placed objects: meshes become StaticMeshActors; a placed player start / truck spawn replaces the automatic one.</summary>
+    public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
     public Image Thumbnail;
 
     public string Export(string dir, string name)
@@ -163,16 +165,18 @@ public class SceneExporter
         loader["Level"] = Level; loader["Background"] = 0; loader["CustomLevel"] = "";
         loader["CustomLocation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0 };
 
-        // player start: on the first dirt area, else at the world centre
+        // player start: where the user placed it, else on the first dirt area, else at the world centre
         var ps = actors.First(a => Class(a).Contains("PlayerStart"));
+        var placedStart = Objects.FirstOrDefault(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.PlayerStart);
         double sx = 0, sy = 0;
-        if (Dirt.Areas.Count > 0)
+        if (placedStart != null) { sx = placedStart.Position.X; sy = placedStart.Position.Y; }
+        else if (Dirt.Areas.Count > 0)
         {
             var a = Dirt.Areas[0];
             sx = (a.X0 + a.X1 + 1) / 2.0 * GameUnits.Voxel; sy = (a.Y0 + a.Y1 + 1) / 2.0 * GameUnits.Voxel;
         }
         int cvx = (int)Math.Floor(sx / GameUnits.Voxel), cvy = (int)Math.Floor(sy / GameUnits.Voxel);
-        double groundTop = Dirt.SurfaceUu(cvx, cvy);   // the ground, or the top of the (stacked) dirt there
+        double groundTop = placedStart?.Position.Z ?? Dirt.SurfaceUu(cvx, cvy);   // placed feet, or the ground / (stacked) dirt top
         // The player spawns before the voxel terrain is built: on bare voxels it falls into the dirt and stands inside it
         // (found 2026-12-09). A small mesh pad at the dirt top exists at once and holds the player.
         double padTop = groundTop + 5;
@@ -183,7 +187,14 @@ public class SceneExporter
         // vehicle spawn: next to the player start on free ground (the template's fixed spot can end up inside dirt, and its
         // fixed height left the truck in the air), 20 uu above the ground like on the prototype's concrete slab
         var vl = actors.FirstOrDefault(a => Class(a).Contains("VehicleLoader"));
-        if (vl != null)
+        var placedTruck = Objects.FirstOrDefault(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.TruckSpawn);
+        if (vl != null && placedTruck != null)
+        {
+            var q = placedTruck.UnrealQuat();
+            vl["Transform"]!["translation"] = Vec(placedTruck.Position.X, placedTruck.Position.Y, placedTruck.Position.Z + 20);
+            vl["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+        }
+        else if (vl != null)
         {
             var (vx, vy) = FreeSpotNear(sx, sy);
             int gx = (int)Math.Floor(vx / GameUnits.Voxel), gy = (int)Math.Floor(vy / GameUnits.Voxel);
@@ -191,6 +202,9 @@ public class SceneExporter
         }
 
         actors.Add(MeasureArea(measureTemplate));
+        int n = 0;
+        foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh))
+            actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
         File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
     }
 
@@ -275,6 +289,18 @@ public class SceneExporter
         },
         ["AttachedActors"] = new JsonArray(),
     };
+
+    /// <summary>A placed mesh prefab as the game's StaticMeshActor (basic shapes are 100 uu with a centred pivot).</summary>
+    static JsonObject MeshActor(Objects.PlacedObject o, string name)
+    {
+        var p = o.Prefab;
+        var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, o.Size.X, o.Size.Y, o.Size.Z, DrainSimMapEditor.Objects.Prefabs.Material(o.Material).Path);
+        var q = o.UnrealQuat();
+        a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+        a["Tags"] = o.BlocksWater ? new JsonArray() : new JsonArray("FluxHide");
+        a["ComponentsTree"]!["StaticMesh"] = p.MeshPath;
+        return a;
+    }
 
     static JsonObject Vec(double x, double y, double z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };
     static string Class(JsonNode a) => a["Class"]?.GetValue<string>() ?? "";

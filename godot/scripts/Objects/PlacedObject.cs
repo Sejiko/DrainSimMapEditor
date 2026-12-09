@@ -1,0 +1,96 @@
+using System;
+using System.Text.Json.Nodes;
+using Godot;
+
+namespace DrainSimMapEditor.Objects;
+
+/// <summary>
+/// A prefab placed in the level, in Unreal terms: Position = actor location (uu; feet for the player start, ground point for
+/// the truck spawn, centre for meshes), rotation as Unreal's yaw/pitch/roll in degrees, Size in uu.
+/// </summary>
+public class PlacedObject
+{
+    public string PrefabId;
+    public Vector3 Position;      // Unreal uu
+    public float Yaw, Pitch, Roll; // degrees, Unreal FRotator
+    public Vector3 Size;          // uu along the object's own X (length), Y (width), Z (height)
+    public string Material;
+    public bool BlocksWater = true;
+
+    public Prefab Prefab => Prefabs.Get(PrefabId);
+
+    public static PlacedObject Create(Prefab p, Vector3 position) => new()
+    {
+        PrefabId = p.Id, Position = position, Size = p.Size, Material = p.Material, BlocksWater = p.BlocksWater,
+    };
+
+    public PlacedObject Clone() => (PlacedObject)MemberwiseClone();
+
+    // ---------------------------------------------------------------- rotation
+    /// <summary>The object's own axes in Unreal world space (Unreal's FRotationMatrix).</summary>
+    public (Vector3 X, Vector3 Y, Vector3 Z) UnrealAxes()
+    {
+        float p = Mathf.DegToRad(Pitch), y = Mathf.DegToRad(Yaw), r = Mathf.DegToRad(Roll);
+        float sp = Mathf.Sin(p), cp = Mathf.Cos(p), sy = Mathf.Sin(y), cy = Mathf.Cos(y), sr = Mathf.Sin(r), cr = Mathf.Cos(r);
+        var ax = new Vector3(cp * cy, cp * sy, sp);
+        var ay = new Vector3(sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp);
+        var az = new Vector3(-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp);
+        return (ax, ay, az);
+    }
+
+    static Vector3 ToGodot(Vector3 u) => new(u.X, u.Z, u.Y);
+
+    /// <summary>Godot transform with unit scale: local x = Unreal X (length), local y = Unreal Z (up), local z = Unreal Y (width).</summary>
+    public Transform3D GodotTransform()
+    {
+        var (ax, ay, az) = UnrealAxes();
+        var basis = new Basis(ToGodot(ax), ToGodot(az), ToGodot(ay));
+        return new Transform3D(basis, WorldCoords.FromUnreal(Position.X, Position.Y, Position.Z));
+    }
+
+    /// <summary>Size in Godot metres along the local axes (x = length, y = height, z = width).</summary>
+    public Vector3 GodotSize => new(Size.X / 100, Size.Z / 100, Size.Y / 100);
+
+    /// <summary>Unreal's FRotator -> FQuat.</summary>
+    public (double x, double y, double z, double w) UnrealQuat()
+    {
+        double d = Math.PI / 360;
+        double sp = Math.Sin(Pitch * d), cp = Math.Cos(Pitch * d), sy = Math.Sin(Yaw * d), cy = Math.Cos(Yaw * d);
+        double sr = Math.Sin(Roll * d), cr = Math.Cos(Roll * d);
+        return (cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+    }
+
+    /// <summary>How far the lowest point of a mesh lies below its centre (uu), for setting it on a surface.</summary>
+    public float HalfHeightUu()
+    {
+        var p = Prefab;
+        if (p == null || p.Kind != PrefabKind.Mesh) return 0;
+        var (ax, ay, az) = UnrealAxes();
+        return 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
+    }
+
+    // ---------------------------------------------------------------- level.json
+    public JsonObject ToJson() => new()
+    {
+        ["prefab"] = PrefabId,
+        ["pos"] = new JsonArray(Position.X, Position.Y, Position.Z),
+        ["rot"] = new JsonArray(Yaw, Pitch, Roll),
+        ["size"] = new JsonArray(Size.X, Size.Y, Size.Z),
+        ["material"] = Material,
+        ["blocks_water"] = BlocksWater,
+    };
+
+    public static PlacedObject FromJson(JsonNode n)
+    {
+        var pos = n["pos"].AsArray(); var rot = n["rot"].AsArray(); var size = n["size"].AsArray();
+        return new PlacedObject
+        {
+            PrefabId = (string)n["prefab"],
+            Position = new Vector3((float)pos[0], (float)pos[1], (float)pos[2]),
+            Yaw = (float)rot[0], Pitch = (float)rot[1], Roll = (float)rot[2],
+            Size = new Vector3((float)size[0], (float)size[1], (float)size[2]),
+            Material = (string)n["material"] ?? "concrete",
+            BlocksWater = (bool?)n["blocks_water"] ?? true,
+        };
+    }
+}

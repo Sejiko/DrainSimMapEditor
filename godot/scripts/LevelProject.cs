@@ -32,6 +32,7 @@ public class LevelProject
     public float[] Camera;
     public readonly List<DirtAreas.Area> Areas = new();
     public readonly List<DirtAreas.Sphere> Spheres = new();
+    public readonly List<Objects.PlacedObject> Objects = new();
 
     public string LevelPath => System.IO.Path.Combine(Folder, LevelFile);
     public string ThumbnailPath => System.IO.Path.Combine(Folder, ThumbnailFile);
@@ -117,6 +118,10 @@ public class LevelProject
                 foreach (var s in spheres)
                     p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"]));
         }
+        if (root["objects"] is JsonArray objs)
+            foreach (var o in objs)
+                try { p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)); }
+                catch (Exception e) { Godot.GD.PrintErr($"Skipping an object in {folder}: {e.Message}"); }
         return p;
     }
 
@@ -144,6 +149,7 @@ public class LevelProject
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },
+            ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).ToArray()),
         };
         if (LastExported.HasValue) root["last_exported"] = LastExported.Value.ToString("o", CultureInfo.InvariantCulture);
         if (Camera != null) root["camera"] = new JsonArray(Camera.Select(v => (JsonNode)v).ToArray());

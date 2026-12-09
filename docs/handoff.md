@@ -319,6 +319,28 @@ Product owner's test of phase 1, and what changed:
 - Found while testing: pictures included the map border. Editor-only helpers now sit on render layer 2
   (`DirtAreas.EditorOnlyLayer`) and the picture camera leaves that layer out.
 
+### Phase 2: editor basics (built 2026-12-09, waiting for the in-game test)
+- Prefabs (`Objects/Prefabs.cs`): wall, floor, block, ramp, pillar, pipe section, ball (the level editor's basic shapes
+  `/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cube|SM_Cylinder|SM_Sphere`, 100 uu, centred pivot), dirt area (selects the dirt
+  tool), player start, truck spawn (one each). Ten game materials (`MI_ConcreteStreet`, `MI_Cement`, `MI_Cubic*`, `MI_Rock01`, `MI_Soil`,
+  `MI_Grass_Smol`) drawn in a lookalike colour. Lookalike models per game object come in phase 3.
+- `Objects/PlacedObject.cs`: Unreal location (uu), yaw/pitch/roll, size; Unreal's FRotationMatrix for the Godot transform and
+  FRotator->FQuat for export. Saved as `objects` in level.json.
+- Export: meshes become StaticMeshActors (`Editor_<prefab>_<n>`, scale = size/100, no FluxHide unless "water flows around it" is off).
+  A placed player start sets the start and the spawn pad (feet height); a placed truck spawn sets the VehicleLoader (+20 uu, its yaw).
+- `EditorScreen.Tools.cs`: Tab menu (search; point + 1-9 assigns the hotbar, saved in settings), hotbar 1-9, ghost at the crosshair
+  (snap 0.5 m, sits on ground/dirt/objects), right click selects (Ctrl adds), middle click takes that prefab, toolbelt wheel on Q/G
+  (select, move, rotate, scale, dirt, duplicate, delete, snap), wheel turns/scales (X/Y/Z hold = axis), move = hold left and look,
+  Ctrl+D / Del, properties panel (position, turn, size, material, water), keymap top right (H), one undo history for dirt and objects.
+- Walk mode (`FlyCamera`): double Space; capsule 1.8 m, eye 1.65 m, 4.5 m/s (Ctrl 7.5), jump 5.5 m/s, gravity 20; the default dirt square
+  got a collider for it.
+- Tests: `--test-tools` (place, select, rotate, scale, duplicate, delete, undo/redo, spawns, export: wall exported with quaternion
+  z 0.866 w 0.5 for yaw 120), `--test-walk` (eye lands 1.65 m above the blank world's dirt), plus the earlier ones. Screenshot flags
+  `--hold <prefab>`, `--wheel`, `--tab`, `--select <i>`.
+- In-game test scene for the product owner: `phase2_build_test` in SaveScenes (blank world, two walls, floor, tilted ramp, pillar,
+  ball, dirt area, placed player start and truck spawn).
+- Known gaps: box multi-select, the selection outline is a blue glow, stairs and game objects (phase 3).
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.
