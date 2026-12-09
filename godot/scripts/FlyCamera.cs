@@ -26,9 +26,13 @@ public partial class FlyCamera : Camera3D
     CharacterBody3D _body;
     ulong _lastSpace;
     Vector3 _walkStart;
-    // Unreal's default character until the game's own values are measured: capsule radius 0.42 m, 1.92 m tall,
-    // eyes 0.64 m above the centre (1.6 m above the feet), jump 4.2 m/s with gravity 9.8 m/s2 = 0.9 m jump height.
-    const float Radius = 0.42f, Height = 1.92f, EyeAboveCentre = 0.64f, WalkSpeed = 4.5f, RunSpeed = 7.5f, JumpSpeed = 4.2f, Gravity = 9.8f;
+    bool _spaceHeld;
+    // Unreal's default character (capsule radius 0.42 m, 1.92 m tall, eyes 1.6 m above the feet, gravity 9.8 m/s2).
+    // Jump measured in game (product owner, 2026-12-10): a 0.75 m block can be jumped onto, 1.0 m not -> 0.85 m.
+    // Higher ledges (tested up to 1.5 m) are climbed: Space in front of a ledge up to ClimbMax pulls the player up.
+    const float Radius = 0.42f, Height = 1.92f, EyeAboveCentre = 0.64f, WalkSpeed = 4.5f, RunSpeed = 7.5f, Gravity = 9.8f;
+    const float JumpHeight = 0.85f, ClimbMax = 1.6f;
+    static readonly float JumpSpeed = Mathf.Sqrt(2 * Gravity * JumpHeight);
     float _yaw, _pitch;
     bool _rightHeld;
 
@@ -123,7 +127,14 @@ public partial class FlyCamera : Camera3D
             if (Input.IsPhysicalKeyPressed(Key.S)) dir -= fwd;
             if (Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
             if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
-            if (Input.IsPhysicalKeyPressed(Key.Space) && _body.IsOnFloor()) v.Y = JumpSpeed;
+            bool space = Input.IsPhysicalKeyPressed(Key.Space);
+            if (space && !_spaceHeld && (_body.IsOnFloor() || _body.IsOnWall()))   // once per key press
+            {
+                _spaceHeld = true;
+                if (TryClimb(fwd)) return;
+                if (_body.IsOnFloor()) v.Y = JumpSpeed;
+            }
+            if (!space) _spaceHeld = false;
         }
         float speed = Input.IsKeyPressed(Key.Shift) ? RunSpeed : WalkSpeed;   // walking: Shift runs
         dir = dir.Normalized() * speed;
@@ -133,6 +144,25 @@ public partial class FlyCamera : Camera3D
         _body.MoveAndSlide();
         if (_body.GlobalPosition.Y < -200) { _body.GlobalPosition = _walkStart; _body.Velocity = Vector3.Zero; }
         GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
+    }
+
+    /// <summary>Climb (like the game): a wall right in front whose top is at most ClimbMax above the feet and with room on top.</summary>
+    bool TryClimb(Vector3 fwd)
+    {
+        var space = _body.GetWorld3D().DirectSpaceState;
+        var feet = _body.GlobalPosition - new Vector3(0, Height / 2, 0);
+        var chest = feet + new Vector3(0, 0.5f, 0);
+        var wall = space.IntersectRay(PhysicsRayQueryParameters3D.Create(chest, chest + fwd * 0.9f, _body.CollisionMask, new Godot.Collections.Array<Rid> { _body.GetRid() }));
+        if (wall.Count == 0) return false;
+        var probe = feet + fwd * (0.9f + Radius) + new Vector3(0, ClimbMax + 0.05f, 0);
+        var top = space.IntersectRay(PhysicsRayQueryParameters3D.Create(probe, probe + Vector3.Down * (ClimbMax + 0.1f), _body.CollisionMask));
+        if (top.Count == 0) return false;
+        float h = top["position"].AsVector3().Y - feet.Y;
+        if (h < 0.3f || h > ClimbMax) return false;
+        _body.GlobalPosition = top["position"].AsVector3() + new Vector3(0, Height / 2 + 0.02f, 0);
+        _body.Velocity = Vector3.Zero;
+        GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
+        return true;
     }
 
     public override void _Process(double delta)

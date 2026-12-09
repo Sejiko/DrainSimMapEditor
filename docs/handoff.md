@@ -389,6 +389,18 @@ Product owner's test of phase 1, and what changed:
 - The player's capsule/jump and the vehicle area's size are blueprint data (unversioned), still unknown: the jump row and the
   ruler in `phase2_build_test` are for the product owner to measure.
 
+### In-game measurements (product owner, 2026-12-10)
+- Jump: the 0.75 m block can be jumped onto, 1.0 m not; 1.0-1.5 m work with the game's climb. Walk mode: jump height 0.85 m
+  (measured 0.82 m in `--test-climb`), Space in front of a ledge up to 1.6 m climbs onto it (1.25 m block: eye exactly 1.25 m higher;
+  2 m wall: no climb). Jump and climb fire once per key press.
+- Vehicle area in the game's editor: about 15 m long (twice the 7 m ruler plus one bar) and 6 m wide, along the van's long side
+  (Unreal Y), centred on the spawn point. `SceneExporter.VehicleAreaX/Y` = 600 x 1500 uu: drawn in the editor and kept free of dirt
+  when the editor places the truck itself (then with a straight rotation).
+- Drain grate size: not checked yet.
+- Note: weather must be selectable somewhere (see `docs/ui-spec.md`, Notes for later).
+- The product owner's own editor projects (`sda`, `slide_v2`, `waterslide`) were moved to the desktop trash on request and replaced with
+  the test levels `build_test` (phase 2 test), `test_run` and `water_slide`.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

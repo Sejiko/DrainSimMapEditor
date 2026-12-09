@@ -103,6 +103,9 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   Workshop; "don't show again", also under Help). Illustrated with text and our own icons, no game screenshots.
 
 ## Notes for later
+- **Weather must be selectable** (product owner, 2026-12-10): weather (and time of day) need a place in the editor, e.g. Level settings
+  or the Create level page. The scene's `BP_WeatherProxy` has WeatherPreset, RainParticles, ThunderLightning, WindIntensity, TimeOfDay,
+  exposure, saturation and water types.
 - **Invisible walls** (product owner, 2026-12-09): in game, some interactions hit invisible walls. Every invisible object in an
   exported level gets a visible outline in the editor; the product owner then tests what each one does in game.
 - Dirt placed on dirt stacks up (each area sits on what is under it). The map border is a blue wall fading upwards.

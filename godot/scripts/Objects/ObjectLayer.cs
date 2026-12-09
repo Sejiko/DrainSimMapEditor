@@ -231,7 +231,8 @@ public partial class ObjectLayer : Node3D
                     AlbedoColor = color with { A = 0.3f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 };
-                Part(new PlaneMesh { Size = new Vector2(9, 9) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
+                target = root;   // the vehicle area: 6 m (Unreal X) x 15 m (Unreal Y) centred on the spawn point, as the game's editor shows it
+                Part(new PlaneMesh { Size = new Vector2((float)(SceneExporter.VehicleAreaX / 100), (float)(SceneExporter.VehicleAreaY / 100)) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
                 target = shift;
                 break;
             }

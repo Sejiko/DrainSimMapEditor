@@ -126,6 +126,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-stack")) TestStackAndQuit();
         if (args.Contains("--test-tools")) TestToolsAndQuit();
         if (args.Contains("--test-walk")) TestWalkAndQuit();
+        if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
         if (args.Contains("--tab")) OpenMenu();
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
@@ -624,6 +625,36 @@ public partial class EditorScreen : Node3D
         GD.Print($"walking {_camera.Walking}: camera y {_camera.Position.Y:0.00} m (eye 1.65 m above the feet)");
         _camera.SetWalking(false);
         GD.Print($"walking {_camera.Walking}");
+        GetTree().Quit();
+    }
+
+    /// <summary>Test: jump height on flat ground, then climbing a 1.25 m block and failing at a 2 m wall (real key events).</summary>
+    async void TestClimbAndQuit()
+    {
+        async System.Threading.Tasks.Task Phys(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); }
+        void Key(Key k, bool down) => Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
+        float G = (float)(Formats.GameUnits.DefaultSurfaceZ);
+        _objects.Objects.Clear();
+        _objects.Objects.Add(new Objects.PlacedObject { PrefabId = "block", Position = new Vector3(300, 0, G + 62.5f), Size = new Vector3(100, 300, 125), Material = "white" });
+        _objects.Objects.Add(new Objects.PlacedObject { PrefabId = "block", Position = new Vector3(300, 600, G + 100), Size = new Vector3(100, 300, 200), Material = "white" });
+        _objects.Rebuild();
+        _camera.Set(WorldCoords.FromUnreal(0, 0, G + 160), WorldCoords.YawFromUnreal(0), 0);
+        _camera.SetWalking(true);
+        await Phys(90);
+        float floorEye = _camera.Position.Y, peak = floorEye;
+        Key(Godot.Key.Space, true); await Phys(2); Key(Godot.Key.Space, false);
+        for (int i = 0; i < 90; i++) { await Phys(1); peak = Mathf.Max(peak, _camera.Position.Y); }
+        GD.Print($"jump: {peak - floorEye:0.00} m");
+        Key(Godot.Key.W, true); await Phys(40); Key(Godot.Key.Space, true); await Phys(3); Key(Godot.Key.Space, false); Key(Godot.Key.W, false);
+        await Phys(30);
+        GD.Print($"climb 1.25 m block: eye {_camera.Position.Y - floorEye:0.00} m above the floor eye height");
+        _camera.SetWalking(false);
+        _camera.Set(WorldCoords.FromUnreal(0, 600, G + 160), WorldCoords.YawFromUnreal(0), 0);
+        _camera.SetWalking(true);
+        await Phys(60);
+        Key(Godot.Key.W, true); await Phys(40); Key(Godot.Key.Space, true); await Phys(3); Key(Godot.Key.Space, false); Key(Godot.Key.W, false);
+        await Phys(60);
+        GD.Print($"2 m wall: eye {_camera.Position.Y - floorEye:0.00} m above the floor eye height");
         GetTree().Quit();
     }
 

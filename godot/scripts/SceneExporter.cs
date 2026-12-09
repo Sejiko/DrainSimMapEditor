@@ -208,6 +208,7 @@ public class SceneExporter
             var (vx, vy) = FreeSpotNear(sx, sy);
             int gx = (int)Math.Floor(vx / GameUnits.Voxel), gy = (int)Math.Floor(vy / GameUnits.Voxel);
             vl["Transform"]!["translation"] = Vec(vx, vy, Dirt.GroundUu(gx, gy) + 20);
+            vl["Transform"]!["rotation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 1 };   // straight, so its area matches the kept-free one
         }
 
         actors.Add(MeasureArea(measureTemplate));
@@ -243,7 +244,9 @@ public class SceneExporter
     }
 
     const double SpawnPadSize = 240, SpawnPadThick = 30;
-    const double TruckHalfX = 450, TruckHalfY = 450;   // keep-free square for the truck and the items it brings (uu)
+    /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 6 x 15 m).</summary>
+    public const double VehicleAreaX = 600, VehicleAreaY = 1500;
+    const double TruckHalfX = VehicleAreaX / 2, TruckHalfY = VehicleAreaY / 2;   // kept free of dirt when the editor places the truck
 
     /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>
     (double, double) FreeSpotNear(double x, double y)
