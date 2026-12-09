@@ -17,7 +17,7 @@ namespace DrainSimMapEditor;
 public class LevelProject
 {
     public const int FormatVersion = 1;
-    public const string LevelFile = "level.json", ThumbnailFile = "thumbnail.jpg", BackupDir = "backups";
+    public const string LevelFile = "level.json", ThumbnailFile = "thumbnail.jpg", PreviewFile = "preview.jpg", BackupDir = "backups";
 
     public string Folder { get; private set; }
     public string Name => System.IO.Path.GetFileName(Folder);
@@ -33,6 +33,11 @@ public class LevelProject
 
     public string LevelPath => System.IO.Path.Combine(Folder, LevelFile);
     public string ThumbnailPath => System.IO.Path.Combine(Folder, ThumbnailFile);
+    /// <summary>The picture chosen in "Finish level" (1920 x 1080): exported as the scene's thumbnail.</summary>
+    public string PreviewPath => IsTemporary ? null : System.IO.Path.Combine(Folder, PreviewFile);
+    public bool HasPreview => !IsTemporary && File.Exists(PreviewPath);
+    /// <summary>For the level browser: the chosen picture, else the last editor view.</summary>
+    public string CardImagePath => HasPreview ? PreviewPath : ThumbnailPath;
 
     /// <summary>Folder name from a title: lower case letters, digits and underscores ("Water Slide!" -> "water_slide").</summary>
     public static string Slug(string title)
@@ -163,6 +168,7 @@ public class LevelProject
         copy.LastExported = null;
         Directory.CreateDirectory(copy.Folder);
         if (File.Exists(ThumbnailPath)) File.Copy(ThumbnailPath, copy.ThumbnailPath);
+        if (HasPreview) File.Copy(PreviewPath, copy.PreviewPath);
         copy.Save(0);
         return copy;
     }

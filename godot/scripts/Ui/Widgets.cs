@@ -63,13 +63,13 @@ public static class Widgets
         return b;
     }
 
-    /// <summary>Texture from a res:// or disk path (imported resource first, raw image file as fallback). Null if missing.</summary>
+    /// <summary>Texture from a res:// or disk path: the image file itself when it is there (an imported copy can be
+    /// stale when the project runs without the Godot editor), else the imported resource (exported builds). Null if missing.</summary>
     public static Texture2D LoadImage(string path)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        if (path.StartsWith("res://") && ResourceLoader.Exists(path))
-            return ResourceLoader.Load<Texture2D>(path);
-        if (!FileAccess.FileExists(path)) return null;
+        if (!FileAccess.FileExists(path))
+            return path.StartsWith("res://") && ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
         var bytes = FileAccess.GetFileAsBytes(path);
         var img = new Image();
         var err = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? img.LoadPngFromBuffer(bytes) : img.LoadJpgFromBuffer(bytes);

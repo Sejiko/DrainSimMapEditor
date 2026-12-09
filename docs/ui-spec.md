@@ -24,15 +24,18 @@ Importing scenes made in the game's editor is a later addition (phase 4): known 
 becomes one baked layer.
 
 ## Screens
-- **Start menu:** Create level, Edit level, Settings, Quit. Version and GitHub link in the footer.
+- **Start menu:** Create level, Edit level, Settings, Quit. Version and GitHub link in the footer. On the right,
+  "Continue": the three most recent levels with their pictures (one click opens them).
 - **Setup** (first launch, later via Settings):
-  DrainSim folder (auto-detected, checked), level editor folder (derived, can be changed), project folder,
+  DrainSim folder (auto-detected, checked), SaveScenes folder (where DrainSim's level editor keeps its maps; derived,
+  can be changed), project folder,
   autosave interval (off / 1 / 2 / 5 / 10 min) and number of backups, mouse sensitivity, invert Y, fly speed,
   field of view, UI scale. Later: warning when the game version changed since the format was last confirmed.
 - **Level browser** ("Edit level"): cards with thumbnail, title, base world, last edited. Open, duplicate,
   rename, delete (to the trash), open the projects folder.
-- **Create level:** title, optional description, base world chosen from large preview images (rendered in Godot).
-  Later: starting template (empty, or with player start and truck spawn).
+- **Create level:** title, optional description, base world chosen from cards: a render from inside the play area, a
+  small relief map with the play area outlined, "+ trees in game" where the game adds trees, and a "3D view" popup
+  (orbit and zoom a live view of the world). Later: starting template (empty, or with player start and truck spawn).
 
 ## In the editor
 | Key | Action |
@@ -78,10 +81,15 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   | Lights | point, spot, area |
 - **HUD:** crosshair with the tool icon, hotbar (9 slots), keymap top right (changes with the tool),
   properties panel for the selection (exact numbers), status bar (coordinates, tool, "saved 2 min ago", warnings).
-- **Esc menu:** resume, save, level settings, settings, help/keymap, export, exit to menu (asks to save).
-  Layout to follow Plasma's editor menu (screenshot from the product owner pending).
+- **Finish level** (one button, top right of the editor; product owner 2026-12-09): description, preview picture
+  (taken in the editor from an angle the user flies to, with a 16:9 frame and thirds grid, or an image file cropped
+  to 16:9), checks (required pieces placed, dirt, floating dirt, description, picture, scene name), then "Finish and
+  export" and the steps to publish from DrainSim's level editor, with "Copy description".
+- **Esc menu:** resume, save, quick export (test in game, no finishing steps), exit to menu (saves). Later: level
+  settings, settings, help/keymap. Layout to follow Plasma's editor menu (screenshot from the product owner pending).
+  Every action has one place: no button appears both in the HUD and in the Esc menu.
 - **Level settings:** title, description, weather and time of day (if the format allows), goals, thumbnail from the camera.
-- **Export:** checks first (player start, truck spawn on free ground, a goal area over water, floating or
+- **Export (inside Finish level):** checks first (player start, truck spawn on free ground, a goal area over water, floating or
   overhanging dirt, dirt above the height limit, objects out of bounds), asks before replacing a scene it did not
   write, writes to SaveScenes, then shows the publish tutorial (open the level editor, load, test, publish to the
   Workshop; "don't show again", also under Help). Illustrated with text and our own icons, no game screenshots.

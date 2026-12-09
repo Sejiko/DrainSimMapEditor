@@ -82,10 +82,34 @@ public partial class CreateScreen : Control
         var card = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Stop };
         var box = VBox(4);
         card.AddChild(box);
-        box.AddChild(Picture(LoadImage(BaseWorlds.PreviewPath(w.Level)), new Vector2(0, 150)));
+        var pic = new Control { CustomMinimumSize = new Vector2(0, 160), MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
+        pic.AddChild(Fill(Picture(LoadImage(BaseWorlds.PreviewPath(w.Level)), Vector2.Zero)));
+        if (LoadImage(BaseWorlds.MapPath(w.Level)) is Texture2D map)
+        {
+            var mapFrame = new PanelContainer { ThemeTypeVariation = "Overlay", MouseFilter = MouseFilterEnum.Ignore, TooltipText = "" };
+            mapFrame.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Background, UiTheme.Border, 4, 1, 2, 2));
+            mapFrame.AnchorLeft = mapFrame.AnchorRight = 1;
+            mapFrame.GrowHorizontal = GrowDirection.Begin;
+            mapFrame.OffsetRight = -8; mapFrame.OffsetTop = 8;
+            mapFrame.AddChild(Picture(map, new Vector2(64, 64)));
+            pic.AddChild(mapFrame);
+        }
+        if (w.HasTrees)
+        {
+            var badge = new PanelContainer { ThemeTypeVariation = "Overlay", Position = new Vector2(8, 8), MouseFilter = MouseFilterEnum.Ignore, TooltipText = "" };
+            badge.AddChild(Lbl("+ trees in game", "Muted"));
+            pic.AddChild(badge);
+        }
+        box.AddChild(pic);
+        var nameRow = HBox(6);
         var name = Lbl(w.Name);
         name.AddThemeFontSizeOverride("font_size", 17);
-        box.AddChild(name);
+        nameRow.AddChild(name);
+        nameRow.AddChild(Spacer());
+        var view = Btn("3D view", () => ShowWorld(w), "FlatButton");
+        view.TooltipText = "Look around this world in 3D";
+        nameRow.AddChild(view);
+        box.AddChild(nameRow);
         box.AddChild(Lbl(w.Note, "Muted", wrap: true));
         card.GuiInput += e =>
         {
@@ -100,6 +124,8 @@ public partial class CreateScreen : Control
         _cards.Add(card);
         return card;
     }
+
+    public void ShowWorld(BaseWorlds.Info w) => AddChild(new WorldPreview(w, () => SelectWorld(w.Level)));
 
     void SelectWorld(int level)
     {

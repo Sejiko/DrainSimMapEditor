@@ -1,0 +1,389 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DrainSimMapEditor.Formats;
+using DrainSimMapEditor.Ui;
+using Godot;
+using static DrainSimMapEditor.Ui.Widgets;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// "Finish level": description, preview picture (taken in the editor from an angle the user picks, or an image file),
+/// checks, then export and the steps to publish from DrainSim's level editor.
+/// </summary>
+public partial class EditorScreen
+{
+    enum Severity { Ok, Info, Warning, Error }
+    record Check(Severity Level, string Text);
+
+    Control _finish, _finishBody, _photo;
+    TextEdit _finishDescription;
+    TextureRect _finishPicture;
+    Label _finishPictureNote;
+    VBoxContainer _finishChecks;
+    Button _finishExport, _removePicture;
+
+    bool FinishOpen => (_finish?.Visible ?? false) || (_photo?.Visible ?? false);
+
+    void BuildFinish()
+    {
+        _finish = Fill(new Control { Visible = false, Theme = UiTheme.Shared });
+        _ui.AddChild(_finish);
+        _finish.AddChild(Fill(new ColorRect { Color = UiTheme.Background with { A = 0.7f } }));
+        var center = Fill(new CenterContainer());
+        _finish.AddChild(center);
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(880, 0) };
+        center.AddChild(panel);
+        _finishBody = VBox(8);
+        panel.AddChild(_finishBody);
+        BuildPhotoMode();
+    }
+
+    void OpenFinish()
+    {
+        if (_project.IsTemporary) return;
+        _escMenu.Visible = false;
+        _camera.StopLooking();
+        _camera.InputEnabled = false;
+        _dragStart = null; _dirt.ShowPreview(null);
+        ShowFinishForm();
+        _finish.Visible = true;
+    }
+
+    void CloseFinish()
+    {
+        _finish.Visible = false;
+        _camera.InputEnabled = true;
+    }
+
+    void ClearFinishBody()
+    {
+        foreach (var c in _finishBody.GetChildren()) { _finishBody.RemoveChild(c); c.QueueFree(); }
+    }
+
+    // ---------------------------------------------------------------- the form
+    void ShowFinishForm()
+    {
+        ClearFinishBody();
+        var b = _finishBody;
+        b.AddChild(Lbl("FINISH LEVEL", "HeaderSmall"));
+        var title = Lbl(_project.Title, "HeaderMedium");
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        b.AddChild(title);
+        b.AddChild(Lbl($"Scene name in DrainSim's level editor: {SceneName}   (rename the level in the level browser to change it)", "Muted"));
+
+        // description
+        b.AddChild(Gap(2));
+        b.AddChild(Lbl("Description", "HeaderSmall"));
+        _finishDescription = new TextEdit
+        {
+            Text = _project.Description,
+            PlaceholderText = "What should players do? Any tips? You can paste this into the Workshop page when you publish.",
+            CustomMinimumSize = new Vector2(0, 72),
+            WrapMode = TextEdit.LineWrappingMode.Boundary,
+        };
+        _finishDescription.TextChanged += () => { _project.Description = _finishDescription.Text; _dirty = true; RefreshChecks(); };
+        b.AddChild(_finishDescription);
+
+        // preview picture
+        b.AddChild(Gap(2));
+        b.AddChild(Lbl("Preview picture", "HeaderSmall"));
+        var row = HBox(16);
+        b.AddChild(row);
+        var frame = new PanelContainer { ThemeTypeVariation = "Card" };
+        _finishPicture = Picture(null, new Vector2(320, 180));
+        frame.AddChild(_finishPicture);
+        row.AddChild(frame);
+        var side = VBox(8);
+        side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(side);
+        _finishPictureNote = Lbl("", "Muted", wrap: true);
+        side.AddChild(_finishPictureNote);
+        side.AddChild(Btn("Take a picture in the editor", StartPhoto));
+        side.AddChild(Btn("Use an image file...", PickPictureFile));
+        _removePicture = Btn("Remove picture", RemovePicture, "FlatButton");
+        side.AddChild(_removePicture);
+        UpdatePicture();
+
+        // checks
+        b.AddChild(Gap(2));
+        b.AddChild(Lbl("Checks", "HeaderSmall"));
+        _finishChecks = VBox(4);
+        b.AddChild(_finishChecks);
+
+        // buttons
+        b.AddChild(Gap(4));
+        var buttons = HBox(12);
+        buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
+        buttons.AddChild(Spacer());
+        _finishExport = Btn("Finish and export", FinishAndExport, "AccentButton", 220);
+        buttons.AddChild(_finishExport);
+        b.AddChild(buttons);
+        RefreshChecks();
+    }
+
+    void UpdatePicture()
+    {
+        if (_finishPicture == null) return;   // the dialog was not built yet
+        bool has = _project.HasPreview;
+        _finishPicture.Texture = has ? LoadImage(_project.PreviewPath) : LoadImage(_project.ThumbnailPath);
+        _finishPicture.Modulate = has ? Colors.White : new Color(1, 1, 1, 0.45f);
+        _finishPictureNote.Text = has
+            ? "This picture is the level's thumbnail in DrainSim and in your level browser."
+            : "No picture chosen yet. Take one from an angle you like, or use your own image (it is cropped to 16:9).";
+        _removePicture.Visible = has;
+    }
+
+    void RemovePicture()
+    {
+        if (_project.HasPreview) File.Delete(_project.PreviewPath);
+        UpdatePicture();
+        RefreshChecks();
+    }
+
+    void PickPictureFile()
+    {
+        var d = new FileDialog
+        {
+            FileMode = FileDialog.FileModeEnum.OpenFile,
+            Access = FileDialog.AccessEnum.Filesystem,
+            Title = "Preview picture",
+            Filters = new[] { "*.png, *.jpg, *.jpeg, *.webp ; Images" },
+            UseNativeDialog = true,
+            Size = new Vector2I(900, 600),
+        };
+        d.FileSelected += path =>
+        {
+            d.QueueFree();
+            var img = Image.LoadFromFile(path);
+            if (img == null || img.IsEmpty()) { Info(_finish, "Preview picture", "This file could not be read as an image."); return; }
+            SavePreview(img);
+        };
+        d.Canceled += () => d.QueueFree();
+        _finish.AddChild(d);
+        d.PopupCentered();
+    }
+
+    /// <summary>Crop to 16:9 (centre), scale to 1920 x 1080 and store as the level's preview.jpg.</summary>
+    void SavePreview(Image img)
+    {
+        img.Convert(Image.Format.Rgb8);
+        int w = img.GetWidth(), h = img.GetHeight();
+        int cw = w, ch = w * 9 / 16;
+        if (ch > h) { ch = h; cw = h * 16 / 9; }
+        var cropped = img.GetRegion(new Rect2I((w - cw) / 2, (h - ch) / 2, cw, ch));
+        cropped.Resize(1920, 1080, Image.Interpolation.Lanczos);
+        cropped.SaveJpg(_project.PreviewPath, 0.9f);
+        UpdatePicture();
+        RefreshChecks();
+    }
+
+    // ---------------------------------------------------------------- checks
+    List<Check> RunChecks()
+    {
+        var list = new List<Check>();
+        string scenes = Settings.ScenesDir;
+        if (string.IsNullOrEmpty(scenes)) list.Add(new(Severity.Error, "No SaveScenes folder: set the DrainSim folder under Settings."));
+
+        if (_dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0)
+            list.Add(new(Severity.Warning, "No diggable dirt placed yet."));
+        else
+            list.Add(new(Severity.Ok, $"Diggable dirt: {_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)."));
+
+        int floating = _dirt.Spheres.Count(sp =>
+            sp.Z - sp.R > GameUnits.WorldZToVoxel(_dirt.GroundUu((int)Math.Floor(sp.X), (int)Math.Floor(sp.Y))) + 1.0);
+        if (floating > 0)
+            list.Add(new(Severity.Warning, $"{floating} dirt sphere(s) float above the ground. Dug from below, connected dirt above collapses (game rule)."));
+
+        list.Add(new(Severity.Ok, _dirt.Areas.Count > 0
+            ? "Player start: placed on the first dirt area when exporting."
+            : "Player start: placed in the middle of the map when exporting."));
+        list.Add(new(Severity.Ok, "Truck spawn: placed on free ground next to the player start when exporting."));
+        list.Add(new(Severity.Info, "Goal: none yet (goal areas come with the water tools). The level gets a hidden goal that is never met, so it never ends by itself."));
+
+        if (string.IsNullOrWhiteSpace(_project.Description))
+            list.Add(new(Severity.Warning, "No description yet."));
+        else
+            list.Add(new(Severity.Ok, "Description written."));
+        list.Add(_project.HasPreview
+            ? new(Severity.Ok, "Preview picture chosen.")
+            : new(Severity.Warning, "No preview picture: the current editor view is used."));
+
+        if (!string.IsNullOrEmpty(scenes) && File.Exists(Path.Combine(scenes, SceneName + ".json")) && _project.LastExported == null)
+            list.Add(new(Severity.Warning, $"DrainSim's level editor already has a scene \"{SceneName}\" this level did not write; it will be replaced."));
+        return list;
+    }
+
+    void RefreshChecks()
+    {
+        if (_finishChecks == null) return;
+        foreach (var c in _finishChecks.GetChildren()) c.QueueFree();
+        var checks = RunChecks();
+        foreach (var c in checks)
+        {
+            var (mark, color) = c.Level switch
+            {
+                Severity.Ok => ("✓", UiTheme.Ok),
+                Severity.Info => ("i", UiTheme.Accent),
+                Severity.Warning => ("!", UiTheme.Warning),
+                _ => ("✗", UiTheme.Error),
+            };
+            var row = HBox(10);
+            var m = Lbl(mark);
+            m.CustomMinimumSize = new Vector2(18, 0);
+            m.HorizontalAlignment = HorizontalAlignment.Center;
+            m.AddThemeColorOverride("font_color", color);
+            row.AddChild(m);
+            var t = Lbl(c.Text, wrap: true);
+            t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            if (c.Level == Severity.Info) t.AddThemeColorOverride("font_color", UiTheme.Muted);
+            row.AddChild(t);
+            _finishChecks.AddChild(row);
+        }
+        if (_finishExport != null)
+        {
+            bool blocked = checks.Any(c => c.Level == Severity.Error);
+            _finishExport.Disabled = blocked;
+            _finishExport.TooltipText = blocked ? "Fix the red items first." : "";
+        }
+    }
+
+    // ---------------------------------------------------------------- export and next steps
+    void FinishAndExport()
+    {
+        _finishExport.Disabled = true;
+        _finishExport.Text = "Exporting...";
+        ExportScene(SceneName, quit: false, ok =>
+        {
+            _finish.Visible = true;
+            if (ok) ShowFinishDone();
+            else { ShowFinishForm(); Info(_finish, "Export failed", _status.Text); }
+        });
+    }
+
+    void ShowFinishDone()
+    {
+        ClearFinishBody();
+        var b = _finishBody;
+        b.AddChild(Lbl("LEVEL FINISHED", "HeaderSmall"));
+        b.AddChild(Lbl($"{_project.Title} is in DrainSim's level editor", "HeaderMedium"));
+        var row = HBox(16);
+        b.AddChild(row);
+        var frame = new PanelContainer { ThemeTypeVariation = "Card" };
+        frame.AddChild(Picture(LoadImage(_project.HasPreview ? _project.PreviewPath : _project.ThumbnailPath), new Vector2(320, 180)));
+        row.AddChild(frame);
+        var steps = VBox(8);
+        steps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(steps);
+        steps.AddChild(Lbl("To publish it:", "HeaderSmall"));
+        string[] lines =
+        {
+            "1.  Start DrainSim and open the level editor.",
+            $"2.  Load the scene \"{SceneName}\".",
+            "3.  Play it once to check that everything works.",
+            "4.  Publish it to the Steam Workshop from the level editor.",
+        };
+        foreach (var l in lines) steps.AddChild(Lbl(l, wrap: true));
+        steps.AddChild(Lbl("Changed something later? Use Finish level again; it replaces the scene.", "Muted", wrap: true));
+
+        b.AddChild(Gap(4));
+        var buttons = HBox(12);
+        var copy = Btn("Copy description", () => DisplayServer.ClipboardSet(_project.Description ?? ""));
+        copy.Disabled = string.IsNullOrWhiteSpace(_project.Description);
+        buttons.AddChild(copy);
+        buttons.AddChild(Btn("Open SaveScenes folder", () => OS.ShellOpen(Settings.ScenesDir)));
+        buttons.AddChild(Spacer());
+        buttons.AddChild(Btn("Back to editor", CloseFinish, null, 160));
+        buttons.AddChild(Btn("Exit to menu", () => _ = ExitToMenu(), "AccentButton", 160));
+        b.AddChild(buttons);
+    }
+
+    // ---------------------------------------------------------------- photo mode
+    void BuildPhotoMode()
+    {
+        _photo = Fill(new Control { Visible = false, Theme = UiTheme.Shared, MouseFilter = Control.MouseFilterEnum.Ignore });
+        _ui.AddChild(_photo);
+        var frame = new PhotoFrame { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _photo.AddChild(Fill(frame));
+        var bar = new PanelContainer { ThemeTypeVariation = "Overlay" };
+        bar.AnchorLeft = bar.AnchorRight = 0.5f;
+        bar.AnchorTop = bar.AnchorBottom = 1;
+        bar.GrowHorizontal = Control.GrowDirection.Both;
+        bar.GrowVertical = Control.GrowDirection.Begin;
+        bar.OffsetBottom = -18;
+        var box = HBox(14);
+        bar.AddChild(box);
+        var hint = Lbl("Fly to the view you want:  right mouse look  ·  W A S D  ·  Space / Shift", "Muted");
+        hint.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        box.AddChild(hint);
+        box.AddChild(Btn("Cancel  (Esc)", EndPhoto, null, 140));
+        box.AddChild(Btn("Take picture  (Enter)", () => _ = TakePhoto(), "AccentButton", 200));
+        _photo.AddChild(bar);
+    }
+
+    void StartPhoto()
+    {
+        if (_project.IsTemporary) return;
+        _finish.Visible = false;
+        _escMenu.Visible = false;
+        _hud.Visible = false;
+        _photo.Visible = true;
+        _camera.InputEnabled = true;
+    }
+
+    void EndPhoto()
+    {
+        _photo.Visible = false;
+        _hud.Visible = true;
+        _camera.StopLooking();
+        _camera.InputEnabled = false;
+        _finish.Visible = true;
+    }
+
+    async System.Threading.Tasks.Task TakePhoto()
+    {
+        var img = await Capture(new Vector2I(1920, 1080));
+        SavePreview(img);
+        EndPhoto();
+    }
+
+    /// <summary>Esc/Enter while the finish dialog or photo mode is open. True when handled.</summary>
+    bool HandleFinishKeys(InputEventKey k)
+    {
+        if (_photo.Visible)
+        {
+            if (k.Keycode == Key.Escape) { EndPhoto(); return true; }
+            if (k.Keycode is Key.Enter or Key.KpEnter) { _ = TakePhoto(); return true; }
+            return false;
+        }
+        if (_finish.Visible && k.Keycode == Key.Escape) { CloseFinish(); return true; }
+        return false;
+    }
+}
+
+/// <summary>Thin rule-of-thirds lines over the part of the screen the 16:9 picture will show.</summary>
+public partial class PhotoFrame : Control
+{
+    public override void _Draw()
+    {
+        var size = Size;
+        float h = size.X * 9 / 16, top = (size.Y - h) / 2;
+        var r = new Rect2(0, top, size.X, h);
+        var dim = new Color(0, 0, 0, 0.45f);
+        if (top > 0) { DrawRect(new Rect2(0, 0, size.X, top), dim); DrawRect(new Rect2(0, top + h, size.X, top), dim); }
+        var line = new Color(1, 1, 1, 0.35f);
+        for (int i = 1; i < 3; i++)
+        {
+            DrawLine(new Vector2(r.Position.X + r.Size.X * i / 3, r.Position.Y), new Vector2(r.Position.X + r.Size.X * i / 3, r.End.Y), line, 1);
+            DrawLine(new Vector2(r.Position.X, r.Position.Y + r.Size.Y * i / 3), new Vector2(r.End.X, r.Position.Y + r.Size.Y * i / 3), line, 1);
+        }
+        DrawRect(r.Grow(-2), new Color(UiTheme.Accent, 0.8f), false, 3);
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationResized) QueueRedraw();
+    }
+}

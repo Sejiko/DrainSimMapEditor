@@ -3,8 +3,8 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Free camera: hold the right mouse button to look around, W/A/S/D to move, Q/E down/up, Shift faster,
-/// mouse wheel changes the speed. Field of view is horizontal like Unreal's, so views match the game.
+/// Free camera: hold the right mouse button to look around, W/A/S/D to move (key positions, so any layout works),
+/// Space/Shift up/down, Ctrl faster, mouse wheel changes the speed. Field of view is horizontal like Unreal's, so views match the game.
 /// </summary>
 public partial class FlyCamera : Camera3D
 {
@@ -65,16 +65,18 @@ public partial class FlyCamera : Camera3D
 
     public override void _Process(double delta)
     {
-        if (!InputEnabled || Input.IsKeyPressed(Key.Ctrl)) return;
+        if (!InputEnabled) return;
+        // Ctrl = fly faster, like sprinting: only forward, up and down, so Ctrl+S/Z/D shortcuts never move the camera
+        bool fast = Input.IsKeyPressed(Key.Ctrl);
         var dir = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W)) dir -= Transform.Basis.Z;
-        if (Input.IsKeyPressed(Key.S)) dir += Transform.Basis.Z;
-        if (Input.IsKeyPressed(Key.A)) dir -= Transform.Basis.X;
-        if (Input.IsKeyPressed(Key.D)) dir += Transform.Basis.X;
-        if (Input.IsKeyPressed(Key.E)) dir += Vector3.Up;
-        if (Input.IsKeyPressed(Key.Q)) dir -= Vector3.Up;
+        if (Input.IsPhysicalKeyPressed(Key.W)) dir -= Transform.Basis.Z;
+        if (!fast && Input.IsPhysicalKeyPressed(Key.S)) dir += Transform.Basis.Z;
+        if (!fast && Input.IsPhysicalKeyPressed(Key.A)) dir -= Transform.Basis.X;
+        if (!fast && Input.IsPhysicalKeyPressed(Key.D)) dir += Transform.Basis.X;
+        if (Input.IsPhysicalKeyPressed(Key.Space)) dir += Vector3.Up;
+        if (Input.IsPhysicalKeyPressed(Key.Shift)) dir -= Vector3.Up;
         if (dir == Vector3.Zero) return;
-        float s = Speed * (Input.IsKeyPressed(Key.Shift) ? 4f : 1f);
+        float s = Speed * (fast ? 4f : 1f);
         Position += dir.Normalized() * s * (float)delta;
     }
 }

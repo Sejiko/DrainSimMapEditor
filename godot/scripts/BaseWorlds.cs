@@ -3,7 +3,11 @@ namespace DrainSimMapEditor;
 /// <summary>The level editor's base worlds (BP_EditorStreamLevelLoader "Level"), with names and short notes for the menus.</summary>
 public static class BaseWorlds
 {
-    public record Info(int Level, string Name, string Note);
+    public record Info(int Level, string Name, string Note)
+    {
+        /// <summary>The game draws trees around this world; the editor does not draw them yet.</summary>
+        public bool HasTrees => Level is 3 or 7;
+    }
 
     public static readonly Info[] All =
     {
@@ -21,4 +25,7 @@ public static class BaseWorlds
 
     /// <summary>Preview image rendered by the editor itself (see docs/handoff.md).</summary>
     public static string PreviewPath(int level) => $"res://data/previews/level{level}.jpg";
+
+    /// <summary>Relief map from the height data, play area outlined (none for the blank world).</summary>
+    public static string MapPath(int level) => level > 0 ? $"res://data/previews/level{level}_map.png" : null;
 }

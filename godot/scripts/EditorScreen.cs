@@ -70,6 +70,7 @@ public partial class EditorScreen : Node3D
         AddChild(_camera);
         BuildHud();
         BuildEscMenu();
+        BuildFinish();
 
         // the level
         var args = _args;
@@ -111,12 +112,20 @@ public partial class EditorScreen : Node3D
         else if (args.Contains("--export-barns")) ExportBarns(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
+        if (args.Contains("--finish")) OpenFinish();
+        if (args.Contains("--photo")) StartPhoto();
+        if (args.Contains("--take-photo")) TakePhotoAndQuit();
+        if (args.Contains("--test-fly")) TestFlyAndQuit();
+        if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
 
     public override void _ExitTree() => GetTree().AutoAcceptQuit = true;
 
     // ---------------------------------------------------------------- scene
-    void BuildEnvironment()
+    void BuildEnvironment() => AddSkyAndSun(this);
+
+    /// <summary>The editor's sky, fog and sun (also used by the 3D base-world preview).</summary>
+    public static void AddSkyAndSun(Node parent)
     {
         var sky = new ProceduralSkyMaterial
         {
@@ -139,10 +148,10 @@ public partial class EditorScreen : Node3D
             FogSkyAffect = 0.15f,
             FogAerialPerspective = 0.4f,
         };
-        AddChild(new WorldEnvironment { Environment = env });
+        parent.AddChild(new WorldEnvironment { Environment = env });
 
         var sun = new DirectionalLight3D { Name = "Sun", LightEnergy = 1.2f, ShadowEnabled = true, DirectionalShadowMaxDistance = 600 };
-        AddChild(sun);
+        parent.AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, -30, 0);
     }
 
@@ -181,28 +190,33 @@ public partial class EditorScreen : Node3D
         box.AddChild(_dirtLabel);
 
         box.AddChild(new HSeparator());
-        var saveRow = HBox();
-        var save = Btn("Save", () => _ = SaveProject(), null, 90);
-        save.Disabled = _project.IsTemporary;
-        saveRow.AddChild(save);
         _saved = Lbl("", "Muted");
-        _saved.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        saveRow.AddChild(_saved);
-        box.AddChild(saveRow);
-
-        box.AddChild(Btn("Export to level editor", () => ExportScene(SceneName, quit: false), "AccentButton"));
-        if (Settings.GameValid && System.IO.Directory.Exists(Settings.Game.BarnsDir))
-            box.AddChild(Btn("Export to Barns test map (dev)", () => ExportBarns(quit: false), "FlatButton"));
+        box.AddChild(_saved);
         _status = Lbl("", "Muted", wrap: true);
         _status.CustomMinimumSize = new Vector2(310, 0);
+        _status.Visible = false;
         box.AddChild(_status);
+
+        // the one place to finish the level (top right)
+        var finish = Btn("Finish level", OpenFinish, "AccentButton", 180);
+        finish.Disabled = _project.IsTemporary;
+        finish.AnchorLeft = finish.AnchorRight = 1;
+        finish.OffsetRight = -14; finish.OffsetTop = 14;
+        finish.GrowHorizontal = Control.GrowDirection.Begin;
+        _hud.AddChild(finish);
 
         var help = new PanelContainer { ThemeTypeVariation = "Overlay" };
         help.AnchorTop = help.AnchorBottom = 1;
         help.OffsetLeft = 14; help.OffsetBottom = -14;
         help.GrowVertical = Control.GrowDirection.Begin;
-        help.AddChild(Lbl("Right mouse: look   ·   W A S D: move   ·   Q / E: down / up   ·   Shift: fast   ·   Wheel: speed   ·   Ctrl+S: save   ·   Esc: menu", "Muted"));
+        help.AddChild(Lbl("Right mouse: look   ·   W A S D: move   ·   Space / Shift: up / down   ·   Ctrl: faster   ·   Wheel: speed   ·   Ctrl+S: save   ·   Esc: menu", "Muted"));
         _hud.AddChild(help);
+    }
+
+    void ShowStatus(string text)
+    {
+        _status.Text = text;
+        _status.Visible = text.Length > 0;
     }
 
     string SceneName => _project.IsTemporary ? "editor_map" : _project.Name;
@@ -241,10 +255,14 @@ public partial class EditorScreen : Node3D
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
-        box.AddChild(Btn("Export to level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); }));
+        var quick = Btn("Quick export (test in game)", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
+        quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps.";
+        box.AddChild(quick);
+        if (Settings.GameValid && System.IO.Directory.Exists(Settings.Game.BarnsDir))
+            box.AddChild(Btn("Export to Barns test map (dev)", () => { ToggleEscMenu(false); ExportBarns(quit: false); }, "FlatButton"));
         box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
         box.AddChild(Gap(4));
-        box.AddChild(Lbl("More here later: level settings, help, keymap.", "Muted"));
+        box.AddChild(Lbl("Finish level is at the top right.", "Muted"));
     }
 
     void ToggleEscMenu(bool show)
@@ -265,10 +283,11 @@ public partial class EditorScreen : Node3D
     {
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
+            if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
         }
-        if (_escMenu.Visible || !_dirtMode.ButtonPressed) return;
+        if (_escMenu.Visible || FinishOpen || !_dirtMode.ButtonPressed) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
         {
             var v = GroundVoxel(mb.Position);
@@ -343,11 +362,11 @@ public partial class EditorScreen : Node3D
             _lastSave = DateTime.Now;
             var thumb = await Capture(new Vector2I(640, 360));
             thumb.SaveJpg(_project.ThumbnailPath, 0.85f);
-            if (!autosave) _status.Text = "";
+            if (!autosave) ShowStatus("");
         }
         catch (Exception err)
         {
-            _status.Text = "Saving failed: " + err.Message;
+            ShowStatus("Saving failed: " + err.Message);
             GD.PrintErr(err.ToString());
         }
         finally { _busy = false; UpdateSavedLabel(); }
@@ -370,25 +389,27 @@ public partial class EditorScreen : Node3D
 
     // ---------------------------------------------------------------- export
     /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
-    void ExportScene(string name, bool quit)
+    void ExportScene(string name, bool quit, Action<bool> done = null)
     {
         string dir = Settings.ScenesDir;
         if (string.IsNullOrEmpty(dir))
         {
             Fail("Set the DrainSim folder in Settings first.", quit);
+            done?.Invoke(false);
             return;
         }
         if (string.IsNullOrEmpty(name) || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
         {
             Fail("Choose a scene name without special characters.", quit);
+            done?.Invoke(false);
             return;
         }
         string hint = $"In DrainSim: Level editor > Load > \"{name}\".";
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
-        if (!quit && exists && _project.LastExported == null)
+        if (!quit && done == null && exists && _project.LastExported == null)   // "Finish level" lists this in its checks instead
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
-                () => _ = Export(dir, name, hint, quit, markExported: true));
-        else _ = Export(dir, name, hint, quit, markExported: true);
+                () => _ = Export(dir, name, hint, quit, markExported: true, done));
+        else _ = Export(dir, name, hint, quit, markExported: true, done);
     }
 
     void ExportBarns(bool quit)
@@ -401,22 +422,24 @@ public partial class EditorScreen : Node3D
 
     void Fail(string msg, bool quit)
     {
-        _status.Text = msg;
+        ShowStatus(msg);
         _status.AddThemeColorOverride("font_color", UiTheme.Error);
         if (quit) { GD.PrintErr(msg); GetTree().Quit(1); }
     }
 
-    async Task Export(string dir, string name, string hint, bool quit, bool markExported)
+    async Task Export(string dir, string name, string hint, bool quit, bool markExported, Action<bool> done = null)
     {
-        if (_busy) return;
-        _status.Text = "Exporting...";
+        if (_busy) { done?.Invoke(false); return; }
+        bool ok = false;
+        ShowStatus("Exporting...");
         _status.AddThemeColorOverride("font_color", UiTheme.Muted);
-        Image thumb = await Capture(new Vector2I(1920, 1080));
+        // the picture chosen in "Finish level", else the current view
+        Image thumb = _project.HasPreview ? Image.LoadFromFile(_project.PreviewPath) : await Capture(new Vector2I(1920, 1080));
         try
         {
             var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
             string msg = ex.Export(dir, name);
-            _status.Text = $"Exported {msg}.\n{hint}";
+            ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
             GD.Print(_status.Text);
             if (markExported && !_project.IsTemporary)
@@ -424,16 +447,68 @@ public partial class EditorScreen : Node3D
                 _project.LastExported = DateTime.Now;
                 await SaveProject();
             }
+            ok = true;
         }
         catch (Exception err)
         {
             Fail("Export failed: " + err.Message, false);
             GD.PrintErr(err.ToString());
         }
+        done?.Invoke(ok);
         if (quit) GetTree().Quit();
     }
 
     // ---------------------------------------------------------------- command line helpers
+    /// <summary>Test: hold Space, Shift, then Ctrl+S through the real input path and report how the camera moved.</summary>
+    async void TestFlyAndQuit()
+    {
+        async System.Threading.Tasks.Task<Vector3> Hold(params Key[] keys)
+        {
+            var start = _camera.Position;
+            foreach (var k in keys) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true, CtrlPressed = keys.Contains(Key.Ctrl) });
+            for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            foreach (var k in keys) Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            return _camera.Position - start;
+        }
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GD.Print($"space: {await Hold(Key.Space)}");
+        GD.Print($"shift: {await Hold(Key.Shift)}");
+        GD.Print($"ctrl+s: {await Hold(Key.Ctrl, Key.S)}");
+        GD.Print($"ctrl+w: {await Hold(Key.Ctrl, Key.W)}");
+        GetTree().Quit();
+    }
+
+    /// <summary>Test: take the finish picture from the current view (as photo mode does) and quit.</summary>
+    async void TakePhotoAndQuit()
+    {
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        StartPhoto();
+        await TakePhoto();
+        GD.Print($"preview saved: {_project.HasPreview}");
+        GetTree().Quit();
+    }
+
+    /// <summary>Test: for a grid of screen points, where does a click land, and where does the placed dirt show on screen?</summary>
+    async void ProbeDirtAndQuit()
+    {
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        var size = GetViewport().GetVisibleRect().Size;
+        GD.Print($"viewport {size}, window {DisplayServer.WindowGetSize()}, scale factor {GetTree().Root.ContentScaleFactor}");
+        foreach (float fx in new[] { 0.3f, 0.5f, 0.7f })
+        foreach (float fy in new[] { 0.6f, 0.75f, 0.9f })
+        {
+            var p = new Vector2(size.X * fx, size.Y * fy);
+            if (GroundVoxel(p) is not Vector2I v) { GD.Print($"{p}: no hit"); continue; }
+            var area = DirtAreas.MakeArea(v, v);
+            double top = _dirt.DirtTopUu(v.X, v.Y, area);
+            var world = new Vector3((v.X + 0.5f) * 0.3f, (float)(top / 100), (v.Y + 0.5f) * 0.3f);
+            var back = _camera.UnprojectPosition(world);
+            GD.Print($"click {p.X:0},{p.Y:0} -> voxel {v} -> dirt drawn at screen {back.X:0},{back.Y:0}  (off by {(back - p).Length():0.0} px)");
+        }
+        GetTree().Quit();
+    }
+
     async void TakeShotAndQuit(string path, string size)
     {
         if (size != null)

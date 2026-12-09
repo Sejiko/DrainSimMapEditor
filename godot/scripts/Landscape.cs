@@ -122,7 +122,7 @@ public partial class Landscape : Node3D
         var cs = new CollisionShape3D { Shape = shape };
         // HeightMapShape3D is centred on its node with 1 m cells: scale to the grid spacing and move to the grid centre
         cs.Scale = new Vector3(step, 1, step);
-        cs.Position = verts[0] + new Vector3((w - 1) * step / 2, 0, (h - 1) * step / 2) with { Y = 0 };
+        cs.Position = (verts[0] + new Vector3((w - 1) * step / 2, 0, (h - 1) * step / 2)) with { Y = 0 };   // parentheses: "with" binds tighter than "+"
         _body.AddChild(cs);
         AddChild(_body);
     }

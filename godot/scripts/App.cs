@@ -60,7 +60,10 @@ public partial class App : Node
             {
                 case "setup": ShowSetup(); break;
                 case "browser": ShowBrowser(); break;
-                case "create": ShowCreate(); break;
+                case "create":
+                    ShowCreate();
+                    if (int.TryParse(Arg(args, "--preview-world"), out int pw)) ((CreateScreen)_screen).ShowWorld(BaseWorlds.Get(pw));
+                    break;
                 case "start": ShowStart(); break;
                 default:
                     if (Settings.Complete || Settings.ProjectsDirRunOverride != null) ShowStart(); else ShowSetup(firstRun: true);

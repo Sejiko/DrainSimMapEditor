@@ -47,7 +47,7 @@ public partial class SetupScreen : Control
         var folders = Section(col, "Folders");
         _game = FolderRow(folders, "DrainSim folder", _s.GameDir, ".../steamapps/common/DrainSim", out _gameStatus,
             d => { _game.Text = d; Validate(); }, ("Detect", () => { _game.Text = GamePaths.Detect() ?? _game.Text; Validate(); }));
-        _scenes = FolderRow(folders, "Level editor folder", _s.ScenesDirOverride, "", out _scenesStatus,
+        _scenes = FolderRow(folders, "SaveScenes folder", _s.ScenesDirOverride, "", out _scenesStatus,
             d => { _scenes.Text = d; Validate(); }, ("Default", () => { _scenes.Text = ""; Validate(); }));
         _projects = FolderRow(folders, "Project folder", _s.ProjectsDir, AppSettings.DefaultProjectsDir(), out _projectsStatus,
             d => { _projects.Text = d; Validate(); }, null);
@@ -163,9 +163,9 @@ public partial class SetupScreen : Control
         else if (Directory.Exists(scenes))
         {
             int n = Directory.GetFiles(scenes, "*.json").Count(f => !Path.GetFileName(f).StartsWith("00_Editor_Temp"));
-            SetStatus(_scenesStatus, $"✓  {n} scene(s) in the level editor" + (_s.ScenesDirOverride.Length == 0 ? " (default folder)" : ""), UiTheme.Ok);
+            SetStatus(_scenesStatus, $"✓  {n} map(s). DrainSim's level editor loads its maps from here; exports go here.", UiTheme.Ok);
         }
-        else SetStatus(_scenesStatus, "Not there yet. It is created on the first export (or open the game's level editor once).", UiTheme.Warning);
+        else SetStatus(_scenesStatus, "Not there yet. DrainSim creates it when you save a map in its level editor once; the first export creates it too.", UiTheme.Warning);
 
         if (_s.ProjectsDir.Length == 0) SetStatus(_projectsStatus, "Choose where your levels are kept.", UiTheme.Warning);
         else if (Directory.Exists(_s.ProjectsDir))

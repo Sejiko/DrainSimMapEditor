@@ -251,6 +251,25 @@ Target and decisions: `docs/ui-spec.md`. Phase 1 = the frame around the editor:
 - Old test scenes 04-14 and 16-34 were deleted from SaveScenes (user's request). Kept: `00_reload`, `02_construction_site`,
   `03_feature_test`, `15_debug_Voxel_dirt`.
 
+### Phase 1 feedback round (2026-12-09)
+Product owner's test of phase 1, and what changed:
+- "Level editor folder" is now "SaveScenes folder" with a one-line explanation.
+- Create level cards: `data/previews/level<n>.jpg` = render from inside the play area (`--cam -12000,-12000,<ground+2200>,45,-7`,
+  level 0 from outside), `level<n>_map.png` = relief map from the heights with the play area outlined, drawn as an overlay.
+  Made by `python/make_preview_cards.py` in the dev folder. "+ trees in game" badge on 3/7. "3D view" opens `Ui/WorldPreview.cs`
+  (own World3D in a SubViewport, orbit/zoom, play area frame).
+- **Bug: dirt placed away from the cursor.** The landscape collider sat one corner height (31.4 m) below the drawn terrain:
+  `a + b with { Y = 0 }` applies `with` to `b` only. Fixed with parentheses in `Landscape.cs`. Probe test
+  `--open <level> --probe-dirt` prints click vs drawn-dirt screen positions: 30-170 px off before, 2-5 px after.
+- "Finish level" (`EditorScreen.Finish.cs`): description, preview picture (photo mode or image file -> `preview.jpg`, 1920 x 1080,
+  exported as the scene thumbnail), checks, export, publish steps. Tests: `--take-photo`, `--finish`, `--photo`.
+- One place per action: Save/Export left the HUD; Esc menu has resume, save, quick export, exit; Finish level is top right.
+  The level browser's header "Create level" button is gone (still shown when there are no levels).
+- Flying: Space up, Shift down, Ctrl faster (forward/up/down only, so Ctrl shortcuts never move the camera), WASD by key
+  position. Test `--test-fly` feeds real key events: Space +3.3 m, Shift -3.4 m, Ctrl+S 0, Ctrl+W 4x forward.
+- Start screen: "Continue" column with the three latest levels and their pictures.
+- Not done: the Tab prefab menu (phase 2).
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

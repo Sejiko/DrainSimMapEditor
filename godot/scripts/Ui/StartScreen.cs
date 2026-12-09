@@ -35,17 +35,6 @@ public partial class StartScreen : Control
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
         col.AddChild(Btn("Quit", () => GetTree().Quit(), null, 340));
 
-        if (recent.Count > 0)
-        {
-            col.AddChild(Gap(28));
-            col.AddChild(Lbl("RECENT", "HeaderSmall"));
-            foreach (var p in recent.Take(3))
-            {
-                var b = Btn($"{p.Title}   ·   {LevelProject.Ago(p.Modified)}", () => app.OpenEditor(LevelProject.Load(p.Folder)), "FlatButton", 340);
-                b.Alignment = HorizontalAlignment.Left;
-                col.AddChild(b);
-            }
-        }
         if (!app.Settings.GameValid)
         {
             col.AddChild(Gap(12));
@@ -64,5 +53,55 @@ public partial class StartScreen : Control
         link.AddThemeFontSizeOverride("font_size", 14);
         footer.AddChild(link);
         col.AddChild(footer);
+
+        if (recent.Count > 0) AddRecent(recent);
+    }
+
+    /// <summary>Right side: the most recent levels with their pictures, one click to continue.</summary>
+    void AddRecent(System.Collections.Generic.List<LevelProject> recent)
+    {
+        var side = Margins(0, 80, 96, 40);
+        side.AnchorLeft = 1; side.AnchorRight = 1; side.AnchorBottom = 1;
+        side.GrowHorizontal = GrowDirection.Begin;
+        side.OffsetLeft = -620;
+        AddChild(side);
+        var col = VBox(12);
+        side.AddChild(col);
+        col.AddChild(Spacer(horizontal: false));
+        var head = HBox();
+        head.AddChild(Lbl("CONTINUE", "HeaderSmall"));
+        head.AddChild(Spacer());
+        if (recent.Count > 3) head.AddChild(Btn($"All {recent.Count} levels  ›", _app.ShowBrowser, "FlatButton"));
+        col.AddChild(head);
+        foreach (var p in recent.Take(3)) col.AddChild(RecentRow(p, big: p == recent[0]));
+        col.AddChild(Spacer(horizontal: false));
+    }
+
+    Control RecentRow(LevelProject p, bool big)
+    {
+        var card = new PanelContainer { ThemeTypeVariation = "Card", MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.PointingHand };
+        var row = HBox(14);
+        card.AddChild(row);
+        var tex = LoadImage(p.CardImagePath) ?? LoadImage(BaseWorlds.PreviewPath(p.BaseWorld));
+        row.AddChild(Picture(tex, big ? new Vector2(288, 162) : new Vector2(176, 99)));
+        var text = VBox(4);
+        text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        text.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var title = Lbl(p.Title, big ? "HeaderMedium" : null);
+        if (!big) title.AddThemeFontSizeOverride("font_size", 18);
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        title.CustomMinimumSize = new Vector2(120, 0);
+        text.AddChild(title);
+        text.AddChild(Lbl(BaseWorlds.Get(p.BaseWorld).Name, "Muted"));
+        text.AddChild(Lbl($"edited {LevelProject.Ago(p.Modified)}", "Muted"));
+        row.AddChild(text);
+        card.MouseEntered += () => card.ThemeTypeVariation = "CardHover";
+        card.MouseExited += () => card.ThemeTypeVariation = "Card";
+        card.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+                _app.OpenEditor(LevelProject.Load(p.Folder));
+        };
+        return card;
     }
 }

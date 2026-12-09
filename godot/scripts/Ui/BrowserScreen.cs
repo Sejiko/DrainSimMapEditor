@@ -31,9 +31,6 @@ public partial class BrowserScreen : Control
         var openFolder = Btn("Open project folder", OpenProjectsFolder, "FlatButton");
         openFolder.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         head.AddChild(openFolder);
-        var create = Btn("Create level", app.ShowCreate, "AccentButton", 180);
-        create.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        head.AddChild(create);
         col.AddChild(head);
 
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -55,6 +52,9 @@ public partial class BrowserScreen : Control
             empty.AddChild(Gap(60));
             empty.AddChild(Lbl("No levels yet.", "HeaderMedium"));
             empty.AddChild(Lbl($"Levels are kept in {_app.Settings.EffectiveProjectsDir}", "Muted"));
+            var create = Btn("Create level", _app.ShowCreate, "AccentButton", 200);
+            create.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            empty.AddChild(create);
             _grid.AddChild(empty);
             return;
         }
@@ -74,7 +74,7 @@ public partial class BrowserScreen : Control
         }
         var box = VBox(6);
         card.AddChild(box);
-        var tex = LoadImage(p.ThumbnailPath) ?? LoadImage(BaseWorlds.PreviewPath(p.BaseWorld));
+        var tex = LoadImage(p.CardImagePath) ?? LoadImage(BaseWorlds.PreviewPath(p.BaseWorld));
         box.AddChild(Picture(tex, new Vector2(300, 169)));
         var title = Lbl(p.Title);
         title.AddThemeFontSizeOverride("font_size", 18);
