@@ -28,7 +28,9 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
 
     public bool IsDirt => Kind is PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn;
     /// <summary>Pivot at the bottom (game objects, spawns) instead of the centre (basic shapes).</summary>
-    public bool BasePivot => Kind is PrefabKind.Game or PrefabKind.PlayerStart or PrefabKind.TruckSpawn;
+    public bool BasePivot => (Kind == PrefabKind.Game && Shape != PrefabShape.Glow) || Kind is PrefabKind.PlayerStart or PrefabKind.TruckSpawn;
+    /// <summary>Water sources and lights hang in the air: their centre sits `Lift` above the aimed surface.</summary>
+    public bool Hangs => Kind == PrefabKind.Game && Lift > 0;
 }
 
 public static class Prefabs
@@ -104,7 +106,7 @@ public static class Prefabs
         G("fern", "Fern", "Nature", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
         // spawns
         new("player_start", "Player start", "Spawns", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears"),
-        new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(600, 260, 300), Unique: true, Hint: "the truck and its tools; keep the square free"),
+        new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(530, 230, 240), Unique: true, Hint: "the van and its tools; keep the square free"),
     };
 
     public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Spawns" };

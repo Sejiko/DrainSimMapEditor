@@ -194,14 +194,30 @@ public partial class ObjectLayer : Node3D
                 Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);
                 Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), dark);
                 break;
-            case PrefabShape.Truck:     // truck spawn: chassis, wheels, box body, cab at the front (+X), and the square it keeps free
+            case PrefabShape.Truck:     // truck spawn: a cargo van (the game's preview), cab at the front (+X), and the floor it keeps free
+            {
                 float len = size.X, ht = size.Y, wid = size.Z;
-                Part(new BoxMesh { Size = new Vector3(len, 0.25f, wid * 0.9f) }, new Vector3(0, 0.55f, 0), Mat(new Color(0.18f, 0.18f, 0.19f)));
-                foreach (float wx in new[] { -len * 0.32f, len * 0.32f })
+                var body = Mat(color); var glass = Mat(new Color(0.55f, 0.70f, 0.80f)); var tyre = Mat(new Color(0.07f, 0.07f, 0.07f));
+                var trim = Mat(new Color(0.15f, 0.15f, 0.16f)); var lamp = Mat(new Color(1f, 0.95f, 0.75f));
+                float floor = 0.42f;
+                Part(new BoxMesh { Size = new Vector3(len * 0.98f, 0.18f, wid * 0.92f) }, new Vector3(0, floor - 0.05f, 0), trim);              // chassis
+                Part(new BoxMesh { Size = new Vector3(len * 0.72f, ht - floor, wid) }, new Vector3(-len * 0.14f, floor + (ht - floor) / 2, 0), body); // cargo box
+                Part(new BoxMesh { Size = new Vector3(len * 0.26f, (ht - floor) * 0.62f, wid * 0.98f) }, new Vector3(len * 0.36f, floor + (ht - floor) * 0.31f, 0), body); // cab
+                Part(new BoxMesh { Size = new Vector3(len * 0.2f, (ht - floor) * 0.3f, wid * 0.98f) }, new Vector3(len * 0.33f, floor + (ht - floor) * 0.7f, 0), body, new Vector3(0, 0, 28)); // sloped windscreen
+                Part(new BoxMesh { Size = new Vector3(0.05f, (ht - floor) * 0.26f, wid * 0.84f) }, new Vector3(len * 0.43f, floor + (ht - floor) * 0.72f, 0), glass, new Vector3(0, 0, 28)); // windscreen glass
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    Part(new BoxMesh { Size = new Vector3(len * 0.16f, (ht - floor) * 0.22f, 0.02f) }, new Vector3(len * 0.33f, floor + (ht - floor) * 0.55f, sz * wid * 0.5f), glass); // side window
+                    Part(new BoxMesh { Size = new Vector3(0.08f, 0.16f, 0.1f) }, new Vector3(len * 0.42f, floor + (ht - floor) * 0.55f, sz * (wid * 0.5f + 0.08f)), trim); // mirror
+                    Part(new BoxMesh { Size = new Vector3(0.04f, 0.12f, 0.25f) }, new Vector3(len * 0.495f, floor + 0.35f, sz * wid * 0.34f), lamp); // headlight
+                }
+                Part(new BoxMesh { Size = new Vector3(0.06f, 0.25f, wid * 0.96f) }, new Vector3(len * 0.5f, floor + 0.12f, 0), trim);   // bumper
+                foreach (float wx in new[] { -len * 0.3f, len * 0.3f })
                 foreach (float wz in new[] { -wid * 0.42f, wid * 0.42f })
-                    Part(Cyl(0.45f, 0.3f), new Vector3(wx, 0.45f, wz), Mat(new Color(0.08f, 0.08f, 0.08f)), new Vector3(90, 0, 0));
-                Part(new BoxMesh { Size = new Vector3(len * 0.66f, ht - 0.75f, wid) }, new Vector3(-len * 0.17f, 0.68f + (ht - 0.75f) / 2, 0));
-                Part(new BoxMesh { Size = new Vector3(len * 0.3f, (ht - 0.75f) * 0.85f, wid * 0.96f) }, new Vector3(len * 0.34f, 0.68f + (ht - 0.75f) * 0.425f, 0), dark);
+                {
+                    Part(Cyl(0.36f, 0.26f), new Vector3(wx, 0.36f, wz), tyre, new Vector3(90, 0, 0));
+                    Part(Cyl(0.18f, 0.28f), new Vector3(wx, 0.36f, wz), Mat(new Color(0.6f, 0.6f, 0.62f)), new Vector3(90, 0, 0));
+                }
                 var free = new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = 0.3f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -209,6 +225,13 @@ public partial class ObjectLayer : Node3D
                 };
                 Part(new PlaneMesh { Size = new Vector2(9, 9) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
                 break;
+            }
+        }
+        if (p.Hangs)   // where it hangs above: a thin line down to the aimed surface
+        {
+            float drop = p.Lift / 100f;
+            Part(Cyl(0.015f, drop), new Vector3(0, -drop / 2, 0), Mat(color with { A = 1 }), null, editorOnly: true);
+            Part(Cyl(0.15f, 0.02f), new Vector3(0, -drop + 0.01f, 0), Mat(color with { A = 1 }), null, editorOnly: true);
         }
         Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;

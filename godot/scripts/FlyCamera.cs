@@ -26,7 +26,9 @@ public partial class FlyCamera : Camera3D
     CharacterBody3D _body;
     ulong _lastSpace;
     Vector3 _walkStart;
-    const float EyeAboveCentre = 0.75f, WalkSpeed = 4.5f, RunSpeed = 7.5f, JumpSpeed = 5.5f, Gravity = 20f;
+    // Unreal's default character until the game's own values are measured: capsule radius 0.42 m, 1.92 m tall,
+    // eyes 0.64 m above the centre (1.6 m above the feet), jump 4.2 m/s with gravity 9.8 m/s2 = 0.9 m jump height.
+    const float Radius = 0.42f, Height = 1.92f, EyeAboveCentre = 0.64f, WalkSpeed = 4.5f, RunSpeed = 7.5f, JumpSpeed = 4.2f, Gravity = 9.8f;
     float _yaw, _pitch;
     bool _rightHeld;
 
@@ -98,7 +100,7 @@ public partial class FlyCamera : Camera3D
         if (on)
         {
             _body = new CharacterBody3D { Name = "Walker", CollisionLayer = 0, CollisionMask = 1u | (1u << 1), FloorSnapLength = 0.3f };
-            _body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f } });
+            _body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = Radius, Height = Height } });
             GetParent().AddChild(_body);
             _body.GlobalPosition = GlobalPosition - new Vector3(0, EyeAboveCentre, 0);
             _walkStart = _body.GlobalPosition;

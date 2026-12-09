@@ -649,6 +649,7 @@ public partial class EditorScreen : Node3D
         _objects.Objects.Clear(); _objects.Rebuild();
         await Key(Godot.Key.Key1);
         GD.Print($"1: tool {_tool}, holding {_template?.PrefabId}, ghost {(_ghost != null ? Desc(_ghost) : "none")}");
+        if (_ghost != null) GD.Print($"   ground under the snapped spot {_landscape.HeightAtUnreal(_ghost.Position.X, _ghost.Position.Y) ?? Formats.GameUnits.DefaultSurfaceZ:0}, wall bottom {_ghost.Position.Z - _ghost.HalfHeightUu():0}");
         await Click(MouseButton.Left);
         GD.Print($"placed: {_objects.Objects.Count} -> {Desc(_objects.Objects[0])}");
         SetTool(Tool.Rotate);

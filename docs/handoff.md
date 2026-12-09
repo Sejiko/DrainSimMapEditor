@@ -355,6 +355,25 @@ Product owner's test of phase 1, and what changed:
   (sweep; wheel = height; `Area.Column`, written with `VoxelWriter.SetColumn` after the distance field: plain columns, one dig removes
   a column). Checked in the exported `_voxel.sav`: a linear column with no side gradient.
 
+### Phase 2 feedback round 2 (2026-12-09)
+- Product owner: loading the exported scene in the game works; the placed objects appear in the game's editor.
+- **Real sizes from the game: not solved yet.** The paks are cooked with unversioned properties (no property names in the
+  .uasset name table, e.g. SM_Cube has no "ExtendedBounds" name), so bounds cannot be found by name. A pattern search for the
+  FBoxSphereBounds block (`../DrainSimMapEditor-dev/python/mesh_bounds.py`: 7 doubles, max(extent) <= radius <= |extent|, stored
+  twice) is right for SM_Cube/SM_Sphere (50/50/50), the generator (about 117 x 55 x 108 cm) and the grate frame, but wrong for
+  SM_Cylinder, the cone and the cargo van, so its numbers are not used. Next: read the LOD0 position vertex buffer of each mesh
+  (or the render-data Bounds right after the LOD/Nanite data) instead of pattern matching. Then lookalike sizes and pivots come
+  from the game, which also fixes the remaining placement offsets of game objects.
+- Found on the way: the vehicle loader previews `/Game/Background_Cars/Meshes/SM_Cargo_Van_Car` and draws its floor with
+  `/Game/YI_ModularVehicles/Demo/Geometry/Meshes/1M_Cube_Chamfer` (material `M_NavLinkPreview_VehicleFloor`); the floor's scale is in
+  the unversioned blueprint data. The editor shows a van (5.3 x 2.3 x 2.4 m, estimate) on a 9 x 9 m square until measured.
+- Walk mode uses Unreal's default character (capsule r 0.42 m, 1.92 m, eyes 1.6 m, jump 4.2 m/s, gravity 9.8 = 0.9 m jump) until
+  the game's values are known. The test scene has a jump row (0.5 / 0.75 / 1.0 / 1.25 / 1.5 m blocks) for the product owner, and a
+  ruler of 1 m segments from the truck spawn along +X and +Y to compare with the game editor's vehicle area.
+- Placement: snapping reads the surface height again at the snapped spot (checked on two Level 4 slopes: wall bottom = ground).
+  Water sources and lights hang with their centre above the aimed point, with a thin guide line down (editor only).
+- Ramp: while placing it, the wheel tilts it in 5° steps (0-45°); Z + wheel turns it.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

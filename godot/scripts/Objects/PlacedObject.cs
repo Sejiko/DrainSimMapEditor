@@ -66,7 +66,8 @@ public class PlacedObject
     {
         var p = Prefab;
         if (p == null) return 0;
-        if (p.BasePivot) return p.Lift;
+        if (p.Hangs) return p.Lift;
+        if (p.BasePivot) return 0;
         if (p.Kind != PrefabKind.Mesh) return 0;
         var (ax, ay, az) = UnrealAxes();
         return 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);

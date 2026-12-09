@@ -172,7 +172,12 @@ public partial class EditorScreen
         };
         switch (_tool)
         {
-            case Tool.Place: keys.Add(("Left click", "place")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(("Right click", "stop placing")); break;
+            case Tool.Place:
+                keys.Add(("Left click", "place"));
+                if (_template?.PrefabId == "ramp") { keys.Add(("Wheel", "tilt 5°")); keys.Add(("Z + wheel", $"turn {AngleStep:0}°")); }
+                else keys.Add(("Wheel", $"turn {AngleStep:0}°"));
+                keys.Add(("Right click", "stop placing"));
+                break;
             case Tool.Move: keys.Add(("Left (hold)", "drag")); keys.Add(("Wheel (drag)", "raise / lower")); keys.Add(("X / Y (hold)", "only along X / Y")); keys.Add(("Z (hold)", "only up / down")); break;
             case Tool.Rotate: keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(("X / Y (hold)", "roll / pitch")); break;
             case Tool.Scale: keys.Add(("Wheel", "bigger / smaller")); keys.Add(("X / Y / Z (hold)", "one side only")); break;
@@ -334,7 +339,12 @@ public partial class EditorScreen
     {
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
         if (_moving) { _moveLift += dir * (_snap ? 25 : 10); return; }
-        if (_tool == Tool.Place && _template != null) { _template.Yaw = Mathf.PosMod(_template.Yaw + dir * AngleStep, 360); return; }
+        if (_tool == Tool.Place && _template != null)
+        {
+            if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
+            else _template.Yaw = Mathf.PosMod(_template.Yaw + dir * AngleStep, 360);
+            return;
+        }
         if (_tool == Tool.DirtSphere) { _sphereRadius = Math.Clamp(_sphereRadius + dir, 2, 30); UpdateKeymap(); return; }
         if (_tool == Tool.DirtColumn) { _columnHeight = Math.Clamp(_columnHeight + dir * 50, 50, 1500); UpdateKeymap(); return; }
         var targets = Targets();
@@ -395,7 +405,19 @@ public partial class EditorScreen
         return new Vector3(p.X * 100, p.Z * 100, p.Y * 100);
     }
 
-    Vector3 Snapped(Vector3 uu) => _snap ? new Vector3(Mathf.Snapped(uu.X, 50), Mathf.Snapped(uu.Y, 50), uu.Z) : uu;
+    /// <summary>Snap to the 0.5 m grid and read the surface height again at the snapped spot (on slopes and edges the
+    /// height under the crosshair is not the height under the snapped point).</summary>
+    Vector3 Snapped(Vector3 uu, Rid[] exclude = null)
+    {
+        if (!_snap) return uu;
+        var s = new Vector3(Mathf.Snapped(uu.X, 50), Mathf.Snapped(uu.Y, 50), uu.Z);
+        var top = WorldCoords.FromUnreal(s.X, s.Y, uu.Z + 300);
+        var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 6, 1u | ObjectLayer.PickLayer);
+        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (hit.Count > 0) s.Z = hit["position"].AsVector3().Y * 100;
+        return s;
+    }
 
     void SelectAt(Vector2 screen, bool add)
     {
@@ -415,7 +437,7 @@ public partial class EditorScreen
         if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
         _ghost = _template.Clone();
         var pos = Snapped(hit);
-        pos.Z = hit.Z + _ghost.HalfHeightUu();
+        pos.Z += _ghost.HalfHeightUu();
         _ghost.Position = pos;
         _objects.ShowGhost(_ghost, true);
     }
@@ -473,8 +495,8 @@ public partial class EditorScreen
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
         if (!az && SurfaceAt(at, _objects.BodiesOf(_objects.Selected)) is Vector3 hit)
         {
-            target = Snapped(hit);
-            target.Z = hit.Z + _movePrimary.HalfHeightUu();
+            target = Snapped(hit, _objects.BodiesOf(_objects.Selected));
+            target.Z += _movePrimary.HalfHeightUu();
         }
         var delta = target - start;
         if (ax) delta = new Vector3(delta.X, 0, 0);
@@ -613,6 +635,7 @@ public partial class EditorScreen
                 Tool.Scale => name != null ? $"Scroll to resize the {name}" : _objects.Selected.Count > 0 ? "Scroll to resize the selection" : "Aim at an object",
                 Tool.Move => name != null ? $"Hold left to move the {name}" : "Aim at an object",
                 Tool.Select => name != null ? $"Click to select the {name}" : "",
+                Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
                 Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
                 Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
                 _ => "",
