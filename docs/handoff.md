@@ -261,7 +261,12 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
   vertical distance and jumped from solid to air at the sides. The exporter now writes a real 3D distance field (game scale about
   8191 per voxel, `VoxelWriter.SetDistance`): areas are terrain-following boxes with rounded edges (`DirtAreas.AreaDistance`,
   radius 1 voxel), plus dirt spheres (`--sphere x,y,z,r`, like the game editor's brush), combined with the default ground by min().
-  Test map `32_J_sdf_spheres` (also in Barns): tower of 10 stacked spheres, sphere snake, rounded 5 m wall. Waiting for a dig test.
+  Test map `32_J_sdf_spheres` (also in Barns): tower of 10 stacked spheres, sphere snake, rounded 5 m wall.
+  **Dig results (user, 2026-12-09):** spheres on the ground dig exactly like the game's own dirt. Stacks behave like columns
+  (`33_K_stack_tests`): touching stacks collapse when the bottom is dug, both inside the lower layer and across layers; spheres stacked
+  with gaps stay (the upper ones change only slightly). So the game's dig removes the connected dirt above the dug spot (the water sim
+  sees one ground height per position); not a file problem. Editor consequence: build dirt from the ground up; tall connected shapes
+  are "fast removable walls"; later, warn about overhangs/stacks in the preview.
   The vehicle loader is now placed next to the player start on free ground (first spot on rings around the
   start where a 9 x 9 m square touches no dirt area), 20 uu above the ground: the template spot could end up inside dirt.
 - Open question for later: write the newer layout (with materials) so the current wrapper can be used.
@@ -329,6 +334,7 @@ Alternatives:
    - "Fast removable dirt wall": dirt built from plain columns (heightfield values, no side gradient) comes out in one dig;
      useful as a quick-to-clear barrier. Keep the old column writer as an option for that.
    - Sphere brush in the editor UI (spheres on the ground dig exactly like the game's own dirt).
+   - Mark overhangs and stacked dirt in the preview: digging from below removes the connected dirt above (game rule).
 1. Stack: Godot 4 .NET (editor in `tools/`). Public repository: https://github.com/Sejiko/DrainSimMapEditor (no game assets, see "Product decisions").
 2. Port the format layer and pass golden tests against the Python prototype's output.
 3. Build a minimal editor:
