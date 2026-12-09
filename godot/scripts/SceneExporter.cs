@@ -137,6 +137,20 @@ public class SceneExporter
                         "/Game/TownShops/Materials/Tileable/SideWalk/MI_ConcreteStreet.MI_ConcreteStreet"));
         ps["Transform"]!["translation"] = Vec(sx, sy, padTop + 95);
 
+        // vehicle spawn: the template keeps it at a fixed height (truck and cones hung in the air); put it on the ground
+        // under it (dirt, landscape or default dirt), 20 uu above it like on the prototype's concrete slab
+        var vl = actors.FirstOrDefault(a => Class(a).Contains("VehicleLoader"));
+        if (vl != null)
+        {
+            var t = vl["Transform"]!["translation"]!;
+            double vx = t["x"]!.GetValue<double>(), vy = t["y"]!.GetValue<double>();
+            int gx = (int)Math.Floor(vx / GameUnits.Voxel), gy = (int)Math.Floor(vy / GameUnits.Voxel);
+            double ground = Dirt.GroundUu(gx, gy);
+            foreach (var a in Dirt.Areas)
+                if (gx >= a.X0 && gx <= a.X1 && gy >= a.Y0 && gy <= a.Y1) ground = Math.Max(ground, Dirt.DirtTopUu(gx, gy, a));
+            t["z"] = ground + 20;
+        }
+
         actors.Add(MeasureArea(measureTemplate));
         File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
     }
