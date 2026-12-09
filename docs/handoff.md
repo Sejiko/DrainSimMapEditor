@@ -124,16 +124,18 @@ Findings:
 - The game has no separate Oodle library (it is linked into the exe). Open-source decoders exist (`powzix/ooz`, `baconwaifu/ooz`,
   the Rust crate `oozextract`), but none of them has a license file, so none is shipped in this repo.
   CUE4Parse itself expects the official `oo2core` library.
-- **Landscape heights (user's decision 2026-12-09: decode with Oodle, publish only the heights):** `data/landscapes/level1..7.r16` + `landscapes.json`.
+- **Landscape heights (user's decision 2026-12-09: decode with Oodle, publish only the heights):** `godot/data/landscapes/level1..7.r16` + `landscapes.json`.
   Made by `../DrainSimMapEditor-dev/python/extract_landscapes.py` with a local build of `baconwaifu/ooz` (dev folder only).
   - Storage: `LandscapeTextureStorageProvider` heightmap = big-endian int16 deltas, running sum over the stream from 32768, top mip 512 x 512.
   - Tiles of 63 x 63 quads share edge pixels; unique grid 505 x 505 (504 quads per side).
   - Placement: location (-25200, -25200, z0), scale 100: the landscape spans +-25200 uu around the world origin.
-    z0 = -3140 (Level 4: -3168.125); z = z0 + (h - 32768) * 100 / 128.
+    z0 = -3140 for all levels; z = z0 + (h - 32768) * 100 / 128. The other (-25200, -25200, z) triplet in the level is the bounding box
+    (min, size); Level 4's box (-3168.125 .. +1614.69) equals the decoded height range exactly, which confirms the formula.
   - Levels 3 and 7 have the same heights as 2 and 6 (they only add trees). Level 1 is flat at -3140, 46 uu above the default dirt surface,
     which is why the dirt square is hidden in the `level1` preview.
-  - Check against the in-game previews: a point render of Level 4 from the preview camera has the same horizon shape (low left, peak left of centre,
-    plateau falling to the right); the hills come out 1.5-2x taller than on screen, probably because the game's FOV is unknown (not confirmed).
+  - Check against the in-game previews: the Godot viewer rendered from the preview camera (UE eye (-6600, -6600, 2474), yaw 45, pitch -7,
+    horizontal FOV 90) gives the same horizon as the game for Levels 2, 5 and 6 (peak positions match). Level 4 matches in peaks and rock bands,
+    but the game shows its left side higher (unexplained; possibly a different aim in that capture run).
   - Textures, materials and foliage are not extracted; the editor uses its own.
 
 ## Feature catalogue for the editor
@@ -201,6 +203,15 @@ Map-wide settings (one value per map):
   - The editor must ship its own template bytes. It must not depend on other players' workshop content.
 - The old experiment scripts (`build_terrain*.py`, `build_wavy*.py`, `build_sculpture.py`) read SaveScenes directly and are partly broken.
 - Prefilled river water sits on a slope, so it starts flowing at once. That is fine for a river, but it is not standing water.
+
+## Godot viewer (started 2026-12-09)
+`godot/` is a Godot 4.7.2 .NET project (C#, .NET 8 target):
+- `scripts/Landscape.cs`: loads `data/landscapes/level<n>.r16` + `landscapes.json`, builds a 505 x 505 mesh and a HeightMapShape3D collider.
+- `scripts/WorldCoords.cs`: Unreal (cm, Z up, left-handed) -> Godot (m, Y up): (x, y, z)_ue -> (x, z, y)_godot / 100; not mirrored.
+- `shaders/terrain.gdshader`: our own look (procedural noise grass, dry patches, rock by slope); no game textures.
+- `scripts/Main.cs`: sky, sun, fog, base-world picker, fly camera (`FlyCamera.cs`: horizontal FOV 90 like Unreal), "Preview camera" button.
+  Command line: `Godot --path godot -- --level N --shot out.png [--size 1600x670] [--zscale 100]` renders the preview view and quits.
+- Still missing for the base worlds: the default dirt square, trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
 
 ## Product decisions (user, 2026-12-09)
 - **One folder setting:** the user picks their DrainSim install folder; everything else is derived from it, with a manual override only as a fallback.

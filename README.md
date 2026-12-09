@@ -6,8 +6,10 @@ It writes the same scene files as the game's built-in level editor, so maps made
 editor map. The goal is to build maps faster and with more freedom than the in-game editor allows: terrain sculpting,
 pre-filled water, puzzle gates and batch placement.
 
-> **Status: early development.** Nothing is usable yet. The file formats are worked out and proven in game;
-> the Godot editor is being built now.
+> **Status: early development.** The file formats are worked out and proven in game. The Godot editor so far shows
+> DrainSim's seven base worlds with its own terrain look; editing tools come next.
+
+![Base world 2 in the editor](docs/images/godot_base_world_level2.jpg)
 
 ## How it works
 - You point the editor at your DrainSim install folder once. Everything else (the level editor's scene folder, the game's
@@ -20,7 +22,7 @@ pre-filled water, puzzle gates and batch placement.
 
 ## Repository contents
 - `docs/handoff.md`: the reverse-engineered scene format, what has been proven in game, and the roadmap.
-- `data/landscapes/`: height data of DrainSim's seven editor base worlds (`Level` 1-7), 505 x 505 16-bit grids with their
+- `godot/data/landscapes/`: height data of DrainSim's seven editor base worlds (`Level` 1-7), 505 x 505 16-bit grids with their
   placement in `landscapes.json`. Only heights: no textures, models or other game files.
 
 ## Built with AI
@@ -41,8 +43,8 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 ```
 1. Start the Godot .NET editor and import `godot/project.godot`.
 2. Build the C# project (the hammer icon, or *Project > Tools > C# > Build*), then press *Run*.
-3. On first start, choose your DrainSim folder (the folder that contains `DrainSim.exe`, for example
-   `.../steamapps/common/DrainSim`).
+3. Pick a base world at the top left. Hold the right mouse button to look around, W/A/S/D/Q/E to move.
+   (Choosing your DrainSim folder comes with the editing tools.)
 
 ## Releases
 Ready-to-run builds for **Linux** and **Windows** will be published on the
