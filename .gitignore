@@ -23,6 +23,7 @@ builds/
 !godot/templates/voxel_template.sav
 cache/
 previews/
+!godot/data/previews/
 backups/
 
 # editor/OS clutter

@@ -12,13 +12,16 @@ config_version=5
 
 config/name="DrainSimMapEditor"
 config/description="Standalone map editor for DrainSim"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/App.tscn"
+config/version="0.1.0"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/size/min_width=1100
+window/size/min_height=680
 
 [dotnet]
 
@@ -27,3 +30,4 @@ project/assembly_name="DrainSimMapEditor"
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.043, 0.102, 0.141, 1)

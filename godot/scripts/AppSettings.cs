@@ -1,0 +1,92 @@
+using System;
+
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Settings from the setup page, stored in user://settings.json. Folders: the DrainSim install (everything else is
+/// derived from it), an optional override for the level editor folder, and the folder holding the editor's projects.
+/// </summary>
+public class AppSettings
+{
+    const string Path_ = "user://settings.json";
+    public static readonly int[] AutosaveChoices = { 0, 1, 2, 5, 10 };
+
+    public string GameDir = "";
+    /// <summary>Level editor folder (SaveScenes); empty = derived from the DrainSim folder.</summary>
+    public string ScenesDirOverride = "";
+    public string ProjectsDir = "";
+    /// <summary>Minutes between autosaves; 0 = off.</summary>
+    public int AutosaveMinutes = 2;
+    public int BackupsToKeep = 5;
+    public float MouseSensitivity = 1f;   // 1 = default speed
+    public bool InvertY;
+    public float FlySpeed = 20f;          // metres per second
+    public float Fov = 90f;               // horizontal, like the game
+    public float UiScale = 1f;
+    public bool ShowExportTutorial = true;
+
+    /// <summary>Not saved: a different projects folder for this run only (command line --projects).</summary>
+    public string ProjectsDirRunOverride;
+
+    public GamePaths Game => new(GameDir ?? "");
+    public bool GameValid => !string.IsNullOrWhiteSpace(GameDir) && Game.IsValid;
+    public string ScenesDir => !string.IsNullOrWhiteSpace(ScenesDirOverride) ? ScenesDirOverride
+        : GameValid ? Game.SaveScenesDir : "";
+    public string EffectiveProjectsDir => ProjectsDirRunOverride ?? ProjectsDir;
+    /// <summary>Everything the editor needs before it can be used.</summary>
+    public bool Complete => GameValid && !string.IsNullOrWhiteSpace(ProjectsDir);
+
+    public static string DefaultProjectsDir() =>
+        System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), "DrainSimMapEditor", "projects");
+
+    public static AppSettings Load()
+    {
+        var s = new AppSettings();
+        if (FileAccess.FileExists(Path_))
+        {
+            var d = Json.ParseString(FileAccess.GetFileAsString(Path_)).AsGodotDictionary();
+            if (d != null)
+            {
+                string Str(string k, string def) => d.ContainsKey(k) ? d[k].AsString() : def;
+                double Num(string k, double def) => d.ContainsKey(k) ? d[k].AsDouble() : def;
+                s.GameDir = Str("game_dir", "");
+                s.ScenesDirOverride = Str("scenes_dir", "");
+                s.ProjectsDir = Str("projects_dir", "");
+                s.AutosaveMinutes = (int)Num("autosave_minutes", s.AutosaveMinutes);
+                s.BackupsToKeep = (int)Num("backups_to_keep", s.BackupsToKeep);
+                s.MouseSensitivity = (float)Num("mouse_sensitivity", s.MouseSensitivity);
+                s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
+                s.FlySpeed = (float)Num("fly_speed", s.FlySpeed);
+                s.Fov = (float)Num("fov", s.Fov);
+                s.UiScale = (float)Num("ui_scale", s.UiScale);
+                s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
+            }
+        }
+        if (string.IsNullOrWhiteSpace(s.GameDir)) s.GameDir = GamePaths.Detect() ?? "";
+        return s;
+    }
+
+    public void Save()
+    {
+        var d = new Godot.Collections.Dictionary
+        {
+            ["game_dir"] = GameDir ?? "",
+            ["scenes_dir"] = ScenesDirOverride ?? "",
+            ["projects_dir"] = ProjectsDir ?? "",
+            ["autosave_minutes"] = AutosaveMinutes,
+            ["backups_to_keep"] = BackupsToKeep,
+            ["mouse_sensitivity"] = MouseSensitivity,
+            ["invert_y"] = InvertY,
+            ["fly_speed"] = FlySpeed,
+            ["fov"] = Fov,
+            ["ui_scale"] = UiScale,
+            ["show_export_tutorial"] = ShowExportTutorial,
+        };
+        using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);
+        f?.StoreString(Json.Stringify(d, "  "));
+    }
+
+    public AppSettings Clone() => (AppSettings)MemberwiseClone();
+}

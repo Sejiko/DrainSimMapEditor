@@ -11,13 +11,18 @@ public partial class FlyCamera : Camera3D
     [Export] public float Speed = 20f;          // metres per second
     [Export] public float Sensitivity = 0.003f; // radians per pixel
 
+    public bool InvertY;
+    /// <summary>False while a menu is open: no looking or moving.</summary>
+    public bool InputEnabled = true;
     float _yaw, _pitch;
     bool _looking;
+
+    public float Yaw => _yaw;
+    public float Pitch => _pitch;
 
     public override void _Ready()
     {
         KeepAspect = KeepAspectEnum.Width;
-        Fov = 90;
         Far = 4000;
         Near = 0.1f;
     }
@@ -28,10 +33,18 @@ public partial class FlyCamera : Camera3D
         Position = position; _yaw = yaw; _pitch = pitch; Apply();
     }
 
+    /// <summary>Stop looking around (a menu opened) and give the mouse back.</summary>
+    public void StopLooking()
+    {
+        _looking = false;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
     void Apply() => Rotation = new Vector3(_pitch, _yaw, 0);
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (!InputEnabled) return;
         if (e is InputEventMouseButton mb)
         {
             if (mb.ButtonIndex == MouseButton.Right)
@@ -45,13 +58,14 @@ public partial class FlyCamera : Camera3D
         else if (e is InputEventMouseMotion mm && _looking)
         {
             _yaw -= mm.Relative.X * Sensitivity;
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * Sensitivity, -1.55f, 1.55f);
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * Sensitivity * (InvertY ? -1 : 1), -1.55f, 1.55f);
             Apply();
         }
     }
 
     public override void _Process(double delta)
     {
+        if (!InputEnabled || Input.IsKeyPressed(Key.Ctrl)) return;
         var dir = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W)) dir -= Transform.Basis.Z;
         if (Input.IsKeyPressed(Key.S)) dir += Transform.Basis.Z;

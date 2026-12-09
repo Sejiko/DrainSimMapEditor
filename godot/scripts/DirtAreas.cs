@@ -83,10 +83,12 @@ public partial class DirtAreas : Node3D
     public double DirtTopUu(int vx, int vy, Area a) =>
         Math.Min(GroundUu(vx, vy) + (double.IsNaN(a.Raise) ? RaiseUu : a.Raise), GameUnits.MaxTopZ);
 
-    public void Add(Area a) { Areas.Add(a); Rebuild(); }
-    public void UndoLast() { if (Areas.Count > 0) { Areas.RemoveAt(Areas.Count - 1); Rebuild(); } }
-    public void Clear() { Areas.Clear(); Spheres.Clear(); Rebuild(); }
-    public void AddSphere(Sphere sp) { Spheres.Add(sp); Rebuild(); }
+    /// <summary>Raised after every change to the areas or spheres (for saving).</summary>
+    public event Action Changed;
+    public void Add(Area a) { Areas.Add(a); Rebuild(); Changed?.Invoke(); }
+    public void UndoLast() { if (Areas.Count > 0) { Areas.RemoveAt(Areas.Count - 1); Rebuild(); Changed?.Invoke(); } }
+    public void Clear() { Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
+    public void AddSphere(Sphere sp) { Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
 
     /// <summary>
     /// Signed distance (voxels, negative inside) from a cell to the dirt of one area: a box whose top follows the ground

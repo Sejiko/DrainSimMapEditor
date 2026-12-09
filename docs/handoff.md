@@ -209,8 +209,8 @@ Map-wide settings (one value per map):
 - `scripts/Landscape.cs`: loads `data/landscapes/level<n>.r16` + `landscapes.json`, builds a 505 x 505 mesh and a HeightMapShape3D collider.
 - `scripts/WorldCoords.cs`: Unreal (cm, Z up, left-handed) -> Godot (m, Y up): (x, y, z)_ue -> (x, z, y)_godot / 100; not mirrored.
 - `shaders/terrain.gdshader`: our own look (procedural noise grass, dry patches, rock by slope); no game textures.
-- `scripts/Main.cs`: sky, sun, fog, base-world picker, fly camera (`FlyCamera.cs`: horizontal FOV 90 like Unreal), "Preview camera" button.
-  Command line: `Godot --path godot -- --level N --shot out.png [--size 1600x670] [--zscale 100]` renders the preview view and quits.
+- `scripts/EditorScreen.cs` (was `Main.cs`): sky, sun, fog, the level's base world, fly camera (`FlyCamera.cs`: horizontal FOV 90 like Unreal).
+  Command line: `Godot --path godot -- --level N --shot out.png [--size 1600x670] [--cam x,y,z,yaw,pitch] [--zscale 100]` renders a view and quits.
 - `scripts/DirtAreas.cs`: dirt areas on the voxel grid (rectangles, 30 uu cells), drawn following the ground and raised `RaiseUu` (50 uu)
   above it; plus the default dirt slab (+-7680 uu at -3186). Tool: "Place dirt" + left-drag on the ground.
 - `scripts/SceneExporter.cs` + `scripts/Formats/` (C# port of the prototype's writers): "Export to Barns test map" writes
@@ -225,6 +225,31 @@ Map-wide settings (one value per map):
 - Export targets: "Export to level editor" (SaveScenes/<name>, `--export-scene NAME`) and "Export to Barns test map" (`--export-barns`).
 - Exported dirt works (2026-12-09, after a long hunt): see "Voxel dirt in play mode" below for the two conditions.
 - Still missing for the base worlds: trees of Levels 3/7, the distant backdrop of `Background` 1/2, the area beyond +-25200 uu.
+
+### Editor UI, phase 1 (built 2026-12-09, not yet tested by the product owner)
+Target and decisions: `docs/ui-spec.md`. Phase 1 = the frame around the editor:
+- `scripts/App.cs` (main scene `scenes/App.tscn`): switches between the menu screens and the editor. Command line:
+  `--screen start|setup|browser|create`, `--open FOLDER`, `--create-level "Title:N"`, `--projects DIR` and `--scenes DIR`
+  (this run only, not saved), `--ui-shot out.png` (window with UI, then quit). The old editor options (`--level`, `--dirt`,
+  `--export-scene` ...) still open a temporary level.
+- `scripts/Ui/`: `UiTheme.cs` (dark water blue, built in code; controls under a CanvasLayer do not inherit the window theme, so every
+  screen/HUD root sets `Theme = UiTheme.Shared`), `Widgets.cs`, `StartScreen`, `SetupScreen` (first run + Settings), `BrowserScreen`,
+  `CreateScreen`.
+- `scripts/AppSettings.cs`: user://settings.json (DrainSim folder, level editor folder override, project folder, autosave minutes and
+  backups, mouse sensitivity, invert Y, fly speed, FOV, UI scale). Default project folder: `~/Documents/DrainSimMapEditor/projects`.
+- `scripts/LevelProject.cs`: `projects/<slug>/level.json` (format 1: title, description, base_world, dates, last_exported, camera,
+  dirt areas and spheres), `thumbnail.jpg` (640 x 360 from the editor camera on every save), `backups/level_<time>.json` (previous
+  versions, newest N kept). Folder name = slug of the title = scene name on export. Rename moves the folder.
+- Editor: saves on Ctrl+S, on autosave (only when changed), on "Save and exit to menu" and when the window closes. Esc menu: resume,
+  save, export, exit. Export asks before replacing a scene in SaveScenes that this level never wrote. Thumbnails come from a second
+  camera in a SubViewport, so the HUD never flickers.
+- `data/previews/level0..7.jpg`: base-world previews rendered by the editor (bird's-eye `--cam -24000,-24000,9000,45,-24`,
+  level 0 `--cam -14500,-14500,5200,45,-22`). Levels 3/7 look like 2/6 because trees are not drawn yet.
+- Tested here: all screens rendered and checked by screenshot; create -> export -> re-export run end to end into scratch folders
+  (folder slug, backups, thumbnail, scene files). Not tested: clicking through the UI by hand, native folder dialogs, autosave timer.
+- Release note for later: `.r16`, `.json` and the preview images are read as raw files; the export preset must include them.
+- Old test scenes 04-14 and 16-34 were deleted from SaveScenes (user's request). Kept: `00_reload`, `02_construction_site`,
+  `03_feature_test`, `15_debug_Voxel_dirt`.
 
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
@@ -332,6 +357,9 @@ Alternatives:
   - It means two languages, and 3D editing tools have to be built by hand.
 
 ## Next steps
+**Current plan: `docs/ui-spec.md`, phases 1-4.** Phase 1 is built (see "Editor UI, phase 1"); next is the product owner's test of it, then
+phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, hotbar). The numbered list below is older and partly replaced.
+
 0. **Feature ideas from play tests (user, 2026-12-09):**
    - "Fast removable dirt wall": dirt built from plain columns (heightfield values, no side gradient) comes out in one dig;
      useful as a quick-to-clear barrier. Keep the old column writer as an option for that.

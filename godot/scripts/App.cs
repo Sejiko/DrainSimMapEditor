@@ -1,0 +1,127 @@
+using System;
+using System.Linq;
+using DrainSimMapEditor.Ui;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Root of the application: applies the theme and settings and switches between the menu screens
+/// (start, setup, level browser, create level) and the editor (docs/ui-spec.md, "Screens").
+/// Command line (after "--"):
+///   --screen start|setup|browser|create   open that screen
+///   --open FOLDER          open a project folder in the editor
+///   --create-level TITLE:N create a level with base world N in the projects folder and open it
+///   --scenes DIR           level editor folder for this run (export target; not saved)
+///   --projects DIR         use this projects folder for this run (not saved)
+///   --ui-shot path.png     save the window, UI included, after it settled, and quit   [--size WxH]
+///   Editor test options (open a temporary level): --level, --shot, --cam, --dirt, --sphere, --game,
+///   --export-barns, --export-scene, --zscale (see EditorScreen).
+/// </summary>
+public partial class App : Node
+{
+    public AppSettings Settings { get; private set; }
+    CanvasLayer _menuLayer;
+    Control _screen;
+    EditorScreen _editor;
+
+    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-barns", "--export-scene", "--zscale" };
+
+    public override void _Ready()
+    {
+        Settings = AppSettings.Load();
+        var args = OS.GetCmdlineUserArgs();
+        if (Arg(args, "--projects") is string pd) Settings.ProjectsDirRunOverride = pd;
+        if (Arg(args, "--game") is string g) Settings.GameDir = g;
+        if (Arg(args, "--scenes") is string sd) Settings.ScenesDirOverride = sd;
+        if (Arg(args, "--size") is string size && Arg(args, "--shot") == null)
+        {
+            var wh = size.Split('x').Select(int.Parse).ToArray();
+            DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
+        }
+
+        GetTree().Root.Theme = UiTheme.Shared;
+        ApplyDisplaySettings();
+        RenderingServer.SetDefaultClearColor(UiTheme.Background);
+        _menuLayer = new CanvasLayer { Name = "Menus" };
+        AddChild(_menuLayer);
+
+        if (Arg(args, "--open") is string folder)
+            OpenEditor(LevelProject.Load(folder), args);
+        else if (Arg(args, "--create-level") is string spec)
+        {
+            int colon = spec.LastIndexOf(':');
+            OpenEditor(LevelProject.Create(Settings.EffectiveProjectsDir, spec[..colon], "", int.Parse(spec[(colon + 1)..])), args);
+        }
+        else if (args.Any(a => EditorArgs.Contains(a)))
+            OpenEditor(LevelProject.Temporary(2), args);
+        else
+            switch (Arg(args, "--screen"))
+            {
+                case "setup": ShowSetup(); break;
+                case "browser": ShowBrowser(); break;
+                case "create": ShowCreate(); break;
+                case "start": ShowStart(); break;
+                default:
+                    if (Settings.Complete || Settings.ProjectsDirRunOverride != null) ShowStart(); else ShowSetup(firstRun: true);
+                    break;
+            }
+
+        if (Arg(args, "--ui-shot") is string shot) UiShotAndQuit(shot);
+    }
+
+    public void ApplyDisplaySettings()
+    {
+        GetTree().Root.ContentScaleFactor = Math.Clamp(Settings.UiScale, 0.5f, 2f);
+        DisplayServer.WindowSetTitle("DrainSim Map Editor");
+    }
+
+    // ---------------------------------------------------------------- screens
+    void SetScreen(Control screen)
+    {
+        _screen?.QueueFree();
+        _screen = screen;
+        if (screen == null) return;
+        screen.Theme = UiTheme.Shared;
+        _menuLayer.AddChild(screen);
+    }
+
+    public void ShowStart() => SetScreen(new StartScreen(this));
+    public void ShowSetup(bool firstRun = false) => SetScreen(new SetupScreen(this, firstRun));
+    public void ShowBrowser() => SetScreen(new BrowserScreen(this));
+    public void ShowCreate() => SetScreen(new CreateScreen(this));
+
+    public void OpenEditor(LevelProject project, string[] args = null)
+    {
+        SetScreen(null);
+        _editor = new EditorScreen(this, project, args ?? Array.Empty<string>()) { Name = "Editor" };
+        AddChild(_editor);
+        DisplayServer.WindowSetTitle($"DrainSim Map Editor - {project.Title}");
+    }
+
+    public void CloseEditor()
+    {
+        _editor?.QueueFree();
+        _editor = null;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        DisplayServer.WindowSetTitle("DrainSim Map Editor");
+        ShowStart();
+    }
+
+    public string Version => ProjectSettings.GetSetting("application/config/version", "0.1.0").AsString();
+
+    // ---------------------------------------------------------------- command line
+    async void UiShotAndQuit(string path)
+    {
+        for (int i = 0; i < 40; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print($"saved {path}");
+        GetTree().Quit();
+    }
+
+    public static string Arg(string[] args, string name)
+    {
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+}

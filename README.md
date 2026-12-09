@@ -6,8 +6,9 @@ It writes the same scene files as the game's built-in level editor, so maps made
 editor map. The goal is to build maps faster and with more freedom than the in-game editor allows: terrain sculpting,
 pre-filled water, puzzle gates and batch placement.
 
-> **Status: early development.** The file formats are worked out and proven in game. The Godot editor shows
-> DrainSim's seven base worlds with its own terrain look, lets you mark areas of diggable dirt, and exports a playable map.
+> **Status: early development.** The file formats are worked out and proven in game. The Godot editor has a start menu,
+> setup page and level browser, shows DrainSim's seven base worlds with its own terrain look, lets you mark areas of diggable
+> dirt, and exports a playable map. The plan for the full editor is in [docs/ui-spec.md](docs/ui-spec.md).
 
 ![Base world 2 in the editor](docs/images/godot_base_world_level2.jpg)
 
@@ -22,6 +23,7 @@ pre-filled water, puzzle gates and batch placement.
 
 ## Repository contents
 - `docs/handoff.md`: the reverse-engineered scene format, what has been proven in game, and the roadmap.
+- `docs/ui-spec.md`: how the editor will look and work, and the order it is built in.
 - `godot/data/landscapes/`: height data of DrainSim's seven editor base worlds (`Level` 1-7), 505 x 505 16-bit grids with their
   placement in `landscapes.json`. Only heights: no textures, models or other game files.
 
@@ -43,11 +45,12 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 ```
 1. Start the Godot .NET editor and import `godot/project.godot`.
 2. Build the C# project (the hammer icon, or *Project > Tools > C# > Build*), then press *Run*.
-3. Pick a base world at the top left. Hold the right mouse button to look around, W/A/S/D/Q/E to move.
-4. Turn on *Place dirt* and drag on the ground to mark areas of diggable dirt.
-5. Check the DrainSim folder (found automatically when possible), enter a scene name and press *Export to level editor*.
-   In DrainSim, open the level editor and load that scene. (*Export to Barns test map* writes into the subscribed workshop
-   map "Barns" instead, for testing in play mode.)
+3. On first start, check the folders on the setup page (DrainSim is found automatically when possible) and press *Continue*.
+4. *Create level*: enter a title, pick a base world, press *Create and open*. Your levels are kept in the project folder
+   (`Documents/DrainSimMapEditor/projects` by default); *Edit level* lists them.
+5. Hold the right mouse button to look around, W/A/S/D/Q/E to move. Turn on *Place dirt* and drag on the ground to mark
+   areas of diggable dirt. Ctrl+S saves; the editor also saves automatically.
+6. Press *Export to level editor*. In DrainSim, open the level editor and load the scene with your level's name.
 
 
 ## Releases
