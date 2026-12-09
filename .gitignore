@@ -1,0 +1,32 @@
+# local tool downloads (Godot editor)
+tools/
+
+# Godot / .NET build output
+.godot/
+.mono/
+bin/
+obj/
+*.csproj.user
+*.sln.DotSettings.user
+export/
+builds/
+
+# anything taken from the game or the workshop must never be committed
+*.pak
+*.utoc
+*.ucas
+*.uasset
+*.uexp
+*.ubulk
+*.umap
+*.sav
+cache/
+previews/
+backups/
+
+# editor/OS clutter
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

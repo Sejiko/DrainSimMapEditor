@@ -1,0 +1,248 @@
+# Handoff: DrainSimMapEditor (DrainSim level editor)
+
+Last updated: 2026-12-09 (project folder renamed `DrainSimEditor` -> `Sluice` -> `DrainSimMapEditor`)
+
+## Goal
+Build a standalone level editor for DrainSim (Steam appid 2963800, UE 5.6) that runs on Linux and Windows.
+It writes the same scene files the in-game editor writes, so players can build levels faster and with more
+freedom than the in-game editor allows: terrain sculpting, pre-filled water, puzzle gates, batch placement.
+
+The methods are proven by a Python prototype. It is kept outside this repository, in the sibling folder `../DrainSimMapEditor-dev/python/` (local only, not published; it reads workshop files for testing). Its test level `02_construction_site` was played
+in the real game (2026-12-09) and worked:
+- the box truck spawned;
+- basin B started full;
+- A and C were filled by the river through the puzzle gaps;
+- the player blocked both river inlets with dirt;
+- the player drained all three basins through the embedded drains.
+
+## Folder layout
+| path | what |
+|---|---|
+| `godot/` | the editor (Godot 4 .NET project) |
+| `tools/` | local Godot 4.7.2 .NET editor download (SHA-512 checked); git-ignored |
+| `../DrainSimMapEditor-dev/python/` | **outside the repo:** Python prototype, file-format modules, level generators, game bridge, calibration notes |
+| `../DrainSimMapEditor-dev/python/templates/` | base scene `testlevel_first` (from the user's own editor save) that generators start from |
+| `../DrainSimMapEditor-dev/backups/barns_original/` | **outside the repo:** original files of the subscribed workshop map "Barns", used as the test slot |
+| `../DrainSimMapEditor-dev/previews/` | **outside the repo:** in-game screenshots of the base-world presets (reference only) |
+| `docs/handoff.md` | this file |
+
+Run the prototype (from `../DrainSimMapEditor-dev/`) with `python3 python/build_construction_site.py` (`02_construction_site`) or
+`python3 python/build_feature_test.py` (`03_feature_test`). They need no extra packages, take about 4 s, and write to SaveScenes.
+
+### Feature test map `03_feature_test` (installed in the Barns slot, partly played 2026-12-09)
+The construction site plus an east extension with everything else the prototype can place:
+- **Basin D** with standing water and no drain: the player has to pump it out (pump on the rim, generator next to it).
+  A delayed, timed source (`DelayAtStart` 90 s, `Duration` 20 s) refills it once.
+- **Tool yard** (bucket, wrench, rake) beside the player start.
+- **Jobs:** three mud piles, a broken pipe, a hydrant, an interactable grate, an on/off switch, and a dig area over the dirt pile.
+  - Broken pipe: Summit's group (riser pipe, copper fittings, one spout 40 uu up) copied with `features.cluster`. Repairing with wrench + F works in game.
+  - On/off switch (`BP_UtilityBox`, 50 uu up): works in game. It switches the electricity on and the street light reacts. Its start state can't be set from the file.
+- **Lights:** a street light sunk 500 uu so its head is just above the floor, a spot light under the head pointing down
+  (pole height 550 and arm 150 uu are estimates; the cone's alignment is not confirmed), a point light and a rect light.
+- **Object showcase:** cube, sphere, cylinder and plane in all ten materials, plus the stairs blueprint.
+  `BP_Wall` was removed: copies of it have no collision.
+- **Green corner:** grass hills (meshes), trees and bushes.
+
+`python/features.py` clones any gameplay blueprint from the smallest example in the workshop maps:
+- attached actors come along (pump and generator outlets are stored in world coordinates);
+- the height above the ground is taken from the example. Untested ones are set by hand: the pump floats without gravity, so it is set 5 uu above the ground.
+
+Fixed on 2026-12-09: the dirt packed beside culvert pipes was not limited to the channel. It dammed the river,
+raised part of basin C's floor and plugged B's outlet channel. Packing now stays within 6 voxels of the pipe.
+
+## Game paths (Linux, Steam via Flatpak + Proton; `<SteamLibrary>` = the library DrainSim is installed in)
+- Editor scenes: `<SteamLibrary>/steamapps/compatdata/2963800/pfx/drive_c/users/steamuser/Documents/DrainSim/SaveScenes/`
+- Workshop maps: `<SteamLibrary>/steamapps/workshop/content/2963800/<item id>/`
+- Editor voxel temp (used as a binary template): `.../AppData/Local/DrainSim/Saved/SaveGames/00_Editor_Temp_Voxel.sav`
+- On Windows the same folders are under `%USERPROFILE%\Documents\DrainSim\SaveScenes` and `%LOCALAPPDATA%\DrainSim\Saved`.
+  The editor must find both through settings or auto-detection; nothing may be hard-coded.
+
+## Scene format (what the editor has to write)
+A scene is a set of files that share one name:
+
+| file | content | prototype module |
+|---|---|---|
+| `<name>.json` | actors (static meshes, gameplay blueprints), camera, materials | `scene.py` |
+| `<name>_voxel.sav` | diggable dirt terrain: GVAS save holding a zlib-compressed Voxel Plugin world | `voxel_save.py` |
+| `<name>_Ground.exr` | water-sim ground capture: 1024², float RGBA, uncompressed | `exr_io.py` |
+| `<name>_Height.exr` | water-sim water surface | `exr_io.py` |
+| `<name>_Velocity.exr` | R,G = flow (0.5 = still), B = water depth (uu), A = 0 | `exr_io.py` |
+| `<name>_Thumbnail.jpg` | menu picture | |
+| `<name>_minimap.jpg` | 768² top-down map, workshop items only, same area as the EXRs | |
+
+### Coordinates (`python/world.py`)
+- 1 voxel = 30 uu. Voxel (0,0) = world (0,0). Voxel z=0 = world z -3195. The default dirt surface is at voxel z 0.304 (world about -3186).
+- EXR pixel = 511.5 + world / 15.36 (it covers about ±7860 uu). Image y increases with world +Y.
+- Capture value = world_z + 1741. `Ground.exr` stores 4491 − capture.
+- Voxel values are int16: negative = solid, positive = air, -32768 = untouched.
+  The default slab value is `-2491 + 8191.43 * (z - surface)`. Chunks are 16³.
+  A full save holds 32768 chunk records in the game's own order. The prototype copies that order from a workshop save;
+  the new editor must generate it itself.
+
+### Water (confirmed in the real game)
+Use the Pools 2 workshop map's format:
+- dry pixel: `Height` = ground;
+- wet pixel: `Height` = ground + depth + 9, with `Velocity.B` = depth.
+
+Other variants tried and rejected:
+- **Flat-base dry Height:** dry pixels at a flat low value (about -1445). This came out inverted or left no standing water.
+- **Moat-style:** a flat water surface with depth 0. This left no standing water in the real game.
+- **Timed water sources:** sources that pour from above to fill a basin. They overfilled it, and water ran over the walls.
+
+### Objects and gameplay actors
+- Clone real instances from workshop JSON (`scene.asset`) so materials and settings are valid.
+- Set `CollisionProfileName` to `BlockAll`: workshop copies can carry `NoCollision`.
+- `FluxHide` tag: the water sim ignores the mesh. Without the tag the mesh counts as ground.
+  Pipes and culverts need `FluxHide` plus an open slot in the dirt beneath them, because the sim is a heightfield.
+- `BP_DS_WaterSource`: negative `Intensity` makes a drain, and `Duration` -1 means forever. Place sources well above the ground.
+- `BP_MeasureVolume`:
+  - `AreaSize` is a half-extent.
+  - `MaxHeight` is the start level and `TargetHeight` the goal.
+  - `ScanSize` = AreaSize / 151.7.
+  - Give it the tags `CheckWaterHeight`, `FluxHide` and `Objective`.
+- `BP_VehicleLoader` (the box truck) works on the concrete slab, 20 uu above it.
+  It did not appear in play while it stood on the dirt plateau among other objects.
+
+### Game bridge and base-world previews (2026-12-09)
+`python/bridge/` drives the real game from outside (KDE Wayland, Steam Flatpak + Proton):
+- `vinput.py`: virtual keyboard + mouse through `/dev/uinput` (the user has rw via ACL); KWin flat acceleration set over D-Bus so pointer moves are 1:1.
+  In a level the pointer is captured, so only relative moves (`look:`) and `clickhere` may be used: `click:x:y` first slams the pointer into a corner and turns the camera.
+- `shot.py`: screenshots with `spectacle -b -n` (full desktop is rendered at 2x; the game monitor DP-1 is 2294x960 logical).
+- `game.py`: start through `flatpak run com.valvesoftware.Steam -applaunch 2963800`: it skips the launch-option dialog and uses the default (DX12); `steam://rungameid/` shows the dialog every time. Then title -> Play -> Continue -> board -> workshop icon -> Workshop tab -> Barns -> Start Mission. Boot about 35 s, level load about 70 s.
+- `capture_previews.py`: per preset writes Barns (`build_preview.py`), reloads via Esc -> Back to Garage -> Yes -> E -> board ..., aims and saves `previews/<preset>.png`. Menu clicks get 0.5 s; the garage load (about 5 s) and the level load (about 70 s) are detected by the blue map-name bar of the loading screen (look-image pixel 300,365).
+Findings:
+- A level without a measuring area over water hangs forever on "Loading Meshes...". `build_preview.py` adds a small water pit with a `BP_MeasureVolume` whose `TargetHeight` is -100, so the goal is never met.
+- The player start's rotation is ignored: the player always spawns facing +X. Aim with the mouse: 310 counts = 45 deg yaw; 3000 down clamps to straight down, then 300 up.
+- The dirt square is smaller than the +-7680 uu voxel grid: a platform at (-6600, -6600) stands outside its corner.
+- `CustomLevel` story levels: neither the package path (`/Game/DrainSim/LevelEditor/SubLevels/StoryLevels/01_HomeStreetEditor`) nor the bare name (`01_HomeStreetEditor`) loads anything, in the editor or in game (2026-12-09): the level looks like `blank`. `Level` 1 with the path (as North Works does) only loads `Level` 1 (flat grass, identical to `level1`), so the story levels are not offered as base worlds. Probably `CustomLevel` only resolves maps inside a mounted workshop `.pak`. Untested: the `Package.Asset` form.
+- Previews of all 13 presets are in `previews/` (4588x1920, game monitor at full resolution; the "Water Level Overall" panel is still in the top-left corner). A full run (`capture_previews.py --start`) takes about 18 min: level load 48 s, about 93 s per preset.
+
+## Feature catalogue for the editor
+Compared on 2026-12-09: every actor class and setting in the 19 other workshop maps against `03_feature_test`.
+The editor's catalogue should offer all of these.
+
+### Already proven in the prototype
+- **Terrain:** voxel dirt (raise, carve, ramps, gates, plugs, piles), hard-dirt panels, concrete slabs, ramps, boulders.
+- **Water:** standing water (Pools 2 format), river with source and infinite drain, embedded drains,
+  timed and delayed sources (`Duration`, `DelayAtStart`), measuring areas (`BP_MeasureVolume`).
+- **Pipes:** culvert pipes over an open dirt slot.
+- **Gameplay objects:** truck (`BP_VehicleLoader`), player start, pump with outlets (`BP_Interaction_Pump`), generator (`BP_Generator_MK2`),
+  bucket, wrench, rake, mud (`BP_FluxNiagaraActorMud`), dig area (`BP_FluxNiagaraActorDig`), broken pipe (`BP_FluxNiagaraActor_Fountain`),
+  hydrant, interactable grate (`BP_Grate`), on/off switch (`BP_UtilityBox`), stairs (`BP_Stairs`).
+- **Lights:** street light, `BP_QuietPointLight`, `BP_QuietSpotLight`, `BP_RectLight`.
+- **Decoration:** primitives (cube, sphere, cylinder, plane) in ten materials, any static mesh copied from a workshop map, vegetation.
+
+### Still to add (seen in workshop maps, not in the prototype yet)
+Helper objects:
+
+| Class | Used in | Purpose (from names and settings; not tested) |
+|---|---|---|
+| `WaterBlocker_C` | 5 maps (Dome, Jade Citadel, ...) | Thin cube walls (about 0.1 thick, 7.8 high) with no player collision. Probably an invisible wall for water only. |
+| `BP_PlayerBlocker_C` | 4 maps | Invisible wall that only stops the player (collision profile `Pawn`). |
+| `BP_NavLink_C` + `BP_NavLinkTarget_C` | 3 maps | Pairs named "Excavation hose crossing": points where pump hoses may cross obstacles. |
+| `BP_NavmeshBlocker_C` | 2 maps | Huge boxes named "woodland hose limit": areas hoses can't be laid in. |
+| `BP_FluxNiagaraActorParticles_C` | 2 Harbourline maps | Named "Drain water effect": the visual effect at drains. |
+
+More of the same kind:
+- other lights: `BP_Spotlight_C`, `BP_FluorescentLight_01_C` / `_02_C`, `BP_PointLight_C`, the plain engine `RectLight`;
+- the older generator `BP_Generator_C` (32 outlets);
+- buildings `House03_C` and `House05_C` (Pools 2 only);
+- `BP_Measure_C`: 19 hidden cubes in Pools 2 only, purpose unknown;
+- `BP_Wall_C`: copies have no collision, so the editor must set collision itself or leave it out.
+
+Map-wide settings (one value per map):
+- **Weather** (`BP_WeatherProxy`): `WeatherPreset` (0, 3, 4, 7, 12 seen), `RainParticles`, `ThunderLightning`, `WindIntensity`,
+  `TimeOfDay` (820 to 1730 seen), `ExposureBiasDay` / `ExposureBiasNight`, `Saturation`, `WaterTypes` (0, 3, 4, 7, 8 seen).
+- **Base world** (`BP_EditorStreamLevelLoader`): `Level`, `Background` (0 to 3), and `CustomLevel` / `CustomLocation` for a world from a custom package.
+- **Directional water sources:** `Velocity` on `BP_DS_WaterSource` (2 maps), plus `WaveIntervals` (never non-zero in the maps).
+- **Level controller:** `RatingMin` / `RatingMax` (already written, but not exposed as a setting).
+- **Custom content:** `MountedPaks` (asset packages shipped with the map) and `DynamicMaterialLibrary` / `Materials` (tinted material instances,
+  referenced by GUID from the actors). Both need assets made in Unreal 5.6.
+
+### Placement rules learned in game
+- Copy a blueprint together with its attached actors, and move them as one group.
+- Take the height above the ground from the workshop example, then check it in game:
+  - pump: 5 uu, it has no gravity and floats;
+  - broken pipe: within reach, about 40 uu, with nothing in front of or under it;
+  - on/off switch: about 50 uu;
+  - street light: about 16 uu into the ground.
+- Rotate the root and its children around the root pivot.
+
+## How to test in the real game
+- **Quick check:** load the scene in the in-game editor. Restart the game, or load another scene first: the editor carries the previous scene's water and terrain over, and rewrites a scene's EXRs when it loads it.
+- **Real game:** copy the files into a subscribed workshop item folder and rename them to that item's file name.
+  The test slot is Barns: `.../workshop/content/2963800/3846326208/barns.*`.
+  - A Steam "verify files" or an item update restores the original.
+  - The original files are also kept in `backups/barns_original/`.
+  - The leftover folder `.../workshop/content/2963800/9999999901/` (a made-up ID) is unused and can be deleted.
+
+## Known rough edges
+- The thumbnail is copied from the base scene; the minimap is a simple colored height render.
+- `voxel_save.py` needs two game-written files as binary templates: the editor's temp voxel save, and a workshop save for the chunk order.
+  - The editor must ship its own template bytes. It must not depend on other players' workshop content.
+- The old experiment scripts (`build_terrain*.py`, `build_wavy*.py`, `build_sculpture.py`) read SaveScenes directly and are partly broken.
+- Prefilled river water sits on a slope, so it starts flowing at once. That is fine for a river, but it is not standing water.
+
+## Product decisions (user, 2026-12-09)
+- **One folder setting:** the user picks their DrainSim install folder; everything else is derived from it, with a manual override only as a fallback.
+  - Linux/Proton: the editor folders are in the Proton prefix of the same Steam library:
+    `<library>/steamapps/compatdata/2963800/pfx/drive_c/users/steamuser/Documents/DrainSim/SaveScenes` and `.../AppData/Local/DrainSim/Saved`
+    (`<library>` = the folder above `steamapps/common/DrainSim`).
+  - Windows: `%USERPROFILE%\Documents\DrainSim\SaveScenes` and `%LOCALAPPDATA%\DrainSim\Saved`.
+- **Only the game install and the level editor paths, no workshop content.** The editor never reads other players' workshop maps:
+  not for the object catalogue, not as templates, not for the voxel chunk order.
+- **Output = SaveScenes.** The editor writes the map into the level editor folder. Publishing is done by the user through the game's own
+  editor (it has an upload-to-workshop screen, `WBP_UploadToWorkshop`). The editor has no workshop install or upload button.
+- **Base-world previews are rendered inside the Godot editor** from terrain rebuilt out of the user's own game files, and shown in the menus.
+  The in-game screenshots in `previews/` are only reference material for checking that rendering: never ship or commit them.
+- Intent: the editor distributes no game assets and no other players' content.
+- **What workshop maps may be used for:** structure only. They show what the format allows: how actors, areas, water sources,
+  measuring areas and map settings are written in the JSON, which classes and settings exist, and which values work.
+  That knowledge goes into the editor as code and numbers. Their assets, files and content are never copied, shipped or committed.
+
+### What the prototype still takes from the workshop (must be replaced)
+| prototype dependency | replacement |
+|---|---|
+| object templates cloned from workshop JSON (`scene.asset`, `features.py`, `compare_workshop.py`) | catalogue from the game pak index (asset paths and blueprint classes) read with CUE4Parse; default settings from the blueprint's class defaults, else from the user's own editor saves |
+| voxel chunk order copied from a workshop save (`Mystery*_voxel.sav`) | generate the order in code (32768 records); derive the rule from the game's own `00_Editor_Temp_Voxel.sav` |
+| test slot Barns (workshop item folder) | dev-only test route; the editor itself only writes SaveScenes |
+| measured placement heights taken from workshop examples | keep as plain numbers in the editor's catalogue (they are measurements, not content) |
+
+## Suggested stack
+**Recommendation: Godot 4 (.NET / C#)**
+- **Cross-platform:** one codebase exports to Linux and Windows. Godot is MIT-licensed and needs no engine fees.
+- **Built-in 3D:** it has a 3D viewport, transform gizmos and a camera, which is what an editor needs. The terrain can be meshed from the voxel values with marching cubes.
+- **Speed:** C# handles the heavy loops (8M voxel values, three 1M-pixel float images) fast enough. GDScript would be too slow for that.
+- **Porting:** port `world.py`, `voxel_save.py`, `exr_io.py` and `scene.py` to C#.
+  - Use the prototype's output files as golden tests: the port must produce byte-identical files from the same input.
+- **Game meshes** (decided 2026-12-09, no contact with the developers):
+  1. Start with placeholders: boxes labelled with the asset path. The object catalogue is built from the game's pak index in the user's install (no workshop JSONs, see "Product decisions").
+  2. Later, load real meshes and textures at runtime from the user's own DrainSim install with CUE4Parse (C#, Apache-2.0), and cache them locally.
+     The editor never ships or uploads game files. A quick check suggests the game paks are not encrypted (unconfirmed).
+  3. Custom assets: Unreal 5.6 content packs (`.pak`) like `BucksCastleAssets.pak`, listed in a scene's `MountedPaks`. Unreal is only needed for this, not for the editor.
+- **Unreal for the editor itself:** rejected. It can't open the game's cooked assets, it is a 50–100 GB toolchain, and a small tool built with it is large.
+
+Alternatives:
+- **Python + PySide6 (+ pyvista/VTK):** keeps the prototype code as it is, so it is fastest to a first version.
+  - 3D editing feels weaker.
+  - Shipping needs PyInstaller on each OS.
+- **Tauri (Rust core) + three.js UI:** small binaries and a strong file-format core in Rust.
+  - It means two languages, and 3D editing tools have to be built by hand.
+
+## Next steps
+1. Stack: Godot 4 .NET (editor in `tools/`). Public repository: https://github.com/Sejiko/DrainSimMapEditor (no game assets, see "Product decisions").
+2. Port the format layer and pass golden tests against the Python prototype's output.
+3. Build a minimal editor:
+   - top-down terrain brush (raise, lower, flatten) writing voxels and the matching `Ground.exr`;
+   - water fill tool (pick a region and a level, writing Pools 2 format);
+   - object placement from a catalogue built out of the user's game install (see "Feature catalogue" and "Product decisions");
+   - map settings panel: weather, time of day, base world, rating.
+4. Add an "Export to SaveScenes" button. No workshop install button: the user publishes through the game's editor.
+5. **Done 2026-12-09:** base worlds for the dropdown are `Level` 0–7 and `Background` 0–2 (results below and in "Game bridge and base-world previews"); story levels can't be loaded. Next: rebuild the seven landscapes in Godot (height + material from the game files via CUE4Parse; a cheaper first test is reading the scene's `_Ground.exr` after loading a landscape level with all dirt removed) and render the dropdown previews there.
+   - The game pak index (`DrainSim/LevelEditor/SubLevels/`) lists `LVL_00_Blank`, `LVL_01_Landscape1` … `LVL_07_Landscape7`,
+     `LVL_Background_00` … `_03`, and `StoryLevels/01_HomeStreetEditor` … `11_ConstructionEditor` (no 09). Enums: `E_EditorStreamingLevels`, `E_EditorStreamingBackgrounds`.
+   - Workshop maps use only `Level` 0/1 and `Background` 0/1/2. `CustomLevel` takes a bare map name or a package path (North Works: `/MuehlenbachHoseRouting/Maps/...` with `CustomLocation` z -1950).
+   - Test route: `python3 python/build_baseworld_test.py <step>` installs `03_feature_test` into Barns with one loader value changed (20 steps: Background 1–3, Level 1–7, story levels via `CustomLevel`). Each step adds a viewing platform (12 m concrete deck with railings) 10 × lamp height (5500 uu) above the ground at the player start, and the player starts on it. Results: `Background` 1 and 2 = distant hills drawn as a flat 2D backdrop; `Background` 3 = empty void (nothing loads). `Level` 1 = flat grass terrain (nice). `Level` 2 = grass hills with real elevation (nice). `Level` 3 = grass hills with trees. `Level` 4 = higher hills, no trees. `Level` 5 = rougher, bumpier hills, a bit lower than 4. `Level` 6 = one big grass basin, like a meteor crater. `Level` 7 = the Level 6 basin with trees. `Background` 1 (in-game preview) = distant mountain ridge around a flat grass plain. Story levels (steps 11–20) written as empty in-game editor scenes `04_bw_01_HomeStreet` … `14_bw_11_Construction` (`--scenes 11`: only the required actors — loader, player start, weather, level controller, vehicle loader, post-process volume — plus the default dirt slab, dry flat water state and the viewing platform); `05_bw_01_HomeStreet_barename` tries the bare map name instead of the package path. Barns still holds step 11. Not checked yet.
+   - Find out what `Level` and `Background` (0 to 3) on `BP_EditorStreamLevelLoader` load. Test each value in game.
+   - Check whether the `CustomLevel` maps (`Dome`, `Asian_Village_Demo`, `map_village_day`) only work with their workshop `.pak`.
+   - If it's feasible, add a base-world dropdown to the map settings panel, with a preview picture per world.
