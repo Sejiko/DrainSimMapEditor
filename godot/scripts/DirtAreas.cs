@@ -62,6 +62,40 @@ public partial class DirtAreas : Node3D
     public static int MinVoxel => -GameUnits.HalfVoxels + EdgeMargin;
     public static int MaxVoxel => GameUnits.HalfVoxels - 1 - EdgeMargin;
 
+    /// <summary>Can dirt go into this column? Dirt only exists inside the voxel world (the 153.6 m square).</summary>
+    public static bool Inside(Vector2I v) => v.X >= MinVoxel && v.X <= MaxVoxel && v.Y >= MinVoxel && v.Y <= MaxVoxel;
+
+    /// <summary>Blue line around the dirt square (the play area), following the ground of the landscape (null: flat).</summary>
+    public static MeshInstance3D BoundsFrame(Landscape land)
+    {
+        double half = GameUnits.HalfWorld;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Lines);
+        const int n = 96;
+        Vector3 P(double x, double y)
+        {
+            double z = Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);
+            return new Vector3((float)(x / 100), (float)(z / 100) + 0.6f, (float)(y / 100));
+        }
+        var corners = new[] { (-half, -half), (half, -half), (half, half), (-half, half) };
+        for (int c = 0; c < 4; c++)
+        {
+            var (x0, y0) = corners[c]; var (x1, y1) = corners[(c + 1) % 4];
+            for (int i = 0; i < n; i++)
+            {
+                double t0 = (double)i / n, t1 = (double)(i + 1) / n;
+                st.AddVertex(P(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0));
+                st.AddVertex(P(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1));
+            }
+        }
+        return new MeshInstance3D
+        {
+            Name = "DirtBounds",
+            Mesh = st.Commit(),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = Ui.UiTheme.Accent, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+        };
+    }
+
     public static Area MakeArea(Vector2I a, Vector2I b) =>
         new(Math.Clamp(Math.Min(a.X, b.X), MinVoxel, MaxVoxel), Math.Clamp(Math.Min(a.Y, b.Y), MinVoxel, MaxVoxel),
             Math.Clamp(Math.Max(a.X, b.X), MinVoxel, MaxVoxel), Math.Clamp(Math.Max(a.Y, b.Y), MinVoxel, MaxVoxel));

@@ -39,6 +39,9 @@ public partial class EditorScreen : Node3D
     CheckButton _dirtMode;
     Label _dirtLabel, _status, _saved;
     Vector2I? _dragStart;
+    Crosshair _crosshair;
+    /// <summary>Mouse always looks (captured) unless classic hold-to-look is chosen.</summary>
+    bool MouseLook => !Settings.HoldRightToLook;
     bool _dirty, _busy;
     DateTime? _lastSave;
     double _autosaveIn, _labelTick;
@@ -65,6 +68,7 @@ public partial class EditorScreen : Node3D
             Speed = Settings.FlySpeed,
             Sensitivity = 0.003f * Settings.MouseSensitivity,
             InvertY = Settings.InvertY,
+            HoldToLook = Settings.HoldRightToLook,
             Fov = Settings.Fov,
         };
         AddChild(_camera);
@@ -77,6 +81,7 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, CultureInfo.InvariantCulture);
         if (_project.IsTemporary && int.TryParse(App.Arg(args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         _landscape.Load(_project.BaseWorld);
+        AddChild(DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape));
         _dirt.Areas.AddRange(_project.Areas);
         _dirt.Spheres.AddRange(_project.Spheres);
         for (int i = 0; i < args.Length - 1; i++)
@@ -113,13 +118,19 @@ public partial class EditorScreen : Node3D
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (args.Contains("--finish")) OpenFinish();
+        if (args.Contains("--dirt-tool")) _dirtMode.ButtonPressed = true;
         if (args.Contains("--photo")) StartPhoto();
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();
+        if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
 
-    public override void _ExitTree() => GetTree().AutoAcceptQuit = true;
+    public override void _ExitTree()
+    {
+        GetTree().AutoAcceptQuit = true;
+        Input.SetDefaultCursorShape(Input.CursorShape.Arrow);
+    }
 
     // ---------------------------------------------------------------- scene
     void BuildEnvironment() => AddSkyAndSun(this);
@@ -209,8 +220,16 @@ public partial class EditorScreen : Node3D
         help.AnchorTop = help.AnchorBottom = 1;
         help.OffsetLeft = 14; help.OffsetBottom = -14;
         help.GrowVertical = Control.GrowDirection.Begin;
-        help.AddChild(Lbl("Right mouse: look   ·   W A S D: move   ·   Space / Shift: up / down   ·   Ctrl: faster   ·   Wheel: speed   ·   Ctrl+S: save   ·   Esc: menu", "Muted"));
+        help.AddChild(Lbl((Settings.HoldRightToLook ? "Right mouse: look   ·   " : "Mouse: look   ·   Alt (hold): use the mouse on panels   ·   ")
+            + "W A S D: move   ·   Space / Shift: up / down   ·   Ctrl: faster   ·   Wheel: speed   ·   Ctrl+S: save   ·   Esc: menu", "Muted"));
         _hud.AddChild(help);
+
+        _crosshair = new Crosshair { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _crosshair.SetAnchorsPreset(Control.LayoutPreset.Center);
+        _crosshair.Size = new Vector2(240, 60);
+        _crosshair.Position -= _crosshair.Size / 2;
+        _crosshair.Visible = !Settings.HoldRightToLook;
+        _hud.AddChild(_crosshair);
     }
 
     void ShowStatus(string text)
@@ -290,19 +309,60 @@ public partial class EditorScreen : Node3D
         if (_escMenu.Visible || FinishOpen || !_dirtMode.ButtonPressed) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
         {
-            var v = GroundVoxel(mb.Position);
-            if (mb.Pressed && v.HasValue) { _dragStart = v; _dirt.ShowPreview(DirtAreas.MakeArea(v.Value, v.Value)); }
-            else if (!mb.Pressed && _dragStart.HasValue)
+            var v = GroundVoxel(PointerPosition(mb.Position));
+            if (mb.Pressed)
+            {
+                if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(DirtAreas.MakeArea(start, start)); }
+                else ShowStatus("Dirt only fits inside the blue frame (the 153.6 m play area).");
+            }
+            else if (_dragStart.HasValue)
             {
                 var end = v ?? _dragStart.Value;
                 _dirt.ShowPreview(null);
-                _dirt.Add(DirtAreas.MakeArea(_dragStart.Value, end));
+                _dirt.Add(DirtAreas.MakeArea(_dragStart.Value, end));   // the far corner may lie outside: it stops at the frame
                 _dragStart = null;
+                ShowStatus("");
             }
             GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventMouseMotion mm && _dragStart.HasValue && GroundVoxel(mm.Position) is Vector2I cur)
+        else if (e is InputEventMouseMotion mm && _dragStart.HasValue && GroundVoxel(PointerPosition(mm.Position)) is Vector2I cur)
             _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
+    }
+
+    /// <summary>Where the user aims: the crosshair while the mouse is captured, else the mouse.</summary>
+    Vector2 PointerPosition(Vector2 mouse) =>
+        Input.MouseMode == Input.MouseModeEnum.Captured ? GetViewport().GetVisibleRect().Size / 2 : mouse;
+
+    /// <summary>Mouse captured for looking, unless a menu, a dialog or Alt needs the cursor.</summary>
+    void UpdateMouseMode()
+    {
+        if (!MouseLook || !DisplayServer.WindowIsFocused()) return;
+        bool free = _escMenu.Visible || _finish.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
+        var want = free ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+        if (Input.MouseMode != want) Input.MouseMode = want;
+    }
+
+    bool DialogOpen() => _ui.FindChildren("*", "Window", true, false).Any(n => n is Window w && w.Visible);
+
+    /// <summary>Crosshair: a plus, or a red X where dirt cannot go while the dirt tool is on.</summary>
+    void UpdateCrosshair()
+    {
+        if (!MouseLook)
+        {
+            // classic mode: a "not allowed" mouse cursor over ground where dirt cannot go
+            bool no = _dirtMode.ButtonPressed && _dragStart == null && !_escMenu.Visible && !FinishOpen
+                      && !(GroundVoxel(GetViewport().GetMousePosition()) is Vector2I m && DirtAreas.Inside(m));
+            Input.SetDefaultCursorShape(no ? Input.CursorShape.Forbidden : Input.CursorShape.Arrow);
+            return;
+        }
+        bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
+        _crosshair.Visible = captured && _hud.Visible;
+        if (!captured) return;
+        var center = GetViewport().GetVisibleRect().Size / 2;
+        var v = GroundVoxel(center);
+        bool blocked = _dirtMode.ButtonPressed && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
+        _crosshair.SetBlocked(blocked);
+        if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
     }
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
@@ -321,6 +381,8 @@ public partial class EditorScreen : Node3D
 
     public override void _Process(double delta)
     {
+        UpdateMouseMode();
+        UpdateCrosshair();
         _labelTick -= delta;
         if (_labelTick <= 0) { _labelTick = 5; UpdateSavedLabel(); }
         if (_project.IsTemporary || Settings.AutosaveMinutes <= 0) return;
@@ -479,6 +541,24 @@ public partial class EditorScreen : Node3D
         GetTree().Quit();
     }
 
+    /// <summary>Test: with the mouse captured, press left at the crosshair, strafe sideways (D), release; print the new area.</summary>
+    async void TestDirtDragAndQuit()
+    {
+        _dirtMode.ButtonPressed = true;
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GD.Print($"mouse mode {Input.MouseMode}, aiming at {GroundVoxel(GetViewport().GetVisibleRect().Size / 2)}");
+        int before = _dirt.Areas.Count;
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new Vector2(5, 5) });
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = true });
+        for (int i = 0; i < 40; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.D, PhysicalKeycode = Key.D, Pressed = false });
+        GD.Print($"aiming at {GroundVoxel(GetViewport().GetVisibleRect().Size / 2)} before release");
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = new Vector2(5, 5) });
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GD.Print(_dirt.Areas.Count > before ? $"new area {_dirt.Areas[^1]}" : "no area added");
+        GetTree().Quit();
+    }
+
     /// <summary>Test: take the finish picture from the current view (as photo mode does) and quit.</summary>
     async void TakePhotoAndQuit()
     {
@@ -496,13 +576,15 @@ public partial class EditorScreen : Node3D
         var size = GetViewport().GetVisibleRect().Size;
         GD.Print($"viewport {size}, window {DisplayServer.WindowGetSize()}, scale factor {GetTree().Root.ContentScaleFactor}");
         foreach (float fx in new[] { 0.3f, 0.5f, 0.7f })
-        foreach (float fy in new[] { 0.6f, 0.75f, 0.9f })
+        foreach (float fy in new[] { 0.42f, 0.46f, 0.5f, 0.6f, 0.75f, 0.9f })
         {
             var p = new Vector2(size.X * fx, size.Y * fy);
             if (GroundVoxel(p) is not Vector2I v) { GD.Print($"{p}: no hit"); continue; }
-            var area = DirtAreas.MakeArea(v, v);
-            double top = _dirt.DirtTopUu(v.X, v.Y, area);
-            var world = new Vector3((v.X + 0.5f) * 0.3f, (float)(top / 100), (v.Y + 0.5f) * 0.3f);
+            var area = DirtAreas.MakeArea(v, v);   // what a click places (clamped to the dirt square)
+            bool inside = v.X >= DirtAreas.MinVoxel && v.X <= DirtAreas.MaxVoxel && v.Y >= DirtAreas.MinVoxel && v.Y <= DirtAreas.MaxVoxel;
+            double top = _dirt.DirtTopUu(area.X0, area.Y0, area);
+            var world = new Vector3((area.X0 + 0.5f) * 0.3f, (float)(top / 100), (area.Y0 + 0.5f) * 0.3f);
+            GD.Print($"   inside dirt square: {inside}");
             var back = _camera.UnprojectPosition(world);
             GD.Print($"click {p.X:0},{p.Y:0} -> voxel {v} -> dirt drawn at screen {back.X:0},{back.Y:0}  (off by {(back - p).Length():0.0} px)");
         }
@@ -521,5 +603,47 @@ public partial class EditorScreen : Node3D
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"saved {path}");
         GetTree().Quit();
+    }
+}
+
+/// <summary>Centre-screen crosshair; a red X with a hint where dirt cannot be placed.</summary>
+public partial class Crosshair : Control
+{
+    bool _blocked;
+
+    public void SetBlocked(bool blocked)
+    {
+        if (blocked == _blocked) return;
+        _blocked = blocked;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        var c = Size / 2;
+        var shadow = new Color(0, 0, 0, 0.55f);
+        if (_blocked)
+        {
+            var red = UiTheme.Error;
+            foreach (var (w, col) in new[] { (4f, shadow), (2f, red) })
+            {
+                DrawLine(c + new Vector2(-8, -8), c + new Vector2(8, 8), col, w, true);
+                DrawLine(c + new Vector2(-8, 8), c + new Vector2(8, -8), col, w, true);
+            }
+            var font = GetThemeDefaultFont();
+            const string text = "Dirt only fits inside the blue frame";
+            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+            var pos = c + new Vector2(-size.X / 2, 30);
+            DrawString(font, pos + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 14, shadow);
+            DrawString(font, pos, text, HorizontalAlignment.Left, -1, 14, red);
+        }
+        else
+        {
+            foreach (var (w, col) in new[] { (4f, shadow), (2f, new Color(1, 1, 1, 0.9f)) })
+            {
+                DrawLine(c + new Vector2(-9, 0), c + new Vector2(9, 0), col, w);
+                DrawLine(c + new Vector2(0, -9), c + new Vector2(0, 9), col, w);
+            }
+        }
     }
 }

@@ -85,7 +85,10 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   (taken in the editor from an angle the user flies to, with a 16:9 frame and thirds grid, or an image file cropped
   to 16:9), checks (required pieces placed, dirt, floating dirt, description, picture, scene name), then "Finish and
   export" and the steps to publish from DrainSim's level editor, with "Copy description".
-- **Esc menu:** resume, save, quick export (test in game, no finishing steps), exit to menu (saves). Later: level
+- **Esc menu:** resume, save, quick export (test in game, no finishing steps), exit to menu (saves).
+  **Open issue (product owner, 2026-12-09, fix later):** quick export only writes into SaveScenes. Playing the level in
+  the game needs a workshop item id (today the dev route borrows the subscribed "Barns" item) or another way to start
+  an exported scene in play mode. Find that route before the release. Later: level
   settings, settings, help/keymap. Layout to follow Plasma's editor menu (screenshot from the product owner pending).
   Every action has one place: no button appears both in the HUD and in the Esc menu.
 - **Level settings:** title, description, weather and time of day (if the format allows), goals, thumbnail from the camera.

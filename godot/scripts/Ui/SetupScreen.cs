@@ -69,6 +69,9 @@ public partial class SetupScreen : Control
         var invert = new CheckBox { Text = "Invert mouse up/down", ButtonPressed = _s.InvertY };
         invert.Toggled += on => _s.InvertY = on;
         Row(controls, "", invert, null);
+        var classic = new CheckBox { Text = "Look only while holding the right mouse button (classic)", ButtonPressed = _s.HoldRightToLook };
+        classic.Toggled += on => _s.HoldRightToLook = on;
+        Row(controls, "", classic, null);
         SliderRow(controls, "Fly speed", 5, 100, 1, _s.FlySpeed, v => _s.FlySpeed = (float)v, v => $"{v:0} m/s");
         SliderRow(controls, "Field of view", 60, 120, 1, _s.Fov, v => _s.Fov = (float)v, v => $"{v:0}°");
 
@@ -189,6 +192,7 @@ public partial class SetupScreen : Control
         _app.Settings.BackupsToKeep = _s.BackupsToKeep;
         _app.Settings.MouseSensitivity = _s.MouseSensitivity;
         _app.Settings.InvertY = _s.InvertY;
+        _app.Settings.HoldRightToLook = _s.HoldRightToLook;
         _app.Settings.FlySpeed = _s.FlySpeed;
         _app.Settings.Fov = _s.Fov;
         _app.Settings.UiScale = _s.UiScale;

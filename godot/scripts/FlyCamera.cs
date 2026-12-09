@@ -3,8 +3,10 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Free camera: hold the right mouse button to look around, W/A/S/D to move (key positions, so any layout works),
-/// Space/Shift up/down, Ctrl faster, mouse wheel changes the speed. Field of view is horizontal like Unreal's, so views match the game.
+/// Free camera. Default: the mouse is captured and always looks around (like Minecraft creative); the editor frees it
+/// for menus and while Alt is held. Classic option (HoldToLook): look only while the right mouse button is held.
+/// W/A/S/D move (key positions, so any layout works), Space/Shift up/down, Ctrl faster, mouse wheel changes the speed.
+/// Field of view is horizontal like Unreal's, so views match the game.
 /// </summary>
 public partial class FlyCamera : Camera3D
 {
@@ -12,10 +14,12 @@ public partial class FlyCamera : Camera3D
     [Export] public float Sensitivity = 0.003f; // radians per pixel
 
     public bool InvertY;
+    /// <summary>Classic mode: look only while the right mouse button is held.</summary>
+    public bool HoldToLook;
     /// <summary>False while a menu is open: no looking or moving.</summary>
     public bool InputEnabled = true;
     float _yaw, _pitch;
-    bool _looking;
+    bool _rightHeld;
 
     public float Yaw => _yaw;
     public float Pitch => _pitch;
@@ -36,7 +40,7 @@ public partial class FlyCamera : Camera3D
     /// <summary>Stop looking around (a menu opened) and give the mouse back.</summary>
     public void StopLooking()
     {
-        _looking = false;
+        _rightHeld = false;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
@@ -47,15 +51,15 @@ public partial class FlyCamera : Camera3D
         if (!InputEnabled) return;
         if (e is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex == MouseButton.Right)
+            if (mb.ButtonIndex == MouseButton.Right && HoldToLook)
             {
-                _looking = mb.Pressed;
-                Input.MouseMode = _looking ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+                _rightHeld = mb.Pressed;
+                Input.MouseMode = _rightHeld ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
             }
             else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp) Speed *= 1.25f;
             else if (mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown) Speed /= 1.25f;
         }
-        else if (e is InputEventMouseMotion mm && _looking)
+        else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && (!HoldToLook || _rightHeld))
         {
             _yaw -= mm.Relative.X * Sensitivity;
             _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * Sensitivity * (InvertY ? -1 : 1), -1.55f, 1.55f);

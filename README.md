@@ -48,8 +48,10 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 3. On first start, check the folders on the setup page (DrainSim is found automatically when possible) and press *Continue*.
 4. *Create level*: enter a title, pick a base world, press *Create and open*. Your levels are kept in the project folder
    (`Documents/DrainSimMapEditor/projects` by default); *Edit level* lists them.
-5. Hold the right mouse button to look around, W/A/S/D to move, Space/Shift for up/down, Ctrl to go faster. Turn on
-   *Place dirt* and drag on the ground to mark areas of diggable dirt. Ctrl+S saves; the editor also saves automatically.
+5. The mouse looks around (hold Alt to use it on the panels), W/A/S/D move, Space/Shift go up/down, Ctrl goes faster.
+   Turn on *Place dirt*, then hold the left mouse button and sweep the crosshair over the ground to mark diggable dirt
+   (only inside the blue frame). Ctrl+S saves; the editor also saves automatically. Prefer the old "hold right mouse to
+   look"? It is under *Settings > Controls*.
 6. Press *Finish level* (top right): add a description and a preview picture, check the list, and export. In DrainSim,
    open the level editor, load the scene with your level's name and publish it from there.
    (*Esc > Quick export* writes the level without the finishing steps, for quick tests in game.)

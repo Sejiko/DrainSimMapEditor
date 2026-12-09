@@ -270,6 +270,21 @@ Product owner's test of phase 1, and what changed:
 - Start screen: "Continue" column with the three latest levels and their pictures.
 - Not done: the Tab prefab menu (phase 2).
 
+### Phase 1 feedback round 2 (2026-12-09)
+- **Dirt far away "misaligned":** reproduced with `--probe-dirt` (now also near the horizon). Inside the dirt square the dirt
+  lands under the cursor; beyond it the click hits ground outside the voxel world and `MakeArea` clamps the area to the
+  square's edge, so it shows up elsewhere. Dirt cannot exist outside the 153.6 m square (game limit), so: the editor draws the
+  square (`DirtAreas.BoundsFrame`, blue line following the ground), the crosshair turns into a red X with "Dirt only fits
+  inside the blue frame", and a click there places nothing (classic mode: "not allowed" mouse cursor). A drag that starts
+  inside may end outside; the area stops at the frame.
+- **Mouse-look flying:** the mouse is captured in the editor and always looks around; crosshair in the middle; dirt is
+  placed at the crosshair (press, look/fly, release). Alt (hold), menus and dialogs free the cursor. Classic hold-right-mouse
+  mode is a setting ("Look only while holding the right mouse button"). Test `--test-dirt-drag`: press, strafe, release gave
+  the area (-15,-148)-(-1,-73); aimed outside the frame, nothing was added.
+- Finish level checks have more spacing.
+- **Open issue (fix later):** quick export writes into SaveScenes only; testing it in play mode needs a workshop item id
+  (the dev route uses the Barns item) or another way to start an exported scene in the game. Also in `docs/ui-spec.md`.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

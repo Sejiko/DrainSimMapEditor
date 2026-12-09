@@ -12,8 +12,8 @@ config_version=5
 
 config/name="DrainSimMapEditor"
 config/description="Standalone map editor for DrainSim"
-run/main_scene="res://scenes/App.tscn"
 config/version="0.1.0"
+run/main_scene="res://scenes/App.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]

@@ -67,7 +67,7 @@ public partial class WorldPreview : Control
         land.Load(world.Level);
         double groundUu = land.HeightAtUnreal(0, 0) is double h ? Math.Max(h, Formats.GameUnits.DefaultSurfaceZ) : Formats.GameUnits.DefaultSurfaceZ;
         _target = new Vector3(0, (float)(groundUu / 100), 0);
-        _vp.AddChild(PlayAreaFrame(world.Level == 0 ? (float)(Formats.GameUnits.DefaultSurfaceZ / 100) : null, land));
+        _vp.AddChild(DirtAreas.BoundsFrame(world.Level == 0 ? null : land));
         if (world.Level == 0)
         {
             float half = (float)(Formats.GameUnits.HalfWorld / 100);
@@ -83,36 +83,6 @@ public partial class WorldPreview : Control
         _vp.AddChild(_cam);
         UpdateCamera();
 
-    }
-
-    /// <summary>Blue line around the default dirt square, following the ground.</summary>
-    static MeshInstance3D PlayAreaFrame(float? flatY, Landscape land)
-    {
-        double half = Formats.GameUnits.HalfWorld;
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Lines);
-        const int n = 64;
-        Vector3 P(double x, double y)
-        {
-            double z = flatY.HasValue ? flatY.Value * 100 : Math.Max(land.HeightAtUnreal(x, y) ?? Formats.GameUnits.DefaultSurfaceZ, Formats.GameUnits.DefaultSurfaceZ);
-            return new Vector3((float)(x / 100), (float)(z / 100) + 0.6f, (float)(y / 100));
-        }
-        var corners = new[] { (-half, -half), (half, -half), (half, half), (-half, half) };
-        for (int c = 0; c < 4; c++)
-        {
-            var (x0, y0) = corners[c]; var (x1, y1) = corners[(c + 1) % 4];
-            for (int i = 0; i < n; i++)
-            {
-                double t0 = (double)i / n, t1 = (double)(i + 1) / n;
-                st.AddVertex(P(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0));
-                st.AddVertex(P(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1));
-            }
-        }
-        return new MeshInstance3D
-        {
-            Mesh = st.Commit(),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = UiTheme.Accent, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
-        };
     }
 
     void OnViewInput(InputEvent e)

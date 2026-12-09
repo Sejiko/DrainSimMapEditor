@@ -22,6 +22,8 @@ public class AppSettings
     public int BackupsToKeep = 5;
     public float MouseSensitivity = 1f;   // 1 = default speed
     public bool InvertY;
+    /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
+    public bool HoldRightToLook;
     public float FlySpeed = 20f;          // metres per second
     public float Fov = 90f;               // horizontal, like the game
     public float UiScale = 1f;
@@ -58,6 +60,7 @@ public class AppSettings
                 s.BackupsToKeep = (int)Num("backups_to_keep", s.BackupsToKeep);
                 s.MouseSensitivity = (float)Num("mouse_sensitivity", s.MouseSensitivity);
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
+                s.HoldRightToLook = d.ContainsKey("hold_right_to_look") && d["hold_right_to_look"].AsBool();
                 s.FlySpeed = (float)Num("fly_speed", s.FlySpeed);
                 s.Fov = (float)Num("fov", s.Fov);
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
@@ -79,6 +82,7 @@ public class AppSettings
             ["backups_to_keep"] = BackupsToKeep,
             ["mouse_sensitivity"] = MouseSensitivity,
             ["invert_y"] = InvertY,
+            ["hold_right_to_look"] = HoldRightToLook,
             ["fly_speed"] = FlySpeed,
             ["fov"] = Fov,
             ["ui_scale"] = UiScale,

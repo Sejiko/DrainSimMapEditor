@@ -110,7 +110,7 @@ public partial class EditorScreen
         // checks
         b.AddChild(Gap(2));
         b.AddChild(Lbl("Checks", "HeaderSmall"));
-        _finishChecks = VBox(4);
+        _finishChecks = VBox(11);
         b.AddChild(_finishChecks);
 
         // buttons
@@ -237,6 +237,7 @@ public partial class EditorScreen
             m.AddThemeColorOverride("font_color", color);
             row.AddChild(m);
             var t = Lbl(c.Text, wrap: true);
+            t.AddThemeConstantOverride("line_spacing", 4);
             t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             if (c.Level == Severity.Info) t.AddThemeColorOverride("font_color", UiTheme.Muted);
             row.AddChild(t);
