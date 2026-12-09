@@ -32,6 +32,19 @@ public class GamePaths
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DrainSim", "SaveScenes")
         : Path.Combine(SteamApps, "compatdata", AppId, "pfx", "drive_c", "users", "steamuser", "Documents", "DrainSim", "SaveScenes");
 
+    /// <summary>The player's field of view from DrainSim's own settings (horizontal, for a 16:9 screen), if readable.</summary>
+    public float? GameFov()
+    {
+        try
+        {
+            string cfg = Path.Combine(SavedDir, "Config", "MenuSystemConfig.json");
+            if (!IsValid || !File.Exists(cfg)) return null;
+            var m = Regex.Match(File.ReadAllText(cfg), "\"FieldOfViewHorizontal\"\\s*:\\s*([0-9.]+)");
+            return m.Success ? float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+        catch { return null; }
+    }
+
     public string BarnsDir => Path.Combine(SteamApps, "workshop", "content", AppId, BarnsItem);
 
     /// <summary>Find DrainSim in the usual Steam libraries (including every library listed in libraryfolders.vdf).</summary>

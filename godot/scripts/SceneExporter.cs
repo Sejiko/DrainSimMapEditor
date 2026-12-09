@@ -59,13 +59,14 @@ public class SceneExporter
             for (int y = Math.Max(y0 - M, -256); y <= Math.Min(y1 + M, 255); y++)
                 cols[(x, y)] = cols.TryGetValue((x, y), out var o) ? (-16, Math.Max(o.zhi, zhi)) : (-16, zhi);
         }
-        foreach (var a in Dirt.Areas)
+        for (int i = 0; i < Dirt.Areas.Count; i++)
         {
+            var a = Dirt.Areas[i];
             double maxTop = double.MinValue;
             for (int x = a.X0; x <= a.X1; x += Math.Max(1, (a.X1 - a.X0) / 32))
             for (int y = a.Y0; y <= a.Y1; y += Math.Max(1, (a.Y1 - a.Y0) / 32))
-                maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y, a)));
-            maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(a.X1, a.Y1, a)));
+                maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.TopUu(i, x, y)));
+            maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.TopUu(i, a.X1, a.Y1)));
             Touch(a.X0, a.X1, a.Y0, a.Y1, (int)Math.Ceiling(maxTop) + M);
         }
         foreach (var sp in Dirt.Spheres)
@@ -79,7 +80,7 @@ public class SceneExporter
             for (int z = zlo; z <= top; z++)
             {
                 double d = z - GameUnits.DefaultSurface;                       // default ground
-                foreach (var a in Dirt.Areas) d = Math.Min(d, Dirt.AreaDistance(a, x, y, z));
+                for (int i = 0; i < Dirt.Areas.Count; i++) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
                 foreach (var sp in Dirt.Spheres) d = Math.Min(d, DirtAreas.SphereDistance(sp, x, y, z));
                 v.SetDistance(x, y, z, d);
             }
@@ -114,7 +115,7 @@ public class SceneExporter
                 int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel);
                 int vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
                 vx = Math.Clamp(vx, a.X0, a.X1); vy = Math.Clamp(vy, a.Y0, a.Y1);
-                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.DirtTopUu(vx, vy, a)));
+                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.SurfaceUu(vx, vy)));
             }
         }
         foreach (var sp in Dirt.Spheres)
@@ -171,7 +172,7 @@ public class SceneExporter
             sx = (a.X0 + a.X1 + 1) / 2.0 * GameUnits.Voxel; sy = (a.Y0 + a.Y1 + 1) / 2.0 * GameUnits.Voxel;
         }
         int cvx = (int)Math.Floor(sx / GameUnits.Voxel), cvy = (int)Math.Floor(sy / GameUnits.Voxel);
-        double groundTop = Dirt.Areas.Count > 0 ? Math.Max(Dirt.DirtTopUu(cvx, cvy, Dirt.Areas[0]), Dirt.GroundUu(cvx, cvy)) : Dirt.GroundUu(cvx, cvy);
+        double groundTop = Dirt.SurfaceUu(cvx, cvy);   // the ground, or the top of the (stacked) dirt there
         // The player spawns before the voxel terrain is built: on bare voxels it falls into the dirt and stands inside it
         // (found 2026-12-09). A small mesh pad at the dirt top exists at once and holds the player.
         double padTop = groundTop + 5;

@@ -40,6 +40,11 @@ public partial class App : Node
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
 
+        if (Arg(args, "--shot") == null && Arg(args, "--size") == null) PlaceWindow();
+        if (args.Contains("--list-screens"))
+            for (int i = 0; i < DisplayServer.GetScreenCount(); i++)
+                GD.Print($"screen {i}: {DisplayServer.ScreenGetSize(i)} at {DisplayServer.ScreenGetPosition(i)}{(i == DisplayServer.GetPrimaryScreen() ? " primary" : "")}");
+        if (args.Contains("--list-screens")) GD.Print($"window on screen {DisplayServer.WindowGetCurrentScreen()} at {DisplayServer.WindowGetPosition()}");
         GetTree().Root.Theme = UiTheme.Shared;
         ApplyDisplaySettings();
         RenderingServer.SetDefaultClearColor(UiTheme.Background);
@@ -71,6 +76,36 @@ public partial class App : Node
             }
 
         if (Arg(args, "--ui-shot") is string shot) UiShotAndQuit(shot);
+    }
+
+    /// <summary>Open on the chosen screen (or where the window was last), centred, maximized if it was.</summary>
+    void PlaceWindow()
+    {
+        int target = Settings.Screen >= 0 ? Settings.Screen : Settings.LastScreen;
+        if (target < 0 || target >= DisplayServer.GetScreenCount()) return;
+        var size = DisplayServer.WindowGetSize();
+        var area = DisplayServer.ScreenGetUsableRect(target);
+        DisplayServer.WindowSetPosition(area.Position + (area.Size - size) / 2);
+        if (Settings.Maximized) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+    }
+
+    /// <summary>Remember the window's screen and state for the next start.</summary>
+    public void RememberWindow()
+    {
+        Settings.LastScreen = DisplayServer.WindowGetCurrentScreen();
+        Settings.Maximized = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Maximized;
+        if (Settings.ProjectsDirRunOverride == null) Settings.Save();
+    }
+
+    public void QuitApp()
+    {
+        RememberWindow();
+        GetTree().Quit();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) RememberWindow();
     }
 
     public void ApplyDisplaySettings()

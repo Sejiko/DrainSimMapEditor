@@ -285,6 +285,32 @@ Product owner's test of phase 1, and what changed:
 - **Open issue (fix later):** quick export writes into SaveScenes only; testing it in play mode needs a workshop item id
   (the dev route uses the Barns item) or another way to start an exported scene in the game. Also in `docs/ui-spec.md`.
 
+### Phase 1 feedback round 3 (2026-12-09)
+- **Note for later (product owner): invisible walls.** In game, some interactions hit invisible walls. Every invisible object the
+  editor exports (or will export) gets a visible outline in the editor, and the product owner tests each one in game to find out
+  what it does. Candidates in today's export: the measuring area over the hidden water pit (`BP_MeasureVolume`, far corner), the
+  hidden spawn pad (`Editor_SpawnPad`, FluxHide but BlockAll collision), and the template's other volumes (post-process volume).
+  Not investigated yet.
+- **Undo/redo:** `DirtAreas` keeps snapshots (200 steps): Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z by key label, plus Undo/Redo buttons.
+  Test `--test-stack` sends real key events.
+- **Map border:** the blue line is now a wall around the dirt square, 6 m high, accent blue fading from 75 % at the ground to
+  clear at the top (`DirtAreas.BoundsFrame`); texts say "map border".
+- **Scale:** geometry is right (the earlier horizon check), but the view was narrower than the game's. DrainSim's own settings
+  (`Saved/Config/MenuSystemConfig.json`) have `FieldOfViewHorizontal: 90` with `DisplayAspectRatio: 16:9`, and the game keeps the
+  vertical angle on wider screens (an ultrawide shows about 107 degrees). The editor now does the same (`FlyCamera.ApplyGameFov`:
+  KeepHeight, vertical = 2 atan(tan(FOV/2) * 9/16)) and takes its default FOV from the game's settings file. A fit against the
+  old in-game capture `previews/level2.png` (4588 x 1920) matched best at about FOV 120 on that rule; the capture's exact camera
+  spot is uncertain, so this is not proven. Also added close-up grass detail (10-50 cm) to the terrain shader for human scale.
+  Ideas if it still feels small: lower default fly speed (20 m/s), start the camera nearer the ground, reference objects (truck,
+  player), walk mode (phase 2).
+- **Window:** opens on the screen chosen under Settings > Display ("Where it was last" by default; screen, maximized state saved
+  on quit). Under XWayland here: screen 0 = 3440 x 1440 (main), screen 1 = 2880 x 1620 (the 1920 x 1080 monitor at 150 %). The
+  product owner's settings were set to screen 1.
+- **Dirt on dirt stacks:** each area's top = what lies under it (ground or earlier areas in that column) + its raise, per column
+  (`DirtAreas.TopUu`, cached per column). Areas get collision, so the crosshair aims at dirt tops. The spawn pad and the EXR tops use
+  the highest surface. Checked: editor heights -3185.9 / -3135.9 / -3085.9 uu for 0/1/2 layers equal the zero crossings in the
+  exported `_voxel.sav`.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

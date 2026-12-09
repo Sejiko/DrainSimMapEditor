@@ -26,9 +26,18 @@ public partial class FlyCamera : Camera3D
 
     public override void _Ready()
     {
-        KeepAspect = KeepAspectEnum.Width;
         Far = 4000;
         Near = 0.1f;
+    }
+
+    /// <summary>
+    /// Field of view like the game's: the value is horizontal for a 16:9 screen, and the vertical angle stays fixed on other
+    /// screen shapes (Unreal's default), so an ultrawide screen shows more to the sides, as in DrainSim.
+    /// </summary>
+    public static void ApplyGameFov(Camera3D cam, float fov16x9)
+    {
+        cam.KeepAspect = KeepAspectEnum.Height;
+        cam.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(fov16x9) / 2) * 9f / 16f));
     }
 
     /// <summary>Place the camera. yaw/pitch in radians (Godot yaw: 0 looks along -Z).</summary>

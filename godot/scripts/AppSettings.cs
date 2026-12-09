@@ -25,7 +25,11 @@ public class AppSettings
     /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
     public bool HoldRightToLook;
     public float FlySpeed = 20f;          // metres per second
-    public float Fov = 90f;               // horizontal, like the game
+    public float Fov = 90f;               // like the game's setting: horizontal on a 16:9 screen
+    /// <summary>Screen to open the window on (-1 = where it was last).</summary>
+    public int Screen = -1;
+    public int LastScreen = -1;
+    public bool Maximized;
     public float UiScale = 1f;
     public bool ShowExportTutorial = true;
 
@@ -62,12 +66,16 @@ public class AppSettings
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
                 s.HoldRightToLook = d.ContainsKey("hold_right_to_look") && d["hold_right_to_look"].AsBool();
                 s.FlySpeed = (float)Num("fly_speed", s.FlySpeed);
-                s.Fov = (float)Num("fov", s.Fov);
+                s.Fov = (float)Num("fov", s.Game.GameFov() ?? s.Fov);
+                s.Screen = (int)Num("screen", -1);
+                s.LastScreen = (int)Num("last_screen", -1);
+                s.Maximized = d.ContainsKey("maximized") && d["maximized"].AsBool();
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
             }
         }
         if (string.IsNullOrWhiteSpace(s.GameDir)) s.GameDir = GamePaths.Detect() ?? "";
+        if (!FileAccess.FileExists(Path_) && s.Game.GameFov() is float gameFov) s.Fov = gameFov;
         return s;
     }
 
@@ -85,6 +93,9 @@ public class AppSettings
             ["hold_right_to_look"] = HoldRightToLook,
             ["fly_speed"] = FlySpeed,
             ["fov"] = Fov,
+            ["screen"] = Screen,
+            ["last_screen"] = LastScreen,
+            ["maximized"] = Maximized,
             ["ui_scale"] = UiScale,
             ["show_export_tutorial"] = ShowExportTutorial,
         };

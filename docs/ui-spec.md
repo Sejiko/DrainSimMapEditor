@@ -30,7 +30,8 @@ becomes one baked layer.
   DrainSim folder (auto-detected, checked), SaveScenes folder (where DrainSim's level editor keeps its maps; derived,
   can be changed), project folder,
   autosave interval (off / 1 / 2 / 5 / 10 min) and number of backups, mouse sensitivity, invert Y, fly speed,
-  field of view, UI scale. Later: warning when the game version changed since the format was last confirmed.
+  field of view (same rule as the game, default read from DrainSim's settings), UI scale, which screen to open on
+  ("where it was last" or a chosen screen). Later: warning when the game version changed since the format was last confirmed.
 - **Level browser** ("Edit level"): cards with thumbnail, title, base world, last edited. Open, duplicate,
   rename, delete (to the trash), open the projects folder.
 - **Create level:** title, optional description, base world chosen from cards: a render from inside the play area, a
@@ -96,6 +97,11 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   overhanging dirt, dirt above the height limit, objects out of bounds), asks before replacing a scene it did not
   write, writes to SaveScenes, then shows the publish tutorial (open the level editor, load, test, publish to the
   Workshop; "don't show again", also under Help). Illustrated with text and our own icons, no game screenshots.
+
+## Notes for later
+- **Invisible walls** (product owner, 2026-12-09): in game, some interactions hit invisible walls. Every invisible object in an
+  exported level gets a visible outline in the editor; the product owner then tests what each one does in game.
+- Dirt placed on dirt stacks up (each area sits on what is under it). The map border is a blue wall fading upwards.
 
 ## Theme
 Dark water blue, one Godot Theme for all screens.

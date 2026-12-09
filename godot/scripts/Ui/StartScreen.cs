@@ -33,7 +33,7 @@ public partial class StartScreen : Control
         col.AddChild(Btn("Create level", app.ShowCreate, "AccentButton", 340));
         col.AddChild(Btn("Edit level", app.ShowBrowser, null, 340));
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
-        col.AddChild(Btn("Quit", () => GetTree().Quit(), null, 340));
+        col.AddChild(Btn("Quit", app.QuitApp, null, 340));
 
         if (!app.Settings.GameValid)
         {

@@ -73,7 +73,9 @@ public partial class SetupScreen : Control
         classic.Toggled += on => _s.HoldRightToLook = on;
         Row(controls, "", classic, null);
         SliderRow(controls, "Fly speed", 5, 100, 1, _s.FlySpeed, v => _s.FlySpeed = (float)v, v => $"{v:0} m/s");
-        SliderRow(controls, "Field of view", 60, 120, 1, _s.Fov, v => _s.Fov = (float)v, v => $"{v:0}°");
+        float? gameFov = _s.Game.GameFov();
+        SliderRow(controls, "Field of view", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v,
+            v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
 
         // display
         var display = Section(col, "Display");
@@ -83,6 +85,17 @@ public partial class SetupScreen : Control
         scale.Select(Math.Max(0, Array.FindIndex(scales, f => Math.Abs(f - _s.UiScale) < 0.01f)));
         scale.ItemSelected += i => _s.UiScale = scales[i];
         Row(display, "Interface size", scale, null);
+        var screen = new OptionButton { CustomMinimumSize = new Vector2(320, 0) };
+        screen.AddItem("Where it was last", 0);
+        int screens = DisplayServer.GetScreenCount();
+        for (int i = 0; i < screens; i++)
+        {
+            var size = DisplayServer.ScreenGetSize(i);
+            screen.AddItem($"Screen {i + 1}: {size.X} x {size.Y}" + (i == DisplayServer.GetPrimaryScreen() ? " (main)" : ""), i + 1);
+        }
+        screen.Select(_s.Screen >= 0 && _s.Screen < screens ? _s.Screen + 1 : 0);
+        screen.ItemSelected += i => _s.Screen = (int)i - 1;
+        Row(display, "Open the editor on", screen, null);
 
         // buttons
         var buttons = HBox(12);
@@ -196,6 +209,7 @@ public partial class SetupScreen : Control
         _app.Settings.FlySpeed = _s.FlySpeed;
         _app.Settings.Fov = _s.Fov;
         _app.Settings.UiScale = _s.UiScale;
+        _app.Settings.Screen = _s.Screen;
         _app.Settings.Save();
         _app.ApplyDisplaySettings();
         _app.ShowStart();

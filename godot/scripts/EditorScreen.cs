@@ -69,9 +69,10 @@ public partial class EditorScreen : Node3D
             Sensitivity = 0.003f * Settings.MouseSensitivity,
             InvertY = Settings.InvertY,
             HoldToLook = Settings.HoldRightToLook,
-            Fov = Settings.Fov,
         };
+        FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
+        if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();
         BuildFinish();
@@ -79,7 +80,6 @@ public partial class EditorScreen : Node3D
         // the level
         var args = _args;
         if (App.Arg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, CultureInfo.InvariantCulture);
-        if (_project.IsTemporary && int.TryParse(App.Arg(args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         _landscape.Load(_project.BaseWorld);
         AddChild(DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape));
         _dirt.Areas.AddRange(_project.Areas);
@@ -123,6 +123,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
+        if (args.Contains("--test-stack")) TestStackAndQuit();
         if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
 
@@ -194,7 +195,12 @@ public partial class EditorScreen : Node3D
         _dirtMode = new CheckButton { Text = "Place dirt (left-drag on the ground)", FocusMode = Control.FocusModeEnum.None };
         box.AddChild(_dirtMode);
         var row = HBox();
-        row.AddChild(Btn("Undo last", () => _dirt.UndoLast()));
+        var undo = Btn("Undo", () => _dirt.Undo());
+        undo.TooltipText = "Ctrl+Z";
+        row.AddChild(undo);
+        var redo = Btn("Redo", () => _dirt.Redo());
+        redo.TooltipText = "Ctrl+Y or Ctrl+Shift+Z";
+        row.AddChild(redo);
         row.AddChild(Btn("Clear all", () => Confirm(_hud, "Clear dirt", "Remove all dirt areas and spheres?", "Clear", () => _dirt.Clear())));
         box.AddChild(row);
         _dirtLabel = Lbl("", "Muted", wrap: true);
@@ -305,6 +311,16 @@ public partial class EditorScreen : Node3D
             if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
+            // undo/redo by key label (Ctrl+Z is the key printed "Z" on any layout)
+            if (k.CtrlPressed && !_escMenu.Visible && !FinishOpen && (k.Keycode == Key.Z || k.Keycode == Key.Y))
+            {
+                bool redo = k.Keycode == Key.Y || k.ShiftPressed;
+                _dragStart = null; _dirt.ShowPreview(null);
+                if (!(redo ? _dirt.Redo() : _dirt.Undo())) ShowStatus(redo ? "Nothing to redo." : "Nothing to undo.");
+                else ShowStatus("");
+                GetViewport().SetInputAsHandled();
+                return;
+            }
         }
         if (_escMenu.Visible || FinishOpen || !_dirtMode.ButtonPressed) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
@@ -313,7 +329,7 @@ public partial class EditorScreen : Node3D
             if (mb.Pressed)
             {
                 if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(DirtAreas.MakeArea(start, start)); }
-                else ShowStatus("Dirt only fits inside the blue frame (the 153.6 m play area).");
+                else ShowStatus("Dirt only fits inside the map border (the 153.6 m play area).");
             }
             else if (_dragStart.HasValue)
             {
@@ -438,7 +454,7 @@ public partial class EditorScreen : Node3D
     async Task<Image> Capture(Vector2I size)
     {
         var vp = new SubViewport { Size = size, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa2X };
-        var cam = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = _camera.Fov, Near = _camera.Near, Far = _camera.Far };
+        var cam = new Camera3D { KeepAspect = _camera.KeepAspect, Fov = _camera.Fov, Near = _camera.Near, Far = _camera.Far };
         vp.AddChild(cam);
         AddChild(vp);
         cam.GlobalTransform = _camera.GlobalTransform;
@@ -559,6 +575,30 @@ public partial class EditorScreen : Node3D
         GetTree().Quit();
     }
 
+    /// <summary>Test: dirt on dirt stacks up; Ctrl+Z / Ctrl+Y (real key events) undo and redo.</summary>
+    async void TestStackAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _dirt.Clear();
+        double ground = _dirt.GroundUu(0, 0);
+        _dirt.Add(new DirtAreas.Area(-20, -20, 20, 20));
+        double one = _dirt.SurfaceUu(0, 0);
+        _dirt.Add(new DirtAreas.Area(-8, -8, 8, 8));
+        double two = _dirt.SurfaceUu(0, 0);
+        GD.Print($"stack: ground {ground:0.0}, one area {one:0.0}, two areas {two:0.0} uu; edge of the lower one stays {_dirt.SurfaceUu(15, 15):0.0}");
+        async System.Threading.Tasks.Task Key(Key key, bool shift = false)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true, CtrlPressed = true, ShiftPressed = shift });
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        await Key(Godot.Key.Z); GD.Print($"after Ctrl+Z: {_dirt.Areas.Count} areas, top {_dirt.SurfaceUu(0, 0):0.0}");
+        await Key(Godot.Key.Z); GD.Print($"after Ctrl+Z: {_dirt.Areas.Count} areas");
+        await Key(Godot.Key.Y); GD.Print($"after Ctrl+Y: {_dirt.Areas.Count} areas");
+        await Key(Godot.Key.Z, shift: true); GD.Print($"after Ctrl+Shift+Z: {_dirt.Areas.Count} areas, top {_dirt.SurfaceUu(0, 0):0.0}");
+        GetTree().Quit();
+    }
+
     /// <summary>Test: take the finish picture from the current view (as photo mode does) and quit.</summary>
     async void TakePhotoAndQuit()
     {
@@ -582,7 +622,7 @@ public partial class EditorScreen : Node3D
             if (GroundVoxel(p) is not Vector2I v) { GD.Print($"{p}: no hit"); continue; }
             var area = DirtAreas.MakeArea(v, v);   // what a click places (clamped to the dirt square)
             bool inside = v.X >= DirtAreas.MinVoxel && v.X <= DirtAreas.MaxVoxel && v.Y >= DirtAreas.MinVoxel && v.Y <= DirtAreas.MaxVoxel;
-            double top = _dirt.DirtTopUu(area.X0, area.Y0, area);
+            double top = _dirt.SurfaceUu(area.X0, area.Y0) + _dirt.RaiseUu;
             var world = new Vector3((area.X0 + 0.5f) * 0.3f, (float)(top / 100), (area.Y0 + 0.5f) * 0.3f);
             GD.Print($"   inside dirt square: {inside}");
             var back = _camera.UnprojectPosition(world);
@@ -631,7 +671,7 @@ public partial class Crosshair : Control
                 DrawLine(c + new Vector2(-8, 8), c + new Vector2(8, -8), col, w, true);
             }
             var font = GetThemeDefaultFont();
-            const string text = "Dirt only fits inside the blue frame";
+            const string text = "Dirt only fits inside the map border";
             var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
             var pos = c + new Vector2(-size.X / 2, 30);
             DrawString(font, pos + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 14, shadow);

@@ -73,6 +73,13 @@ void fragment() {
 	vec3 col = mix(grass, rock_col, rockiness);
 	col *= 0.88 + 0.24 * fine;
 
+	// close-up detail at blade and clump size (10-50 cm), so the ground reads at human scale; it fades out where a
+	// pixel covers more than a few centimetres (no shimmer in the distance)
+	float px = length(fwidth(p));
+	float near = 1.0 - smoothstep(0.02, 0.12, px);
+	float blades = gnoise(ROT * vec2(p.x * 14.0, p.y * 4.5)) * 0.6 + gnoise(p * 3.1 + 5.3) * 0.4;
+	col *= mix(1.0, 0.86 + 0.28 * blades, near * (1.0 - rockiness * 0.6));
+
 	// lower ground a little darker than higher ground
 	float range = height_high - height_low;
 	float h = range < 1.0 ? 1.0 : clamp((world_pos.y - height_low) / range, 0.0, 1.0);   // flat levels: no darkening

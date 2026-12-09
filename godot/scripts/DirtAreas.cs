@@ -1,20 +1,25 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DrainSimMapEditor.Formats;
 using Godot;
 
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Areas of diggable dirt marked on the map. Each area is a rectangle on the voxel grid (30 uu = 0.3 m);
-/// its dirt follows the ground (landscape or default dirt surface) and rises `RaiseUu` above it, so it shows
-/// and can be dug in the game. Also draws the default dirt slab and the bounds of the voxel world.
+/// Areas of diggable dirt marked on the map. Each area is a rectangle on the voxel grid (30 uu = 0.3 m) whose top
+/// rises `Raise` above what lies under it: the ground (landscape or default dirt surface), or the dirt of earlier areas
+/// where it overlaps them, so dirt placed on dirt stacks up. Also draws the default dirt slab and the map border
+/// (the edge of the voxel world), keeps an undo/redo history and gives the dirt collision so it can be aimed at.
 /// </summary>
 public partial class DirtAreas : Node3D
 {
-    /// <summary>Rectangle in voxel coordinates, inclusive (x0 <= x1, y0 <= y1); x = Unreal +X, y = Unreal +Y.</summary>
-    /// <summary>Raise: dirt top above the ground in uu (NaN = use RaiseUu).</summary>
-    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN);
+    /// <summary>Rectangle in voxel coordinates, inclusive (x0 <= x1, y0 <= y1); x = Unreal +X, y = Unreal +Y.
+    /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).</summary>
+    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN)
+    {
+        public bool Covers(int vx, int vy) => vx >= X0 && vx <= X1 && vy >= Y0 && vy <= Y1;
+    }
 
     public readonly List<Area> Areas = new();
     /// <summary>Dirt balls (voxel coordinates, radius in voxels), like the game editor's dirt brush.</summary>
@@ -22,15 +27,17 @@ public partial class DirtAreas : Node3D
     public readonly List<Sphere> Spheres = new();
     /// <summary>Rounding radius of area edges in voxels (smooth edges dig like the game's own dirt).</summary>
     public const double EdgeRound = 1.0;
-    /// <summary>How far the dirt top rises above the ground under it, in uu.</summary>
+    /// <summary>How far a dirt area rises above what lies under it, in uu.</summary>
     public double RaiseUu = 50;
     /// <summary>Voxels kept free along the world edge (the edge of the voxel world).</summary>
     public const int EdgeMargin = 2;
 
     public Landscape Landscape;
-    readonly List<MeshInstance3D> _meshes = new();
+    readonly List<Node3D> _meshes = new();
     MeshInstance3D _preview;
     StandardMaterial3D _dirtMat, _previewMat, _slabMat;
+    /// <summary>Per column: the top of every area there (NaN where an area does not cover it), in placing order.</summary>
+    readonly Dictionary<(int, int), double[]> _tops = new();
 
     public override void _Ready()
     {
@@ -65,34 +72,50 @@ public partial class DirtAreas : Node3D
     /// <summary>Can dirt go into this column? Dirt only exists inside the voxel world (the 153.6 m square).</summary>
     public static bool Inside(Vector2I v) => v.X >= MinVoxel && v.X <= MaxVoxel && v.Y >= MinVoxel && v.Y <= MaxVoxel;
 
-    /// <summary>Blue line around the dirt square (the play area), following the ground of the landscape (null: flat).</summary>
-    public static MeshInstance3D BoundsFrame(Landscape land)
+    /// <summary>
+    /// The map border: a blue wall around the dirt square, strong at the ground and fading out upwards, following the
+    /// ground of the landscape (null: flat).
+    /// </summary>
+    public static MeshInstance3D BoundsFrame(Landscape land, float height = 6f)
     {
         double half = GameUnits.HalfWorld;
         var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Lines);
+        st.Begin(Mesh.PrimitiveType.Triangles);
         const int n = 96;
+        var bottom = Ui.UiTheme.Accent with { A = 0.75f };
+        var top = Ui.UiTheme.Accent with { A = 0f };
         Vector3 P(double x, double y)
         {
             double z = Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);
-            return new Vector3((float)(x / 100), (float)(z / 100) + 0.6f, (float)(y / 100));
+            return new Vector3((float)(x / 100), (float)(z / 100) + 0.05f, (float)(y / 100));
         }
+        void V(Vector3 p, Color c) { st.SetColor(c); st.AddVertex(p); }
         var corners = new[] { (-half, -half), (half, -half), (half, half), (-half, half) };
+        var up = new Vector3(0, height, 0);
         for (int c = 0; c < 4; c++)
         {
             var (x0, y0) = corners[c]; var (x1, y1) = corners[(c + 1) % 4];
             for (int i = 0; i < n; i++)
             {
                 double t0 = (double)i / n, t1 = (double)(i + 1) / n;
-                st.AddVertex(P(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0));
-                st.AddVertex(P(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1));
+                var a = P(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0);
+                var b = P(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1);
+                V(a, bottom); V(b, bottom); V(b + up, top);
+                V(a, bottom); V(b + up, top); V(a + up, top);
             }
         }
         return new MeshInstance3D
         {
-            Name = "DirtBounds",
+            Name = "MapBorder",
             Mesh = st.Commit(),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Ui.UiTheme.Accent, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            },
         };
     }
 
@@ -113,29 +136,97 @@ public partial class DirtAreas : Node3D
         return ground;
     }
 
-    /// <summary>Dirt top (uu) of a column inside an area.</summary>
-    public double DirtTopUu(int vx, int vy, Area a) =>
-        Math.Min(GroundUu(vx, vy) + (double.IsNaN(a.Raise) ? RaiseUu : a.Raise), GameUnits.MaxTopZ);
+    double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
 
+    double[] ColumnTops(int vx, int vy)
+    {
+        if (_tops.TryGetValue((vx, vy), out var t)) return t;
+        t = new double[Areas.Count];
+        double under = GroundUu(vx, vy);
+        for (int i = 0; i < Areas.Count; i++)
+        {
+            if (!Areas[i].Covers(vx, vy)) { t[i] = double.NaN; continue; }
+            t[i] = Math.Min(under + RaiseOf(Areas[i]), GameUnits.MaxTopZ);
+            under = Math.Max(under, t[i]);
+        }
+        _tops[(vx, vy)] = t;
+        return t;
+    }
+
+    /// <summary>Top (uu) of area `index` in a column it covers: stacked on the ground and on earlier areas there.</summary>
+    public double TopUu(int index, int vx, int vy) => ColumnTops(vx, vy)[index];
+
+    /// <summary>The highest surface in a column: the ground or the top of the dirt there (uu).</summary>
+    public double SurfaceUu(int vx, int vy)
+    {
+        double s = GroundUu(vx, vy);
+        foreach (double t in ColumnTops(vx, vy)) if (!double.IsNaN(t)) s = Math.Max(s, t);
+        return s;
+    }
+
+    /// <summary>Top a new area would get in this column (it stacks on everything already there).</summary>
+    double NewTopUu(Area a, int vx, int vy) => Math.Min(SurfaceUu(vx, vy) + RaiseOf(a), GameUnits.MaxTopZ);
+
+    // ---------------------------------------------------------------- changes and history
     /// <summary>Raised after every change to the areas or spheres (for saving).</summary>
     public event Action Changed;
-    public void Add(Area a) { Areas.Add(a); Rebuild(); Changed?.Invoke(); }
-    public void UndoLast() { if (Areas.Count > 0) { Areas.RemoveAt(Areas.Count - 1); Rebuild(); Changed?.Invoke(); } }
-    public void Clear() { Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
-    public void AddSphere(Sphere sp) { Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
+    readonly List<(Area[] areas, Sphere[] spheres)> _undo = new(), _redo = new();
+    const int HistoryLimit = 200;
 
-    /// <summary>
-    /// Signed distance (voxels, negative inside) from a cell to the dirt of one area: a box whose top follows the ground
-    /// (plus the raise), with rounded edges. Samples are at integer voxel coordinates; columns X0..X1 lie inside.
-    /// </summary>
-    public double AreaDistance(Area a, int vx, int vy, int z)
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    void Remember()
     {
+        _undo.Add((Areas.ToArray(), Spheres.ToArray()));
+        if (_undo.Count > HistoryLimit) _undo.RemoveAt(0);
+        _redo.Clear();
+    }
+
+    void Restore((Area[] areas, Sphere[] spheres) s)
+    {
+        Areas.Clear(); Areas.AddRange(s.areas);
+        Spheres.Clear(); Spheres.AddRange(s.spheres);
+        Rebuild();
+        Changed?.Invoke();
+    }
+
+    public void Add(Area a) { Remember(); Areas.Add(a); Rebuild(); Changed?.Invoke(); }
+    public void AddSphere(Sphere sp) { Remember(); Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
+    public void Clear() { if (Areas.Count == 0 && Spheres.Count == 0) return; Remember(); Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
+
+    public bool Undo()
+    {
+        if (_undo.Count == 0) return false;
+        _redo.Add((Areas.ToArray(), Spheres.ToArray()));
+        var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
+        Restore(s);
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redo.Count == 0) return false;
+        _undo.Add((Areas.ToArray(), Spheres.ToArray()));
+        var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
+        Restore(s);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- distance field (export)
+    /// <summary>
+    /// Signed distance (voxels, negative inside) from a cell to the dirt of area `index`: a box whose top follows what lies
+    /// under it (plus the raise), with rounded edges. Samples are at integer voxel coordinates; columns X0..X1 lie inside.
+    /// </summary>
+    public double AreaDistance(int index, int vx, int vy, int z)
+    {
+        var a = Areas[index];
         double dx = Math.Max(a.X0 - 0.5 - vx, vx - (a.X1 + 0.5));
         double dy = Math.Max(a.Y0 - 0.5 - vy, vy - (a.Y1 + 0.5));
         double ox = Math.Max(dx, 0), oy = Math.Max(dy, 0);
         double dh = Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(dx, dy), 0);   // horizontal distance to the rectangle
         int ix = Math.Clamp(vx, a.X0, a.X1), iy = Math.Clamp(vy, a.Y0, a.Y1);
-        double dz = z - GameUnits.WorldZToVoxel(DirtTopUu(ix, iy, a));                 // vertical distance to the top
+        double dz = z - GameUnits.WorldZToVoxel(TopUu(index, ix, iy));               // vertical distance to the top
         double r = EdgeRound;
         double qx = dh + r, qz = dz + r;
         return Math.Sqrt(Math.Max(qx, 0) * Math.Max(qx, 0) + Math.Max(qz, 0) * Math.Max(qz, 0)) + Math.Min(Math.Max(qx, qz), 0) - r;
@@ -147,37 +238,44 @@ public partial class DirtAreas : Node3D
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) - sp.R;
     }
 
+    // ---------------------------------------------------------------- drawing
+    /// <summary>Outline of the area being dragged, on top of everything already there.</summary>
     public void ShowPreview(Area? a)
     {
         _preview.Visible = a.HasValue;
-        if (a.HasValue) _preview.Mesh = BuildMesh(a.Value, 0.15f);
+        if (a.HasValue) _preview.Mesh = BuildMesh(a.Value, (x, y) => NewTopUu(a.Value, x, y), 0.15f);
     }
 
-    /// <summary>Rebuild all area meshes (after a change or when the landscape changed).</summary>
+    /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
     public void Rebuild()
     {
+        _tops.Clear();
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();
-        foreach (var a in Areas)
+        for (int i = 0; i < Areas.Count; i++)
         {
-            var m = new MeshInstance3D { Mesh = BuildMesh(a, 0), MaterialOverride = _dirtMat };
+            int index = i;
+            var mesh = BuildMesh(Areas[i], (x, y) => TopUu(index, x, y), 0);
+            var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = _dirtMat };
             AddChild(m); _meshes.Add(m);
+            var body = new StaticBody3D { Name = "DirtCollision" };
+            body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
+            AddChild(body); _meshes.Add(body);
         }
         foreach (var sp in Spheres)
         {
             float rr = (float)(sp.R * GameUnits.Voxel / 100);
-            var m = new MeshInstance3D
-            {
-                Mesh = new SphereMesh { Radius = rr, Height = 2 * rr },
-                MaterialOverride = _dirtMat,
-                Position = WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z)),
-            };
+            var pos = WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));
+            var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = rr, Height = 2 * rr }, MaterialOverride = _dirtMat, Position = pos };
             AddChild(m); _meshes.Add(m);
+            var body = new StaticBody3D { Position = pos };
+            body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = rr } });
+            AddChild(body); _meshes.Add(body);
         }
     }
 
     /// <summary>Top surface of an area sampled every few voxels, plus skirts down to the ground.</summary>
-    ArrayMesh BuildMesh(Area a, float lift)
+    ArrayMesh BuildMesh(Area a, Func<int, int, double> topUu, float lift)
     {
         int step = Math.Max(1, Math.Max(a.X1 - a.X0, a.Y1 - a.Y0) / 120);
         var xs = Samples(a.X0, a.X1 + 1, step); var ys = Samples(a.Y0, a.Y1 + 1, step);
@@ -186,7 +284,7 @@ public partial class DirtAreas : Node3D
         Vector3 P(int vx, int vy, bool top)
         {
             int cx = Math.Clamp(vx, a.X0, a.X1), cy = Math.Clamp(vy, a.Y0, a.Y1);
-            double z = top ? DirtTopUu(cx, cy, a) : GroundUu(cx, cy) - 30;
+            double z = top ? topUu(cx, cy) : GroundUu(cx, cy) - 30;
             return new Vector3(vx * (float)GameUnits.Voxel / 100, (float)(z / 100) + lift, vy * (float)GameUnits.Voxel / 100);
         }
         void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3)   // p0..p3 clockwise seen from outside
