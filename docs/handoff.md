@@ -253,7 +253,11 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
   Fix: the editor ships `godot/templates/voxel_template.sav` (2174 bytes, empty world in the old format, made from our own prototype save;
   the string `CpITqi` in it is a constant found in every DrainSim save, not user data).
   **User-tested in the in-game editor: `29_G` (3 m block + pit), `30_H` (+ 10 m tower, layers up to 40) and `31_I` (axes + wall) all show their dirt.**
-  Rule for the exporter: full save (all 32768 records, layers -8/8 explicit) + old-format wrapper. Play mode not re-checked yet.
+  Rule for the exporter: full save (all 32768 records, layers -8/8 explicit) + old-format wrapper.
+  **Play mode confirmed by the bridge (2026-12-09):** blank world: 10 m tower, X/Y axes and 5 m wall stand as dirt at the expected places
+  (not mirrored: from the pad at (-9, -9) m facing +X, the tower is ahead right, the X axis runs off to the right, the wall is behind);
+  Level 2: the area on the slope shows as dirt following the landscape, with grass growing through.
+  Digging is not tested yet. The template's vehicle loader still spawns the truck and its cones in mid-air (fixed z -2823).
 - Open question for later: write the newer layout (with materials) so the current wrapper can be used.
 - The floating "drains" were the template's dig/mud actors; they are no longer exported.
 - Bridge: input pause switch `~/.cache/drainsim-bridge.pause`, toggled by `bridge/toggle_pause.sh`.
