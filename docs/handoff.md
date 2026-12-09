@@ -325,6 +325,10 @@ Alternatives:
   - It means two languages, and 3D editing tools have to be built by hand.
 
 ## Next steps
+0. **Feature ideas from play tests (user, 2026-12-09):**
+   - "Fast removable dirt wall": dirt built from plain columns (heightfield values, no side gradient) comes out in one dig;
+     useful as a quick-to-clear barrier. Keep the old column writer as an option for that.
+   - Sphere brush in the editor UI (spheres on the ground dig exactly like the game's own dirt).
 1. Stack: Godot 4 .NET (editor in `tools/`). Public repository: https://github.com/Sejiko/DrainSimMapEditor (no game assets, see "Product decisions").
 2. Port the format layer and pass golden tests against the Python prototype's output.
 3. Build a minimal editor:
