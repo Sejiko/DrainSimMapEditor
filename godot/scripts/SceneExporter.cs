@@ -38,28 +38,54 @@ public class SceneExporter
             t.Resize(1920, 1080, Image.Interpolation.Bilinear);
             t.SaveJpg(prefix + "_Thumbnail.jpg", 0.9f);
         }
-        return $"{name}: {Dirt.Areas.Count} dirt areas ({columns} columns), base world {Level}";
+        return $"{name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Count} spheres ({columns} columns), base world {Level}";
     }
 
     int WriteVoxels(string path)
     {
         var v = new VoxelWriter();
-        // pit: carve below the default surface
+        // pit: a lowered column (a depression, like the prototype's basins)
         for (int x = PitX0; x <= PitX1; x++)
         for (int y = PitY0; y <= PitY1; y++)
-            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);   // lowered column
-        // dirt: where areas overlap, the higher top wins
-        var tops = new System.Collections.Generic.Dictionary<(int, int), double>();
+            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
+
+        // dirt: a real distance field (ground, areas and spheres combined), so digging behaves like the game's own dirt.
+        // Columns near any shape are written; values saturate 4 voxels from a surface, so a margin of 6 is enough.
+        const int M = 6;
+        var cols = new System.Collections.Generic.Dictionary<(int, int), (int zlo, int zhi)>();
+        void Touch(int x0, int x1, int y0, int y1, int zhi)
+        {
+            for (int x = Math.Max(x0 - M, -256); x <= Math.Min(x1 + M, 255); x++)
+            for (int y = Math.Max(y0 - M, -256); y <= Math.Min(y1 + M, 255); y++)
+                cols[(x, y)] = cols.TryGetValue((x, y), out var o) ? (-16, Math.Max(o.zhi, zhi)) : (-16, zhi);
+        }
         foreach (var a in Dirt.Areas)
-            for (int x = a.X0; x <= a.X1; x++)
-            for (int y = a.Y0; y <= a.Y1; y++)
+        {
+            double maxTop = double.MinValue;
+            for (int x = a.X0; x <= a.X1; x += Math.Max(1, (a.X1 - a.X0) / 32))
+            for (int y = a.Y0; y <= a.Y1; y += Math.Max(1, (a.Y1 - a.Y0) / 32))
+                maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y, a)));
+            maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.DirtTopUu(a.X1, a.Y1, a)));
+            Touch(a.X0, a.X1, a.Y0, a.Y1, (int)Math.Ceiling(maxTop) + M);
+        }
+        foreach (var sp in Dirt.Spheres)
+            Touch((int)Math.Floor(sp.X - sp.R), (int)Math.Ceiling(sp.X + sp.R), (int)Math.Floor(sp.Y - sp.R), (int)Math.Ceiling(sp.Y + sp.R),
+                  (int)Math.Ceiling(sp.Z + sp.R) + M);
+
+        foreach (var ((x, y), (zlo, zhi)) in cols)
+        {
+            if (x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
+            int top = Math.Min(Math.Max(zhi, 15), 255);
+            for (int z = zlo; z <= top; z++)
             {
-                double t = GameUnits.WorldZToVoxel(Dirt.DirtTopUu(x, y, a));
-                tops[(x, y)] = tops.TryGetValue((x, y), out double o) ? Math.Max(o, t) : t;
+                double d = z - GameUnits.DefaultSurface;                       // default ground
+                foreach (var a in Dirt.Areas) d = Math.Min(d, Dirt.AreaDistance(a, x, y, z));
+                foreach (var sp in Dirt.Spheres) d = Math.Min(d, DirtAreas.SphereDistance(sp, x, y, z));
+                v.SetDistance(x, y, z, d);
             }
-        foreach (var ((x, y), t) in tops) v.SetColumn(x, y, t);
+        }
         v.Write(path, Godot.FileAccess.GetFileAsBytes("res://templates/voxel_template.sav"));
-        return tops.Count;
+        return cols.Count;
     }
 
     /// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
@@ -89,6 +115,22 @@ public class SceneExporter
                 int vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
                 vx = Math.Clamp(vx, a.X0, a.X1); vy = Math.Clamp(vy, a.Y0, a.Y1);
                 top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.DirtTopUu(vx, vy, a)));
+            }
+        }
+        foreach (var sp in Dirt.Spheres)
+        {
+            int px0 = (int)Math.Floor(GameUnits.WorldToPixel((sp.X - sp.R) * GameUnits.Voxel));
+            int px1 = (int)Math.Ceiling(GameUnits.WorldToPixel((sp.X + sp.R) * GameUnits.Voxel));
+            int py0 = (int)Math.Floor(GameUnits.WorldToPixel((sp.Y - sp.R) * GameUnits.Voxel));
+            int py1 = (int)Math.Ceiling(GameUnits.WorldToPixel((sp.Y + sp.R) * GameUnits.Voxel));
+            for (int py = Math.Max(py0, 0); py <= Math.Min(py1, s - 1); py++)
+            for (int px = Math.Max(px0, 0); px <= Math.Min(px1, s - 1); px++)
+            {
+                double hx = GameUnits.PixelToWorld(px) / GameUnits.Voxel - sp.X, hy = GameUnits.PixelToWorld(py) / GameUnits.Voxel - sp.Y;
+                double h2 = sp.R * sp.R - hx * hx - hy * hy;
+                if (h2 <= 0) continue;
+                double tz = GameUnits.VoxelToWorldZ(sp.Z + Math.Sqrt(h2));
+                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(tz));
             }
         }
 

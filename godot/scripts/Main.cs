@@ -13,6 +13,7 @@ namespace DrainSimMapEditor;
 ///   --shot path.png        render the preview view, save it and quit   [--size WxH]
 ///   --cam x,y,z,yaw,pitch  camera in Unreal units / degrees (Unreal yaw: 0 = +X, 90 = +Y) for --shot
 ///   --dirt x0,y0,x1,y1[,raise]  add a dirt area in voxel coordinates, optional raise above ground in uu (repeatable)
+///   --sphere x,y,z,r       add a dirt ball, voxel coordinates and radius (repeatable)
 ///   --game DIR             DrainSim install folder
 ///   --export-barns         export to the Barns slot and quit (after --dirt/--level)
 ///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
@@ -65,6 +66,11 @@ public partial class Main : Node3D
                 var area = DirtAreas.MakeArea(new Vector2I((int)v[0], (int)v[1]), new Vector2I((int)v[2], (int)v[3]));
                 if (v.Length > 4) area = area with { Raise = v[4] };
                 _dirt.Add(area);
+            }
+            else if (args[i] == "--sphere")
+            {
+                var v = args[i + 1].Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+                _dirt.AddSphere(new DirtAreas.Sphere(v[0], v[1], v[2], v[3]));
             }
         UpdateDirtLabel();
         PreviewView();

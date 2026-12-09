@@ -17,6 +17,11 @@ public partial class DirtAreas : Node3D
     public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN);
 
     public readonly List<Area> Areas = new();
+    /// <summary>Dirt balls (voxel coordinates, radius in voxels), like the game editor's dirt brush.</summary>
+    public record struct Sphere(double X, double Y, double Z, double R);
+    public readonly List<Sphere> Spheres = new();
+    /// <summary>Rounding radius of area edges in voxels (smooth edges dig like the game's own dirt).</summary>
+    public const double EdgeRound = 1.0;
     /// <summary>How far the dirt top rises above the ground under it, in uu.</summary>
     public double RaiseUu = 50;
     /// <summary>Voxels kept free along the world edge (the edge of the voxel world).</summary>
@@ -80,7 +85,31 @@ public partial class DirtAreas : Node3D
 
     public void Add(Area a) { Areas.Add(a); Rebuild(); }
     public void UndoLast() { if (Areas.Count > 0) { Areas.RemoveAt(Areas.Count - 1); Rebuild(); } }
-    public void Clear() { Areas.Clear(); Rebuild(); }
+    public void Clear() { Areas.Clear(); Spheres.Clear(); Rebuild(); }
+    public void AddSphere(Sphere sp) { Spheres.Add(sp); Rebuild(); }
+
+    /// <summary>
+    /// Signed distance (voxels, negative inside) from a cell to the dirt of one area: a box whose top follows the ground
+    /// (plus the raise), with rounded edges. Samples are at integer voxel coordinates; columns X0..X1 lie inside.
+    /// </summary>
+    public double AreaDistance(Area a, int vx, int vy, int z)
+    {
+        double dx = Math.Max(a.X0 - 0.5 - vx, vx - (a.X1 + 0.5));
+        double dy = Math.Max(a.Y0 - 0.5 - vy, vy - (a.Y1 + 0.5));
+        double ox = Math.Max(dx, 0), oy = Math.Max(dy, 0);
+        double dh = Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(dx, dy), 0);   // horizontal distance to the rectangle
+        int ix = Math.Clamp(vx, a.X0, a.X1), iy = Math.Clamp(vy, a.Y0, a.Y1);
+        double dz = z - GameUnits.WorldZToVoxel(DirtTopUu(ix, iy, a));                 // vertical distance to the top
+        double r = EdgeRound;
+        double qx = dh + r, qz = dz + r;
+        return Math.Sqrt(Math.Max(qx, 0) * Math.Max(qx, 0) + Math.Max(qz, 0) * Math.Max(qz, 0)) + Math.Min(Math.Max(qx, qz), 0) - r;
+    }
+
+    public static double SphereDistance(Sphere sp, int vx, int vy, int z)
+    {
+        double dx = vx - sp.X, dy = vy - sp.Y, dz = z - sp.Z;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz) - sp.R;
+    }
 
     public void ShowPreview(Area? a)
     {
@@ -96,6 +125,17 @@ public partial class DirtAreas : Node3D
         foreach (var a in Areas)
         {
             var m = new MeshInstance3D { Mesh = BuildMesh(a, 0), MaterialOverride = _dirtMat };
+            AddChild(m); _meshes.Add(m);
+        }
+        foreach (var sp in Spheres)
+        {
+            float rr = (float)(sp.R * GameUnits.Voxel / 100);
+            var m = new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = rr, Height = 2 * rr },
+                MaterialOverride = _dirtMat,
+                Position = WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z)),
+            };
             AddChild(m); _meshes.Add(m);
         }
     }

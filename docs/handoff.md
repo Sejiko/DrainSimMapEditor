@@ -257,7 +257,12 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
   **Play mode confirmed by the bridge (2026-12-09):** blank world: 10 m tower, X/Y axes and 5 m wall stand as dirt at the expected places
   (not mirrored: from the pad at (-9, -9) m facing +X, the tower is ahead right, the X axis runs off to the right, the wall is behind);
   Level 2: the area on the slope shows as dirt following the landscape, with grass growing through.
-  Digging is not tested yet. The vehicle loader is now placed next to the player start on free ground (first spot on rings around the
+  Digging works (user, 2026-12-09), but column-built dirt dug oddly (a dig removed a whole column): its values only held the
+  vertical distance and jumped from solid to air at the sides. The exporter now writes a real 3D distance field (game scale about
+  8191 per voxel, `VoxelWriter.SetDistance`): areas are terrain-following boxes with rounded edges (`DirtAreas.AreaDistance`,
+  radius 1 voxel), plus dirt spheres (`--sphere x,y,z,r`, like the game editor's brush), combined with the default ground by min().
+  Test map `32_J_sdf_spheres` (also in Barns): tower of 10 stacked spheres, sphere snake, rounded 5 m wall. Waiting for a dig test.
+  The vehicle loader is now placed next to the player start on free ground (first spot on rings around the
   start where a 9 x 9 m square touches no dirt area), 20 uu above the ground: the template spot could end up inside dirt.
 - Open question for later: write the newer layout (with materials) so the current wrapper can be used.
 - The floating "drains" were the template's dig/mud actors; they are no longer exported.

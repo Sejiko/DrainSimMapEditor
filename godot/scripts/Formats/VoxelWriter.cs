@@ -93,6 +93,24 @@ public class VoxelWriter
     }
 
     /// <summary>
+    /// Write one cell from a signed distance in voxels (negative = inside dirt). The game's scale is about 8191 per voxel
+    /// (the default ground is exactly this with the surface at 0.304); values beyond int16 use the prototype's clamp rule.
+    /// </summary>
+    public void SetDistance(int vx, int vy, int z, double d)
+    {
+        int cx = ChunkCentre(vx), cy = ChunkCentre(vy), cz = ChunkCentre(z);
+        Chunk(cx, cy, cz)[(vx - (cx - 8)) + 16 * (vy - (cy - 8)) + 256 * (z - (cz - 8))] = (short)DistanceValue(d, z);
+    }
+
+    public static int DistanceValue(double d, int z)
+    {
+        int v = (int)Math.Round(-2491 + 8191.43 * (d + GameUnits.DefaultSurface), MidpointRounding.ToEven);
+        if (v < -32767) return z >= -4 ? -32767 : -32768;
+        if (v > 32767) return z <= 1 ? 32767 : -32768;
+        return v;
+    }
+
+    /// <summary>
     /// Value of one cell for ground with the given surface: the default ground profile clamped to int16, with the
     /// prototype's rule for the clamped cells (proven in game): solid from voxel z -4 up is -32767, deeper solid stays
     /// -32768; air at voxel z &lt;= 1 is 32767, higher air stays -32768.
