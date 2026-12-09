@@ -26,6 +26,8 @@ public class LevelProject
     public int BaseWorld;
     public DateTime Created = DateTime.Now, Modified = DateTime.Now;
     public DateTime? LastExported;
+    /// <summary>Stamp the small "Made with DrainSimMapEditor" badge into the exported thumbnail.</summary>
+    public bool Badge = true;
     /// <summary>Editor camera: Godot position, yaw and pitch in radians.</summary>
     public float[] Camera;
     public readonly List<DirtAreas.Area> Areas = new();
@@ -103,6 +105,7 @@ public class LevelProject
             Created = ParseDate((string)root["created"]) ?? DateTime.Now,
             Modified = ParseDate((string)root["modified"]) ?? File.GetLastWriteTime(System.IO.Path.Combine(folder, LevelFile)),
             LastExported = ParseDate((string)root["last_exported"]),
+            Badge = (bool?)root["badge"] ?? true,
         };
         if (root["camera"] is JsonArray cam && cam.Count == 5) p.Camera = cam.Select(v => (float)v).ToArray();
         if (root["dirt"] is JsonObject dirt)
@@ -137,6 +140,7 @@ public class LevelProject
             ["title"] = Title,
             ["description"] = Description,
             ["base_world"] = BaseWorld,
+            ["badge"] = Badge,
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },

@@ -311,6 +311,14 @@ Product owner's test of phase 1, and what changed:
   the highest surface. Checked: editor heights -3185.9 / -3135.9 / -3085.9 uu for 0/1/2 layers equal the zero crossings in the
   exported `_voxel.sav`.
 
+### Thumbnail badge (2026-12-09)
+- `Ui/Badge.cs`: "Made with DrainSimMapEditor" / "Map editor by Sejiko" (the second line credits the tool, not the map) with a
+  drain-grate logo, drawn by the editor into a transparent SubViewport once and blended into the bottom-right corner of the
+  exported `_Thumbnail.jpg` (scaled to the picture's width). Per level `badge` in level.json, default on; checkbox in Finish level,
+  whose preview shows the stamped picture. Checked: badge off leaves the corner identical to the chosen picture.
+- Found while testing: pictures included the map border. Editor-only helpers now sit on render layer 2
+  (`DirtAreas.EditorOnlyLayer`) and the picture camera leaves that layer out.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

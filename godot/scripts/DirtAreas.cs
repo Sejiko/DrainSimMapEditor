@@ -51,7 +51,7 @@ public partial class DirtAreas : Node3D
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         _slabMat = new StandardMaterial3D { AlbedoColor = new Color(0.40f, 0.30f, 0.21f), Roughness = 1 };
-        _preview = new MeshInstance3D { Name = "Preview", MaterialOverride = _previewMat, Visible = false };
+        _preview = new MeshInstance3D { Name = "Preview", MaterialOverride = _previewMat, Visible = false, Layers = EditorOnlyLayer };
         AddChild(_preview);
 
         // default dirt slab of every editor scene: the whole voxel world at the default surface
@@ -65,6 +65,9 @@ public partial class DirtAreas : Node3D
         };
         AddChild(slab);
     }
+
+    /// <summary>Render layer of editor-only helpers (map border, drag preview): pictures and exports leave it out.</summary>
+    public const uint EditorOnlyLayer = 1u << 1;
 
     public static int MinVoxel => -GameUnits.HalfVoxels + EdgeMargin;
     public static int MaxVoxel => GameUnits.HalfVoxels - 1 - EdgeMargin;
@@ -108,6 +111,7 @@ public partial class DirtAreas : Node3D
         {
             Name = "MapBorder",
             Mesh = st.Commit(),
+            Layers = EditorOnlyLayer,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {

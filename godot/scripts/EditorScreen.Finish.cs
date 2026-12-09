@@ -105,6 +105,9 @@ public partial class EditorScreen
         side.AddChild(Btn("Use an image file...", PickPictureFile));
         _removePicture = Btn("Remove picture", RemovePicture, "FlatButton");
         side.AddChild(_removePicture);
+        var badge = new CheckBox { Text = "Show the \"Made with DrainSimMapEditor\" badge in the corner", ButtonPressed = _project.Badge, FocusMode = Control.FocusModeEnum.None };
+        badge.Toggled += on => { _project.Badge = on; _dirty = true; UpdatePicture(); };
+        side.AddChild(badge);
         UpdatePicture();
 
         // checks
@@ -129,11 +132,21 @@ public partial class EditorScreen
         if (_finishPicture == null) return;   // the dialog was not built yet
         bool has = _project.HasPreview;
         _finishPicture.Texture = has ? LoadImage(_project.PreviewPath) : LoadImage(_project.ThumbnailPath);
+        if (_project.Badge && _finishPicture.Texture != null) _ = ShowBadgeOnPicture(_finishPicture, has ? _project.PreviewPath : _project.ThumbnailPath);
         _finishPicture.Modulate = has ? Colors.White : new Color(1, 1, 1, 0.45f);
         _finishPictureNote.Text = has
             ? "This picture is the level's thumbnail in DrainSim and in your level browser."
             : "No picture chosen yet. Take one from an angle you like, or use your own image (it is cropped to 16:9).";
         _removePicture.Visible = has;
+    }
+
+    /// <summary>Show the picture as it will be exported: with the badge stamped in.</summary>
+    async System.Threading.Tasks.Task ShowBadgeOnPicture(TextureRect target, string path)
+    {
+        var badge = await Badge.Render(this);
+        var img = Image.LoadFromFile(path);
+        if (img == null || img.IsEmpty() || !IsInstanceValid(target)) return;
+        target.Texture = ImageTexture.CreateFromImage(Badge.Stamp(img, badge));
     }
 
     void RemovePicture()
@@ -273,7 +286,10 @@ public partial class EditorScreen
         var row = HBox(16);
         b.AddChild(row);
         var frame = new PanelContainer { ThemeTypeVariation = "Card" };
-        frame.AddChild(Picture(LoadImage(_project.HasPreview ? _project.PreviewPath : _project.ThumbnailPath), new Vector2(320, 180)));
+        string picPath = _project.HasPreview ? _project.PreviewPath : _project.ThumbnailPath;
+        var donePic = Picture(LoadImage(picPath), new Vector2(320, 180));
+        frame.AddChild(donePic);
+        if (_project.Badge) _ = ShowBadgeOnPicture(donePic, picPath);
         row.AddChild(frame);
         var steps = VBox(8);
         steps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

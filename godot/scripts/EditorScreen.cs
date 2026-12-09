@@ -454,7 +454,8 @@ public partial class EditorScreen : Node3D
     async Task<Image> Capture(Vector2I size)
     {
         var vp = new SubViewport { Size = size, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa2X };
-        var cam = new Camera3D { KeepAspect = _camera.KeepAspect, Fov = _camera.Fov, Near = _camera.Near, Far = _camera.Far };
+        var cam = new Camera3D { KeepAspect = _camera.KeepAspect, Fov = _camera.Fov, Near = _camera.Near, Far = _camera.Far,
+                                 CullMask = 0xFFFFF & ~DirtAreas.EditorOnlyLayer };   // no map border or drag preview in pictures
         vp.AddChild(cam);
         AddChild(vp);
         cam.GlobalTransform = _camera.GlobalTransform;
@@ -513,6 +514,7 @@ public partial class EditorScreen : Node3D
         _status.AddThemeColorOverride("font_color", UiTheme.Muted);
         // the picture chosen in "Finish level", else the current view
         Image thumb = _project.HasPreview ? Image.LoadFromFile(_project.PreviewPath) : await Capture(new Vector2I(1920, 1080));
+        if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
         try
         {
             var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb };
