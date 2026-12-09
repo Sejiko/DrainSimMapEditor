@@ -232,7 +232,8 @@ public partial class ObjectLayer : Node3D
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 };
                 target = root;   // the vehicle area: 6 m (Unreal X) x 15 m (Unreal Y) centred on the spawn point, as the game's editor shows it
-                Part(new PlaneMesh { Size = new Vector2((float)(SceneExporter.VehicleAreaX / 100), (float)(SceneExporter.VehicleAreaY / 100)) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
+                Part(new PlaneMesh { Size = new Vector2((float)(SceneExporter.VehicleAreaX / 100), (float)(SceneExporter.VehicleAreaY / 100)) }, new Vector3((float)((SceneExporter.VehicleAreaMinX + SceneExporter.VehicleAreaMaxX) / 200), 0.04f,
+                     (float)((SceneExporter.VehicleAreaMinY + SceneExporter.VehicleAreaMaxY) / 200)), free, null, editorOnly: true);
                 target = shift;
                 break;
             }

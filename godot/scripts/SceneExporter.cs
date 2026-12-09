@@ -246,21 +246,23 @@ public class SceneExporter
     const double SpawnPadSize = 240, SpawnPadThick = 30;
     /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 15 m along the
     /// loader's X, where the van points, and 6 m across).</summary>
-    public const double VehicleAreaX = 1500, VehicleAreaY = 600;
-    const double TruckHalfX = VehicleAreaX / 2, TruckHalfY = VehicleAreaY / 2;   // kept free of dirt when the editor places the truck
+    /// Edges in the loader's own axes (uu), fitted to an in-game screenshot with a 1 m ruler (2026-12-10, about +-30 uu):
+    /// the van side (-X) reaches 7.3 m, the other end 5.8 m; across 2.9 m to -Y and 1.9 m to +Y.
+    public const double VehicleAreaMinX = -730, VehicleAreaMaxX = 580, VehicleAreaMinY = -290, VehicleAreaMaxY = 190;
+    public const double VehicleAreaX = VehicleAreaMaxX - VehicleAreaMinX, VehicleAreaY = VehicleAreaMaxY - VehicleAreaMinY;
 
     /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>
     (double, double) FreeSpotNear(double x, double y)
     {
         bool Free(double cx, double cy)
         {
-            double lim = (GameUnits.HalfVoxels - DirtAreas.EdgeMargin) * GameUnits.Voxel - Math.Max(TruckHalfX, TruckHalfY);
-            if (Math.Abs(cx) > lim || Math.Abs(cy) > lim) return false;
+            double edge = (GameUnits.HalfVoxels - DirtAreas.EdgeMargin) * GameUnits.Voxel;
+            if (cx + VehicleAreaMinX < -edge || cx + VehicleAreaMaxX > edge || cy + VehicleAreaMinY < -edge || cy + VehicleAreaMaxY > edge) return false;
             foreach (var a in Dirt.Areas)
             {
                 double ax0 = a.X0 * GameUnits.Voxel, ax1 = (a.X1 + 1) * GameUnits.Voxel;
                 double ay0 = a.Y0 * GameUnits.Voxel, ay1 = (a.Y1 + 1) * GameUnits.Voxel;
-                if (cx + TruckHalfX > ax0 && cx - TruckHalfX < ax1 && cy + TruckHalfY > ay0 && cy - TruckHalfY < ay1) return false;
+                if (cx + VehicleAreaMaxX > ax0 && cx + VehicleAreaMinX < ax1 && cy + VehicleAreaMaxY > ay0 && cy + VehicleAreaMinY < ay1) return false;
             }
             return true;
         }

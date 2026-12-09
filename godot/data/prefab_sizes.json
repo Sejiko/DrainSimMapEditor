@@ -291,17 +291,17 @@
   },
   "truck_spawn": {
    "min": [
-    -272.6,
+    -425.0,
     -115.2,
     -0.4
    ],
    "max": [
-    252.7,
+    100.0,
     115.2,
     194.2
    ],
    "mesh": "SM_Cargo_Van_Car",
-   "note": "mesh turned 90 degrees by the vehicle loader (in-game check)"
+   "note": "van mesh turned 90 degrees by the vehicle loader and placed from about +1 m to -4.25 m along the loader X (in-game check)"
   }
  }
 }

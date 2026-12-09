@@ -401,6 +401,9 @@ Product owner's test of phase 1, and what changed:
 - Van direction (checked 2026-12-10 with a fence around the area): in game the van and its 15 m area lie along the vehicle loader's
   own X axis (the loader turns the van mesh, which is modelled along Y, by 90 degrees). `prefab_sizes.json` stores the van turned;
   `VehicleAreaX/Y` = 1500 x 600.
+- Fine fit (2026-12-10, fence + ruler screenshot, about +-0.3 m): the area is off-centre, X -7.3..+5.8 m (long side = van side),
+  Y -2.9..+1.9 m (`VehicleAreaMin/MaxX/Y`); the van runs from about +1 m to -4.25 m along X. Whether the van side is local -X or +X
+  comes from the screenshot's camera direction; the product owner checks it with the fence in `build_test`.
 - Note: weather must be selectable somewhere (see `docs/ui-spec.md`, Notes for later).
 - The product owner's own editor projects (`sda`, `slide_v2`, `waterslide`) were moved to the desktop trash on request and replaced with
   the test levels `build_test` (phase 2 test), `test_run` and `water_slide`.
