@@ -11,6 +11,7 @@ namespace DrainSimMapEditor;
 /// Command line (after "--"):
 ///   --level N              base world 0-7
 ///   --shot path.png        render the preview view, save it and quit   [--size WxH]
+///   --cam x,y,z,yaw,pitch  camera in Unreal units / degrees (Unreal yaw: 0 = +X, 90 = +Y) for --shot
 ///   --dirt x0,y0,x1,y1[,raise]  add a dirt area in voxel coordinates, optional raise above ground in uu (repeatable)
 ///   --game DIR             DrainSim install folder
 ///   --export-barns         export to the Barns slot and quit (after --dirt/--level)
@@ -67,6 +68,11 @@ public partial class Main : Node3D
             }
         UpdateDirtLabel();
         PreviewView();
+        if (StrArg(args, "--cam") is string cam)
+        {
+            var c = cam.Split(',').Select(t => float.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+            _camera.Set(WorldCoords.FromUnreal(c[0], c[1], c[2]), WorldCoords.YawFromUnreal(c[3]), Mathf.DegToRad(c[4]));
+        }
 
         if (StrArg(args, "--shot") is string shot) TakeShotAndQuit(shot, StrArg(args, "--size"));
         else if (args.Contains("--export-barns")) ExportBarns(quit: true);

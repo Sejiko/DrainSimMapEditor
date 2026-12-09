@@ -244,6 +244,13 @@ What was checked (each in game through the bridge, `../DrainSimMapEditor-dev/pyt
 - The player spawns before the voxels are built; a mesh spawn pad (`Editor_SpawnPad`) at the dirt top keeps the player from falling in.
 Next step: `SaveScenes/16_editor_dirt_test` (blank world, pad, 15 m tower, 1/2/3 m strips) was exported for the user to open and save
 in the in-game editor; the game then writes its own voxel save for the same dirt, which can be compared value by value with ours.
+More tests in SaveScenes (2026-12-09 evening):
+- `17_axes_wall_test` (blank): X axis 60 m (1 m wide), Y axis 30 m (3 m wide), Z tower 10 m at the origin, 5 m wall at x = -18 m.
+  In play mode (Barns) only dark lines show on the blank level's floor; they come from our EXRs. Their positions match the Godot render
+  from the same camera (`--cam x,y,z,yaw,pitch`), so the EXRs are not mirrored, and the player starts facing +X.
+- `18_level2_dirt_on_terrain` (Level 2): one 36 x 33 m area on a slope at y -69..-36 m, dirt 15 uu above the landscape.
+  In play mode it shows as a lighter, sandy patch that follows the slope (the game seems to draw voxels near the landscape with the
+  landscape's material). Not yet confirmed by digging.
 
 ## Product decisions (user, 2026-12-09)
 - **One folder setting:** the user picks their DrainSim install folder; everything else is derived from it, with a manual override only as a fallback.
