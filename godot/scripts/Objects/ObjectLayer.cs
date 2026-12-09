@@ -18,17 +18,10 @@ public partial class ObjectLayer : Node3D
     readonly Dictionary<PlacedObject, Node3D> _nodes = new();
     readonly Dictionary<Rid, PlacedObject> _byBody = new();
     Node3D _ghost;
-    StandardMaterial3D _outline;
 
     public override void _Ready()
     {
-        _outline = new StandardMaterial3D
-        {
-            AlbedoColor = Ui.UiTheme.Hover,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Front,
-            Grow = true, GrowAmount = 0.04f,
-        };
+
     }
 
     public void Rebuild()
@@ -90,6 +83,17 @@ public partial class ObjectLayer : Node3D
         AddChild(_ghost);
     }
 
+    // ---------------------------------------------------------------- hover
+    PlacedObject _hover;
+    /// <summary>Light glow on the object a tool would act on (under the crosshair).</summary>
+    public void SetHover(PlacedObject o)
+    {
+        if (o == _hover) return;
+        var old = _hover; _hover = o;
+        if (old != null) Refresh(old);
+        if (o != null) Refresh(o);
+    }
+
     // ---------------------------------------------------------------- visuals
     Node3D Build(PlacedObject o, bool ghost, bool selected, bool ok = true)
     {
@@ -97,62 +101,116 @@ public partial class ObjectLayer : Node3D
         var root = new Node3D { Name = p?.Id ?? "object" };
         root.Transform = o.GodotTransform();
         if (p == null) return root;
-        var size = o.GodotSize;
-        Color color = p.Kind switch
+        var size = o.GodotSize;   // x = length, y = height, z = width (m)
+        Color color = p.Kind == PrefabKind.Mesh ? Prefabs.Material(o.Material).Color : Prefabs.ColorOf(p);
+        StandardMaterial3D Mat(Color c)
         {
-            PrefabKind.PlayerStart => new Color(0.30f, 0.65f, 0.95f),
-            PrefabKind.TruckSpawn => new Color(0.95f, 0.62f, 0.20f),
-            _ => Prefabs.Material(o.Material).Color,
-        };
-        var mat = new StandardMaterial3D { AlbedoColor = color, Roughness = 0.9f };
-        if (selected)
-        {
-            mat.EmissionEnabled = true;
-            mat.Emission = Ui.UiTheme.Accent;
-            mat.EmissionEnergyMultiplier = 0.45f;
+            var m = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.85f };
+            if (selected || o == _hover)
+            {
+                m.EmissionEnabled = true;
+                m.Emission = Ui.UiTheme.Accent;
+                m.EmissionEnergyMultiplier = selected ? 0.5f : 0.22f;
+            }
+            if (ghost)
+            {
+                m.AlbedoColor = (ok ? c : Ui.UiTheme.Error) with { A = 0.45f };
+                m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+                m.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            }
+            return m;
         }
-        if (ghost)
-        {
-            mat.AlbedoColor = (ok ? color : Ui.UiTheme.Error) with { A = 0.45f };
-            mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-            mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
-        }
+        var mat = Mat(color);
+        var dark = Mat(color.Darkened(0.35f));
+        // models stand on the pivot (game objects, spawns) or are centred on it (basic shapes)
+        var c0 = p.BasePivot ? new Vector3(0, size.Y / 2, 0) : Vector3.Zero;
+        float bottom = p.BasePivot ? 0 : -size.Y / 2;
 
-        void Part(Mesh mesh, Vector3 at, Shape3D shape)
+        void Part(Mesh mesh, Vector3 at, StandardMaterial3D m = null, Vector3? rot = null, bool editorOnly = false)
         {
-            var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at };
-            if (ghost) mi.Layers = DirtAreas.EditorOnlyLayer;
-            if (selected) mi.MaterialOverlay = _outline;
+            var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = m ?? mat, Position = at };
+            if (rot.HasValue) mi.RotationDegrees = rot.Value;
+            if (ghost || editorOnly) mi.Layers = DirtAreas.EditorOnlyLayer;
             root.AddChild(mi);
-            if (ghost || shape == null) return;
+        }
+        void Collider(Shape3D shape, Vector3 at)
+        {
+            if (ghost) return;
             var body = new StaticBody3D { CollisionLayer = PickLayer, CollisionMask = 0, Position = at };
             body.AddChild(new CollisionShape3D { Shape = shape });
             root.AddChild(body);
         }
+        CylinderMesh Cyl(float r, float h, float top = -1) => new() { TopRadius = top < 0 ? r : top, BottomRadius = r, Height = h, RadialSegments = 24 };
 
         switch (p.Shape)
         {
             case PrefabShape.Box:
-                Part(new BoxMesh { Size = size }, Vector3.Zero, new BoxShape3D { Size = size });
+                Part(new BoxMesh { Size = size }, c0);
                 break;
             case PrefabShape.Cylinder:
-                Part(new CylinderMesh { TopRadius = size.X / 2, BottomRadius = size.X / 2, Height = size.Y, RadialSegments = 32 },
-                     Vector3.Zero, new CylinderShape3D { Radius = Mathf.Max(size.X, size.Z) / 2, Height = size.Y });
+                Part(Cyl(size.X / 2, size.Y), c0);
                 break;
             case PrefabShape.Sphere:
-                Part(new SphereMesh { Radius = size.X / 2, Height = size.Y }, Vector3.Zero, new SphereShape3D { Radius = Mathf.Max(size.X, size.Y) / 2 });
+                Part(new SphereMesh { Radius = size.X / 2, Height = size.Y }, c0);
                 break;
-            case PrefabShape.Capsule:   // player start: a person-sized capsule standing on Position, with a nose showing the facing
-                Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, new Vector3(0, size.Y / 2, 0),
-                     new CapsuleShape3D { Radius = size.X / 2, Height = size.Y });
-                Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), null);
+            case PrefabShape.Cone:
+                Part(Cyl(size.X / 2, size.Y, 0.02f), c0);
+                Part(Cyl(size.X / 2 * 1.1f, 0.03f), new Vector3(0, bottom + 0.015f, 0), dark);
                 break;
-            case PrefabShape.Truck:     // truck spawn: a truck-sized box standing on Position, cab at the front (+X)
-                Part(new BoxMesh { Size = new Vector3(size.X * 0.7f, size.Y * 0.8f, size.Z) }, new Vector3(-size.X * 0.15f, size.Y * 0.4f + 0.2f, 0),
-                     new BoxShape3D { Size = new Vector3(size.X, size.Y, size.Z) });
-                Part(new BoxMesh { Size = new Vector3(size.X * 0.28f, size.Y * 0.7f, size.Z * 0.95f) }, new Vector3(size.X * 0.35f, size.Y * 0.35f + 0.2f, 0), null);
+            case PrefabShape.Pipe:   // lying along its length (local x)
+                float pr = Mathf.Min(size.Y, size.Z) / 2;
+                Part(Cyl(pr, size.X), new Vector3(0, bottom + pr, 0), null, new Vector3(0, 0, 90));
+                Part(Cyl(pr * 0.7f, size.X * 1.002f), new Vector3(0, bottom + pr, 0), dark, new Vector3(0, 0, 90));
+                break;
+            case PrefabShape.Tree:
+                Part(Cyl(size.X * 0.05f, size.Y * 0.5f), new Vector3(0, bottom + size.Y * 0.25f, 0), Mat(new Color(0.40f, 0.30f, 0.20f)));
+                Part(new SphereMesh { Radius = size.X / 2, Height = size.Y * 0.65f }, new Vector3(0, bottom + size.Y * 0.66f, 0));
+                break;
+            case PrefabShape.Fir:
+                Part(Cyl(size.X * 0.05f, size.Y * 0.25f), new Vector3(0, bottom + size.Y * 0.125f, 0), Mat(new Color(0.38f, 0.28f, 0.18f)));
+                Part(Cyl(size.X / 2, size.Y * 0.85f, 0.05f), new Vector3(0, bottom + size.Y * 0.575f, 0));
+                break;
+            case PrefabShape.Steps:
+                for (int k = 0; k < 6; k++)
+                {
+                    float h = size.Y * (k + 1) / 6, l = size.X / 6;
+                    Part(new BoxMesh { Size = new Vector3(l, h, size.Z) }, new Vector3(-size.X / 2 + l * (k + 0.5f), bottom + h / 2, 0));
+                }
+                break;
+            case PrefabShape.Lamp:
+                Part(Cyl(Mathf.Max(size.X * 0.12f, 0.05f), size.Y), c0, dark);
+                Part(new BoxMesh { Size = new Vector3(Mathf.Max(size.X, 0.6f), 0.25f, Mathf.Max(size.Z * 0.8f, 0.3f)) },
+                     new Vector3(Mathf.Max(size.X, 0.6f) * 0.3f, bottom + size.Y, 0), Mat(new Color(1f, 0.95f, 0.7f)));
+                break;
+            case PrefabShape.Glow:   // lights and water sources: see-through, no shadow
+                var g = new StandardMaterial3D
+                {
+                    AlbedoColor = color with { A = ghost ? 0.3f : 0.55f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                };
+                Part(size.X == size.Z ? new SphereMesh { Radius = size.X / 2, Height = size.Y } : new BoxMesh { Size = size }, c0, g);
+                break;
+            case PrefabShape.Capsule:   // player start: a person-sized capsule, with a nose showing the facing
+                Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);
+                Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), dark);
+                break;
+            case PrefabShape.Truck:     // truck spawn: chassis, wheels, box body, cab at the front (+X), and the square it keeps free
+                float len = size.X, ht = size.Y, wid = size.Z;
+                Part(new BoxMesh { Size = new Vector3(len, 0.25f, wid * 0.9f) }, new Vector3(0, 0.55f, 0), Mat(new Color(0.18f, 0.18f, 0.19f)));
+                foreach (float wx in new[] { -len * 0.32f, len * 0.32f })
+                foreach (float wz in new[] { -wid * 0.42f, wid * 0.42f })
+                    Part(Cyl(0.45f, 0.3f), new Vector3(wx, 0.45f, wz), Mat(new Color(0.08f, 0.08f, 0.08f)), new Vector3(90, 0, 0));
+                Part(new BoxMesh { Size = new Vector3(len * 0.66f, ht - 0.75f, wid) }, new Vector3(-len * 0.17f, 0.68f + (ht - 0.75f) / 2, 0));
+                Part(new BoxMesh { Size = new Vector3(len * 0.3f, (ht - 0.75f) * 0.85f, wid * 0.96f) }, new Vector3(len * 0.34f, 0.68f + (ht - 0.75f) * 0.425f, 0), dark);
+                var free = new StandardMaterial3D
+                {
+                    AlbedoColor = color with { A = 0.3f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                };
+                Part(new PlaneMesh { Size = new Vector2(9, 9) }, new Vector3(0, 0.04f, 0), free, null, editorOnly: true);
                 break;
         }
+        Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
     }
 }

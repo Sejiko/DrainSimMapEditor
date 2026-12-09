@@ -234,7 +234,7 @@ public partial class EditorScreen : Node3D
 
         _crosshair = new Crosshair { MouseFilter = Control.MouseFilterEnum.Ignore };
         _crosshair.SetAnchorsPreset(Control.LayoutPreset.Center);
-        _crosshair.Size = new Vector2(240, 60);
+        _crosshair.Size = new Vector2(420, 70);
         _crosshair.Position -= _crosshair.Size / 2;
         _crosshair.Visible = !Settings.HoldRightToLook;
         _hud.AddChild(_crosshair);
@@ -332,21 +332,28 @@ public partial class EditorScreen : Node3D
             var v = GroundVoxel(PointerPosition(mb.Position));
             if (mb.Pressed)
             {
-                if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(DirtAreas.MakeArea(start, start)); }
+                if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
                 else ShowStatus("Dirt only fits inside the map border (the 153.6 m play area).");
             }
             else if (_dragStart.HasValue)
             {
                 var end = v ?? _dragStart.Value;
                 _dirt.ShowPreview(null);
-                _dirt.Add(DirtAreas.MakeArea(_dragStart.Value, end));   // the far corner may lie outside: it stops at the frame
+                _dirt.Add(MakeDirt(_dragStart.Value, end));   // the far corner may lie outside: it stops at the frame
                 _dragStart = null;
                 ShowStatus("");
             }
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseMotion mm && _dragStart.HasValue && GroundVoxel(PointerPosition(mm.Position)) is Vector2I cur)
-            _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
+            _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
+    }
+
+    /// <summary>A dirt rectangle for the current tool: flat area, or quick-to-dig columns of the chosen height.</summary>
+    DirtAreas.Area MakeDirt(Vector2I a, Vector2I b)
+    {
+        var area = DirtAreas.MakeArea(a, b);
+        return _tool == Tool.DirtColumn ? area with { Column = true, Raise = _columnHeight } : area;
     }
 
     /// <summary>Where the user aims: the crosshair while the mouse is captured, else the mouse.</summary>
@@ -370,7 +377,7 @@ public partial class EditorScreen : Node3D
         if (!MouseLook)
         {
             // classic mode: a "not allowed" mouse cursor over ground where dirt cannot go
-            bool no = DirtMode && _dragStart == null && !_escMenu.Visible && !FinishOpen
+            bool no = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !_escMenu.Visible && !FinishOpen
                       && !(GroundVoxel(GetViewport().GetMousePosition()) is Vector2I m && DirtAreas.Inside(m));
             Input.SetDefaultCursorShape(no ? Input.CursorShape.Forbidden : Input.CursorShape.Arrow);
             return;
@@ -380,9 +387,9 @@ public partial class EditorScreen : Node3D
         if (!captured) return;
         var center = GetViewport().GetVisibleRect().Size / 2;
         var v = GroundVoxel(center);
-        bool blocked = DirtMode && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
+        bool blocked = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
         _crosshair.SetBlocked(blocked);
-        if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(DirtAreas.MakeArea(_dragStart.Value, cur));
+        if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
     }
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
@@ -644,6 +651,9 @@ public partial class EditorScreen : Node3D
         GD.Print($"1: tool {_tool}, holding {_template?.PrefabId}, ghost {(_ghost != null ? Desc(_ghost) : "none")}");
         await Click(MouseButton.Left);
         GD.Print($"placed: {_objects.Objects.Count} -> {Desc(_objects.Objects[0])}");
+        SetTool(Tool.Rotate);
+        await Click(MouseButton.WheelUp);
+        GD.Print($"rotate aimed (nothing selected): {Desc(_objects.Objects[0])}, hint '{_crosshair.Hint}'");
         await Click(MouseButton.Right);
         GD.Print($"right click: tool {_tool}, selected {_objects.Selected.Count}");
         SetTool(Tool.Rotate);
@@ -720,6 +730,9 @@ public partial class EditorScreen : Node3D
 public partial class Crosshair : Control
 {
     bool _blocked;
+    string _hint = "";
+    /// <summary>Short line under the crosshair: what the current tool would do here.</summary>
+    public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
 
     public void SetBlocked(bool blocked)
     {
@@ -754,6 +767,14 @@ public partial class Crosshair : Control
                 DrawLine(c + new Vector2(-9, 0), c + new Vector2(9, 0), col, w);
                 DrawLine(c + new Vector2(0, -9), c + new Vector2(0, 9), col, w);
             }
+        }
+        if (!_blocked && _hint.Length > 0)
+        {
+            var f = GetThemeDefaultFont();
+            var hs = f.GetStringSize(_hint, HorizontalAlignment.Left, -1, 14);
+            var hp = c + new Vector2(-hs.X / 2, 32);
+            DrawString(f, hp + new Vector2(1, 1), _hint, HorizontalAlignment.Left, -1, 14, shadow);
+            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, 14, new Color(1, 1, 1, 0.92f));
         }
     }
 }

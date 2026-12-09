@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    enum Tool { Select, Move, Rotate, Scale, Dirt, Place }
+    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Place }
 
     ObjectLayer _objects;
     Tool _tool = Tool.Select;
@@ -29,6 +29,8 @@ public partial class EditorScreen
     PanelContainer _props;
     Label _toolLabel, _toolHint;
     bool _keymapHidden;
+    double _sphereRadius = 6;      // voxels (0.3 m)
+    double _columnHeight = 200;    // uu above what lies under it
     // move drag
     bool _moving;
     PlacedObject _movePrimary;
@@ -43,7 +45,8 @@ public partial class EditorScreen
     static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Dirt", "Duplicate", "Delete", "Snap" };
     static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "ball", "dirt", "player_start", "truck_spawn" };
 
-    bool DirtMode => _tool == Tool.Dirt;
+    /// <summary>Tools that drag a dirt rectangle (flat area or columns).</summary>
+    bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
     bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
     float AngleStep => _snap ? 15f : 5f;
 
@@ -58,6 +61,7 @@ public partial class EditorScreen
 
         _wheel = new ToolWheel();
         foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
+        _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && _tool is Tool.DirtSphere or Tool.DirtColumn);
         _hud.AddChild(Fill(_wheel));
 
         _hotbar = new Hotbar();
@@ -89,20 +93,20 @@ public partial class EditorScreen
         _menu.Assigned = (slot, p) => { _hotbar.Ids[slot] = p.Id; _hotbar.Refresh(); Settings.Hotbar = _hotbar.Ids.ToArray(); if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
         _ui.AddChild(_menu);
 
-        _camera.WalkingChanged = () => { UpdateKeymap(); ShowStatus(_camera.Walking ? "Walking: W A S D, Space jumps, Ctrl runs. Double Space flies again." : "Flying again."); };
+        _camera.WalkingChanged = () => { UpdateKeymap(); ShowStatus(_camera.Walking ? "Walking: W A S D, Space jumps, Shift runs. Double Space flies again." : "Flying again."); };
         SetTool(Tool.Select);
     }
 
     static string WheelHint(string t) => t switch
     {
-        "Select" => "Pick objects (right click works with any tool)",
-        "Move" => "Drag objects along the ground",
-        "Rotate" => "Wheel turns the selection",
-        "Scale" => "Wheel resizes the selection",
-        "Dirt" => "Sweep diggable dirt over the ground",
-        "Duplicate" => "Copy the selection (Ctrl+D)",
-        "Delete" => "Remove the selection (Del)",
-        "Snap" => "Grid 0.5 m and 15° steps on / off",
+        "Select" => "Click objects to select them",
+        "Move" => "Aim at an object,\nhold left and look around",
+        "Rotate" => "Aim at an object,\nscroll the mouse wheel",
+        "Scale" => "Aim at an object,\nscroll the mouse wheel",
+        "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
+        "Duplicate" => "Copy the selection or\nthe aimed object (Ctrl+D)",
+        "Delete" => "Remove the selection or\nthe aimed object (Del)",
+        "Snap" => "0.5 m grid and 15° steps\non / off",
         _ => "",
     };
 
@@ -111,15 +115,24 @@ public partial class EditorScreen
         if (_moving) EndMove();
         _tool = t;
         if (t != Tool.Place) { _template = null; _objects.ShowGhost(null, true); _hotbar.Active = -1; _hotbar.Refresh(); }
-        if (t != Tool.Dirt) { _dragStart = null; _dirt.ShowPreview(null); }
-        _toolLabel.Text = t == Tool.Place ? $"Placing: {_template?.Prefab?.Name}" : $"Tool: {t}";
+        if (t is not (Tool.Dirt or Tool.DirtColumn)) { _dragStart = null; _dirt.ShowPreview(null); }
+        _toolLabel.Text = t switch
+        {
+            Tool.Place => $"Placing: {_template?.Prefab?.Name}",
+            Tool.DirtSphere => "Tool: Dirt sphere",
+            Tool.DirtColumn => "Tool: Dirt column",
+            Tool.Dirt => "Tool: Dirt area",
+            _ => $"Tool: {t}",
+        };
         _toolHint.Text = t switch
         {
             Tool.Select => "Click objects to select them. Ctrl+click adds more.",
-            Tool.Move => "Hold left on an object and look where it should go.",
-            Tool.Rotate => "Mouse wheel turns the selection. Hold X or Y for the other axes.",
-            Tool.Scale => "Mouse wheel resizes the selection. Hold X, Y or Z for one side.",
+            Tool.Move => "Aim at an object, hold left and look where it should go.",
+            Tool.Rotate => "Aim at an object (or select some) and scroll. Hold X or Y for the other axes.",
+            Tool.Scale => "Aim at an object (or select some) and scroll. Hold X, Y or Z for one side.",
             Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
+            Tool.DirtSphere => "Left click places a ball of dirt. Scroll changes its size.",
+            Tool.DirtColumn => "Hold left and sweep: quick-to-dig columns. Scroll sets the height.",
             Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
             _ => "",
         };
@@ -129,7 +142,12 @@ public partial class EditorScreen
 
     void Hold(Prefab p, PlacedObject like = null)
     {
-        if (p.Kind == PrefabKind.DirtTool) { SetTool(Tool.Dirt); return; }
+        if (p.IsDirt)
+        {
+            SetTool(p.Kind switch { PrefabKind.DirtSphere => Tool.DirtSphere, PrefabKind.DirtColumn => Tool.DirtColumn, _ => Tool.Dirt });
+            _hotbar.Active = Array.IndexOf(_hotbar.Ids, p.Id); _hotbar.Refresh();
+            return;
+        }
         _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
         if (like == null) _template.Yaw = _camera != null ? Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f - 90f : 0;
         _tool = Tool.Place;
@@ -146,7 +164,9 @@ public partial class EditorScreen
         _keymap.Visible = !_keymapHidden;
         var keys = new List<(string, string)>
         {
-            ("Mouse", "look"), ("W A S D", "move"), ("Space / Shift", "up / down"), ("Ctrl", "faster"),
+            ("Mouse", "look"), ("W A S D", "move"),
+            _camera?.Walking == true ? ("Space", "jump") : ("Space / Shift", "up / down"),
+            _camera?.Walking == true ? ("Shift", "run") : ("Ctrl", "faster"),
             ("Double Space", _camera?.Walking == true ? "back to flying" : "walk (gravity)"),
             ("Q or G (hold)", "toolbelt"), ("Tab", "prefabs"), ("1 - 9", "hotbar"),
         };
@@ -157,15 +177,17 @@ public partial class EditorScreen
             case Tool.Rotate: keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(("X / Y (hold)", "roll / pitch")); break;
             case Tool.Scale: keys.Add(("Wheel", "bigger / smaller")); keys.Add(("X / Y / Z (hold)", "one side only")); break;
             case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt")); break;
+            case Tool.DirtSphere: keys.Add(("Left click", "place ball")); keys.Add(("Wheel", $"size {_sphereRadius * 0.3:0.0} m")); break;
+            case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep columns")); keys.Add(("Wheel", $"height {_columnHeight / 100:0.0} m")); break;
             default: keys.Add(("Left click", "select")); keys.Add(("Ctrl + click", "add to selection")); break;
         }
-        keys.Add(("Right click", "select object"));
+        if (_tool != Tool.Place) keys.Add(("Right click", "select object"));
         keys.Add(("Middle click", "take that prefab"));
         keys.Add(("Ctrl+D / Del", "duplicate / delete"));
         keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
         keys.Add(("Alt (hold)", "mouse for panels"));
         keys.Add(("Esc", "menu"));
-        _keymap.Show($"{(_tool == Tool.Place ? "Placing" : _tool.ToString())}   ·   snap {(_snap ? "on" : "off")}", keys);
+        _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys);
     }
 
     // ---------------------------------------------------------------- history (dirt and objects)
@@ -296,6 +318,7 @@ public partial class EditorScreen
                     switch (_tool)
                     {
                         case Tool.Place: PlaceHeld(); return true;
+                        case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.Move: StartMove(at); return true;
                         case Tool.Select: case Tool.Rotate: case Tool.Scale: SelectAt(at, mb.CtrlPressed); return true;
                     }
@@ -305,23 +328,26 @@ public partial class EditorScreen
         return false;
     }
 
-    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale || _moving;
+    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.DirtSphere or Tool.DirtColumn || _moving;
 
     void OnWheel(int dir)
     {
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
         if (_moving) { _moveLift += dir * (_snap ? 25 : 10); return; }
         if (_tool == Tool.Place && _template != null) { _template.Yaw = Mathf.PosMod(_template.Yaw + dir * AngleStep, 360); return; }
-        if (_objects.Selected.Count == 0) { ShowStatus("Select something first (right click)."); return; }
+        if (_tool == Tool.DirtSphere) { _sphereRadius = Math.Clamp(_sphereRadius + dir, 2, 30); UpdateKeymap(); return; }
+        if (_tool == Tool.DirtColumn) { _columnHeight = Math.Clamp(_columnHeight + dir * 50, 50, 1500); UpdateKeymap(); return; }
+        var targets = Targets();
+        if (targets.Count == 0) { ShowStatus("Aim at an object (or select some) first."); return; }
         Remember(_tool == Tool.Rotate ? "rotate" : "scale");
-        foreach (var o in _objects.Selected)
+        foreach (var o in targets)
         {
             if (_tool == Tool.Rotate)
             {
                 float d = dir * AngleStep;
                 if (ax) o.Roll = Wrap(o.Roll + d); else if (ay) o.Pitch = Wrap(o.Pitch + d); else o.Yaw = Wrap(o.Yaw + d);
             }
-            else if (o.Prefab?.Kind == PrefabKind.Mesh)
+            else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game)
             {
                 float f = dir > 0 ? 1.1f : 1 / 1.1f;
                 var s = o.Size;
@@ -332,6 +358,16 @@ public partial class EditorScreen
         }
         ObjectsChanged();
     }
+
+    /// <summary>What a tool acts on: the selection, else the object under the crosshair.</summary>
+    List<PlacedObject> Targets()
+    {
+        if (_objects.Selected.Count > 0) return _objects.Selected.ToList();
+        var o = PickObject(AimPoint());
+        return o != null ? new List<PlacedObject> { o } : new List<PlacedObject>();
+    }
+
+    Vector2 AimPoint() => Input.MouseMode == Input.MouseModeEnum.Captured ? GetViewport().GetVisibleRect().Size / 2 : GetViewport().GetMousePosition();
 
     static float Wrap(float deg) => Mathf.PosMod(deg + 180, 360) - 180;
 
@@ -396,6 +432,23 @@ public partial class EditorScreen
         ObjectsChanged();
     }
 
+    /// <summary>Dirt sphere at the crosshair: centre a little below the surface, so it sits half buried like the game's brush.</summary>
+    Vector3? DirtSphereAt()
+    {
+        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return null;
+        var hit = SurfaceAt(AimPoint());
+        double surface = hit.HasValue ? hit.Value.Z : _dirt.SurfaceUu(v.X, v.Y);
+        double z = Formats.GameUnits.WorldZToVoxel(surface) + _sphereRadius * 0.4;
+        return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
+    }
+
+    void PlaceDirtSphere()
+    {
+        if (DirtSphereAt() is not Vector3 c) { ShowStatus("Dirt only fits inside the map border."); return; }
+        _dirt.AddSphere(new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius));
+        ShowStatus("");
+    }
+
     // ---------------------------------------------------------------- moving
     void StartMove(Vector2 screen)
     {
@@ -445,7 +498,8 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- duplicate / delete
     void Duplicate()
     {
-        if (_objects.Selected.Count == 0) { ShowStatus("Select something to duplicate (right click)."); return; }
+        if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
+        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object (or select some) to duplicate it."); return; }
         if (_objects.Selected.Any(o => o.Prefab?.Unique == true)) { ShowStatus("The player start and the truck spawn exist only once."); return; }
         Remember();
         var copies = _objects.Selected.Select(o => { var c = o.Clone(); c.Position += new Vector3(100, 100, 0); return c; }).ToList();
@@ -459,7 +513,8 @@ public partial class EditorScreen
 
     void DeleteSelection()
     {
-        if (_objects.Selected.Count == 0) { ShowStatus("Nothing selected."); return; }
+        if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
+        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object (or select some) to delete it."); return; }
         Remember();
         int n = _objects.Selected.Count;
         _objects.Objects.RemoveAll(o => _objects.Selected.Contains(o));
@@ -544,11 +599,35 @@ public partial class EditorScreen
         Set("s0", o.Size.X / 100); Set("s1", o.Size.Y / 100); Set("s2", o.Size.Z / 100);
     }
 
+    /// <summary>Glow on the object a tool would act on, and a short hint under the crosshair.</summary>
+    void UpdateHoverAndHint()
+    {
+        bool objectTool = _tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale;
+        var aimed = objectTool && !_moving && !ToolMenusOpen ? PickObject(AimPoint()) : null;
+        _objects.SetHover(aimed);
+        string name = aimed?.Prefab?.Name;
+        _crosshair.Hint = _moving ? "Let go to drop it"
+            : _tool switch
+            {
+                Tool.Rotate => name != null ? $"Scroll to turn the {name}" : _objects.Selected.Count > 0 ? "Scroll to turn the selection" : "Aim at an object",
+                Tool.Scale => name != null ? $"Scroll to resize the {name}" : _objects.Selected.Count > 0 ? "Scroll to resize the selection" : "Aim at an object",
+                Tool.Move => name != null ? $"Hold left to move the {name}" : "Aim at an object",
+                Tool.Select => name != null ? $"Click to select the {name}" : "",
+                Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
+                Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
+                _ => "",
+            };
+        if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
+            _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));
+        else _dirt.ShowSpherePreview(null);
+    }
+
     /// <summary>Per frame: ghost, move drag, wheel speed, panel numbers.</summary>
     void ProcessTools()
     {
         _camera.WheelChangesSpeed = !WheelUsedByTool();
         UpdateGhost();
+        UpdateHoverAndHint();
         UpdateMove();
         SyncPropsNumbers();
     }

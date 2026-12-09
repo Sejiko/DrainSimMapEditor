@@ -3,18 +3,21 @@ using Godot;
 
 namespace DrainSimMapEditor.Objects;
 
-public enum PrefabKind { Mesh, PlayerStart, TruckSpawn, DirtTool }
-public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, None }
+public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn }
+public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
 public record GameMaterial(string Id, string Name, string Path, Color Color);
 
 /// <summary>
-/// Something the user can place. Mesh prefabs export as the game's StaticMeshActor with one of the level editor's basic
-/// shapes (100 uu, centred pivot); `Size` is the default size in uu (Unreal X = length, Y = width, Z = height).
+/// Something the user can place.
+/// Mesh: the level editor's basic shapes (100 uu, centred pivot), exported as StaticMeshActor with a material.
+/// Game: a game object exported from templates/objects.json (`Template`), pivot at its base; drawn as a lookalike `Shape`
+/// in `Color`. Size is in uu (Unreal X = length, Y = width, Z = height); for game objects it is the lookalike's size at scale 1.
 /// </summary>
 public record Prefab(string Id, string Name, string Group, PrefabKind Kind, PrefabShape Shape, Vector3 Size,
-                     string Material = "concrete", bool BlocksWater = true, bool Unique = false, string Hint = "")
+                     string Material = "concrete", bool BlocksWater = true, bool Unique = false, string Hint = "",
+                     string Template = null, Color? Color = null, float Pitch = 0, float Lift = 0)
 {
     public string MeshPath => Shape switch
     {
@@ -22,6 +25,10 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
         PrefabShape.Sphere => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Sphere.SM_sphere'",
         _ => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cube.SM_Cube'",
     };
+
+    public bool IsDirt => Kind is PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn;
+    /// <summary>Pivot at the bottom (game objects, spawns) instead of the centre (basic shapes).</summary>
+    public bool BasePivot => Kind is PrefabKind.Game or PrefabKind.PlayerStart or PrefabKind.TruckSpawn;
 }
 
 public static class Prefabs
@@ -42,21 +49,74 @@ public static class Prefabs
 
     public static GameMaterial Material(string id) => Materials.FirstOrDefault(m => m.Id == id) ?? Materials[0];
 
+    static Prefab G(string id, string name, string group, PrefabShape shape, float l, float w, float h, Color c, string hint = "", float lift = 0) =>
+        new(id, name, group, PrefabKind.Game, shape, new Vector3(l, w, h), Hint: hint, Template: id, Color: c, Lift: lift);
+
+    static readonly Color Orange = new(0.95f, 0.50f, 0.12f), Yellow = new(0.95f, 0.78f, 0.20f), Red = new(0.80f, 0.15f, 0.12f),
+        Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
+        Water = new(0.30f, 0.60f, 0.95f), Light = new(1.0f, 0.92f, 0.60f);
+
     public static readonly Prefab[] All =
     {
+        // building: the level editor's basic shapes
         new("wall", "Wall", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 30, 300), Hint: "4 m long, 3 m high"),
         new("floor", "Floor", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 400, 20), Hint: "4 x 4 m slab"),
         new("block", "Block", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
-        new("ramp", "Ramp", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "tilt it with the rotate tool"),
+        new("ramp", "Ramp", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
         new("pillar", "Pillar", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
-        new("pipe", "Pipe section", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "lay it down with the rotate tool"),
+        new("pipe", "Pipe section", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
         new("ball", "Ball", "Building", PrefabKind.Mesh, PrefabShape.Sphere, new Vector3(100, 100, 100), "white", Hint: "1 m"),
-        new("dirt", "Dirt area", "Dirt", PrefabKind.DirtTool, PrefabShape.None, Vector3.Zero, Hint: "hold left and sweep over the ground"),
+        G("stairs", "Stairs", "Building", PrefabShape.Steps, 300, 145, 200, Steel, "the game's stairs"),
+        // dirt
+        new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt: hold left and sweep over the ground"),
+        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a ball of dirt; wheel changes the size"),
+        new("dirt_column", "Dirt column", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "quick-to-dig wall: one dig removes a whole column; wheel sets the height"),
+        // water
+        G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a drain that takes water away"),
+        G("grate_cover", "Grate cover", "Water", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
+        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300),
+        G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
+        G("broken_pipe", "Broken pipe", "Water", PrefabShape.Pipe, 30, 30, 60, Steel, "sprays water until fixed"),
+        // machines and tools
+        G("pump", "Pump", "Machines & tools", PrefabShape.Box, 80, 60, 60, Yellow, "pick-up pump with hoses"),
+        G("generator", "Generator", "Machines & tools", PrefabShape.Box, 120, 80, 90, Orange, "power, with outlets"),
+        G("bucket", "Bucket", "Machines & tools", PrefabShape.Cylinder, 30, 30, 35, Water),
+        G("wrench", "Wrench", "Machines & tools", PrefabShape.Box, 50, 10, 5, Steel),
+        G("rake", "Rake", "Machines & tools", PrefabShape.Box, 160, 40, 8, Wood),
+        G("utility_box", "Utility box", "Machines & tools", PrefabShape.Box, 80, 40, 120, new Color(0.45f, 0.52f, 0.45f)),
+        // props
+        G("cone", "Traffic cone", "Props", PrefabShape.Cone, 40, 40, 70, Orange),
+        G("road_closed", "Road closed sign", "Props", PrefabShape.Box, 150, 40, 120, Red),
+        G("construction_light", "Construction light", "Props", PrefabShape.Lamp, 100, 100, 300, Yellow),
+        G("pallets", "Pallet stack", "Props", PrefabShape.Box, 120, 100, 60, Wood),
+        G("concrete_pipe", "Concrete pipe", "Props", PrefabShape.Pipe, 250, 250, 250, new Color(0.65f, 0.64f, 0.60f)),
+        G("storage_pipe", "Storage pipe", "Props", PrefabShape.Pipe, 100, 100, 300, Steel),
+        G("copper_pipe", "Copper pipe", "Props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
+        // lights
+        G("street_light", "Street light", "Lights", PrefabShape.Lamp, 40, 40, 600, Dark),
+        G("point_light", "Point light", "Lights", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions", lift: 200),
+        G("spot_light", "Spot light", "Lights", PrefabShape.Cone, 30, 30, 40, Light, "shines one way", lift: 200),
+        // nature
+        G("beech_tree", "Beech tree", "Nature", PrefabShape.Tree, 600, 600, 1200, Green),
+        G("fir_large", "Fir, large", "Nature", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f)),
+        G("fir_medium", "Fir, medium", "Nature", PrefabShape.Fir, 350, 350, 900, new Color(0.20f, 0.35f, 0.22f)),
+        G("bush", "Bush", "Nature", PrefabShape.Sphere, 150, 150, 100, Green),
+        G("fern", "Fern", "Nature", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
+        // spawns
         new("player_start", "Player start", "Spawns", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears"),
-        new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(600, 260, 300), Unique: true, Hint: "where the truck and tools appear"),
+        new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(600, 260, 300), Unique: true, Hint: "the truck and its tools; keep the square free"),
     };
 
-    public static readonly string[] Groups = { "Building", "Dirt", "Spawns" };
+    public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Spawns" };
 
     public static Prefab Get(string id) => All.FirstOrDefault(p => p.Id == id);
+
+    public static Color ColorOf(Prefab p) => p.Kind switch
+    {
+        PrefabKind.PlayerStart => new Color(0.30f, 0.65f, 0.95f),
+        PrefabKind.TruckSpawn => new Color(0.95f, 0.62f, 0.20f),
+        PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn => new Color(0.45f, 0.33f, 0.22f),
+        PrefabKind.Game => p.Color ?? Steel,
+        _ => Material(p.Material).Color,
+    };
 }

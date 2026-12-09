@@ -82,10 +82,19 @@ public class SceneExporter
             for (int z = zlo; z <= top; z++)
             {
                 double d = z - GameUnits.DefaultSurface;                       // default ground
-                for (int i = 0; i < Dirt.Areas.Count; i++) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
+                for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
                 foreach (var sp in Dirt.Spheres) d = Math.Min(d, DirtAreas.SphereDistance(sp, x, y, z));
                 v.SetDistance(x, y, z, d);
             }
+        }
+        // column dirt: plain columns (no side gradient), so one dig removes a whole column (quick-to-clear walls)
+        for (int i = 0; i < Dirt.Areas.Count; i++)
+        {
+            var a = Dirt.Areas[i];
+            if (!a.Column) continue;
+            for (int x = a.X0; x <= a.X1; x++)
+            for (int y = a.Y0; y <= a.Y1; y++)
+                v.SetColumn(x, y, GameUnits.WorldZToVoxel(Dirt.SurfaceUu(x, y)));
         }
         v.Write(path, Godot.FileAccess.GetFileAsBytes("res://templates/voxel_template.sav"));
         return cols.Count;
@@ -205,6 +214,8 @@ public class SceneExporter
         int n = 0;
         foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh))
             actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
+        foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Game))
+            if (GameActor(o, $"Editor_{o.PrefabId}_{n++}") is JsonObject ga) actors.Add(ga);
         File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
     }
 
@@ -289,6 +300,47 @@ public class SceneExporter
         },
         ["AttachedActors"] = new JsonArray(),
     };
+
+    static JsonObject _templates;
+
+    /// <summary>
+    /// A placed game object from templates/objects.json: new ids, the object's location and rotation, scale = template scale
+    /// times size / default size. Attached actors (generator outlets, pump hoses) keep their offset in the object's frame.
+    /// </summary>
+    static JsonObject GameActor(Objects.PlacedObject o, string name)
+    {
+        _templates ??= JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/objects.json"))!.AsObject();
+        var p = o.Prefab;
+        if (p?.Template == null || _templates[p.Template] is not JsonObject t) return null;
+        var a = t["actor"]!.DeepClone().AsObject();
+        a["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = name };
+        var q = o.UnrealQuat();
+        var rot = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+        var s0 = a["Transform"]!["scale3D"]!;
+        double k(double size, double def) => def > 0 ? size / def : 1;
+        a["Transform"] = new JsonObject
+        {
+            ["rotation"] = rot,
+            ["translation"] = Vec(o.Position.X, o.Position.Y, o.Position.Z),
+            ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, p.Size.X), (double)s0["y"] * k(o.Size.Y, p.Size.Y), (double)s0["z"] * k(o.Size.Z, p.Size.Z)),
+        };
+        var kids = new JsonArray();
+        var (ax, ay, az) = o.UnrealAxes();
+        foreach (var kid in t["attached"]!.AsArray())
+        {
+            var c = kid!["actor"]!.DeepClone().AsObject();
+            var off = kid["offset"]!.AsArray();
+            var w = o.Position + ax * (float)(double)off[0] + ay * (float)(double)off[1] + az * (float)(double)off[2];
+            c["QuietComponent"]!["Guid"] = NewGuid();
+            c["Transform"]!["translation"] = Vec(w.X, w.Y, w.Z);
+            c["Transform"]!["rotation"] = rot.DeepClone();
+            kids.Add(c);
+        }
+        a["AttachedActors"] = kids;
+        return a;
+    }
+
+    static string NewGuid() => Guid.NewGuid().ToString("N").ToUpperInvariant();
 
     /// <summary>A placed mesh prefab as the game's StaticMeshActor (basic shapes are 100 uu with a centred pivot).</summary>
     static JsonObject MeshActor(Objects.PlacedObject o, string name)

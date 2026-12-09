@@ -16,7 +16,7 @@ public partial class DirtAreas : Node3D
 {
     /// <summary>Rectangle in voxel coordinates, inclusive (x0 <= x1, y0 <= y1); x = Unreal +X, y = Unreal +Y.
     /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).</summary>
-    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN)
+    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false)
     {
         public bool Covers(int vx, int vy) => vx >= X0 && vx <= X1 && vy >= Y0 && vy <= Y1;
     }
@@ -35,13 +35,14 @@ public partial class DirtAreas : Node3D
     public Landscape Landscape;
     readonly List<Node3D> _meshes = new();
     MeshInstance3D _preview;
-    StandardMaterial3D _dirtMat, _previewMat, _slabMat;
+    StandardMaterial3D _dirtMat, _columnMat, _previewMat, _slabMat;
     /// <summary>Per column: the top of every area there (NaN where an area does not cover it), in placing order.</summary>
     readonly Dictionary<(int, int), double[]> _tops = new();
 
     public override void _Ready()
     {
         _dirtMat = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.33f, 0.22f), Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        _columnMat = new StandardMaterial3D { AlbedoColor = new Color(0.36f, 0.25f, 0.16f), Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         _previewMat = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.85f, 0.55f, 0.25f, 0.55f),
@@ -260,6 +261,22 @@ public partial class DirtAreas : Node3D
         if (a.HasValue) _preview.Mesh = BuildMesh(a.Value, (x, y) => NewTopUu(a.Value, x, y), 0.15f);
     }
 
+    MeshInstance3D _spherePreview;
+    /// <summary>See-through ball where a dirt sphere would go.</summary>
+    public void ShowSpherePreview(Sphere? sp)
+    {
+        if (_spherePreview == null)
+        {
+            _spherePreview = new MeshInstance3D { Name = "SpherePreview", MaterialOverride = _previewMat, Layers = EditorOnlyLayer, Visible = false };
+            AddChild(_spherePreview);
+        }
+        _spherePreview.Visible = sp.HasValue;
+        if (!sp.HasValue) return;
+        float rr = (float)(sp.Value.R * GameUnits.Voxel / 100);
+        if (_spherePreview.Mesh is not SphereMesh m || Math.Abs(m.Radius - rr) > 0.001f) _spherePreview.Mesh = new SphereMesh { Radius = rr, Height = 2 * rr };
+        _spherePreview.Position = WorldCoords.FromUnreal(sp.Value.X * GameUnits.Voxel, sp.Value.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Value.Z));
+    }
+
     /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
     public void Rebuild()
     {
@@ -270,7 +287,7 @@ public partial class DirtAreas : Node3D
         {
             int index = i;
             var mesh = BuildMesh(Areas[i], (x, y) => TopUu(index, x, y), 0);
-            var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = _dirtMat };
+            var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = Areas[i].Column ? _columnMat : _dirtMat };
             AddChild(m); _meshes.Add(m);
             var body = new StaticBody3D { Name = "DirtCollision" };
             body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });

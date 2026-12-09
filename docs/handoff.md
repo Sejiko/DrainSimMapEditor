@@ -339,7 +339,21 @@ Product owner's test of phase 1, and what changed:
   `--hold <prefab>`, `--wheel`, `--tab`, `--select <i>`.
 - In-game test scene for the product owner: `phase2_build_test` in SaveScenes (blank world, two walls, floor, tilted ramp, pillar,
   ball, dirt area, placed player start and truck spawn).
-- Known gaps: box multi-select, the selection outline is a blue glow, stairs and game objects (phase 3).
+- Known gaps: box multi-select, the selection outline is a blue glow.
+- **Feedback round (2026-12-09):** walking runs with Shift; hotbar slots and menu icons are drawn pictures of each shape;
+  the truck spawn has chassis, wheels, cab and its 9 x 9 m keep-free square (editor only); Tab menu = groups left, items right,
+  search over all; ramp starts tilted 15°; the wheel has tool symbols, explains each tool, marks the active tool and snap;
+  rotate/scale/duplicate/delete act on the selection or else on the object under the crosshair (hover glow + hint under the
+  crosshair). In-game check by the product owner: everything placed appeared in the game's editor.
+- **Game objects:** `templates/objects.json` (27 entries made by `python/extract_object_templates.py` in the dev folder from the
+  prototype scenes: structure only) for stairs, drain grate, grate cover, water source, hydrant, broken pipe, pump (6 attached parts),
+  generator (12 outlets), bucket, wrench, rake, utility box, cone, road closed sign, construction light, pallets, concrete/storage/copper
+  pipe, street/point/spot light, beech, two firs, bush, fern. Export: template with new ids, location = base point, rotation, scale =
+  template scale x size / default size; attached actors keep their offset in the object's frame. Lookalike sizes are estimates until
+  phase 3 measures them. Left out on purpose: dig/mud actors (the "floating drains"), the goal area (comes with the water tools).
+- **Dirt options:** Dirt area (as before), Dirt sphere (click; wheel = radius, centre 0.4 r below the surface), Dirt column
+  (sweep; wheel = height; `Area.Column`, written with `VoxelWriter.SetColumn` after the distance field: plain columns, one dig removes
+  a column). Checked in the exported `_voxel.sav`: a linear column with no side gradient.
 
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision

@@ -21,7 +21,7 @@ public class PlacedObject
 
     public static PlacedObject Create(Prefab p, Vector3 position) => new()
     {
-        PrefabId = p.Id, Position = position, Size = p.Size, Material = p.Material, BlocksWater = p.BlocksWater,
+        PrefabId = p.Id, Position = position, Size = p.Size, Material = p.Material, BlocksWater = p.BlocksWater, Pitch = p.Pitch,
     };
 
     public PlacedObject Clone() => (PlacedObject)MemberwiseClone();
@@ -60,11 +60,14 @@ public class PlacedObject
         return (cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
     }
 
-    /// <summary>How far the lowest point of a mesh lies below its centre (uu), for setting it on a surface.</summary>
+    /// <summary>Height of the pivot above the surface it is set on (uu): half the turned height for centred basic shapes,
+    /// the prefab's lift for base-pivot objects (lights and water sources hang in the air).</summary>
     public float HalfHeightUu()
     {
         var p = Prefab;
-        if (p == null || p.Kind != PrefabKind.Mesh) return 0;
+        if (p == null) return 0;
+        if (p.BasePivot) return p.Lift;
+        if (p.Kind != PrefabKind.Mesh) return 0;
         var (ax, ay, az) = UnrealAxes();
         return 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
     }

@@ -5,7 +5,7 @@ namespace DrainSimMapEditor;
 /// <summary>
 /// Free camera. Default: the mouse is captured and always looks around (like Minecraft creative); the editor frees it
 /// for menus and while Alt is held. Classic option (HoldToLook): look only while the right mouse button is held.
-/// W/A/S/D move (key positions, so any layout works), Space/Shift up/down, Ctrl faster, mouse wheel changes the speed.
+/// W/A/S/D move (key positions, so any layout works), Space/Shift up/down, Ctrl faster (walking: Space jumps, Shift runs), mouse wheel changes the speed.
 /// Field of view is horizontal like Unreal's, so views match the game.
 /// </summary>
 public partial class FlyCamera : Camera3D
@@ -123,7 +123,7 @@ public partial class FlyCamera : Camera3D
             if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
             if (Input.IsPhysicalKeyPressed(Key.Space) && _body.IsOnFloor()) v.Y = JumpSpeed;
         }
-        float speed = Input.IsKeyPressed(Key.Ctrl) ? RunSpeed : WalkSpeed;
+        float speed = Input.IsKeyPressed(Key.Shift) ? RunSpeed : WalkSpeed;   // walking: Shift runs
         dir = dir.Normalized() * speed;
         v.X = dir.X; v.Z = dir.Z;
         v.Y -= Gravity * dt;

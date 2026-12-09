@@ -113,7 +113,7 @@ public class LevelProject
         {
             if (dirt["areas"] is JsonArray areas)
                 foreach (var a in areas)
-                    p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN));
+                    p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false));
             if (dirt["spheres"] is JsonArray spheres)
                 foreach (var s in spheres)
                     p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"]));
@@ -135,6 +135,7 @@ public class LevelProject
         {
             var o = new JsonObject { ["x0"] = a.X0, ["y0"] = a.Y0, ["x1"] = a.X1, ["y1"] = a.Y1 };
             if (!double.IsNaN(a.Raise)) o["raise"] = a.Raise;
+            if (a.Column) o["column"] = true;
             areas.Add(o);
         }
         var spheres = new JsonArray();
