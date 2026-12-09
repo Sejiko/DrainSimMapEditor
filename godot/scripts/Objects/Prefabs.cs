@@ -24,6 +24,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public Vector3 Offset { get; init; }
     /// <summary>True when Size and Offset come from the game's own mesh.</summary>
     public bool Measured { get; init; }
+    /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
+    public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     public string MeshPath => Shape switch
     {
         PrefabShape.Cylinder => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cylinder.SM_Cylinder'",
@@ -81,7 +83,11 @@ public static class Prefabs
         // water
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a drain that takes water away"),
         G("grate_cover", "Grate cover", "Water", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
-        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300),
+        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300) with { Settings = WaterSettings(2, 0) },
+        G("water_spout", "Water spout", "Water", PrefabShape.Glow, 100, 100, 100, Water, "throws water sideways in an arc, like a waterfall (Velocity)", lift: 300)
+            with { Template = "water_source", Settings = WaterSettings(2, 300) },
+        G("water_sink", "Water sink", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water (negative intensity)", lift: 0)
+            with { Template = "water_source", Settings = WaterSettings(-40, 0) },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
         G("broken_pipe", "Broken pipe", "Water", PrefabShape.Pipe, 30, 30, 60, Steel, "sprays water until fixed"),
         // machines and tools
@@ -133,6 +139,27 @@ public static class Prefabs
             return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
         }).ToArray();
     }
+
+    /// <summary>The water source's settings as the game stores them (Volume, Mode, Edge as in the game's own default).</summary>
+    static System.Collections.Generic.Dictionary<string, double> WaterSettings(double intensity, double velocityX) => new()
+    {
+        ["Intensity"] = intensity, ["VelocityX"] = velocityX, ["VelocityY"] = 0, ["Duration"] = -1, ["DelayAtStart"] = 0,
+        ["Edge"] = 10, ["Volume"] = 2, ["Mode"] = 0,
+    };
+
+    /// <summary>Short explanation of a setting for the properties panel.</summary>
+    public static string SettingHint(string key) => key switch
+    {
+        "Intensity" => "water per second; below 0 removes water",
+        "VelocityX" => "push forward (the object's X): spout / waterfall",
+        "VelocityY" => "push sideways (the object's Y)",
+        "Duration" => "seconds it runs; -1 = forever",
+        "DelayAtStart" => "seconds before it starts",
+        "Edge" => "softness of the edge",
+        "Volume" => "game value (1 or 2 seen)",
+        "Mode" => "game value (0 seen)",
+        _ => "",
+    };
 
     public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Spawns" };
 

@@ -410,6 +410,18 @@ Product owner's test of phase 1, and what changed:
 - The product owner's own editor projects (`sda`, `slide_v2`, `waterslide`) were moved to the desktop trash on request and replaced with
   the test levels `build_test` (phase 2 test), `test_run` and `water_slide`.
 
+### Water source settings, spout, material picker (2026-12-10)
+- `BP_DS_WaterSource` settings are editable per object (properties panel, "Game settings"): Intensity (below 0 removes water;
+  the prototype used -40 / -400 as drains), Velocity x/y (push; the product owner's "spout" = rainbow/waterfall source), Duration (-1 =
+  forever), DelayAtStart, Edge, Volume, Mode. Stored as `settings` in level.json, written onto the actor on export.
+- New prefabs: Water spout (Velocity x 300, untested value) and Water sink (Intensity -40), both from the water source template.
+- Prefab menu: material picker in the top-right corner for new building pieces.
+- Vehicle area moved 0.25 m forward: X -7.8..+6.8 m.
+- Missing prefabs (from the game's editor folders): dam breach, flood zone, measure volume (goal), water blocker, dirt blocker,
+  player blocker, overlap hint, nav link, navmesh blocker, dig/mud, lamp post, street light (DrainSim), town-square street light, the
+  multiplayer editor's lights/floor/wall, SM_Cone/SM_Plane and the "cubic" decoration set. Plan: the product owner saves one of each in
+  the game's editor; their structure is read from that scene.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

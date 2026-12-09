@@ -248,7 +248,8 @@ public class SceneExporter
     /// loader's X, where the van points, and 6 m across).</summary>
     /// Edges in the loader's own axes (uu), fitted to in-game screenshots with a 1 m ruler (2026-12-10), then widened as asked by the
     /// product owner (more margin is better): +0.75 m at both ends, +0.25 m on both sides.
-    public const double VehicleAreaMinX = -805, VehicleAreaMaxX = 655, VehicleAreaMinY = -315, VehicleAreaMaxY = 215;
+    /// Then moved 0.25 m forward (+X) for an even margin at front and back (2026-12-10).
+    public const double VehicleAreaMinX = -780, VehicleAreaMaxX = 680, VehicleAreaMinY = -315, VehicleAreaMaxY = 215;
     public const double VehicleAreaX = VehicleAreaMaxX - VehicleAreaMinX, VehicleAreaY = VehicleAreaMaxY - VehicleAreaMinY;
 
     /// <summary>First spot on rings around (x, y) where the truck's square touches no dirt area and stays inside the voxel world.</summary>
@@ -330,6 +331,17 @@ public class SceneExporter
             ["translation"] = Vec(o.Position.X, o.Position.Y, o.Position.Z),
             ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, p.Size.X), (double)s0["y"] * k(o.Size.Y, p.Size.Y), (double)s0["z"] * k(o.Size.Z, p.Size.Z)),
         };
+        if (o.Settings != null)
+            foreach (var (key, value) in o.Settings)
+            {
+                if (key is "VelocityX" or "VelocityY")
+                {
+                    var vel = a["Velocity"] as JsonObject ?? new JsonObject { ["x"] = 0, ["y"] = 0 };
+                    vel[key == "VelocityX" ? "x" : "y"] = value;
+                    a["Velocity"] = vel;
+                }
+                else a[key] = value;
+            }
         var kids = new JsonArray();
         var (ax, ay, az) = o.UnrealAxes();
         foreach (var kid in t["attached"]!.AsArray())

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
 
@@ -16,15 +17,23 @@ public class PlacedObject
     public Vector3 Size;          // uu along the object's own X (length), Y (width), Z (height)
     public string Material;
     public bool BlocksWater = true;
+    /// <summary>Game settings of this object (copied from the prefab, editable in the properties panel).</summary>
+    public System.Collections.Generic.Dictionary<string, double> Settings;
 
     public Prefab Prefab => Prefabs.Get(PrefabId);
 
     public static PlacedObject Create(Prefab p, Vector3 position) => new()
     {
         PrefabId = p.Id, Position = position, Size = p.Size, Material = p.Material, BlocksWater = p.BlocksWater, Pitch = p.Pitch,
+        Settings = p.Settings != null ? new(p.Settings) : null,
     };
 
-    public PlacedObject Clone() => (PlacedObject)MemberwiseClone();
+    public PlacedObject Clone()
+    {
+        var c = (PlacedObject)MemberwiseClone();
+        if (Settings != null) c.Settings = new(Settings);
+        return c;
+    }
 
     // ---------------------------------------------------------------- rotation
     /// <summary>The object's own axes in Unreal world space (Unreal's FRotationMatrix).</summary>
@@ -97,6 +106,7 @@ public class PlacedObject
         ["size"] = new JsonArray(Size.X, Size.Y, Size.Z),
         ["material"] = Material,
         ["blocks_water"] = BlocksWater,
+        ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new System.Collections.Generic.KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
     };
 
     public static PlacedObject FromJson(JsonNode n)
@@ -110,6 +120,7 @@ public class PlacedObject
             Size = new Vector3((float)size[0], (float)size[1], (float)size[2]),
             Material = (string)n["material"] ?? "concrete",
             BlocksWater = (bool?)n["blocks_water"] ?? true,
+            Settings = n["settings"] is JsonObject s ? s.ToDictionary(kv => kv.Key, kv => (double)kv.Value) : Prefabs.Get((string)n["prefab"])?.Settings is { } d ? new(d) : null,
         };
     }
 }

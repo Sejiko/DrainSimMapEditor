@@ -238,6 +238,17 @@ public partial class ObjectLayer : Node3D
                 break;
             }
         }
+        if (o.Settings != null && (o.Settings.GetValueOrDefault("VelocityX") != 0 || o.Settings.GetValueOrDefault("VelocityY") != 0))
+        {   // spout: an arrow along the push (own X / Y), longer for more speed
+            var dir = new Vector3((float)o.Settings.GetValueOrDefault("VelocityX"), 0, (float)o.Settings.GetValueOrDefault("VelocityY"));
+            float len = Mathf.Clamp(dir.Length() / 100f, 0.5f, 6f);
+            var arrow = new Node3D { Position = c0, Basis = Basis.LookingAt(dir.Normalized(), Vector3.Up) };
+            var am = Mat(new Color(0.4f, 0.8f, 1f));
+            var shaft = new MeshInstance3D { Mesh = Cyl(0.04f, len), MaterialOverride = am, Position = new Vector3(0, 0, -len / 2), RotationDegrees = new Vector3(90, 0, 0), Layers = DirtAreas.EditorOnlyLayer };
+            var head = new MeshInstance3D { Mesh = Cyl(0.15f, 0.35f, 0.01f), MaterialOverride = am, Position = new Vector3(0, 0, -len - 0.15f), RotationDegrees = new Vector3(-90, 0, 0), Layers = DirtAreas.EditorOnlyLayer };
+            arrow.AddChild(shaft); arrow.AddChild(head);
+            target.AddChild(arrow);
+        }
         if (p.Hangs)   // where it hangs above: a thin line down to the aimed surface
         {
             float drop = p.Lift / 100f;

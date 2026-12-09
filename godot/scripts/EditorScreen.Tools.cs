@@ -30,6 +30,7 @@ public partial class EditorScreen
     Label _toolLabel, _toolHint;
     bool _keymapHidden;
     double _sphereRadius = 6;      // voxels (0.3 m)
+    string _placeMaterial;         // material chosen in the prefab menu for new building pieces
     double _columnHeight = 200;    // uu above what lies under it
     // move drag
     bool _moving;
@@ -90,6 +91,7 @@ public partial class EditorScreen
 
         _menu = new PrefabMenu();
         _menu.Picked = p => { CloseMenu(); Hold(p); };
+        _menu.MaterialChosen = id => { _placeMaterial = id; if (_template?.Prefab?.Kind == PrefabKind.Mesh) _template.Material = id; };
         _menu.Assigned = (slot, p) => { _hotbar.Ids[slot] = p.Id; _hotbar.Refresh(); Settings.Hotbar = _hotbar.Ids.ToArray(); if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
         _ui.AddChild(_menu);
 
@@ -149,6 +151,7 @@ public partial class EditorScreen
             return;
         }
         _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
+        if (like == null && _placeMaterial != null && p.Kind == PrefabKind.Mesh) _template.Material = _placeMaterial;
         if (like == null) _template.Yaw = _camera != null ? Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f - 90f : 0;
         _tool = Tool.Place;
         _objects.SetSelection(Array.Empty<PlacedObject>());
@@ -556,6 +559,7 @@ public partial class EditorScreen
         _fields.Clear();
         var sel = _objects.Selected.ToList();
         _props.Visible = sel.Count > 0 && _tool != Tool.Place && _tool != Tool.Dirt;
+        if (_keymap != null) _keymap.Visible = !_keymapHidden && !_props.Visible;   // the panel takes the right side
         if (!_props.Visible) return;
         var box = VBox(6);
         _props.AddChild(box);
@@ -568,6 +572,24 @@ public partial class EditorScreen
             Row3(box, "Turn (°)", "r", new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
             if (o.Prefab?.Kind == PrefabKind.Mesh)
                 Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05);
+        }
+        if (sel.Count == 1 && o.Settings != null)
+        {
+            box.AddChild(Lbl("GAME SETTINGS", "HeaderSmall"));
+            foreach (var key in o.Settings.Keys.ToList())
+            {
+                var row = HBox(6);
+                var l = Lbl(key); l.CustomMinimumSize = new Vector2(96, 0); l.TooltipText = Prefabs.SettingHint(key);
+                row.AddChild(l);
+                var spin = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" ? 1 : 0.5, Value = o.Settings[key],
+                                         CustomMinimumSize = new Vector2(96, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
+                string k = key;
+                spin.ValueChanged += v => { Remember($"set:{k}"); o.Settings[k] = v; _objects.Refresh(o); _dirty = true; UpdateSavedLabel(); };
+                row.AddChild(spin);
+                var hint = Lbl(Prefabs.SettingHint(key), "Muted"); hint.AddThemeFontSizeOverride("font_size", 11);
+                row.AddChild(hint);
+                box.AddChild(row);
+            }
         }
         if (sel.All(x => x.Prefab?.Kind == PrefabKind.Mesh))
         {

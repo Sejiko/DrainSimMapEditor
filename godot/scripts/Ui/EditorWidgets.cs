@@ -300,6 +300,7 @@ public partial class PrefabMenu : Control
 {
     public Action<Prefab> Picked;
     public Action<int, Prefab> Assigned;
+    public Action<string> MaterialChosen;
     public Prefab HoveredPrefab;
     readonly LineEdit _search;
     readonly VBoxContainer _groups;
@@ -325,6 +326,18 @@ public partial class PrefabMenu : Control
         _search = new LineEdit { PlaceholderText = "Search all prefabs...", CustomMinimumSize = new Vector2(280, 0) };
         _search.TextChanged += _ => Build();
         head.AddChild(_search);
+        // material for new building pieces (top right corner)
+        var mat = new OptionButton { TooltipText = "Material for new building pieces", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(170, 0) };
+        mat.AddItem("Material: default", 0);
+        for (int i = 0; i < Prefabs.Materials.Length; i++)
+        {
+            var m = Prefabs.Materials[i];
+            var img = Image.CreateEmpty(16, 16, false, Image.Format.Rgb8);
+            img.Fill(m.Color);
+            mat.AddIconItem(ImageTexture.CreateFromImage(img), m.Name, i + 1);
+        }
+        mat.ItemSelected += i => MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id);
+        head.AddChild(mat);
         col.AddChild(head);
 
         var body = HBox(14);
