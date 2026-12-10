@@ -26,6 +26,8 @@ public class LevelProject
     public int BaseWorld;
     /// <summary>The game's weather preset (Weathers.All; BP_WeatherProxy.WeatherPreset).</summary>
     public int Weather;
+    /// <summary>No default dirt layer: the game's base floor is the ground (dirt only where areas are placed).</summary>
+    public bool Superflat;
     public DateTime Created = DateTime.Now, Modified = DateTime.Now;
     public DateTime? LastExported;
     /// <summary>Stamp the small "Made with DrainSimMapEditor" badge into the exported thumbnail.</summary>
@@ -107,6 +109,7 @@ public class LevelProject
             Description = (string)root["description"] ?? "",
             BaseWorld = (int?)root["base_world"] ?? 0,
             Weather = (int?)root["weather"] ?? 0,
+            Superflat = (bool?)root["superflat"] ?? false,
             Created = ParseDate((string)root["created"]) ?? DateTime.Now,
             Modified = ParseDate((string)root["modified"]) ?? File.GetLastWriteTime(System.IO.Path.Combine(folder, LevelFile)),
             LastExported = ParseDate((string)root["last_exported"]),
@@ -154,6 +157,7 @@ public class LevelProject
             ["description"] = Description,
             ["base_world"] = BaseWorld,
             ["weather"] = Weather,
+            ["superflat"] = Superflat,
             ["badge"] = Badge,
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),

@@ -243,6 +243,16 @@ public partial class ObjectLayer : Node3D
                 }
                 if (p.Id == "nav_link")   // the hose crossing's target, 1 m along Y
                     Part(new BoxMesh { Size = size }, c0 + new Vector3(0, 0, 1), zm, null, editorOnly: true);
+                if (ZoneSymbols.Get(p.Id) is { } sign)   // what the helper does (blockers: what they stop, crossed out), facing the camera
+                {
+                    float side = Mathf.Clamp(Mathf.Min(size.Y, Mathf.Max(size.X, size.Z)) * 0.6f, 0.5f, 1.6f);
+                    target.AddChild(new Sprite3D
+                    {
+                        Texture = sign, PixelSize = side / sign.GetWidth(), Position = c0, Shaded = false,
+                        Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
+                        Modulate = ghost ? new Color(1, 1, 1, 0.6f) : Colors.White, Layers = DirtAreas.EditorOnlyLayer,
+                    });
+                }
                 break;
             }
             case PrefabShape.Glow:   // lights and water sources: see-through, no shadow
@@ -251,7 +261,10 @@ public partial class ObjectLayer : Node3D
                     AlbedoColor = color with { A = ghost ? 0.3f : 0.55f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 };
-                Part(size.X == size.Z ? new SphereMesh { Radius = size.X / 2, Height = size.Y } : new BoxMesh { Size = size }, c0, g);
+                if (p.Id == "flood_inflow")   // acts on a circle in game (tested): a flat disc
+                    Part(Cyl(size.X / 2, Mathf.Max(size.Y * 0.2f, 0.1f)), c0, g);
+                else
+                    Part(size.X == size.Z ? new SphereMesh { Radius = size.X / 2, Height = size.Y } : new BoxMesh { Size = size }, c0, g);
                 break;
             case PrefabShape.Capsule:   // player start: a person-sized capsule, with a nose showing the facing
                 Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);

@@ -117,6 +117,44 @@ Findings:
 - `CustomLevel` story levels: neither the package path (`/Game/DrainSim/LevelEditor/SubLevels/StoryLevels/01_HomeStreetEditor`) nor the bare name (`01_HomeStreetEditor`) loads anything, in the editor or in game (2026-12-09): the level looks like `blank`. `Level` 1 with the path (as North Works does) only loads `Level` 1 (flat grass, identical to `level1`), so the story levels are not offered as base worlds. Probably `CustomLevel` only resolves maps inside a mounted workshop `.pak`. Untested: the `Package.Asset` form.
 - Previews of all 13 presets are in `previews/` (4588x1920, game monitor at full resolution; the "Water Level Overall" panel is still in the top-left corner). A full run (`capture_previews.py --start`) takes about 18 min: level load 48 s, about 93 s per preset.
 
+### Editor bridge (2026-12-10, game v0.5.1.02)
+`python/bridge/editor.py` drives DrainSim's own level editor, so "open it in the in-game editor and save it" no longer needs the user.
+- The level editor is the Steam launch option "Launch Level Editor" = `DrainSim.exe -DrainSimEditor` (found in Steam's `appinfo.vdf`).
+  `-applaunch 2963800 -DrainSimEditor` starts it without the launch dialog. There is no way into it from the garage or the title menu.
+- The mouse is free in the editor, so absolute `click:` works everywhere. Ready check: the orange "DS" logo (look pixel 8,5). Boot about 45 s.
+- Commands: `start`, `open <scene> [out.png]`, `saveas <name>`, `roundtrip <scene> [<name>]` (open, save as `<scene>_ingame`; refuses to overwrite the source),
+  `play` / `stop` (Shift+P / Ctrl+P), `look <png>`, `quit`. Opening uses File > Open Scene and types the name into the dialog's "Level Name" field.
+- `vinput.type_text` types through the user's German layout (y/z swapped, `_` = Shift + the `-` key; `DRAINSIM_BRIDGE_LAYOUT=us` for US).
+  `drive.py` gained `type:<text>`, `combo:ctrl:s` and `fly:<key>:<sec>[:dx:dy]` (right button held: WASD flight and turning in the editor viewport).
+- Opening a scene takes under 2 s and no longer rewrites its files. Save As writes json, three EXRs and thumbnail within 0.2 s.
+- `game.py` / `editor.py` match the game process with `[W]in64-Shipping.exe DrainSim`: the plain pattern made `pkill -f` kill its own shell.
+- Open question: Save As of `lamps_test` and `water_test` (both have our `_voxel.sav`, the pool's dirt walls show in the editor) wrote **no** `_voxel.sav`
+  for the copy. Reopened `water_test_ingame` (after `lamps_test`): the dirt pool and the dirt floor are gone, only the grey blank-level floor
+  and the pool's outline show. So Save As of an unedited scene loses dirt we wrote (caveat: the editor carries some state over from the
+  previous scene). Next: dig once in the editor before saving to see whether the game then writes a `_voxel.sav`.
+
+### Asset survey and zones (2026-12-10)
+Results in `docs/asset-survey.md` (what loads, recommended / not recommended prefabs, how each zone works).
+- Method: generated scenes `SaveScenes/zz_assets_00..07` (294 blueprints), opened and re-saved by the game (`*_ingame`):
+  276 kept, 18 dropped. `zz_picks` = 51 gameplay candidates for a look; `zz_zones` = zone play test (inconclusive, see survey).
+  Scripts for these are in the session scratchpad only; the method is simple to redo (one actor per class, transform + empty tags).
+- The game's Content Browser: Root has AllContent (100 mesh packs), BasicAssets (7: grid material + basic shapes), DrainSim
+  (= pak `LevelEditor/EditorAssets`: 15 blueprints + Lamps 3 + Required 3), Materials. Search covers all folders; the type
+  filter "Blueprint" shows nothing (game bug). Dragging a tile into the viewport places it.
+- **Test-scene gotchas:** the game's New Scene template ("Basic Stuff" folder) contains a water source that pours forever and an
+  example goal that is met at once (rating screen). Remove both in test scenes. In the editor's play mode the player drops in
+  below the editor camera, not at the player start. `FluxHide` on a mesh = the water sim ignores it.
+- Bridge additions: `editor.py new`, the "save changes?" prompt (answered No; it can appear up to about 4 s late), the
+  "classes not found" warning (screenshot kept, Ok clicked); `drive.py` `dclick:`, `rclick:`, `drag:`, `wheel:`; all letters
+  and digits as key names. `pak_index.read_file` pads the Oodle output buffer (it crashed with "corrupted size vs. prev_size").
+- Flood zone cannot fill water (no logic, minimap only). Story levels use FluidFlux source actors in a `_Water` sub-level.
+  Our water source has Mode 0/1/2 = Add/Set/Adjust (plugin enum `BE_FluxMode`) and a box area from its scale: that is the
+  "area that fills slowly". **Tested in game (Barns, 2026-12-10):** Add spreads water from a round patch over the whole floor;
+  Set holds its round patch at a level = Intensity (1 keeps it dry, 150 floods the surroundings like a reservoir). Details and
+  what is still untested: `docs/asset-survey.md`. Barns now holds the Set-only test map (`barns_set.py` in the session scratchpad).
+- Open Scene asks "save changes?" **after** pressing Open (New Scene asks before); `editor.open_scene` checks both times.
+- Never `pkill -f` with a pattern that also appears in the command line itself (killed the running shell twice); use `[x]` tricks.
+
 ### Reading the game's packages (checked 2026-12-09)
 - 23 `pakchunk0*-Windows.pak` files, pak **version 11**, index **not encrypted** (no AES key needed), compression **Oodle**.
 - Every landscape file is Oodle-compressed (`LVL_0n_LandscapeN.umap/.uexp/.ubulk`; the `.ubulk` is 695272 bytes uncompressed for each landscape,
@@ -641,3 +679,146 @@ phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, ho
    - Find out what `Level` and `Background` (0 to 3) on `BP_EditorStreamLevelLoader` load. Test each value in game.
    - Check whether the `CustomLevel` maps (`Dome`, `Asian_Village_Demo`, `map_village_day`) only work with their workshop `.pak`.
    - If it's feasible, add a base-world dropdown to the map settings panel, with a preview picture per world.
+
+### Casual prefab catalogue, helper signs, blocker and dam breach maps (2026-12-10)
+- **Catalogue** (`Objects/Prefabs.cs`): 6 menu groups (Build 6, Dirt 3, Water 8, Gameplay 8, Decoration 13, Helpers 8) instead of 9.
+  Prefabs not suited to casual map making are `Legacy` (hidden from the menu, still load and export): pipe section, ball,
+  basic cone, flat plane, grate cover, storage/copper pipe, town square lamp, city street light, medium fir, fern, dig spot.
+  New: **Flood inflow** (water source in Mode 1 = hold a level, tested), **Dam wall** (wall mesh tagged `BreachActor`),
+  **Player blocker**, **Hose blocker** (BP_NavMeshBlocker), **Hint area** (BP_OverlapHint, text under "Hint text" in the
+  properties panel, exported as the actor's `Volume`). Templates for the three helpers came from the game's own save.
+  Default hotbar: "ball" replaced by "stairs".
+- **Helper sizes:** helpers are now centred on the pivot (the game's boxes are; before they sat half underground in game).
+  `Prefab.UnitSize` = the game's box at scale 1 (blockers and hint: Unreal's default box, 64 uu; water blocker: 100 uu cube;
+  read from the blueprints, which store no BoxExtent). Export scale = size / UnitSize. Helper zones can be resized in the
+  properties panel. Longer helper descriptions in the menu cards and the properties panel.
+- **Signs** (`Objects/ZoneSymbols.cs`): round signs drawn per pixel: blockers show what they stop crossed out in red (water drop,
+  person, dirt pile with shovel, hose); hint "!", flood waves, cracked dam, hose crossing. Billboards on the zone boxes
+  (editor only) and on the menu icons. `--tab --tab-group Helpers` opens the menu on a group (for UI shots).
+- **Test maps** (`EditorScreen.TestMaps.cs`, `--create-level "Name:0" --build-blocker-test | --build-dam-breach`), in the
+  projects folder and exported to SaveScenes (`blocker_test`, `dam_breach`); Barns holds `dam_breach`.
+  - `blocker_test`: a wall with six doorways (counted by small cubes 1-6 beside each): 1 none, 2 player blocker, 3 water
+    blocker with 80 cm of water in its room, 4 dirt blocker with a dirt pile in front, 5 hose blocker with 50 cm of water in its
+    room and a grate outside, 6 hint area. **For the product owner to test in game.**
+  - `dam_breach`: reservoir (2 m water) behind 8 dam walls, Dam breach 45 s, walled yard with goal, flood zone, van, hint.
+    **Tested in game:** countdown "Time till flood" shown, the dam walls vanish at 0:00, the yard floods. The hint at the player
+    start did not show (the player spawns inside it; it probably triggers only on walking in).
+
+### Survey assets imported, Advanced switch (2026-12-10)
+- **25 game assets from the survey** (`docs/asset-survey.md`) are prefabs now, with templates taken from the game's own save
+  (`zz_assets_*_ingame`, attached outlets included), sizes from the meshes their blueprints use (added by hand to
+  `data/prefab_sizes.json`; fridge, radio, safe, water vacuum, box pile are estimates), and low-poly lookalikes
+  (`ObjectLayer.Details.cs`).
+  - Casual groups: Gameplay + shovel, sandbag, squeegee, water vacuum, inflatable barrier, site light; Decoration + box pile,
+    wheelbarrow, police car, car, fountain.
+  - **Advanced switch** (bottom left of the Tab menu, saved as `advanced_prefabs` in settings.json) adds five groups:
+    More building (pipe section, ball, cone, flat plane), More tools (pump MK2/MK3/MK4, small generator), Vehicles & buildings
+    (passenger van, bulldozer, windmill, water tank), More props (fridge, TV, radio, safe, grate cover, storage/copper pipe,
+    medium fir, fern), More lights (flood light trailer, hanging lamp, town square lamp, city street light).
+    Only the dig spot stays hidden (`Legacy`). Left out: barn and wooden bridge (assembled from many meshes / a spline).
+  - Not checked in game yet: whether the placed tools (shovel, squeegee, vacuum, inflatable barrier, sandbag) can be picked up.
+- `--build-gallery` (with `--create-level "Prefab gallery:0"`): every menu prefab incl. Advanced in rows, for checking models.
+- The product owner is testing `blocker_test` in game (loaded through Barns, 2026-12-10).
+
+### Door map round 2 (2026-12-10, product owner's results)
+- Results of round 1: door 2 (player blocker) let the player through; door 3 had no water; door 4 (dirt blocker) did not stop
+  dumping dirt; door 5 (hose blocker) works, a bit janky like all hoses; door 6 (hint area) works.
+- **Player blocker fix:** our template had the blueprint default (QueryOnly, WorldDynamic), which character movement passes.
+  The workshop maps that use it set `CollisionProfileName: "Pawn"` (no CollisionEnabled/ObjectType); the template now does the same.
+- **Dirt blocker:** the character blueprint uses `NoPlace` in its placement code (f_PlaceHose, f_PlaceCord, f_PlaceInflateable,
+  f_PlacementPosition), not in dumping dirt. Renamed in the menu to **No-placing zone**, sign = crossed-out plug; untested.
+- **Water rooms:** the exported water map did hold 80 cm (room 3) and 50 cm (room 5), so the water left in game. Room 5 could
+  never hold it (its doorway only had the hose blocker). Now: all walls 60 cm (were 30), the water blocker fills the doorway's
+  full 4 m height and is 1 m thick, room 5 has a 40 cm curb and 25 cm of water. The player starts on a 4.5 m tower in front
+  of doors 3/4 to look into the rooms. Door 4 has a dirt hump inside the zone (dig test).
+- In-game check of round 2 not done: the product owner was using the desktop while the bridge ran (frames show the KDE
+  launcher). The map is in Barns and the game is in it.
+
+### Dirt lift and superflat (2026-12-10)
+- Round 2 of the door map (product owner): player blocker, water room, curb room all work now. Next topic: the dirt blocker.
+- **Dirt lift:** a thin gap showed between walls and the dirt in game. The voxel writer now writes all dirt (default ground,
+  areas, spheres, columns) `GameUnits.DirtLift` = 0.5 voxel (15 uu) higher than the surface objects are placed on, so objects
+  sink a little into it. The editor's ground heights are unchanged.
+- **Superflat** (Create level checkbox, Esc menu checkbox, `--superflat` with `--create-level`; `superflat` in level.json): no
+  default dirt layer (layers -8/8 written as explicit air), the game's base floor is the ground; dirt only where areas are
+  placed. The editor draws the base floor grey. **Base floor height measured in game: -3200 uu** (`GameUnits.BaseFloorZ`;
+  map `floor_probe`: plates at -3200 ... -3120, the -3200 one lay flush, the floor is the orange-sand tiled ground).
+  Not yet played: a superflat level with dirt areas and water (the hidden measuring pit sits in the floor there).
+- Careful: an editor window left open on a level saves its own copy over the project (it reverted the door map once).
+
+### Drain grate, hose blocker, dirt blocker (2026-12-10, round 3)
+- In game (product owner): dirt lift fixed the wall gap; the hose blocker also blocks **power cables** (description updated).
+- **Drain grate did nothing:** `BP_Grate` is only the openable grate (sound MS_GrateOpen), not a drain. The prototype's working
+  drains were a water source with Intensity -40 (scale 0.6) under a grate. The `grate` template now carries that sink as an
+  attached actor (offset +5 uu), so every Drain grate drains. Not yet confirmed in game.
+- **Dirt blocker = no-dig zone:** in BP_Character's bytecode the `NoPlace` checks sit next to `DirtlHit`, `BlockingDig`, `DigHeight`,
+  `ShovelFail`, `ShovelLocation` and the voxel `RemoveBox`/`RemoveSphere` calls (variables `DigNotBlocking`, `PlaceTarget`): when
+  the shovel's dig trace hits an actor tagged NoPlace, the dig fails. Dumping dirt is not affected (tested). Name back to
+  "Dirt blocker" with the dirt-and-shovel sign; description says it protects dirt from being dug and must reach above the dirt.
+  Door 4 has a 60 cm mound inside the zone (should not be diggable) and the pile in front outside it (diggable). To confirm in game.
+
+### Dig lab (2026-12-10, round 4)
+- In game: the Drain grate (grate + attached sink) works. The dirt blocker still did not stop digging the mound at door 4.
+- The bytecode only shows that the dig code checks the hit actor of its dig trace (`DirtlHit`) for the tag NoPlace and then sets
+  `BlockingDig` / `ShovelFail`; which trace (channel or object types) is not readable. So the door map got a **dig lab**: six
+  60 cm mounds at x = -2000 (left of the tower view), counted by white cubes: 1 nothing, 2 dirt blocker as the game makes it,
+  3 dirt blocker with collision profile BlockAll (template `dirt_blocker_blockall`), 4 dirt blocker as ECC_WorldStatic
+  (`dirt_blocker_static`), 5 a 40 cm dirt blocker slab lying in the mound's surface, 6 a visible metal plate tagged NoPlace
+  (`noplace_plate`) on the mound. The three test prefabs are hidden (Legacy). The van moved to x = -3600 (its square was on the lab).
+
+### Dirt blocker: collision profile (2026-12-10, round 5)
+- Round 4 results (product owner): only mound 3 (dirt blocker with profile **BlockAll**) stopped digging from the top (the shovel
+  plays the stone sound); it could still be dug from the sides, and the player can climb the box. Mound 6 (a metal plate tagged
+  NoPlace) also blocks, like any solid object. The game's default dirt blocker, WorldStatic and the thin slab did nothing.
+- The game's DefaultEngine.ini (in the pak): custom object channels Tool (GameTraceChannel1), Interactable (2), Vaultable (4);
+  trace channels LookAtTrace (3), QuietGizmo (5), SceneThumbnails (6). The default dirt blocker is QueryOnly with object type
+  Interactable and ignores the common trace channels, so the shovel's dig trace (a channel trace: object type WorldStatic alone did
+  nothing) never hits it.
+- New default for the Dirt blocker template: **IgnoreOnlyPawn** (UE profile: QueryOnly, ignores Pawn and Vehicle, blocks all
+  other channels), so it should stop the dig trace but let the player through. Description says to make it reach above the dirt
+  and past its edges.
+- Dig lab round 5 (door map, white cubes): 1 nothing, 2 IgnoreOnlyPawn, 3 UI (blocks only Visibility), 4 BlockAll, 5 IgnoreOnlyPawn
+  1 m larger than the mound on all sides, 6 BlockAll without the NoPlace tag. Door 4 uses the new default too.
+
+### Dirt blocker round 6 (2026-12-10)
+- Round 5 results: only BlockAll stopped digging (mound 4 with NoPlace: climbable; mound 6 without NoPlace: not climbable, not
+  walkable). IgnoreOnlyPawn (blocks every channel except Pawn and Vehicle) and UI failed, so the dig trace runs on **Pawn or
+  Vehicle**. The NoPlace tag does not matter for digging (it seems to allow climbing).
+- **Dirt blocker default now: BlockAll without NoPlace** (tested: no dig, solid, not climbable). Description: an invisible solid
+  box for dirt walls, dams and mounds, not for paths. Door 4 is therefore closed by it.
+- Round 6 lab (5 mounds): 1 nothing, 2 Ragdoll (QueryAndPhysics, PhysicsBody, ignores Pawn and Visibility, blocks Vehicle),
+  3 Ragdoll 1 m bigger, 4 default, 5 default 1 m bigger. If Ragdoll stops digging and lets the player through, it becomes the
+  default; if not, the dig trace is Pawn and a walkable no-dig zone is not possible with the game's profiles.
+
+### No-dig options (2026-12-10, round 7)
+- Round 6 results: Ragdoll (ignores Pawn, blocks Vehicle) did not stop digging, so the **dig trace runs on the Pawn channel**: a
+  no-dig zone the player can walk through is not possible with the game's profiles. The default BlockAll box mostly blocked but
+  some angles got through; the **box 1 m bigger than the mound blocked everything**.
+- Product owner's decision: offer both no-dig options.
+  - **Dirt blocker** (box zone, BlockAll, no tag): description says make it ~1 m bigger than the dirt on every side, keep it off
+    paths (solid, not climbable), resize with the scale tool (X/Y/Z) or the size fields.
+  - **No-dig plate** (new, `nodig_plate`, template `dirt_blocker`, `Sticks`): a 30 uu thick invisible plate stuck onto any dirt
+    surface, wall or object; it reaches from 5 uu inside the surface to 25 uu out (the game draws the dirt 15 uu higher than the
+    editor), so it sits 10 cm above the dirt and can be walked on. Several plates wrap a dirt wall or dam.
+  - Zone export: the game's boxes are centred on the actor, so the exporter now places zone actors at the drawn box centre
+    (pivot + rotated offset; only the plate has an offset).
+- Dig lab round 7: 1 nothing, 2 Dirt blocker 1 m bigger, 3 one plate on top, 4 plates on top and all four sides.
+
+### No-dig plates round 8 (2026-12-10)
+- Round 7 results: mounds 1-3 as expected (Dirt blocker box 1 m bigger: no digging; one top plate: top protected). Mound 4
+  (plates on top and four sides, 180 wide on a 150 mound) could still be dug diagonally at corners and edges: the plates stand
+  out from the dirt, so a diagonal trace passes between two plate ends.
+- Mound 4 now: plates 240 wide (45 cm past each dirt edge), side plates 110 high reaching into the top plate. The plate's
+  description tells map makers to overlap plates like this, and that the Dirt blocker box is simpler for whole areas.
+
+### No-dig plates round 9 (2026-12-10)
+- Round 8: mound 4 (overlapping plates) could still be dug. Product owner: plates should stand further off the surface by
+  default, and descriptions should not give units ("bigger than you would expect").
+- The No-dig plate now stands 10 uu off the surface (box from 10 to 40 uu out; was from 5 uu inside to 25 uu out). Dirt blocker
+  and No-dig plate descriptions say "clearly bigger" / "overlap well" without numbers.
+- **Builder bug found in round 9:** `--build-*` on an existing project placed objects on the *old* dirt (the previous build's
+  mounds were still loaded), so in round 8 all of mound 4's plates (and the round-8 box) floated one mound height (60 uu) too high:
+  round 8's "still diggable" result is not valid. The builders now clear the dirt first; round 9 is exported with correct heights.
+- **Round 9 result (product owner): mound 4 "not perfect but good enough".** Final state of the no-dig tools: Dirt blocker box
+  (BlockAll, clearly bigger than the dirt) is the reliable option; No-dig plates (off the surface, overlapping) mostly hold but a
+  determined player can still find an angle. Door 4 of the door map is closed by a solid dirt blocker (its room is empty).

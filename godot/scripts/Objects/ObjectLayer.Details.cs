@@ -45,6 +45,9 @@ public partial class ObjectLayer
                 Part(Box(0.02f, H * 0.8f, span), new Vector3(0, c0.Y, 0), frame ? dark : mat);
                 return true;
             }
+            case "pump_mk2":
+            case "pump_mk3":
+            case "pump_mk4":
             case "pump":        // hangs below its pivot: a motor on top, a long body, the intake at the bottom, a handle
             {
                 float r = Mathf.Min(L, W) / 2 * 0.75f;
@@ -56,6 +59,7 @@ public partial class ObjectLayer
                 Part(Cyl(0.03f, W * 0.4f), new Vector3(0, top - H * 0.12f, W * 0.55f), black, new Vector3(90, 0, 0));   // hose outlet
                 return true;
             }
+            case "generator_small":
             case "generator":   // body in a tube frame, a dark control panel, an exhaust
             {
                 Part(Box(L * 0.86f, H * 0.78f, W * 0.86f), new Vector3(0, bottom + H * 0.45f, 0));
@@ -174,6 +178,152 @@ public partial class ObjectLayer
                     Part(Cyl(r * 0.8f, 0.01f), new Vector3(s * (L / 2 + 0.004f), bottom + r, 0), black, new Vector3(0, 0, 90));
                 return true;
             }
+            // ---------------- survey assets (2026-12-10)
+            case "shovel":      // upright: a handle with a grip, the blade at the bottom
+                Part(Cyl(0.018f, H * 0.75f), new Vector3(0, top - H * 0.375f, 0));
+                Part(Box(L * 0.9f, 0.025f, 0.025f), new Vector3(0, top - 0.01f, 0), dark);
+                Part(Box(L, H * 0.25f, W * 0.5f), new Vector3(0, bottom + H * 0.125f, 0), steel);
+                return true;
+            case "sandbag":     // a stuffed sack: a rounded slab, tied at one end
+                Part(Box(L * 0.92f, H * 0.8f, W * 0.86f), new Vector3(0, bottom + H * 0.4f, 0));
+                Part(Box(L * 0.75f, H * 0.95f, W * 0.7f), new Vector3(0, bottom + H * 0.475f, 0));
+                Part(Box(L * 0.4f, H * 0.4f, W * 0.08f), new Vector3(0, bottom + H * 0.5f, W * 0.47f), dark);
+                return true;
+            case "squeegee":    // lying flat: a rubber bar along the length at one end, the handle along the width
+                Part(Box(L, H, 0.06f), new Vector3(0, c0.Y, -W / 2 + 0.03f), black);
+                Part(Cyl(0.014f, W * 0.95f), new Vector3(0, c0.Y, 0.03f), mat, new Vector3(90, 0, 0));
+                return true;
+            case "water_vacuum": // a tank on wheels with a hose wand
+                Part(Cyl(Mathf.Min(L, W) * 0.45f, H * 0.6f), new Vector3(0, bottom + H * 0.32f, 0));
+                Part(Cyl(Mathf.Min(L, W) * 0.47f, 0.04f), new Vector3(0, bottom + H * 0.63f, 0), dark);
+                Part(Cyl(0.02f, H * 0.5f), new Vector3(L * 0.35f, bottom + H * 0.7f, 0), black, new Vector3(0, 0, -20));
+                return true;
+            case "inflatable_barrier":   // the folded tube: three flattened layers
+                for (int i = 0; i < 3; i++) Part(Box(L * (0.95f - i * 0.08f), H / 3 * 0.9f, W * (0.95f - i * 0.05f)), new Vector3(0, bottom + H / 6 + i * H / 3, 0));
+                return true;
+            case "site_light":  // a small tripod with one lamp head
+                Part(Cyl(0.02f, H * 0.85f), new Vector3(0, bottom + H * 0.43f, 0), dark);
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = i * 120f; var d = new Vector3(Mathf.Cos(Mathf.DegToRad(a)), 0, Mathf.Sin(Mathf.DegToRad(a)));
+                    Part(Cyl(0.012f, H * 0.4f), d * Mathf.Min(L, W) * 0.2f + new Vector3(0, bottom + H * 0.18f, 0), dark, new Vector3(0, -a, 30));
+                }
+                Part(Box(L * 0.45f, H * 0.16f, 0.12f), new Vector3(0, top - H * 0.08f, 0));
+                Part(Box(L * 0.4f, H * 0.12f, 0.01f), new Vector3(0, top - H * 0.08f, -0.065f), glass);
+                return true;
+            case "crate_pile":  // cardboard boxes and a crate
+                Part(Box(L * 0.45f, H * 0.5f, W * 0.55f), new Vector3(-L * 0.25f, bottom + H * 0.25f, -W * 0.2f));
+                Part(Box(L * 0.4f, H * 0.42f, W * 0.5f), new Vector3(L * 0.25f, bottom + H * 0.21f, W * 0.2f));
+                Part(Box(L * 0.35f, H * 0.4f, W * 0.4f), new Vector3(-L * 0.15f, bottom + H * 0.7f, -W * 0.15f));
+                Part(Box(L * 0.45f, H * 0.26f, W * 0.45f), new Vector3(L * 0.25f, bottom + H * 0.55f, W * 0.2f), Mat(new Color(0.55f, 0.42f, 0.28f)));
+                return true;
+            case "wheelbarrow": // a tray on one front wheel, two handles at the back
+                Part(Box(L * 0.5f, H * 0.4f, W), new Vector3(L * 0.05f, bottom + H * 0.7f, 0));
+                Part(Cyl(H * 0.26f, W * 0.2f), new Vector3(L * 0.38f, bottom + H * 0.26f, 0), black, new Vector3(90, 0, 0));
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    Part(Box(L * 0.75f, 0.035f, 0.035f), new Vector3(-L * 0.1f, bottom + H * 0.5f, sz * W * 0.4f), steel);
+                    Part(Box(0.035f, H * 0.5f, 0.035f), new Vector3(-L * 0.05f, bottom + H * 0.25f, sz * W * 0.4f), steel);
+                }
+                return true;
+            case "police_car":  // a car body, a cabin, wheels; light bar on the roof
+            case "car":
+            case "passenger_van":
+            {
+                bool van = id == "passenger_van";
+                float wr = H * (van ? 0.15f : 0.2f), body = H * (van ? 0.45f : 0.42f);
+                Part(Box(L, body, W * 0.96f), new Vector3(0, bottom + wr * 0.9f + body / 2, 0));
+                float cabL = van ? L * 0.85f : L * 0.5f, cabH = H - wr * 0.9f - body;
+                Part(Box(cabL, cabH, W * 0.86f), new Vector3(van ? -L * 0.05f : -L * 0.05f, top - cabH / 2, 0));
+                Part(Box(cabL * 1.01f, cabH * 0.55f, W * 0.88f), new Vector3(van ? -L * 0.05f : -L * 0.05f, top - cabH * 0.45f, 0), Mat(new Color(0.25f, 0.32f, 0.40f)));
+                foreach (float wx in new[] { -L * 0.32f, L * 0.32f })
+                foreach (float wz in new[] { -W * 0.42f, W * 0.42f })
+                    Part(Cyl(wr, W * 0.14f), new Vector3(wx, bottom + wr, wz), black, new Vector3(90, 0, 0));
+                if (id == "police_car")
+                {
+                    Part(Box(0.25f, 0.08f, W * 0.3f), new Vector3(-L * 0.05f, top + 0.04f, -W * 0.15f), Mat(new Color(0.9f, 0.1f, 0.1f)));
+                    Part(Box(0.25f, 0.08f, W * 0.3f), new Vector3(-L * 0.05f, top + 0.04f, W * 0.15f), Mat(new Color(0.1f, 0.3f, 0.95f)));
+                    Part(Box(L * 0.5f, body * 0.3f, W * 0.97f), new Vector3(0, bottom + wr * 0.9f + body * 0.45f, 0), Mat(new Color(0.08f, 0.08f, 0.1f)));
+                }
+                return true;
+            }
+            case "fountain":    // a round basin, a middle bowl and a top bowl on a column, water in the bowls
+            {
+                float r = Mathf.Min(L, W) / 2;
+                var water = Mat(new Color(0.35f, 0.6f, 0.85f));
+                Part(Cyl(r, H * 0.1f), new Vector3(0, bottom + H * 0.05f, 0));
+                Part(Cyl(r * 0.92f, 0.02f), new Vector3(0, bottom + H * 0.1f, 0), water);
+                Part(Cyl(r * 0.08f, H * 0.75f), new Vector3(0, bottom + H * 0.45f, 0));
+                Part(Cyl(r * 0.3f, H * 0.06f, r * 0.15f), new Vector3(0, bottom + H * 0.45f, 0));
+                Part(Cyl(r * 0.18f, H * 0.05f, r * 0.08f), new Vector3(0, bottom + H * 0.65f, 0));
+                Part(new SphereMesh { Radius = r * 0.06f, Height = r * 0.12f }, new Vector3(0, top - r * 0.06f, 0));
+                return true;
+            }
+            case "bulldozer":   // two tracks, the body, a cab, the blade at the front
+                foreach (float sz in new[] { -1f, 1f }) Part(Box(L * 0.75f, H * 0.25f, W * 0.22f), new Vector3(-L * 0.05f, bottom + H * 0.125f, sz * W * 0.39f), black);
+                Part(Box(L * 0.6f, H * 0.3f, W * 0.6f), new Vector3(-L * 0.08f, bottom + H * 0.4f, 0));
+                Part(Box(L * 0.3f, H * 0.4f, W * 0.5f), new Vector3(-L * 0.22f, top - H * 0.2f, 0));
+                Part(Box(L * 0.31f, H * 0.25f, W * 0.52f), new Vector3(-L * 0.22f, top - H * 0.17f, 0), Mat(new Color(0.25f, 0.32f, 0.40f)));
+                Part(Box(L * 0.05f, H * 0.35f, W), new Vector3(L * 0.45f, bottom + H * 0.18f, 0), dark);
+                return true;
+            case "windmill":    // four legs leaning in, the fan wheel and tail vane on top (pivot under the tower)
+            {
+                float top0 = top - H * 0.18f, sp = Mathf.Min(L, W) * 0.3f;
+                foreach (float sx in new[] { -1f, 1f })
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    float lean = Mathf.RadToDeg(Mathf.Atan2(sp * 0.8f, top0 - bottom));
+                    Part(Box(0.08f, top0 - bottom, 0.08f), new Vector3(sx * sp * 0.6f, (top0 + bottom) / 2, sz * sp * 0.6f), dark, new Vector3(-sz * lean, 0, sx * lean));
+                }
+                Part(Cyl(Mathf.Min(H * 0.17f, W * 0.42f), 0.08f), new Vector3(L * 0.1f, top - H * 0.17f, 0), mat, new Vector3(0, 0, 90));
+                Part(Box(L * 0.35f, 0.5f, 0.03f), new Vector3(-L * 0.2f, top - H * 0.17f, 0), mat);
+                return true;
+            }
+            case "water_depot": // a round tank on four legs
+            {
+                float r = Mathf.Min(L, W) / 2 * 0.95f;
+                Part(Cyl(r, H * 0.55f), new Vector3(0, top - H * 0.275f, 0));
+                Part(Cyl(r * 1.02f, 0.04f), new Vector3(0, top - H * 0.15f, 0), dark);
+                foreach (float sx in new[] { -1f, 1f })
+                foreach (float sz in new[] { -1f, 1f })
+                    Part(Box(0.08f, H * 0.45f, 0.08f), new Vector3(sx * r * 0.6f, bottom + H * 0.225f, sz * r * 0.6f), dark);
+                return true;
+            }
+            case "fridge":      // a tall box, freezer seam, handles
+                Part(Box(L, H, W), c0);
+                Part(Box(0.01f, 0.01f, W * 0.95f), new Vector3(L / 2 + 0.005f, top - H * 0.3f, 0), dark);
+                Part(Box(0.03f, H * 0.2f, 0.03f), new Vector3(L / 2 + 0.02f, top - H * 0.45f, W * 0.38f), steel);
+                Part(Box(0.03f, H * 0.1f, 0.03f), new Vector3(L / 2 + 0.02f, top - H * 0.15f, W * 0.38f), steel);
+                return true;
+            case "tv":          // a thin screen on a foot
+                Part(Box(L * 0.3f, H * 0.82f, W), new Vector3(0, top - H * 0.41f, 0));
+                Part(Box(0.005f, H * 0.75f, W * 0.95f), new Vector3(L * 0.15f + 0.003f, top - H * 0.41f, 0), black);
+                Part(Box(L, 0.02f, W * 0.3f), new Vector3(0, bottom + 0.01f, 0), dark);
+                Part(Box(0.04f, H * 0.18f, 0.06f), new Vector3(0, bottom + H * 0.09f, 0), dark);
+                return true;
+            case "radio":       // a box with a speaker and an antenna
+                Part(Box(L, H, W), c0);
+                Part(Cyl(H * 0.3f, 0.01f), new Vector3(L / 2 + 0.005f, c0.Y, -W * 0.2f), black, new Vector3(0, 0, 90));
+                Part(Cyl(0.004f, H * 1.2f), new Vector3(0, top + H * 0.6f, W * 0.35f), steel, new Vector3(20, 0, 0));
+                return true;
+            case "safe":        // a heavy box with a dial and a handle on the door
+                Part(Box(L, H, W), c0);
+                Part(Cyl(W * 0.1f, 0.03f), new Vector3(L / 2 + 0.015f, c0.Y + H * 0.1f, 0), steel, new Vector3(0, 0, 90));
+                Part(Box(0.04f, 0.04f, W * 0.3f), new Vector3(L / 2 + 0.02f, c0.Y - H * 0.1f, 0), steel);
+                return true;
+            case "flood_lights": // a generator trailer on two wheels with a mast and a lamp panel
+                Part(Box(L * 0.55f, H * 0.3f, W * 0.9f), new Vector3(0, bottom + H * 0.25f, 0));
+                foreach (float sz in new[] { -1f, 1f }) Part(Cyl(H * 0.09f, W * 0.1f), new Vector3(0, bottom + H * 0.09f, sz * W * 0.45f), black, new Vector3(90, 0, 0));
+                Part(Box(L * 0.45f, 0.05f, 0.05f), new Vector3(L * 0.45f - L * 0.225f + L * 0.05f, bottom + H * 0.15f, 0), dark);   // tow bar
+                Part(Cyl(0.04f, H * 0.6f), new Vector3(-L * 0.15f, bottom + H * 0.7f, 0), dark);
+                Part(Box(0.12f, H * 0.14f, W * 0.9f), new Vector3(-L * 0.15f, top - H * 0.07f, 0), mat);
+                Part(Box(0.01f, H * 0.11f, W * 0.85f), new Vector3(-L * 0.15f + 0.065f, top - H * 0.07f, 0), glass);
+                return true;
+            case "hanging_light": // a cord down from the pivot and a lamp shade at the bottom
+                Part(Cyl(0.006f, H * 0.8f), new Vector3(0, top - H * 0.4f, 0), black);
+                Part(Cyl(Mathf.Min(L, W) * 0.15f, H * 0.18f, Mathf.Min(L, W) * 0.48f), new Vector3(0, bottom + H * 0.09f, 0), mat, new Vector3(180, 0, 0));
+                Part(new SphereMesh { Radius = 0.05f, Height = 0.1f }, new Vector3(0, bottom + 0.04f, 0), glass);
+                return true;
         }
         return false;
     }

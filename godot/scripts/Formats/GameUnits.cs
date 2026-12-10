@@ -16,6 +16,12 @@ public static class GameUnits
     public const double DefaultSurface = 0.304;
     /// <summary>World z of the default dirt surface (about -3186).</summary>
     public static double DefaultSurfaceZ => Z0 + Voxel * DefaultSurface;
+    /// <summary>The dirt is written this many voxels higher than the surface objects are placed on, so walls and other
+    /// objects sink a little into it (product owner, 2026-12-10: a thin gap showed under walls in game).</summary>
+    public const double DirtLift = 0.5;
+    /// <summary>Superflat levels: no dirt layer, the game's base floor is the ground. Measured in game 2026-12-10 (floor probe:
+    /// a plate with its bottom at -3200 lay flush on the floor, one at -3190 floated): about 14 uu below the default dirt.</summary>
+    public const double BaseFloorZ = -3200.0;
     /// <summary>Voxel world: 32 x 32 x 32 chunks of 16 voxels, chunk centres -248 .. 248.</summary>
     public const int ChunkSize = 16, Chunks = 32, HalfVoxels = Chunks * ChunkSize / 2;   // 256 voxels each side
     public static double HalfWorld => HalfVoxels * Voxel;                                 // 7680 uu

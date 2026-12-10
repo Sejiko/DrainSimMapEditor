@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using DrainSimMapEditor.Objects;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Test maps built from the command line on a fresh level (best on the Blank world), saved, then the editor quits:
+///   --build-blocker-test  six doorways in a long wall, one helper in each (see BuildBlockerTestAndQuit)
+///   --build-dam-breach    a reservoir behind a dam of Dam walls, a walled yard below it, a Dam breach on the dam
+/// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
+/// </summary>
+public partial class EditorScreen
+{
+    // ---------------------------------------------------------------- shared helpers
+    double GroundAt(double x, double y) => _dirt.SurfaceUu((int)Math.Floor(x / Formats.GameUnits.Voxel), (int)Math.Floor(y / Formats.GameUnits.Voxel));
+    static int VoxOf(double uu) => (int)Math.Floor(uu / Formats.GameUnits.Voxel);
+
+    PlacedObject PutAt(string id, double x, double y, double yaw = 0)
+    {
+        var p = Prefabs.Get(id) ?? throw new Exception($"no prefab {id}");
+        var o = PlacedObject.Create(p, Vector3.Zero);
+        o.Yaw = (float)yaw;
+        o.Position = new Vector3((float)x, (float)y, (float)GroundAt(x, y) + o.HalfHeightUu());
+        _objects.Objects.Add(o);
+        return o;
+    }
+
+    /// <summary>A box-shaped piece (wall, dam wall, zone) from (x0,y0) to (x1,y1) on the ground, `thick` across, `height`
+    /// high, its bottom `z0` above the ground. Returns the piece.</summary>
+    PlacedObject Piece(string id, double x0, double y0, double x1, double y1, double height, double thick, double z0 = 0)
+    {
+        double dx = x1 - x0, dy = y1 - y0, len = Math.Sqrt(dx * dx + dy * dy);
+        double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        var o = PutAt(id, cx, cy, Mathf.RadToDeg((float)Math.Atan2(dy, dx)));
+        o.Size = new Vector3((float)len, (float)thick, (float)height);
+        o.Position = o.Position with { Z = (float)(GroundAt(cx, cy) + z0 + o.HalfHeightUu()) };
+        return o;
+    }
+
+    async System.Threading.Tasks.Task FinishTestMap(string what, double camX, double camY, double camZ, double yaw, double pitch, int areas = 0)
+    {
+        _water.Rebuild();
+        _objects.Rebuild();
+        _camera.Set(WorldCoords.FromUnreal(camX, camY, camZ), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await SaveProject();
+        GD.Print($"{what}: {_objects.Objects.Count} objects, {areas} dirt areas, {_water.Bodies.Count} water bodies.");
+        GetTree().Quit();
+    }
+
+    // ---------------------------------------------------------------- gallery
+    /// <summary>`--build-gallery`: every prefab of the menu (Advanced included), one row per group along X, for checking
+    /// models and sizes side by side. Dirt and standing water are left out (they are swept, not placed).</summary>
+    async void BuildGalleryAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
+        double y = -6000;
+        foreach (var g in System.Linq.Enumerable.Concat(Prefabs.Groups, Prefabs.AdvancedGroups))
+        {
+            double x = -6000, rowW = 0;
+            foreach (var p in Prefabs.Menu(true))
+            {
+                if (p.Group != g || p.IsDirt || p.Kind == PrefabKind.WaterFill) continue;
+                var probe = PlacedObject.Create(p, Vector3.Zero);
+                var off = probe.ScaledOffset;
+                var o = PutAt(p.Id, x + p.Size.X / 2 - off.X, y - off.Y);
+                if (p.Id == "hint_area") o.Text = "Gallery hint";
+                x += p.Size.X + 300;
+                rowW = Math.Max(rowW, p.Size.Y);
+            }
+            y += Math.Max(rowW, 400) + 700;
+        }
+        await FinishTestMap("Gallery", -7000, -7500, GroundAt(0, 0) + 1200, 45, -20);
+    }
+
+    // ---------------------------------------------------------------- base floor probe
+    /// <summary>`--build-floor-probe` (on a superflat level): 1 m plates at known heights in a row in front of a spawn pad,
+    /// to read the game's base floor height in play: the plates below the floor are hidden.</summary>
+    async void BuildFloorProbeAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
+        string[] mats = { "black", "white", "metal", "lightblue", "grass", "soil", "rock", "grey", "cement" };
+        double[] zs = { -3200, -3190, -3180, -3170, -3160, -3150, -3140, -3130, -3120 };
+        for (int k = 0; k < zs.Length; k++)
+        {
+            var b = PutAt("block", 600, -800 + k * 200);
+            b.Size = new Vector3(150, 150, 4);
+            b.Material = mats[k];
+            b.Position = b.Position with { Z = (float)(zs[k] + 2) };   // top of the plate at zs[k] + 4
+        }
+        var pad = PutAt("floor", 0, 0);
+        pad.Position = pad.Position with { Z = -3000 };
+        var start = PutAt("player_start", 0, 0);
+        start.Position = start.Position with { Z = -2990 };
+        PutAt("truck_spawn", -2500, 0);
+        await FinishTestMap("Floor probe", -600, 0, -2900, 0, -15);
+    }
+
+    // ---------------------------------------------------------------- blocker test
+    /// <summary>
+    /// A 4 m high wall along Unreal Y at x = 0 with six doorways (2 m wide, 2.5 m high), 10 m apart; behind each a closed
+    /// room (8 m deep). The player starts in front, facing the wall (+X). Small cubes beside each doorway count 1-6:
+    ///   1 nothing (control)          2 player blocker: you cannot walk through
+    ///   3 water blocker; its room holds 80 cm of water that must stay inside
+    ///   4 dirt blocker (3 m deep through the doorway); a dirt pile in front to shovel from: you cannot dump dirt in it
+    ///   5 hose blocker; its room holds 50 cm of water, a grate outside: a pump hose cannot be laid out through the doorway
+    ///   6 hint area: a text appears when you walk through
+    /// </summary>
+    async void BuildBlockerTestAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
+        var areas = new List<DirtAreas.Area>();
+        const double H = 400, T = 60, DoorW = 200, DoorH = 250, Gap = 1000, Depth = 800;   // 60 cm walls: 30 cm ones let the water out
+        double[] doorY = { -2500, -1500, -500, 500, 1500, 2500 };
+        double y0 = doorY[0] - Gap / 2, y1 = doorY[^1] + Gap / 2;
+
+        // the long wall with the doorways, lintels over them, and the rooms behind (side walls between doors, back wall)
+        double y = y0;
+        foreach (double dy in doorY)
+        {
+            Piece("wall", 0, y, 0, dy - DoorW / 2, H, T);
+            Piece("wall", 0, dy - DoorW / 2, 0, dy + DoorW / 2, H - DoorH, T, DoorH);
+            y = dy + DoorW / 2;
+        }
+        Piece("wall", 0, y, 0, y1, H, T);
+        for (int k = 0; k <= doorY.Length; k++)
+        {
+            double wy = k < doorY.Length ? doorY[k] - Gap / 2 : y1;
+            Piece("wall", T / 2, wy, Depth, wy, H, T);
+        }
+        Piece("wall", Depth, y0, Depth, y1, H, T);
+
+        // number cubes in front, to the right of each doorway (seen from the player)
+        for (int k = 0; k < doorY.Length; k++)
+            for (int n = 0; n <= k; n++)
+            {
+                var c = PutAt("block", -60, doorY[k] + DoorW / 2 + 60 + n * 40);
+                c.Size = new Vector3(30, 30, 30);
+                c.Material = "black";
+                c.Position = c.Position with { Z = (float)GroundAt(-60, doorY[k]) + 15 };
+            }
+
+        // 2  player blocker in the doorway
+        Piece("player_blocker", -40, doorY[1] - DoorW / 2, -40, doorY[1] + DoorW / 2, DoorH, 60);
+        // 3  water blocker in the doorway, 80 cm of water in its room
+        Piece("water_blocker", 0, doorY[2] - DoorW / 2 - 20, 0, doorY[2] + DoorW / 2 + 20, H, 100);   // full height, 1 m thick (workshop maps use tall ones)
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[2] - Gap / 2) + 2), new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[2] + Gap / 2) - 2), 80));
+        // 4  dirt blocker (no-dig zone) through the doorway, 1.5 m each side: a 60 cm dirt mound inside it cannot be dug;
+        //    the dirt pile in front (outside the zone) can, for comparison
+        Piece("dirt_blocker", -150, doorY[3], 150, doorY[3], 200, DoorW + 40);
+        areas.Add(new DirtAreas.Area(VoxOf(-700), VoxOf(doorY[3] - 150), VoxOf(-400), VoxOf(doorY[3] + 150), 60));
+        areas.Add(new DirtAreas.Area(VoxOf(-140), VoxOf(doorY[3] - 90), VoxOf(-50), VoxOf(doorY[3] + 90), 60));   // dig here: should fail
+        // 5  hose blocker through the doorway; 25 cm of water in the room held by a 40 cm curb in the doorway (the hose blocker
+        //    does not stop water), a drain grate outside
+        Piece("hose_blocker", -150, doorY[4], 150, doorY[4], 250, DoorW + 40);
+        Piece("wall", 0, doorY[4] - DoorW / 2, 0, doorY[4] + DoorW / 2, 40, T);
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[4] - Gap / 2) + 2), new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[4] + Gap / 2) - 2), 25));
+        PutAt("grate", -500, doorY[4]);
+        // 6  hint area in the doorway
+        var hint = Piece("hint_area", -100, doorY[5], 100, doorY[5], DoorH, DoorW);
+        hint.Text = "Hint area works: you walked through doorway 6.";
+
+        // dig lab (round 7, the two no-dig options): four 60 cm dirt mounds (1.5 x 1.5 m) at x = -2000 (left of the tower view),
+        // counted by white cubes: 1 nothing   2 Dirt blocker box 1 m bigger than the mound   3 one No-dig plate on the top
+        //   4 No-dig plates on the top and all four sides
+        PlacedObject Plate(double x, double y, double z, Vector3 normal, float w, float h)
+        {
+            var pl = PlacedObject.Create(Prefabs.Get("nodig_plate"), Vector3.Zero);
+            pl.FaceAlong(normal);
+            pl.Size = new Vector3(pl.Size.X, w, h);
+            pl.Position = new Vector3((float)x, (float)y, (float)z);
+            _objects.Objects.Add(pl);
+            return pl;
+        }
+        for (int k = 0; k < 4; k++)
+        {
+            double my = -2600 + k * 900, mx = -2000;
+            areas.Add(new DirtAreas.Area(VoxOf(mx - 75), VoxOf(my - 75), VoxOf(mx + 75), VoxOf(my + 75), 60));
+            for (int n = 0; n <= k; n++)
+            {
+                var c = PutAt("block", mx - 300, my - 60 + n * 40);
+                c.Size = new Vector3(30, 30, 30); c.Material = "white";
+                c.Position = c.Position with { Z = (float)GroundAt(mx - 300, my) + 15 };
+            }
+            double g = GroundAt(mx, my);
+            if (k == 1) Piece("dirt_blocker", mx - 175, my, mx + 175, my, 210, 350);
+            if (k == 2) Plate(mx, my, g + 60, new Vector3(0, 0, 1), 180, 180);
+            if (k == 3)
+            {   // round 8: the plates overlap at the corners and edges (round 7 left gaps for diagonal digs): each plate reaches
+                // 45 cm past the dirt edge, the side plates up into the top plate
+                Plate(mx, my, g + 60, new Vector3(0, 0, 1), 240, 240);
+                Plate(mx + 75, my, g + 40, new Vector3(1, 0, 0), 240, 110);
+                Plate(mx - 75, my, g + 40, new Vector3(-1, 0, 0), 240, 110);
+                Plate(mx, my + 75, g + 40, new Vector3(0, 1, 0), 240, 110);
+                Plate(mx, my - 75, g + 40, new Vector3(0, -1, 0), 240, 110);
+            }
+        }
+
+        // the player starts on a 4.5 m viewing tower in front of doorways 3 and 4 (look over the wall into the water rooms,
+        // then jump down); the van behind, a generator and a pump near doorway 5
+        var tower = Piece("block", -650, -150, -650, 150, 450, 300);
+        tower.Material = "grey";
+        var start = PutAt("player_start", -650, 0);
+        start.Position = start.Position with { Z = (float)(GroundAt(-650, 0) + 450) };
+        PutAt("truck_spawn", -3600, 0);   // its free square clear of the dig lab
+        PutAt("generator", -700, doorY[4] - 300);
+        PutAt("pump", -700, doorY[4] + 300);
+        _dirt.SetState(areas, Array.Empty<DirtAreas.Sphere>());
+        await FinishTestMap("Blocker test", -2200, -3400, GroundAt(0, 0) + 700, 50, -15, areas.Count);
+    }
+
+    // ---------------------------------------------------------------- dam breach
+    /// <summary>
+    /// A reservoir (20 x 30 m, walls 3 m, 2 m of water) whose west side is a dam of Dam walls; a Dam breach on the dam
+    /// (45 s). Below it a yard (40 x 40 m, walls 1.5 m) with the van, the player, a goal over the whole yard (drain it to
+    /// 5 cm), a flood zone on the map and a hint at the start. When the dam opens the yard floods (about 75 cm).
+    /// </summary>
+    async void BuildDamBreachAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
+        const double RX0 = 1500, RX1 = 3500, RY = 1500, RH = 300, YX0 = -2500, YY = 2000, YH = 150, T = 40;
+
+        // reservoir: three concrete walls and the dam (west side, x = RX0) of 4 m dam walls
+        Piece("wall", RX0, -RY, RX1, -RY, RH, T);
+        Piece("wall", RX0, RY, RX1, RY, RH, T);
+        Piece("wall", RX1, -RY, RX1, RY, RH, T);
+        for (double y = -RY; y < RY - 1; y += 400)
+            Piece("dam_wall", RX0, y, RX0, Math.Min(y + 400, RY), RH, 60);
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(RX0) + 2, VoxOf(-RY) + 2), new Vector2I(VoxOf(RX1) - 2, VoxOf(RY) - 2), 200));
+        var breach = PutAt("dam_breach", RX0, 0);
+        breach.Settings["BreachTime"] = 45;
+
+        // the yard below the dam: low walls on three sides, the dam side open to the reservoir
+        Piece("wall", YX0, -YY, RX0, -YY, YH, T);
+        Piece("wall", YX0, YY, RX0, YY, YH, T);
+        Piece("wall", YX0, -YY, YX0, YY, YH, T);
+        Piece("wall", RX0, -YY, RX0, -RY, YH, T);   // close the gaps between the yard walls and the reservoir
+        Piece("wall", RX0, RY, RX0, YY, YH, T);
+
+        var goal = PutAt("goal_area", (YX0 + RX0) / 2, 0);
+        goal.Size = new Vector3((float)(RX0 - YX0 - 200), (float)(2 * YY - 200), 200);
+        var zone = PutAt("flood_zone", (YX0 + RX0) / 2, 0);
+        zone.Size = new Vector3((float)(RX0 - YX0), (float)(2 * YY), 100);
+        zone.Position = zone.Position with { Z = (float)GroundAt(0, 0) + 50 };
+        PutAt("truck_spawn", -1700, -800);
+        PutAt("player_start", -1000, 900);
+        var hint = PutAt("hint_area", -1000, 900);
+        hint.Size = new Vector3(400, 400, 300);
+        hint.Position = hint.Position with { Z = (float)GroundAt(-1000, 900) + 150 };
+        hint.Text = "The dam breaks in 45 seconds! Get the pumps from the van ready.";
+        PutAt("generator", -300, -1200);
+        PutAt("grate", -2000, 1500);
+        PutAt("construction_light", 1100, -1200);
+        await FinishTestMap("Dam breach", -2300, -1900, GroundAt(0, 0) + 900, 35, -18);
+    }
+}

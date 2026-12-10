@@ -46,7 +46,7 @@ public partial class EditorScreen
     ulong _lastOpMs;
 
     static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Dirt", "Duplicate", "Delete", "Snap" };
-    static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "ball", "dirt", "player_start", "truck_spawn" };
+    static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "stairs", "dirt", "player_start", "truck_spawn" };
 
     /// <summary>Tools that drag a dirt rectangle (flat area or columns).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
@@ -93,6 +93,8 @@ public partial class EditorScreen
 
         _menu = new PrefabMenu();
         _menu.Picked = p => { CloseMenu(); Hold(p); };
+        _menu.Advanced = Settings.AdvancedPrefabs;
+        _menu.AdvancedChanged = on => { Settings.AdvancedPrefabs = on; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
         _menu.MaterialChosen = id => { _placeMaterial = id; if (_template?.Prefab?.Kind == PrefabKind.Mesh) _template.Material = id; };
         _menu.Assigned = (slot, p) => { _hotbar.Ids[slot] = p.Id; _hotbar.Refresh(); Settings.Hotbar = _hotbar.Ids.ToArray(); if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
         _ui.AddChild(_menu);
@@ -656,8 +658,24 @@ public partial class EditorScreen
         {
             Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
             Row3(box, "Turn (°)", "r", new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
-            if (o.Prefab?.Kind == PrefabKind.Mesh)
+            if (o.Prefab?.Kind == PrefabKind.Mesh || o.Prefab?.Shape == PrefabShape.Zone && o.Prefab.Kind == PrefabKind.Game)
                 Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05);
+        }
+        if (sel.Count == 1 && o.Prefab?.TextKey != null)
+        {
+            var row = HBox(6);
+            var l = Lbl("Hint text"); l.CustomMinimumSize = new Vector2(96, 0);
+            row.AddChild(l);
+            var text = new LineEdit { Text = o.Text ?? "", PlaceholderText = o.Prefab.DefaultText, CustomMinimumSize = new Vector2(260, 0),
+                                      TooltipText = "shown on screen when the player walks in" };
+            text.TextChanged += t => { Remember("set:text"); o.Text = t; _dirty = true; UpdateSavedLabel(); };
+            row.AddChild(text);
+            box.AddChild(row);
+        }
+        if (sel.Count == 1 && o.Prefab?.Kind == PrefabKind.Game && o.Prefab.Hint.Length > 60)
+        {   // helpers: the full description, since they are invisible in game
+            var d = Lbl(o.Prefab.Hint, "Muted"); d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(330, 0);
+            box.AddChild(d);
         }
         if (sel.Count == 1 && o.Settings != null)
         {

@@ -32,6 +32,16 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool WallMount { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
+    /// <summary>Hidden from the prefab menu (kept so older levels still load and export it).</summary>
+    public bool Legacy { get; init; }
+    /// <summary>The game's size at template scale 1 (uu), when it differs from the default placed size (zones). Export scale =
+    /// template scale x size / UnitSize.</summary>
+    public Vector3? UnitSize { get; init; }
+    /// <summary>A text setting written onto the game actor under this property name (the hint area's text: "Volume").</summary>
+    public string TextKey { get; init; }
+    public string DefaultText { get; init; } = "";
+    /// <summary>Extra actor tags on export (the dam wall: "BreachActor", found by the dam breach).</summary>
+    public string[] ExtraTags { get; init; }
     /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
     public string MeshOverride { get; init; }
     public string MeshPath => MeshOverride ?? Shape switch
@@ -44,7 +54,7 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
 
     public bool IsDirt => Kind is PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn;
     /// <summary>Pivot at the bottom (game objects, spawns) instead of the centre (basic shapes).</summary>
-    public bool BasePivot => (Kind == PrefabKind.Game && Shape != PrefabShape.Glow) || Kind is PrefabKind.PlayerStart or PrefabKind.TruckSpawn or PrefabKind.Goal;
+    public bool BasePivot => (Kind == PrefabKind.Game && Shape is not (PrefabShape.Glow or PrefabShape.Zone)) || Kind is PrefabKind.PlayerStart or PrefabKind.TruckSpawn or PrefabKind.Goal;
     /// <summary>Water sources and lights hang in the air: their centre sits `Lift` above the aimed surface.</summary>
     public bool Hangs => Kind == PrefabKind.Game && Lift > 0;
 }
@@ -74,78 +84,134 @@ public static class Prefabs
         Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
         Water = new(0.30f, 0.60f, 0.95f), Light = new(1.0f, 0.92f, 0.60f);
 
+    // Zones (helpers): invisible boxes centred on the actor. UnitSize = the game's box at scale 1 (read from the blueprints,
+    // 2026-12-10): blocker and hint boxes are Unreal's default box (extent 32 = 64 uu), the water blocker the 100 uu engine cube.
+    static Prefab Z(string id, string name, string group, float l, float w, float h, float unit, Color c, string hint) =>
+        new Prefab(id, name, group, PrefabKind.Game, PrefabShape.Zone, new Vector3(l, w, h), Hint: hint, Template: id, Color: c)
+            { UnitSize = new Vector3(unit, unit, unit) };
+
+    /// <summary>The catalogue. Menu order = this order. `Legacy` prefabs are hidden from the menu (older levels still load and
+    /// export them); the menu keeps what suits casual map making (product owner, 2026-12-10).</summary>
     public static readonly Prefab[] All = ApplyMeasured(new Prefab[]
     {
-        // building: the level editor's basic shapes
-        new("wall", "Wall", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 30, 300), Hint: "4 m long, 3 m high"),
-        new("floor", "Floor", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 400, 20), Hint: "4 x 4 m slab"),
-        new("block", "Block", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
-        new("ramp", "Ramp", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
-        new("pillar", "Pillar", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
-        new("pipe", "Pipe section", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
-        new("ball", "Ball", "Building", PrefabKind.Mesh, PrefabShape.Sphere, new Vector3(100, 100, 100), "white", Hint: "1 m"),
-        new("basic_cone", "Cone", "Building", PrefabKind.Mesh, PrefabShape.Cone, new Vector3(100, 100, 100), "white", Hint: "1 m, the editor's basic cone; stands on slopes") { StandsOn = true },
-        new("plane", "Flat plane", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 1), "white",
-            Hint: "a paper-thin square, seen from above only; scale it into a sheet")
+        // ---- Build: the level editor's basic shapes
+        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 30, 300), Hint: "4 m long, 3 m high; resize it in the properties panel"),
+        new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 400, 20), Hint: "4 x 4 m slab"),
+        new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
+        new("ramp", "Ramp", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
+        new("pillar", "Pillar", "Build", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
+        G("stairs", "Stairs", "Build", PrefabShape.Steps, 300, 145, 200, Steel, "the game's metal stairs, 2 m up"),
+        new("pipe", "Pipe section", "More building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
+        new("ball", "Ball", "More building", PrefabKind.Mesh, PrefabShape.Sphere, new Vector3(100, 100, 100), "white", Hint: "1 m"),
+        new("basic_cone", "Cone", "More building", PrefabKind.Mesh, PrefabShape.Cone, new Vector3(100, 100, 100), "white", Hint: "1 m, the editor's basic cone; stands on slopes") { StandsOn = true },
+        new("plane", "Flat plane", "More building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 1), "white", Hint: "a paper-thin square, seen from above only")
             { MeshOverride = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Plane.SM_Plane'" },
-        G("stairs", "Stairs", "Building", PrefabShape.Steps, 300, 145, 200, Steel, "the game's stairs"),
-        // dirt
-        new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt: hold left and sweep over the ground"),
-        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a ball of dirt; wheel changes the size"),
-        new("dirt_column", "Dirt column", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "quick-to-dig wall: one dig removes a whole column; wheel sets the height"),
-        // water
-        G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a drain that takes water away"),
-        G("grate_cover", "Grate cover", "Water", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
-        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300) with { Settings = WaterSettings(2, 0) },
-        G("water_sink", "Water sink", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water (negative intensity)", lift: 0)
+        // ---- Dirt
+        new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt the player can dig: hold left and sweep over the ground"),
+        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a ball of dirt, like the game editor's brush; the wheel changes the size"),
+        new("dirt_column", "Dirt column", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "a quick-to-dig wall: one dig removes a whole column; the wheel sets the height"),
+        // ---- Water
+        new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
+        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time (Duration); push it sideways for a spout", lift: 300) with { Settings = WaterSettings(2, 0) },
+        G("flood_inflow", "Flood inflow", "Water", PrefabShape.Glow, 400, 400, 100, new Color(0.20f, 0.45f, 0.85f),
+            "holds a round area at a water level (Level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
+            with { Template = "water_source", Settings = InflowSettings(150) },
+        G("water_sink", "Water drain", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water around it by itself (negative intensity), no player needed", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
-        new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "sweep a rectangle: it fills up to the water level; scroll sets the depth", Color: Water),
-        new("goal_area", "Goal area", "Water", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
+        G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a street drain: water that reaches it runs away (the game's openable grate with a sink under it, intensity -40)"),
+        G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it with the wrench; sticks to walls, pipes and the ground") with { Sticks = true },
+        G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
+        new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 60, 300), "soil",
+            Hint: "a wall that a Dam breach (Helpers) opens when its countdown ends; build the dam from these") { ExtraTags = new[] { "BreachActor" } },
+        G("grate_cover", "Grate cover", "More props", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
+        // ---- Gameplay
+        new("player_start", "Player start", "Gameplay", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears (always facing +X in game)"),
+        new("truck_spawn", "Truck spawn", "Gameplay", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(530, 230, 240), Unique: true, Hint: "the van with the player's tools; keep the marked square free"),
+        new("goal_area", "Goal area", "Gameplay", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
             Hint: "the level's goal: drain the water in this box down to the target depth", Color: new Color(0.3f, 0.95f, 0.5f))
             { Settings = new() { ["TargetHeight"] = 5, ["Raise"] = 30 } },
-        G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
-        // water helpers from the game's editor (asset_dump, 2026-12-10); invisible in game, drawn as outlined boxes here
-        G("flood_zone", "Flood zone", "Water", PrefabShape.Zone, 400, 400, 100, new Color(0.25f, 0.55f, 1f), "marks an area that floods (size it with scale)"),
-        G("dam_breach", "Dam breach", "Water", PrefabShape.Zone, 200, 200, 200, new Color(0.95f, 0.35f, 0.3f), "where a dam breaks open after BreachTime")
-            with { Settings = new() { ["BreachTime"] = 0 } },
-        G("water_blocker", "Water blocker", "Water", PrefabShape.Zone, 100, 100, 100, new Color(0.3f, 0.85f, 0.9f), "invisible wall for water only (players pass); scale it into a wall"),
-        // helpers
-        G("dirt_blocker", "Dirt blocker", "Helpers", PrefabShape.Zone, 100, 100, 100, new Color(0.75f, 0.5f, 0.25f), "area where no dirt can be placed or dug"),
-        G("nav_link", "Hose crossing", "Helpers", PrefabShape.Zone, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f), "lets pump hoses cross an obstacle (start and target 1 m apart)"),
-        G("dig_spot", "Dig spot", "Helpers", PrefabShape.Zone, 320, 320, 30, new Color(0.55f, 0.4f, 0.25f), "a spot to dig out (mud effect)")
-            with { Settings = new() { ["FluxMultiplier"] = 100, ["TraceRadius"] = 40 } },
-        G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it; sticks to walls, pipes and the ground") with { Sticks = true },
-        // machines and tools
-        G("pump", "Pump", "Machines & tools", PrefabShape.Box, 80, 60, 60, Yellow, "pick-up pump with hoses"),
-        G("generator", "Generator", "Machines & tools", PrefabShape.Box, 120, 80, 90, Orange, "power, with outlets"),
-        G("bucket", "Bucket", "Machines & tools", PrefabShape.Cylinder, 30, 30, 35, Water),
-        G("wrench", "Wrench", "Machines & tools", PrefabShape.Box, 50, 10, 5, Steel),
-        G("rake", "Rake", "Machines & tools", PrefabShape.Box, 160, 40, 8, Wood),
-        // props
-        G("cone", "Traffic cone", "Props", PrefabShape.Cone, 40, 40, 70, Orange, "stands upright on slopes and ramps") with { StandsOn = true },
-        G("road_closed", "Road closed sign", "Props", PrefabShape.Box, 150, 40, 120, Red),
-        G("construction_light", "Construction light", "Props", PrefabShape.Lamp, 100, 100, 300, Yellow),
-        G("pallets", "Pallet stack", "Props", PrefabShape.Box, 120, 100, 60, Wood),
-        G("concrete_pipe", "Concrete pipe", "Props", PrefabShape.Pipe, 250, 250, 250, new Color(0.65f, 0.64f, 0.60f)),
-        G("storage_pipe", "Storage pipe", "Props", PrefabShape.Pipe, 100, 100, 300, Steel),
-        G("copper_pipe", "Copper pipe", "Props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
-        // lights
-        G("utility_box", "Light switch box", "Lights", PrefabShape.Box, 80, 40, 120, Red, "the red power box: its switch turns the point and spot lights on or off (the street lamps follow day and night); hangs on walls") with { WallMount = true },
-        G("lamp_post", "Lamp post", "Lights", PrefabShape.Lamp, 35, 60, 390, Dark, "the game's lamp post (town style, 3.9 m)"),
-        G("drainsim_street_light", "Street light", "Lights", PrefabShape.Lamp, 36, 290, 640, Dark, "the game's street light, arm 2.7 m long (6.3 m)"),
-        G("townsquare_light", "Town square lamp", "Lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up: mount it on a pole or wall"),
-        G("street_light", "City street light", "Lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
-        G("point_light", "Point light", "Lights", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions", lift: 200),
-        G("spot_light", "Spot light", "Lights", PrefabShape.Spot, 30, 25, 25, Light, "shines one way (the arrow); sticks to walls, ceilings and the ground") with { Sticks = true },
-        // nature
-        G("beech_tree", "Beech tree", "Nature", PrefabShape.Tree, 600, 600, 1200, Green),
-        G("fir_large", "Fir, large", "Nature", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f)),
-        G("fir_medium", "Fir, medium", "Nature", PrefabShape.Fir, 350, 350, 900, new Color(0.20f, 0.35f, 0.22f)),
-        G("bush", "Bush", "Nature", PrefabShape.Sphere, 150, 150, 100, Green),
-        G("fern", "Fern", "Nature", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
-        // spawns
-        new("player_start", "Player start", "Spawns", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears"),
-        new("truck_spawn", "Truck spawn", "Spawns", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(530, 230, 240), Unique: true, Hint: "the van and its tools; keep the square free"),
+        G("pump", "Pump", "Gameplay", PrefabShape.Box, 80, 60, 60, Yellow, "an extra pump lying in the level (the van brings the player's own)"),
+        G("generator", "Generator", "Gameplay", PrefabShape.Box, 120, 80, 90, Orange, "power for pumps and lights, with outlets"),
+        G("bucket", "Bucket", "Gameplay", PrefabShape.Cylinder, 30, 30, 35, Water, "scoops water by hand"),
+        G("wrench", "Wrench", "Gameplay", PrefabShape.Box, 50, 10, 5, Steel, "fixes leaks"),
+        G("rake", "Rake", "Gameplay", PrefabShape.Box, 160, 40, 8, Wood, "clears grates and dirt"),
+        G("shovel", "Shovel", "Gameplay", PrefabShape.Box, 20, 6, 134, Wood, "digs dirt; lies in the level for the player to pick up"),
+        G("sandbag", "Sandbag", "Gameplay", PrefabShape.Box, 37, 60, 17, new Color(0.72f, 0.62f, 0.42f), "the player carries and stacks sandbags into a barrier against water"),
+        G("squeegee", "Squeegee", "Gameplay", PrefabShape.Box, 80, 150, 9, Yellow, "pushes water across a floor"),
+        G("water_vacuum", "Water vacuum", "Gameplay", PrefabShape.Box, 40, 40, 100, Red, "sucks up puddles (size estimated)"),
+        G("inflatable_barrier", "Inflatable barrier", "Gameplay", PrefabShape.Box, 84, 96, 27, Orange, "a folded tube the player lays out and inflates into a water barrier"),
+        G("site_light", "Site light", "Gameplay", PrefabShape.Lamp, 75, 65, 174, Yellow, "a standing work light; plug it into a generator"),
+        // ---- Decoration
+        G("cone", "Traffic cone", "Decoration", PrefabShape.Cone, 40, 40, 70, Orange, "stands upright on slopes and ramps") with { StandsOn = true },
+        G("road_closed", "Road closed sign", "Decoration", PrefabShape.Box, 150, 40, 120, Red),
+        G("construction_light", "Construction light", "Decoration", PrefabShape.Lamp, 100, 100, 300, Yellow, "a light mast with two lamps"),
+        G("pallets", "Pallet stack", "Decoration", PrefabShape.Box, 120, 100, 60, Wood),
+        G("crate_pile", "Box pile", "Decoration", PrefabShape.Box, 120, 80, 80, new Color(0.70f, 0.55f, 0.35f), "cardboard boxes and a crate (size estimated)"),
+        G("wheelbarrow", "Wheelbarrow", "Decoration", PrefabShape.Box, 185, 76, 84, new Color(0.30f, 0.45f, 0.65f)),
+        G("police_car", "Police car", "Decoration", PrefabShape.Box, 540, 211, 169, new Color(0.92f, 0.92f, 0.94f), "with flashing lights"),
+        G("car", "Car", "Decoration", PrefabShape.Box, 540, 219, 154, new Color(0.55f, 0.15f, 0.12f), "a parked car"),
+        G("fountain", "Fountain", "Decoration", PrefabShape.Cylinder, 865, 839, 500, new Color(0.70f, 0.70f, 0.68f), "a town fountain with running water, 8.5 m wide"),
+        G("concrete_pipe", "Concrete pipe", "Decoration", PrefabShape.Pipe, 250, 250, 250, new Color(0.65f, 0.64f, 0.60f), "a big hollow pipe to walk or flow through"),
+        G("lamp_post", "Lamp post", "Decoration", PrefabShape.Lamp, 35, 60, 390, Dark, "town style, 3.9 m; on at night"),
+        G("drainsim_street_light", "Street light", "Decoration", PrefabShape.Lamp, 36, 290, 640, Dark, "6.3 m with a 2.7 m arm; on at night"),
+        G("point_light", "Point light", "Decoration", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions; the switch box turns it on and off", lift: 200),
+        G("spot_light", "Spot light", "Decoration", PrefabShape.Spot, 30, 25, 25, Light, "shines one way (the arrow); sticks to walls, ceilings and the ground") with { Sticks = true },
+        G("utility_box", "Light switch box", "Decoration", PrefabShape.Box, 80, 40, 120, Red, "the red power box: its switch turns the point and spot lights on or off; hangs on walls") with { WallMount = true },
+        G("beech_tree", "Tree", "Decoration", PrefabShape.Tree, 600, 600, 1200, Green, "a beech, 12 m"),
+        G("fir_large", "Fir", "Decoration", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f), "15 m"),
+        G("bush", "Bush", "Decoration", PrefabShape.Sphere, 150, 150, 100, Green),
+        G("storage_pipe", "Storage pipe", "More props", PrefabShape.Pipe, 100, 100, 300, Steel),
+        G("copper_pipe", "Copper pipe", "More props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
+        G("townsquare_light", "Town square lamp", "More lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up"),
+        G("street_light", "City street light", "More lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
+        G("fir_medium", "Fir, medium", "More props", PrefabShape.Fir, 350, 350, 900, new Color(0.20f, 0.35f, 0.22f)),
+        G("fern", "Fern", "More props", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
+        // ---- Advanced groups (shown with the menu's Advanced switch)
+        G("pump_mk2", "Pump MK2", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.85f, 0.70f, 0.20f), "the stronger pump from the shop") with { Template = "pump_mk2" },
+        G("pump_mk3", "Pump MK3", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.75f, 0.55f, 0.15f), "stronger again"),
+        G("pump_mk4", "Pump MK4", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.60f, 0.40f, 0.10f), "the strongest pump"),
+        G("generator_small", "Small generator", "More tools", PrefabShape.Box, 73, 102, 66, new Color(0.85f, 0.30f, 0.15f), "the old generator, 2 outlets"),
+        G("passenger_van", "Passenger van", "Vehicles & buildings", PrefabShape.Box, 599, 210, 274, Steel, "a parked van (decoration, not the player's truck)"),
+        G("bulldozer", "Bulldozer", "Vehicles & buildings", PrefabShape.Box, 788, 271, 343, Yellow),
+        G("windmill", "Windmill", "Vehicles & buildings", PrefabShape.Box, 892, 861, 2076, Wood, "a farm windmill, 21 m"),
+        G("water_depot", "Water tank", "Vehicles & buildings", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
+        G("fridge", "Fridge", "More props", PrefabShape.Box, 80, 75, 180, new Color(0.92f, 0.92f, 0.90f), "size estimated"),
+        G("tv", "TV", "More props", PrefabShape.Box, 32, 160, 96, Dark),
+        G("radio", "Radio", "More props", PrefabShape.Box, 30, 15, 20, Dark, "plays music; size estimated"),
+        G("safe", "Safe", "More props", PrefabShape.Box, 80, 80, 120, Dark, "size estimated"),
+        G("flood_lights", "Flood light trailer", "More lights", PrefabShape.Lamp, 397, 158, 415, Yellow, "a light tower on a generator trailer"),
+        G("hanging_light", "Hanging lamp", "More lights", PrefabShape.Lamp, 43, 43, 160, Dark, "hangs 1.6 m down from its top; put it under a ceiling"),
+        // ---- Helpers: invisible in game; drawn as see-through boxes with a symbol of what they do (blockers: crossed out)
+        Z("water_blocker", "Water blocker", "Helpers", 400, 60, 200, 100, new Color(0.3f, 0.85f, 0.9f),
+            "An invisible wall for water only. The player, tools and hoses pass through it, water does not. Put it in a doorway or the open side of a pool to hold the water back. Scale it to the opening."),
+        Z("player_blocker", "Player blocker", "Helpers", 400, 60, 300, 64, new Color(0.95f, 0.55f, 0.25f),
+            "An invisible wall for the player only (the game's 'Pawn' collision, as in workshop maps). Water passes. Use it to keep players out of places (the level edge, a deep pit, a roof) without changing how the water flows."),
+        Z("dirt_blocker", "Dirt blocker", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f),
+            "A no-dig zone for a whole area: an invisible solid box; the shovel hits it like stone, so the dirt inside cannot be dug. Make it clearly bigger than the dirt on every side, or the dirt can be dug from the side or at an angle. The player cannot walk through it or climb it, so keep it off paths. Resize it with the scale tool (hold X, Y or Z for one side)."),
+        Z("nodig_plate", "No-dig plate", "Helpers", 30, 200, 200, 64, new Color(0.75f, 0.5f, 0.25f),
+            "A thin invisible plate that protects the dirt behind it from the shovel: stick it onto any dirt surface (top or side), wall or object; it stands a little off the surface. Solid, the player can walk on it. Make it bigger than you would expect, and let plates overlap well at corners and edges, or the shovel gets through at an angle. For a whole area the Dirt blocker box is safer.")
+            with { Template = "dirt_blocker", Sticks = true },
+        // dig test variants of the dirt blocker (hidden; blocker_test map, 2026-12-10)
+        Z("dirt_blocker_blockall", "Dirt blocker (BlockAll)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile BlockAll") with { Legacy = true },
+        Z("dirt_blocker_ui", "Dirt blocker (UI)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile UI") with { Legacy = true },
+        Z("dirt_blocker_ragdoll", "Dirt blocker (Ragdoll)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile Ragdoll") with { Legacy = true },
+        Z("dirt_blocker_notag", "Dirt blocker (BlockAll, no tag)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: BlockAll without NoPlace") with { Legacy = true },
+        new("noplace_plate", "NoPlace plate", "Helpers", PrefabKind.Mesh, PrefabShape.Box, new Vector3(150, 150, 5), "metal", Hint: "test: a visible plate tagged NoPlace")
+            { ExtraTags = new[] { "NoPlace" }, Legacy = true },
+        Z("hose_blocker", "Hose blocker", "Helpers", 300, 300, 200, 64, new Color(0.85f, 0.85f, 0.3f),
+            "Pump hoses and power cables cannot be laid through this area; they route around it (tested in game). The player and water pass. Use it to force a longer route or keep hoses and cables off a road."),
+        Z("nav_link", "Hose crossing", "Helpers", 50, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f),
+            "Lets pump hoses cross an obstacle (a wall, a ditch) from this box to its target 1 m away, where they would otherwise go around."),
+        Z("hint_area", "Hint area", "Helpers", 300, 300, 250, 64, new Color(0.95f, 0.9f, 0.4f),
+            "Shows a text on screen when the player walks in. Write the text under 'Hint text' in the properties panel. Good for tips like 'Pump the basement dry first'.")
+            with { TextKey = "Volume", DefaultText = "example hint" },
+        Z("flood_zone", "Flood zone", "Helpers", 1000, 1000, 100, 100, new Color(0.25f, 0.55f, 1f),
+            "Marks the flooded area on the player's tablet map (a blue patch). It adds no water: use Water source or Flood inflow for that. Scale it over the area that floods."),
+        Z("dam_breach", "Dam breach", "Helpers", 200, 200, 200, 100, new Color(0.95f, 0.35f, 0.3f),
+            "A timed dam break: the player sees a 'Time till flood' countdown (Breach Time, seconds). When it runs out, every Dam wall (Water group) disappears and the water behind rushes out (tested in game).")
+            with { Settings = new() { ["BreachTime"] = 60 } },
+        Z("dig_spot", "Dig spot", "Helpers", 320, 320, 30, 320, new Color(0.55f, 0.4f, 0.25f), "a spot to dig out (mud effect)")
+            with { Settings = new() { ["FluxMultiplier"] = 100, ["TraceRadius"] = 40 }, Legacy = true },
     });
 
     /// <summary>Sizes and pivots measured from the game's meshes (see data/prefab_sizes.json).</summary>
@@ -164,6 +230,7 @@ public static class Prefabs
                 var hi = new Vector3((float)mx[0], (float)mx[1], (float)mx[2]);
                 return p with { Size = (hi - lo).Max(new Vector3(1, 1, 1)), Offset = (lo + hi) / 2, Measured = true };
             }
+            if (p.Sticks && p.Shape == PrefabShape.Zone) return p with { Offset = new Vector3(p.Size.X / 2 + 10, 0, 0) };   // no-dig plate: stands 10 uu off the surface (round 9: touching it let the shovel through)
             if (p.Sticks) return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // plate lies on the surface, facing out along X
             return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
         }).ToArray();
@@ -176,17 +243,25 @@ public static class Prefabs
         ["Edge"] = 10, ["Volume"] = 2, ["Mode"] = 0,
     };
 
+    /// <summary>Flood inflow: the water source in Mode 1 (Set) holds its round area at Intensity (tested in game 2026-12-10:
+    /// 1 kept it dry, 150 flooded the surroundings).</summary>
+    static System.Collections.Generic.Dictionary<string, double> InflowSettings(double level) => new()
+    {
+        ["Intensity"] = level, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Duration"] = -1, ["DelayAtStart"] = 0,
+        ["Edge"] = 10, ["Volume"] = 1, ["Mode"] = 1,
+    };
+
     /// <summary>Short explanation of a setting for the properties panel.</summary>
     public static string SettingHint(string key) => key switch
     {
-        "Intensity" => "water per second; below 0 removes water",
+        "Intensity" => "Mode 0: water per second (below 0 removes water); Mode 1: the water level it holds",
         "VelocityX" => "push forward (the object's X): spout / waterfall",
         "VelocityY" => "push sideways (the object's Y)",
         "Duration" => "seconds it runs; -1 = forever",
         "DelayAtStart" => "seconds before it starts",
         "Edge" => "softness of the edge",
-        "Volume" => "game value (1 or 2 seen)",
-        "Mode" => "game value (0 seen)",
+        "Volume" => "game value (1 or 2 seen; effect unknown)",
+        "Mode" => "0 = add water, 1 = hold a level (flood inflow), 2 = adjust (untested)",
         "BreachTime" => "seconds until the dam breaks",
         "TargetHeight" => "goal: water depth in cm to get down to",
         "Raise" => "cm between the ground and the goal box (a thin film pumps badly)",
@@ -195,7 +270,13 @@ public static class Prefabs
         _ => "",
     };
 
-    public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Helpers", "Spawns" };
+    public static readonly string[] Groups = { "Build", "Dirt", "Water", "Gameplay", "Decoration", "Helpers" };
+    /// <summary>Extra groups the prefab menu shows with its Advanced switch on.</summary>
+    public static readonly string[] AdvancedGroups = { "More building", "More tools", "Vehicles & buildings", "More props", "More lights" };
+
+    /// <summary>What the prefab menu offers: the casual groups, plus the advanced ones when asked (never legacy prefabs).</summary>
+    public static System.Collections.Generic.IEnumerable<Prefab> Menu(bool advanced) =>
+        All.Where(p => !p.Legacy && (Groups.Contains(p.Group) || advanced && AdvancedGroups.Contains(p.Group)));
 
     public static Prefab Get(string id) => All.FirstOrDefault(p => p.Id == id);
 

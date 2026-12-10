@@ -82,7 +82,8 @@ public partial class PrefabIcon : Control
             case PrefabShape.Zone:
                 ci.DrawRect(new Rect2(m - new Vector2(u, u * 0.8f), new Vector2(u * 2, u * 1.6f)), c with { A = 0.3f });
                 ci.DrawRect(new Rect2(m - new Vector2(u, u * 0.8f), new Vector2(u * 2, u * 1.6f)), c, false, 2.5f);
-                ci.DrawDashedLine(m - new Vector2(u, u * 0.8f), m + new Vector2(u, u * 0.8f), c, 1.5f, 4);
+                if (ZoneSymbols.Get(p.Id) is { } sign) ci.DrawTextureRect(sign, new Rect2(m - new Vector2(u * 0.75f, u * 0.75f), new Vector2(u * 1.5f, u * 1.5f)), false);
+                else ci.DrawDashedLine(m - new Vector2(u, u * 0.8f), m + new Vector2(u, u * 0.8f), c, 1.5f, 4);
                 break;
             case PrefabShape.Glow:
                 ci.DrawCircle(m, u * 1.05f, c with { A = 0.25f });
@@ -311,6 +312,9 @@ public partial class PrefabMenu : Control
     public Action<Prefab> Picked;
     public Action<int, Prefab> Assigned;
     public Action<string> MaterialChosen;
+    /// <summary>The Advanced switch changed (the editor saves it in the settings).</summary>
+    public Action<bool> AdvancedChanged;
+    readonly CheckButton _advanced;
     public Prefab HoveredPrefab;
     readonly LineEdit _search;
     readonly VBoxContainer _groups;
@@ -349,13 +353,20 @@ public partial class PrefabMenu : Control
         mat.ItemSelected += i => MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id);
         head.AddChild(mat);
         col.AddChild(head);
+        _advanced = new CheckButton { Text = "Advanced", FocusMode = FocusModeEnum.None,
+                                      TooltipText = "Show more groups: extra building shapes, stronger pumps, vehicles and buildings, more props and lights" };
+        _advanced.Toggled += on => { if (!on && Array.IndexOf(Prefabs.Groups, _group) < 0) _group = Prefabs.Groups[0]; Build(); AdvancedChanged?.Invoke(on); };
 
         var body = HBox(14);
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
         col.AddChild(body);
+        var left = VBox(8);
+        left.CustomMinimumSize = new Vector2(210, 0);
+        body.AddChild(left);
         _groups = VBox(4);
-        _groups.CustomMinimumSize = new Vector2(190, 0);
-        body.AddChild(_groups);
+        left.AddChild(_groups);
+        left.AddChild(Spacer());
+        left.AddChild(_advanced);
         body.AddChild(new VSeparator());
         var right = VBox(8);
         right.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -373,6 +384,13 @@ public partial class PrefabMenu : Control
     }
 
     public void Open() { Visible = true; _search.Text = ""; Build(); _search.CallDeferred(Control.MethodName.GrabFocus); }
+    /// <summary>Show one group (for screenshots: `--tab --tab-group Helpers`).</summary>
+    public void ShowGroup(string g)
+    {
+        if (Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) _advanced.ButtonPressed = true;
+        if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) { _group = g; _search.Text = ""; Build(); }
+    }
+    public bool Advanced { get => _advanced.ButtonPressed; set => _advanced.SetPressedNoSignal(value); }
     public void Close() { Visible = false; HoveredPrefab = null; _search.ReleaseFocus(); }
 
     void Build()
@@ -380,16 +398,23 @@ public partial class PrefabMenu : Control
         foreach (var c in _groups.GetChildren()) c.QueueFree();
         foreach (var c in _items.GetChildren()) c.QueueFree();
         string q = _search.Text.Trim().ToLowerInvariant();
-        foreach (var g in Prefabs.Groups)
+        bool adv = _advanced.ButtonPressed;
+        var groups = adv ? Prefabs.Groups.Concat(Prefabs.AdvancedGroups) : Prefabs.Groups;
+        foreach (var g in groups)
         {
-            int count = Prefabs.All.Count(p => p.Group == g);
+            if (g == Prefabs.AdvancedGroups[0])
+            {
+                var sep = Lbl("ADVANCED", "Muted"); sep.AddThemeFontSizeOverride("font_size", 11);
+                _groups.AddChild(sep);
+            }
+            int count = Prefabs.Menu(adv).Count(p => p.Group == g);
             var b = Btn($"{g}   ({count})", () => { _group = g; _search.Text = ""; Build(); }, g == _group && q.Length == 0 ? "AccentButton" : "FlatButton");
             b.Alignment = HorizontalAlignment.Left;
             _groups.AddChild(b);
         }
         var items = q.Length > 0
-            ? Prefabs.All.Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
-            : Prefabs.All.Where(p => p.Group == _group).ToList();
+            ? Prefabs.Menu(adv).Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
+            : Prefabs.Menu(adv).Where(p => p.Group == _group).ToList();
         _groupTitle.Text = q.Length > 0 ? $"SEARCH: {items.Count} FOUND" : _group.ToUpperInvariant();
         foreach (var p in items) _items.AddChild(Item(p));
     }

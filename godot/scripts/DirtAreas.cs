@@ -33,6 +33,11 @@ public partial class DirtAreas : Node3D
     public const int EdgeMargin = 2;
 
     public Landscape Landscape;
+    /// <summary>No default dirt layer: the ground is the landscape or the game's base floor.</summary>
+    public bool Superflat { get => _superflat; set { _superflat = value; _tops.Clear(); UpdateSlab(); } }
+    bool _superflat;
+    MeshInstance3D _slab;
+    StaticBody3D _slabBody;
     readonly List<Node3D> _meshes = new();
     MeshInstance3D _preview;
     StandardMaterial3D _dirtMat, _columnMat, _previewMat, _slabMat;
@@ -68,6 +73,18 @@ public partial class DirtAreas : Node3D
         var slabBody = new StaticBody3D { Name = "DefaultSlabCollision", Position = slab.Position - new Vector3(0, 0.5f, 0) };
         slabBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3((float)(2 * half / 100), 1, (float)(2 * half / 100)) } });
         AddChild(slabBody);
+        _slab = slab; _slabBody = slabBody;
+        UpdateSlab();
+    }
+
+    /// <summary>The default dirt slab, or on superflat levels the game's base floor (grey, at its own height).</summary>
+    void UpdateSlab()
+    {
+        if (_slab == null) return;
+        double z = _superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ;
+        _slab.Position = new Vector3(0, (float)(z / 100), 0);
+        _slabBody.Position = _slab.Position - new Vector3(0, 0.5f, 0);
+        _slab.MaterialOverride = _superflat ? new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.48f, 0.47f), Roughness = 1 } : _slabMat;
     }
 
     /// <summary>Render layer of editor-only helpers (map border, drag preview): pictures and exports leave it out.</summary>
@@ -139,8 +156,8 @@ public partial class DirtAreas : Node3D
     public double GroundUu(int vx, int vy)
     {
         double x = (vx + 0.5) * GameUnits.Voxel, y = (vy + 0.5) * GameUnits.Voxel;
-        double ground = GameUnits.DefaultSurfaceZ;
-        if (Landscape?.HeightAtUnreal(x, y) is double h) ground = Math.Max(ground, h);
+        double ground = _superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ;
+        if (Landscape?.HeightAtUnreal(x, y) is double h) ground = _superflat ? h : Math.Max(ground, h);
         return ground;
     }
 

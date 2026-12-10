@@ -16,6 +16,7 @@ public partial class CreateScreen : Control
     readonly List<PanelContainer> _cards = new();
     readonly List<(PanelContainer Card, int Preset)> _weatherCards = new();
     int _world = 2, _weather = 0;
+    CheckBox _superflat;
 
     public CreateScreen(App app)
     {
@@ -65,6 +66,8 @@ public partial class CreateScreen : Control
         grid.AddThemeConstantOverride("v_separation", 14);
         col.AddChild(grid);
         foreach (var w in BaseWorlds.All) grid.AddChild(WorldCard(w));
+        _superflat = new CheckBox { Text = "Superflat: no dirt layer, the game's flat base floor is the ground (dirt only where you place it)", FocusMode = FocusModeEnum.None };
+        col.AddChild(_superflat);
 
         col.AddChild(Gap(4));
         col.AddChild(Lbl("Weather", "HeaderSmall"));
@@ -186,6 +189,7 @@ public partial class CreateScreen : Control
         try
         {
             var p = LevelProject.Create(_app.Settings.EffectiveProjectsDir, _title.Text, _description.Text, _world, _weather);
+            if (_superflat.ButtonPressed) { p.Superflat = true; p.Save(_app.Settings.BackupsToKeep); }
             _app.OpenEditor(p);
         }
         catch (Exception e) { Info(this, "Create level", $"Could not create the level:\n{e.Message}"); }

@@ -84,6 +84,7 @@ public partial class EditorScreen : Node3D
         var args = _args;
         if (App.Arg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, CultureInfo.InvariantCulture);
         _landscape.Load(_project.BaseWorld);
+        _dirt.Superflat = _project.Superflat;
         AddChild(DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape));
         _dirt.Areas.AddRange(_project.Areas);
         _dirt.Spheres.AddRange(_project.Spheres);
@@ -125,6 +126,10 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
         if (args.Contains("--build-showcase")) BuildShowcaseAndQuit();
+        if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
+        if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
+        if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
+        if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--finish")) OpenFinish();
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
@@ -137,7 +142,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-walk")) TestWalkAndQuit();
         if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
-        if (args.Contains("--tab")) OpenMenu();
+        if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(Tool.Rotate); }
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
@@ -328,6 +333,10 @@ public partial class EditorScreen : Node3D
         weather.ItemSelected += i => { SetWeather(weather.GetItemId((int)i)); _dirty = true; };
         weatherRow.AddChild(weather);
         box.AddChild(weatherRow);
+        var flat = new CheckBox { Text = "Superflat (no dirt layer)", ButtonPressed = _project.Superflat, FocusMode = Control.FocusModeEnum.None,
+                                  TooltipText = "No default dirt: the game's flat base floor is the ground; dirt only where you place it. Objects keep their height." };
+        flat.Toggled += on => { _project.Superflat = on; _dirt.Superflat = on; _dirt.Rebuild(); _water.Rebuild(); _dirty = true; UpdateSavedLabel(); };
+        box.AddChild(flat);
         box.AddChild(Lbl("Finish level is at the top right.", "Muted"));
     }
 
@@ -609,7 +618,7 @@ public partial class EditorScreen : Node3D
         if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
         try
         {
-            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);

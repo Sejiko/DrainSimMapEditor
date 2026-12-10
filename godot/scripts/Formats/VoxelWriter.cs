@@ -42,15 +42,16 @@ public class VoxelWriter
         }
     }
 
-    public VoxelWriter() => AddGround();
+    /// <param name="superflat">No default dirt: layers -8 and 8 are written as explicit air (a full save, as the game needs).</param>
+    public VoxelWriter(bool superflat = false) => AddGround(superflat ? -100 : GameUnits.DirtLift);
 
-    /// <summary>Default ground (surface at voxel z 0.304) written explicitly into chunk layers -8 and 8 of every column.</summary>
-    void AddGround()
+    /// <summary>Default ground (surface at voxel z 0.304 + lift) written explicitly into chunk layers -8 and 8 of every column.</summary>
+    void AddGround(double lift)
     {
         var lo = new short[ChunkValues]; var hi = new short[ChunkValues];
         for (int z = -16; z < 16; z++)
         {
-            short v = (short)CellValue(z, 0);
+            short v = (short)CellValue(z, lift);
             var c = z < 0 ? lo : hi;
             int lz = z < 0 ? z + 16 : z;
             for (int i = 0; i < 256; i++) c[i + 256 * lz] = v;
@@ -79,7 +80,7 @@ public class VoxelWriter
     /// </summary>
     public void SetColumn(int vx, int vy, double top)
     {
-        top = Math.Min(top, GameUnits.MaxTopVoxel);
+        top = Math.Min(top + GameUnits.DirtLift, GameUnits.MaxTopVoxel);
         double surface = top - GameUnits.DefaultSurface;
         int cx = ChunkCentre(vx), cy = ChunkCentre(vy);
         int lx = vx - (cx - 8), ly = vy - (cy - 8);
@@ -99,7 +100,7 @@ public class VoxelWriter
     public void SetDistance(int vx, int vy, int z, double d)
     {
         int cx = ChunkCentre(vx), cy = ChunkCentre(vy), cz = ChunkCentre(z);
-        Chunk(cx, cy, cz)[(vx - (cx - 8)) + 16 * (vy - (cy - 8)) + 256 * (z - (cz - 8))] = (short)DistanceValue(d, z);
+        Chunk(cx, cy, cz)[(vx - (cx - 8)) + 16 * (vy - (cy - 8)) + 256 * (z - (cz - 8))] = (short)DistanceValue(d - GameUnits.DirtLift, z);
     }
 
     public static int DistanceValue(double d, int z)

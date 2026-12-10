@@ -14,6 +14,8 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     const double ShowX0 = -6400, ShowGap = 400;
+    /// <summary>The viewing slab with the player start: centre (Unreal) and top height above the ground.</summary>
+    public const double ShowViewX = -2700, ShowViewY = -7200, ShowViewHeight = 3000;
 
     async void BuildShowcaseAndQuit()
     {
@@ -59,7 +61,14 @@ public partial class EditorScreen
         var outOfWall = new Vector3(0, -1, 0);
 
         // 1  spawns and building pieces
-        double x = Row(-4800, ShowX0 + 900, "player_start", "truck_spawn");
+        double x = Row(-4800, ShowX0 + 900, "truck_spawn");
+        {   // the player starts on a concrete slab 30 m up beside the rows; turned 90 deg right (+Y) the player looks across all of them
+            var slab = Put("floor", ShowViewX, ShowViewY);
+            slab.Size = new Vector3(800, 800, 40);
+            slab.Position = slab.Position with { Z = (float)(Ground(ShowViewX, ShowViewY) + ShowViewHeight - 20) };
+            var start = Put("player_start", ShowViewX, ShowViewY);
+            start.Position = start.Position with { Z = (float)(Ground(ShowViewX, ShowViewY) + ShowViewHeight) };
+        }
         Row(-4800, x, "wall", "floor", "block", "ramp", "pillar", "pipe", "ball", "basic_cone", "plane", "stairs");
 
         // 2  machines, tools and props

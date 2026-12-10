@@ -56,7 +56,9 @@ public partial class App : Node
         else if (Arg(args, "--create-level") is string spec)
         {
             int colon = spec.LastIndexOf(':');
-            OpenEditor(LevelProject.Create(Settings.EffectiveProjectsDir, spec[..colon], "", int.Parse(spec[(colon + 1)..])), args);
+            var created = LevelProject.Create(Settings.EffectiveProjectsDir, spec[..colon], "", int.Parse(spec[(colon + 1)..]));
+            if (args.Contains("--superflat")) { created.Superflat = true; created.Save(Settings.BackupsToKeep); }
+            OpenEditor(created, args);
         }
         else if (args.Any(a => EditorArgs.Contains(a)))
             OpenEditor(LevelProject.Temporary(2), args);

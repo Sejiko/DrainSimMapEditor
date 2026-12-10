@@ -1,5 +1,5 @@
 {
- "note": "Box of each game mesh in uu (Unreal X, Y, Z) at the template's scale, measured from the game's vertex data by python/measure_prefabs.py in the dev folder. Numbers only.",
+ "note": "Box of each game mesh in uu (Unreal X, Y, Z) at the template's scale, measured from the game's vertex data by python/measure_prefabs.py in the dev folder. Numbers only. Entries for the survey assets (sandbag ... hanging_light, pump_mk2-4) were added by hand from bp_meshes.py output (2026-12-10).",
  "prefabs": {
   "stairs": {
    "min": [
@@ -341,6 +341,266 @@
     778.3
    ],
    "mesh": "SM_UtilityPole_Lamp"
+  },
+  "sandbag": {
+   "min": [
+    -19,
+    -30,
+    0
+   ],
+   "max": [
+    18,
+    30,
+    17
+   ],
+   "mesh": "SM_SandbagSingle_01"
+  },
+  "shovel": {
+   "min": [
+    -10,
+    -3,
+    -17
+   ],
+   "max": [
+    10,
+    3,
+    117
+   ],
+   "mesh": "SM_Shovel_01"
+  },
+  "squeegee": {
+   "min": [
+    -40,
+    -70,
+    -7
+   ],
+   "max": [
+    40,
+    79,
+    2
+   ],
+   "mesh": "sm_squeegee"
+  },
+  "inflatable_barrier": {
+   "min": [
+    -41,
+    -48,
+    0
+   ],
+   "max": [
+    43,
+    47,
+    27
+   ],
+   "mesh": "Tube_Folded"
+  },
+  "site_light": {
+   "min": [
+    -37,
+    -43,
+    0
+   ],
+   "max": [
+    37,
+    22,
+    174
+   ],
+   "mesh": "sm_siteLightStanding"
+  },
+  "police_car": {
+   "min": [
+    -270,
+    -105,
+    0
+   ],
+   "max": [
+    270,
+    105,
+    169
+   ],
+   "mesh": "SM_PoliceCar"
+  },
+  "car": {
+   "min": [
+    -284,
+    -110,
+    -2
+   ],
+   "max": [
+    256,
+    109,
+    152
+   ],
+   "mesh": "SM_vehCar_vehicle03 + wheels"
+  },
+  "wheelbarrow": {
+   "min": [
+    -92,
+    -38,
+    0
+   ],
+   "max": [
+    93,
+    38,
+    84
+   ],
+   "mesh": "SM_WheelBarrel_Base_01a + wheel"
+  },
+  "fountain": {
+   "min": [
+    -420,
+    -421,
+    -1
+   ],
+   "max": [
+    445,
+    418,
+    500
+   ],
+   "mesh": "SM_prop_fountain_full"
+  },
+  "generator_small": {
+   "min": [
+    -38,
+    -48,
+    0
+   ],
+   "max": [
+    35,
+    54,
+    66
+   ],
+   "mesh": "SM_Generator01"
+  },
+  "passenger_van": {
+   "min": [
+    -299,
+    -105,
+    0
+   ],
+   "max": [
+    300,
+    105,
+    274
+   ],
+   "mesh": "SM_Passenger_Van_Body + wheels"
+  },
+  "bulldozer": {
+   "min": [
+    -382,
+    -135,
+    2
+   ],
+   "max": [
+    405,
+    136,
+    345
+   ],
+   "mesh": "SM_Bulldozer_MERGED"
+  },
+  "tv": {
+   "min": [
+    -16,
+    -80,
+    0
+   ],
+   "max": [
+    16,
+    80,
+    96
+   ],
+   "mesh": "SM_LargeTV"
+  },
+  "flood_lights": {
+   "min": [
+    -198,
+    -79,
+    0
+   ],
+   "max": [
+    199,
+    79,
+    415
+   ],
+   "mesh": "SM_LightGenerator_01a"
+  },
+  "windmill": {
+   "min": [
+    -604,
+    -572,
+    -2
+   ],
+   "max": [
+    289,
+    288,
+    2074
+   ],
+   "mesh": "SM_Windmill_Small_Structure"
+  },
+  "water_depot": {
+   "min": [
+    -157,
+    -100,
+    0
+   ],
+   "max": [
+    150,
+    100,
+    227
+   ],
+   "mesh": "SM_Water_Depot"
+  },
+  "hanging_light": {
+   "min": [
+    -22,
+    -22,
+    -160
+   ],
+   "max": [
+    22,
+    22,
+    0
+   ],
+   "mesh": "SM_Light_01a"
+  },
+  "pump_mk2": {
+   "min": [
+    -16.2,
+    -16.5,
+    -70.3
+   ],
+   "max": [
+    16.2,
+    16.2,
+    0.8
+   ],
+   "mesh": "sm_pump"
+  },
+  "pump_mk3": {
+   "min": [
+    -16.2,
+    -16.5,
+    -70.3
+   ],
+   "max": [
+    16.2,
+    16.2,
+    0.8
+   ],
+   "mesh": "sm_pump"
+  },
+  "pump_mk4": {
+   "min": [
+    -16.2,
+    -16.5,
+    -70.3
+   ],
+   "max": [
+    16.2,
+    16.2,
+    0.8
+   ],
+   "mesh": "sm_pump"
   }
  }
 }

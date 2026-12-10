@@ -19,6 +19,8 @@ public class PlacedObject
     public bool BlocksWater = true;
     /// <summary>Game settings of this object (copied from the prefab, editable in the properties panel).</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings;
+    /// <summary>A text setting (the hint area's text); null = the prefab's default.</summary>
+    public string Text;
 
     public Prefab Prefab => Prefabs.Get(PrefabId);
 
@@ -26,6 +28,7 @@ public class PlacedObject
     {
         PrefabId = p.Id, Position = position, Size = p.Size, Material = p.Material, BlocksWater = p.BlocksWater, Pitch = p.Pitch,
         Settings = p.Settings != null ? new(p.Settings) : null,
+        Text = p.TextKey != null ? p.DefaultText : null,
     };
 
     public PlacedObject Clone()
@@ -148,6 +151,7 @@ public class PlacedObject
         ["size"] = new JsonArray(Size.X, Size.Y, Size.Z),
         ["material"] = Material,
         ["blocks_water"] = BlocksWater,
+        ["text"] = Text,
         ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new System.Collections.Generic.KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
     };
 
@@ -162,6 +166,7 @@ public class PlacedObject
             Size = new Vector3((float)size[0], (float)size[1], (float)size[2]),
             Material = (string)n["material"] ?? "concrete",
             BlocksWater = (bool?)n["blocks_water"] ?? true,
+            Text = (string)n["text"],
             Settings = n["settings"] is JsonObject s ? s.ToDictionary(kv => kv.Key, kv => (double)kv.Value) : Prefabs.Get((string)n["prefab"])?.Settings is { } d ? new(d) : null,
         };
     }

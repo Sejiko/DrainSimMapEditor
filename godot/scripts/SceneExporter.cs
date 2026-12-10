@@ -24,6 +24,8 @@ public class SceneExporter
     public int Level;
     /// <summary>Weather preset (Weathers.All) for BP_WeatherProxy.</summary>
     public int Weather;
+    /// <summary>No default dirt layer: the game's base floor is the ground.</summary>
+    public bool Superflat;
     public DirtAreas Dirt;
     /// <summary>Placed objects: meshes become StaticMeshActors; a placed player start / truck spawn replaces the automatic one.</summary>
     public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
@@ -51,7 +53,7 @@ public class SceneExporter
 
     int WriteVoxels(string path)
     {
-        var v = new VoxelWriter();
+        var v = new VoxelWriter(Superflat);
         // pit: a lowered column (a depression, like the prototype's basins)
         if (UsePit)
             for (int x = PitX0; x <= PitX1; x++)
@@ -88,7 +90,7 @@ public class SceneExporter
             int top = Math.Min(Math.Max(zhi, 15), 255);
             for (int z = zlo; z <= top; z++)
             {
-                double d = z - GameUnits.DefaultSurface;                       // default ground
+                double d = Superflat ? 1000 : z - GameUnits.DefaultSurface;    // default ground (none on superflat levels)
                 for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
                 foreach (var sp in Dirt.Spheres) d = Math.Min(d, DirtAreas.SphereDistance(sp, x, y, z));
                 v.SetDistance(x, y, z, d);
@@ -113,7 +115,7 @@ public class SceneExporter
         int s = GameUnits.CaptureSize, n = s * s;
         var ground = new float[n]; var height = new float[n];
         var vr = new float[n]; var vg = new float[n]; var vb = new float[n]; var zero = new float[n];
-        double flat = GameUnits.Capture(GameUnits.DefaultSurfaceZ);
+        double flat = GameUnits.Capture(Superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ);
         double floor = GameUnits.Capture(GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface));
         double pa0 = GameUnits.WorldToPixel(PitX0 * GameUnits.Voxel), pa1 = GameUnits.WorldToPixel(PitY0 * GameUnits.Voxel);
         double pb0 = GameUnits.WorldToPixel(PitX1 * GameUnits.Voxel), pb1 = GameUnits.WorldToPixel(PitY1 * GameUnits.Voxel);
@@ -384,15 +386,23 @@ public class SceneExporter
         var a = t["actor"]!.DeepClone().AsObject();
         a["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = name };
         var q = o.UnrealQuat();
+        var at = o.Position;
+        if (p.Shape == DrainSimMapEditor.Objects.PrefabShape.Zone)   // the game's boxes are centred on the actor: put the actor at the drawn box centre
+        {
+            var (zx, zy, zz) = o.UnrealAxes(); var zo = o.ScaledOffset;
+            at += zx * zo.X + zy * zo.Y + zz * zo.Z;
+        }
         var rot = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
         var s0 = a["Transform"]!["scale3D"]!;
+        var unit = p.UnitSize ?? p.Size;   // zones: the game's box at scale 1 differs from the default placed size
         double k(double size, double def) => def > 0 ? size / def : 1;
         a["Transform"] = new JsonObject
         {
             ["rotation"] = rot,
-            ["translation"] = Vec(o.Position.X, o.Position.Y, o.Position.Z),
-            ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, p.Size.X), (double)s0["y"] * k(o.Size.Y, p.Size.Y), (double)s0["z"] * k(o.Size.Z, p.Size.Z)),
+            ["translation"] = Vec(at.X, at.Y, at.Z),
+            ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
         };
+        if (p.TextKey != null) a[p.TextKey] = o.Text ?? p.DefaultText;
         if (o.Settings != null)
             foreach (var (key, value) in o.Settings)
             {
@@ -429,7 +439,10 @@ public class SceneExporter
         var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, o.Size.X, o.Size.Y, o.Size.Z, DrainSimMapEditor.Objects.Prefabs.Material(o.Material).Path);
         var q = o.UnrealQuat();
         a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
-        a["Tags"] = o.BlocksWater ? new JsonArray() : new JsonArray("FluxHide");
+        var tags = new JsonArray();
+        if (!o.BlocksWater) tags.Add("FluxHide");
+        foreach (var t in p.ExtraTags ?? Array.Empty<string>()) tags.Add(t);
+        a["Tags"] = tags;
         a["ComponentsTree"]!["StaticMesh"] = p.MeshPath;
         return a;
     }

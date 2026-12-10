@@ -36,6 +36,8 @@ public class AppSettings
     public string TestSlot = GamePaths.TestSlotItem;
     /// <summary>Prefab ids on the hotbar (keys 1-9).</summary>
     public string[] Hotbar = System.Array.Empty<string>();
+    /// <summary>The prefab menu's Advanced switch: show the extra groups.</summary>
+    public bool AdvancedPrefabs;
 
     /// <summary>Not saved: a different projects folder for this run only (command line --projects).</summary>
     public string ProjectsDirRunOverride;
@@ -76,6 +78,7 @@ public class AppSettings
                 s.Maximized = d.ContainsKey("maximized") && d["maximized"].AsBool();
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
                 if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
+                s.AdvancedPrefabs = d.ContainsKey("advanced_prefabs") && d["advanced_prefabs"].AsBool();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
                 if (d.ContainsKey("test_slot") && d["test_slot"].AsString() is { Length: > 0 } slot) s.TestSlot = slot;
             }
@@ -106,6 +109,7 @@ public class AppSettings
             ["show_export_tutorial"] = ShowExportTutorial,
             ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
+            ["advanced_prefabs"] = AdvancedPrefabs,
         };
         using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);
         f?.StoreString(Json.Stringify(d, "  "));
