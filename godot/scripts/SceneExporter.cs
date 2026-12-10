@@ -25,6 +25,10 @@ public class SceneExporter
     public DirtAreas Dirt;
     /// <summary>Placed objects: meshes become StaticMeshActors; a placed player start / truck spawn replaces the automatic one.</summary>
     public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
+    /// <summary>Standing water (may be null).</summary>
+    public WaterLayer Water;
+    /// <summary>Real goals placed by the user replace the hidden never-met pit.</summary>
+    bool UsePit => !Objects.Any(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal);
     public Image Thumbnail;
 
     public string Export(string dir, string name)
@@ -47,9 +51,10 @@ public class SceneExporter
     {
         var v = new VoxelWriter();
         // pit: a lowered column (a depression, like the prototype's basins)
-        for (int x = PitX0; x <= PitX1; x++)
-        for (int y = PitY0; y <= PitY1; y++)
-            v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
+        if (UsePit)
+            for (int x = PitX0; x <= PitX1; x++)
+            for (int y = PitY0; y <= PitY1; y++)
+                v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
 
         // dirt: a real distance field (ground, areas and spheres combined), so digging behaves like the game's own dirt.
         // Columns near any shape are written; values saturate 4 voxels from a surface, so a margin of 6 is enough.
@@ -77,7 +82,7 @@ public class SceneExporter
 
         foreach (var ((x, y), (zlo, zhi)) in cols)
         {
-            if (x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
+            if (UsePit && x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
             int top = Math.Min(Math.Max(zhi, 15), 255);
             for (int z = zlo; z <= top; z++)
             {
@@ -150,11 +155,17 @@ public class SceneExporter
         for (int px = 0; px < s; px++)
         {
             int i = py * s + px;
-            bool wet = px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
+            bool wet = UsePit && px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
             double g = wet ? floor : top[i];
+            double depth = wet ? PitDepth : 0;
+            if (!wet && Water != null && Water.Bodies.Count > 0)   // standing water (format confirmed in game: Height = ground + depth + 9, Velocity.B = depth)
+            {
+                int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
+                depth = Water.DepthAt(vx, vy);
+            }
             ground[i] = (float)(GameUnits.GroundBase - g);
-            height[i] = (float)(wet ? g + PitDepth + 9 : g);
-            vr[i] = 0.5f; vg[i] = 0.5f; vb[i] = wet ? (float)PitDepth : 0f;
+            height[i] = (float)(depth > 0 ? g + depth + 9 : g);
+            vr[i] = 0.5f; vg[i] = 0.5f; vb[i] = (float)Math.Max(depth, 0);
         }
         ExrWriter.Write(prefix + "_Ground.exr", ground, ground, ground, zero);
         ExrWriter.Write(prefix + "_Height.exr", height, height, height, zero);
@@ -211,7 +222,10 @@ public class SceneExporter
             vl["Transform"]!["rotation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 1 };   // straight, so its area matches the kept-free one
         }
 
-        actors.Add(MeasureArea(measureTemplate));
+        if (UsePit) actors.Add(MeasureArea(measureTemplate));
+        int goalNo = 1;
+        foreach (var g in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal))
+            actors.Add(GoalArea(measureTemplate.DeepClone(), g, goalNo++));
         int n = 0;
         foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh))
             actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
@@ -241,6 +255,47 @@ public class SceneExporter
         m["ScanLocation"] = Vec(0, 0, 0);
         m["Tags"] = new JsonArray("CheckWaterHeight", "FluxHide", "Objective");
         return m;
+    }
+
+    /// <summary>A goal area as the game's measuring area: the water in it has to go down to TargetHeight (uu of depth).
+    /// MaxHeight = the deepest standing water inside it at the start.</summary>
+    JsonNode GoalArea(JsonNode m, Objects.PlacedObject g, int number)
+    {
+        double hx = g.Size.X / 2, hy = g.Size.Y / 2, hz = g.Size.Z / 2;
+        var (ax, ay, az) = g.UnrealAxes();
+        var c = g.Position + az * (float)hz;
+        m["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = $"Editor_Goal_{number}" };
+        var q = g.UnrealQuat();
+        m["Transform"] = new JsonObject
+        {
+            ["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w },
+            ["translation"] = Vec(c.X, c.Y, c.Z),
+            ["scale3D"] = new JsonObject { ["x"] = 1, ["y"] = 1, ["z"] = 1 },
+        };
+        m["AreaSize"] = Vec(hx, hy, hz);
+        m["AreaLocation"] = Vec(0, 0, 0);
+        m["Location"] = $"Goal {number}";
+        m["MaxHeight"] = Math.Round(StartDepth(g), 1);
+        m["TargetHeight"] = g.Settings != null && g.Settings.TryGetValue("TargetHeight", out var th) ? th : 5;
+        m["ScanSize"] = Vec(hx / ScanUu, hy / ScanUu, 1);
+        m["ScanLocation"] = Vec(0, 0, 0);
+        m["Tags"] = new JsonArray("CheckWaterHeight", "FluxHide", "Objective");
+        return m;
+    }
+
+    /// <summary>Deepest standing water (uu) inside a goal area's footprint (sampled every voxel column).</summary>
+    public double StartDepth(Objects.PlacedObject g)
+    {
+        if (Water == null) return 0;
+        double hx = g.Size.X / 2, hy = g.Size.Y / 2, deep = 0;
+        var (ax, ay, _) = g.UnrealAxes();
+        for (double u = -hx; u <= hx; u += GameUnits.Voxel)
+        for (double w = -hy; w <= hy; w += GameUnits.Voxel)
+        {
+            var p = g.Position + ax * (float)u + ay * (float)w;
+            deep = Math.Max(deep, Water.DepthAt((int)Math.Floor(p.X / GameUnits.Voxel), (int)Math.Floor(p.Y / GameUnits.Voxel)));
+        }
+        return deep;
     }
 
     const double SpawnPadSize = 240, SpawnPadThick = 30;

@@ -79,6 +79,11 @@ public partial class PrefabIcon : Control
                 DrawEllipse(ci, m + new Vector2(0, u * 0.2f - u * 0.5f), u * 0.3f, u * 0.1f, dark);
                 break;
             case PrefabShape.Sphere: Ball(m, u * 0.95f, c); break;
+            case PrefabShape.Zone:
+                ci.DrawRect(new Rect2(m - new Vector2(u, u * 0.8f), new Vector2(u * 2, u * 1.6f)), c with { A = 0.3f });
+                ci.DrawRect(new Rect2(m - new Vector2(u, u * 0.8f), new Vector2(u * 2, u * 1.6f)), c, false, 2.5f);
+                ci.DrawDashedLine(m - new Vector2(u, u * 0.8f), m + new Vector2(u, u * 0.8f), c, 1.5f, 4);
+                break;
             case PrefabShape.Glow:
                 ci.DrawCircle(m, u * 1.05f, c with { A = 0.25f });
                 ci.DrawCircle(m, u * 0.7f, c with { A = 0.55f });

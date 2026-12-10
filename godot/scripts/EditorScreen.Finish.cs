@@ -218,7 +218,23 @@ public partial class EditorScreen
             : new(Severity.Info, "Truck spawn: not placed, so it goes on free ground next to the player start."));
         int meshes = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh);
         if (meshes > 0) list.Add(new(Severity.Ok, $"{meshes} building piece(s)."));
-        list.Add(new(Severity.Info, "Goal: none yet (goal areas come with the water tools). The level gets a hidden goal that is never met, so it never ends by itself."));
+        var goals = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Goal).ToList();
+        if (goals.Count == 0)
+            list.Add(new(Severity.Warning, "No goal area: the level gets a hidden goal that is never met, so it never ends. Add one from Tab > Water."));
+        var probe = new SceneExporter { Water = _water };
+        for (int i = 0; i < goals.Count; i++)
+        {
+            var g = goals[i];
+            double start = probe.StartDepth(g);
+            double target = g.Settings != null && g.Settings.TryGetValue("TargetHeight", out var t) ? t : 5;
+            if (start <= 0)
+                list.Add(new(Severity.Error, $"Goal {i + 1} has no standing water in it. The game needs water in a goal area (it hangs on loading otherwise)."));
+            else if (start <= target)
+                list.Add(new(Severity.Error, $"Goal {i + 1} is met at the start: water {start:0} cm deep, target {target:0} cm."));
+            else
+                list.Add(new(Severity.Ok, $"Goal {i + 1}: drain from {start:0} cm down to {target:0} cm."));
+        }
+        if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
 
         if (string.IsNullOrWhiteSpace(_project.Description))
             list.Add(new(Severity.Warning, "No description yet."));

@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Place }
+    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Water, Place }
 
     ObjectLayer _objects;
     Tool _tool = Tool.Select;
@@ -32,13 +32,15 @@ public partial class EditorScreen
     double _sphereRadius = 6;      // voxels (0.3 m)
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
     double _columnHeight = 200;    // uu above what lies under it
+    double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
+    Vector2I? _waterStart;
     // move drag
     bool _moving;
     PlacedObject _movePrimary;
     Dictionary<PlacedObject, Vector3> _moveStart;
     float _moveLift;
     // history
-    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects);
+    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water);
     readonly List<Snapshot> _undo = new(), _redo = new();
     string _lastOp;
     ulong _lastOpMs;
@@ -118,11 +120,13 @@ public partial class EditorScreen
         _tool = t;
         if (t != Tool.Place) { _template = null; _objects.ShowGhost(null, true); _hotbar.Active = -1; _hotbar.Refresh(); }
         if (t is not (Tool.Dirt or Tool.DirtColumn)) { _dragStart = null; _dirt.ShowPreview(null); }
+        if (t != Tool.Water) { _waterStart = null; _water?.ShowPreview(null); }
         _toolLabel.Text = t switch
         {
             Tool.Place => $"Placing: {_template?.Prefab?.Name}",
             Tool.DirtSphere => "Tool: Dirt sphere",
             Tool.DirtColumn => "Tool: Dirt column",
+            Tool.Water => "Tool: Standing water",
             Tool.Dirt => "Tool: Dirt area",
             _ => $"Tool: {t}",
         };
@@ -135,6 +139,7 @@ public partial class EditorScreen
             Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
             Tool.DirtSphere => "Left click places a ball of dirt. Scroll changes its size.",
             Tool.DirtColumn => "Hold left and sweep: quick-to-dig columns. Scroll sets the height.",
+            Tool.Water => "Hold left and sweep a rectangle: it fills up to the water level. Scroll sets the depth.",
             Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
             _ => "",
         };
@@ -144,6 +149,12 @@ public partial class EditorScreen
 
     void Hold(Prefab p, PlacedObject like = null)
     {
+        if (p.Kind == PrefabKind.WaterFill)
+        {
+            SetTool(Tool.Water);
+            _hotbar.Active = Array.IndexOf(_hotbar.Ids, p.Id); _hotbar.Refresh();
+            return;
+        }
         if (p.IsDirt)
         {
             SetTool(p.Kind switch { PrefabKind.DirtSphere => Tool.DirtSphere, PrefabKind.DirtColumn => Tool.DirtColumn, _ => Tool.Dirt });
@@ -187,6 +198,7 @@ public partial class EditorScreen
             case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt")); break;
             case Tool.DirtSphere: keys.Add(("Left click", "place ball")); keys.Add(("Wheel", $"size {_sphereRadius * 0.3:0.0} m")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep columns")); keys.Add(("Wheel", $"height {_columnHeight / 100:0.0} m")); break;
+            case Tool.Water: keys.Add(("Left (hold)", "sweep water")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); break;
             default: keys.Add(("Left click", "select")); keys.Add(("Ctrl + click", "add to selection")); break;
         }
         if (_tool != Tool.Place) keys.Add(("Right click", "select object"));
@@ -210,7 +222,7 @@ public partial class EditorScreen
         _redo.Clear();
     }
 
-    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray());
+    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray());
 
     bool UndoRedo(bool redo)
     {
@@ -225,7 +237,9 @@ public partial class EditorScreen
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
         _objects.SetSelection(Array.Empty<PlacedObject>());
         _objects.Rebuild();
+        _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         _dirt.SetState(s.Areas, s.Spheres);
+        _water.Rebuild();
         ObjectsChanged();
         return true;
     }
@@ -312,6 +326,25 @@ public partial class EditorScreen
                 return true;
             }
             if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _moving) { EndMove(); return true; }
+            if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water)
+            {
+                var wv = GroundVoxel(at);
+                if (mb.Pressed)
+                {
+                    if (wv is Vector2I w0 && DirtAreas.Inside(w0)) _waterStart = w0;
+                    else ShowStatus("Water only fits inside the map border.");
+                }
+                else if (_waterStart.HasValue)
+                {
+                    Remember();
+                    _water.Bodies.Add(_water.MakeBody(_waterStart.Value, wv ?? _waterStart.Value, _waterDepth));
+                    _waterStart = null;
+                    _water.ShowPreview(null);
+                    _water.Rebuild();
+                    ObjectsChanged();
+                }
+                return true;
+            }
             if (!mb.Pressed) return false;
             switch (mb.ButtonIndex)
             {
@@ -336,7 +369,7 @@ public partial class EditorScreen
         return false;
     }
 
-    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.DirtSphere or Tool.DirtColumn || _moving;
+    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.DirtSphere or Tool.DirtColumn or Tool.Water || _moving;
 
     void OnWheel(int dir)
     {
@@ -350,6 +383,7 @@ public partial class EditorScreen
         }
         if (_tool == Tool.DirtSphere) { _sphereRadius = Math.Clamp(_sphereRadius + dir, 2, 30); UpdateKeymap(); return; }
         if (_tool == Tool.DirtColumn) { _columnHeight = Math.Clamp(_columnHeight + dir * 50, 50, 1500); UpdateKeymap(); return; }
+        if (_tool == Tool.Water) { _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); UpdateKeymap(); return; }
         var targets = Targets();
         if (targets.Count == 0) { ShowStatus("Aim at an object (or select some) first."); return; }
         Remember(_tool == Tool.Rotate ? "rotate" : "scale");
@@ -684,8 +718,11 @@ public partial class EditorScreen
                 Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
                 Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
                 Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
+                Tool.Water => $"Sweep: water {_waterDepth:0} cm deep",
                 _ => "",
             };
+        if (_tool == Tool.Water && _waterStart.HasValue && GroundVoxel(AimPoint()) is Vector2I wcur)
+            _water.ShowPreview(_water.MakeBody(_waterStart.Value, wcur, _waterDepth));
         if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
             _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));
         else _dirt.ShowSpherePreview(null);

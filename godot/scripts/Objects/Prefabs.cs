@@ -3,8 +3,8 @@ using Godot;
 
 namespace DrainSimMapEditor.Objects;
 
-public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn }
-public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate }
+public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn, Goal, WaterFill }
+public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
 public record GameMaterial(string Id, string Name, string Path, Color Color);
@@ -37,7 +37,7 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
 
     public bool IsDirt => Kind is PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn;
     /// <summary>Pivot at the bottom (game objects, spawns) instead of the centre (basic shapes).</summary>
-    public bool BasePivot => (Kind == PrefabKind.Game && Shape != PrefabShape.Glow) || Kind is PrefabKind.PlayerStart or PrefabKind.TruckSpawn;
+    public bool BasePivot => (Kind == PrefabKind.Game && Shape != PrefabShape.Glow) || Kind is PrefabKind.PlayerStart or PrefabKind.TruckSpawn or PrefabKind.Goal;
     /// <summary>Water sources and lights hang in the air: their centre sits `Lift` above the aimed surface.</summary>
     public bool Hangs => Kind == PrefabKind.Game && Lift > 0;
 }
@@ -88,7 +88,21 @@ public static class Prefabs
         G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water into the level", lift: 300) with { Settings = WaterSettings(2, 0) },
         G("water_sink", "Water sink", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water (negative intensity)", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
+        new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "sweep a rectangle: it fills up to the water level; scroll sets the depth", Color: Water),
+        new("goal_area", "Goal area", "Water", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
+            Hint: "the level's goal: drain the water in this box down to the target depth", Color: new Color(0.3f, 0.95f, 0.5f))
+            { Settings = new() { ["TargetHeight"] = 5 } },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
+        // water helpers from the game's editor (asset_dump, 2026-12-10); invisible in game, drawn as outlined boxes here
+        G("flood_zone", "Flood zone", "Water", PrefabShape.Zone, 400, 400, 100, new Color(0.25f, 0.55f, 1f), "marks an area that floods (size it with scale)"),
+        G("dam_breach", "Dam breach", "Water", PrefabShape.Zone, 200, 200, 200, new Color(0.95f, 0.35f, 0.3f), "where a dam breaks open after BreachTime")
+            with { Settings = new() { ["BreachTime"] = 0 } },
+        G("water_blocker", "Water blocker", "Water", PrefabShape.Zone, 100, 100, 100, new Color(0.3f, 0.85f, 0.9f), "invisible wall for water only (players pass); scale it into a wall"),
+        // helpers
+        G("dirt_blocker", "Dirt blocker", "Helpers", PrefabShape.Zone, 100, 100, 100, new Color(0.75f, 0.5f, 0.25f), "area where no dirt can be placed or dug"),
+        G("nav_link", "Hose crossing", "Helpers", PrefabShape.Zone, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f), "lets pump hoses cross an obstacle (start and target 1 m apart)"),
+        G("dig_spot", "Dig spot", "Helpers", PrefabShape.Zone, 320, 320, 30, new Color(0.55f, 0.4f, 0.25f), "a spot to dig out (mud effect)")
+            with { Settings = new() { ["FluxMultiplier"] = 100, ["TraceRadius"] = 40 } },
         G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it; sticks to walls, pipes and the ground") with { Sticks = true },
         // machines and tools
         G("pump", "Pump", "Machines & tools", PrefabShape.Box, 80, 60, 60, Yellow, "pick-up pump with hoses"),
@@ -159,10 +173,14 @@ public static class Prefabs
         "Edge" => "softness of the edge",
         "Volume" => "game value (1 or 2 seen)",
         "Mode" => "game value (0 seen)",
+        "BreachTime" => "seconds until the dam breaks",
+        "TargetHeight" => "goal: water depth in cm to get down to",
+        "FluxMultiplier" => "strength (100 by default)",
+        "TraceRadius" => "radius in cm (40 by default)",
         _ => "",
     };
 
-    public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Spawns" };
+    public static readonly string[] Groups = { "Building", "Dirt", "Water", "Machines & tools", "Props", "Lights", "Nature", "Helpers", "Spawns" };
 
     public static Prefab Get(string id) => All.FirstOrDefault(p => p.Id == id);
 
@@ -171,7 +189,7 @@ public static class Prefabs
         PrefabKind.PlayerStart => new Color(0.30f, 0.65f, 0.95f),
         PrefabKind.TruckSpawn => new Color(0.95f, 0.62f, 0.20f),
         PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn => new Color(0.45f, 0.33f, 0.22f),
-        PrefabKind.Game => p.Color ?? Steel,
+        PrefabKind.Game or PrefabKind.Goal or PrefabKind.WaterFill => p.Color ?? Steel,
         _ => Material(p.Material).Color,
     };
 }

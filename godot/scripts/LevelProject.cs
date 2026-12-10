@@ -33,6 +33,7 @@ public class LevelProject
     public readonly List<DirtAreas.Area> Areas = new();
     public readonly List<DirtAreas.Sphere> Spheres = new();
     public readonly List<Objects.PlacedObject> Objects = new();
+    public readonly List<WaterLayer.Body> Water = new();
 
     public string LevelPath => System.IO.Path.Combine(Folder, LevelFile);
     public string ThumbnailPath => System.IO.Path.Combine(Folder, ThumbnailFile);
@@ -118,6 +119,9 @@ public class LevelProject
                 foreach (var s in spheres)
                     p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"]));
         }
+        if (root["water"] is JsonArray water)
+            foreach (var w in water)
+                p.Water.Add(new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"]));
         if (root["objects"] is JsonArray objs)
             foreach (var o in objs)
                 try { p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)); }
@@ -151,6 +155,7 @@ public class LevelProject
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },
             ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).ToArray()),
+            ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level }).ToArray()),
         };
         if (LastExported.HasValue) root["last_exported"] = LastExported.Value.ToString("o", CultureInfo.InvariantCulture);
         if (Camera != null) root["camera"] = new JsonArray(Camera.Select(v => (JsonNode)v).ToArray());

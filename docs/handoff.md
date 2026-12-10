@@ -429,6 +429,21 @@ Product owner's test of phase 1, and what changed:
   point and turn the object's X along the surface normal (`PlacedObject.FaceAlong`); an arrow shows X (assumed spray direction,
   to confirm in game). The guessed "water spout" preset was removed.
 
+### Water and goals, part 1 (2026-12-10)
+- `asset_dump` (saved by the product owner in the game's editor) gave the structure of: BP_DamBreachActor (BreachTime),
+  BP_DirtBlocker (tag NoPlace), BP_FloodZone, BP_NavLink + attached BP_NavLinkTarget (1 m along Y), WaterBlocker, BP_FluxNiagaraActorDig
+  (FluxMultiplier, TraceRadius). All six are prefabs now (Water: flood zone, dam breach, water blocker; Helpers: dirt blocker, hose
+  crossing, dig spot), drawn as see-through outlined boxes (invisible in game). Sizes of the volumes are placeholders.
+  Not in the dump (not placeable?): player blocker, overlap hint, navmesh blocker, lamps, mud.
+- **Standing water** (`WaterLayer.cs`, tool "Standing water" in Tab > Water): sweep a rectangle; its surface = lowest ground in it +
+  depth (wheel, 10-500 cm); every column below the surface is wet. Saved as `water` in level.json, part of undo; follows dirt changes.
+  Export writes Height = ground + depth + 9 and Velocity.B = depth (checked in `water_test`: 60 cm pool, walls and outside dry).
+- **Goal area** (prefab, Water): a box; export as BP_MeasureVolume with AreaSize = half size, MaxHeight = deepest standing water in
+  it, TargetHeight from its setting (cm, default 5), Location "Goal N". With at least one goal the hidden never-met pit is dropped.
+- Finish level checks: no goal (warning), goal without water (error, the game would hang), goal already met (error).
+- Test level `water_test` (product owner's projects folder; also in SaveScenes and the Barns slot): 6 x 6 m pool, 60 cm, dirt walls,
+  goal to 5 cm, pump, generator, spawns. Not yet tried in game.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

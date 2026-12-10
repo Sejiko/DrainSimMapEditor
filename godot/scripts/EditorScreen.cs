@@ -33,6 +33,7 @@ public partial class EditorScreen : Node3D
     readonly string[] _args;
     Landscape _landscape;
     DirtAreas _dirt;
+    WaterLayer _water;
     FlyCamera _camera;
     CanvasLayer _ui;
     Control _hud, _escMenu;
@@ -60,7 +61,9 @@ public partial class EditorScreen : Node3D
         _landscape = new Landscape { Name = "Landscape" };
         AddChild(_landscape);
         _dirt = new DirtAreas { Name = "Dirt", Landscape = _landscape };
+        _water = new WaterLayer { Name = "Water", Dirt = _dirt };
         AddChild(_dirt);
+        AddChild(_water);
         _camera = new FlyCamera
         {
             Name = "Camera",
@@ -98,7 +101,9 @@ public partial class EditorScreen : Node3D
                 _dirt.Spheres.Add(new DirtAreas.Sphere(v[0], v[1], v[2], v[3]));
             }
         _dirt.Rebuild();
-        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); };
+        _water.Bodies.AddRange(_project.Water);
+        _water.Rebuild();
+        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _water.Rebuild(); };   // water follows the dirt
         UpdateDirtLabel();
 
         if (_project.Camera is { Length: 5 } c) _camera.Set(new Vector3(c[0], c[1], c[2]), c[3], c[4]);
@@ -436,6 +441,7 @@ public partial class EditorScreen : Node3D
     {
         _project.Areas.Clear(); _project.Areas.AddRange(_dirt.Areas);
         _project.Objects.Clear(); _project.Objects.AddRange(_objects.Objects.Select(o => o.Clone()));
+        _project.Water.Clear(); _project.Water.AddRange(_water.Bodies);
         _project.Spheres.Clear(); _project.Spheres.AddRange(_dirt.Spheres);
         var p = _camera.Position;
         _project.Camera = new[] { p.X, p.Y, p.Z, _camera.Yaw, _camera.Pitch };
@@ -531,7 +537,7 @@ public partial class EditorScreen : Node3D
         if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
         try
         {
-            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects };
+            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);

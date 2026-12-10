@@ -2837,6 +2837,44 @@
   },
   "attached": []
  },
+ "dig_spot": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "AA9055CCC0954C6C8EE06E1D52C4FBD7",
+    "Name": "DigArea_Pile"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_FluxNiagaraActorDig.BP_FluxNiagaraActorDig_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 4,
+     "y": 4,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "FluxHide",
+    "Interact",
+    "MudActor"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "FluxMultiplier": 100,
+   "TraceRadius": 40,
+   "AttachedActors": []
+  },
+  "attached": []
+ },
  "street_light": {
   "actor": {
    "QuietComponent": {
@@ -3551,6 +3589,425 @@
      {
       "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
       "Material": "/Script/Engine.MaterialInstanceConstant'/Game/MWConiferForest/Materials/Plants/MTL_CF_Plants_C.MTL_CF_Plants_C'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "dam_breach": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "3C4918D54F3ABC1FA81FE0A0F32BCDA4",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_DamBreachActor.BP_DamBreachActor_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "DamBreachActor",
+    "FluxHide"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "BreachTime": 0,
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "dirt_blocker": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "EFA1AC7D4D13C34A16A599A6CD8D01AF",
+    "Name": " 0"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_DirtBlocker.BP_DirtBlocker_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "NoPlace",
+    "FluxHide"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": true,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "Custom",
+    "CollisionEnabled": "QueryOnly",
+    "CollisionObjectType": "ECC_GameTraceChannel2",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": false,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": true,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "BoxExtent": {
+     "x": 32,
+     "y": 32,
+     "z": 32
+    }
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "flood_zone": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "7432D2624D82AF8858E64D86A4755774",
+    "Name": " 1"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_FloodZone.BP_FloodZone_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "FloodZone",
+    "FluxHide"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {},
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "nav_link": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "2717BDA245658810A8AA7796E8FA8E32",
+    "Name": " 2"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_NavLink.BP_NavLink_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "FluxHide"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": true,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "Custom",
+    "CollisionEnabled": "NoCollision",
+    "CollisionObjectType": "ECC_WorldDynamic",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": false,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Engine/BasicShapes/Cylinder.Cylinder'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.Material'",
+      "Material": "/Script/Engine.Material'/Game/DrainSim/LevelEditor/M_NavLinkPreview.M_NavLinkPreview'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": [
+   {
+    "offset": [
+     0.0,
+     100.0,
+     0.0
+    ],
+    "actor": {
+     "QuietComponent": {
+      "Guid": "19C8E24B47C4587F0D5F12953B44F0B2",
+      "Name": "NavLinkTarget"
+     },
+     "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/BP_NavLinkTarget.BP_NavLinkTarget_C'",
+     "Transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "scale3D": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Tags": [
+      "FluxHide"
+     ],
+     "Hidden": false,
+     "Socket": "None",
+     "ComponentsTree": {
+      "Mobility": "Movable",
+      "GenerateOverlapEvents": true,
+      "CanCharacterStepUpOn": "ECB_No",
+      "CollisionProfileName": "Custom",
+      "CollisionEnabled": "NoCollision",
+      "CollisionObjectType": "ECC_WorldDynamic",
+      "MultiBodyOverlap": false,
+      "TraceComplexOnMove": false,
+      "ReturnMaterialOnMove": false,
+      "IgnoreRadialImpulse": false,
+      "IgnoreRadialForce": false,
+      "ApplyImpulseOnDamage": true,
+      "ReplicatePhysics": true,
+      "LinearDamping": 0.009999999776482582,
+      "AngularDamping": 0,
+      "Gravity": true,
+      "ShouldUpdatePhysicsVolume": false,
+      "MassScale": 1,
+      "CastShadow": true,
+      "EmissiveLightSource": false,
+      "ContactShadow": true,
+      "DynamicInsetShadow": false,
+      "HiddenShadow": false,
+      "LightAttachmentAsGroup": false,
+      "ExcludeFromLightAttachmentGroup": false,
+      "LightingChannels": {
+       "bChannel0": true,
+       "bChannel1": false,
+       "bChannel2": false
+      },
+      "Visible": true,
+      "HiddenInGame": false,
+      "VisibleInRaytracing": false,
+      "RenderInMainPass": true,
+      "RenderInDepthPass": true,
+      "ReceivesDecals": true,
+      "OwnerNoSee": false,
+      "OnlyOwnerSee": false,
+      "RenderCustomDepthPass": false,
+      "VisibleInSceneCaptureOnly": false,
+      "HiddenInSceneCapture": false,
+      "UseAttachParentBound": false,
+      "StaticMesh": "/Script/Engine.StaticMesh'/Engine/BasicShapes/Cylinder.Cylinder'",
+      "Materials": [
+       {
+        "Class": "/Script/CoreUObject.Class'/Script/Engine.Material'",
+        "Material": "/Script/Engine.Material'/Game/DrainSim/LevelEditor/M_NavLinkPreview.M_NavLinkPreview'"
+       }
+      ],
+      "ReverseCulling": false
+     },
+     "AttachedActors": []
+    }
+   }
+  ]
+ },
+ "water_blocker": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "052C04334386E62A1D9169AC07E7144C",
+    "Name": " 3"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/WaterBlocker.WaterBlocker_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "WaterBlocker"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": true,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "Custom",
+    "CollisionEnabled": "QueryOnly",
+    "CollisionObjectType": "ECC_WorldStatic",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Engine/BasicShapes/Cube.Cube'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.Material'",
+      "Material": "/Script/Engine.Material'/Game/DrainSim/LevelEditor/M_LevelEditorPhantomMesh.M_LevelEditorPhantomMesh'"
      }
     ],
     "ReverseCulling": false

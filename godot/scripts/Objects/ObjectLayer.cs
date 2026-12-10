@@ -196,6 +196,26 @@ public partial class ObjectLayer : Node3D
                 Part(Cyl(0.07f, 0.14f, 0.005f), new Vector3(size.X + 0.45f, c0.Y, 0), am, new Vector3(0, 0, -90), editorOnly: true);
                 break;
             }
+            case PrefabShape.Zone:   // invisible in game: a see-through box with solid edges
+            {
+                var zm = new StandardMaterial3D
+                {
+                    AlbedoColor = color with { A = ghost ? 0.15f : 0.22f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                };
+                Part(new BoxMesh { Size = size }, c0, zm, null, editorOnly: true);
+                var em = Mat(color with { A = 1 });
+                float e = 0.03f;
+                for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2)   // the 12 edges
+                {
+                    Part(new BoxMesh { Size = new Vector3(e, size.Y, e) }, c0 + new Vector3(sx * size.X / 2, 0, sz * size.Z / 2), em, null, editorOnly: true);
+                    Part(new BoxMesh { Size = new Vector3(size.X, e, e) }, c0 + new Vector3(0, sx * size.Y / 2, sz * size.Z / 2), em, null, editorOnly: true);
+                    Part(new BoxMesh { Size = new Vector3(e, e, size.Z) }, c0 + new Vector3(sx * size.X / 2, sz * size.Y / 2, 0), em, null, editorOnly: true);
+                }
+                if (p.Id == "nav_link")   // the hose crossing's target, 1 m along Y
+                    Part(new BoxMesh { Size = size }, c0 + new Vector3(0, 0, 1), zm, null, editorOnly: true);
+                break;
+            }
             case PrefabShape.Glow:   // lights and water sources: see-through, no shadow
                 var g = new StandardMaterial3D
                 {
