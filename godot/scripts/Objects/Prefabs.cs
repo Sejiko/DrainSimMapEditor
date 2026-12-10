@@ -28,6 +28,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool Sticks { get; init; }
     /// <summary>Stands on slopes and ramps (up to 60°): the bottom sits on the aimed point and the object's up follows the surface.</summary>
     public bool StandsOn { get; init; }
+    /// <summary>Hangs on walls with its back (local -Y points out of the wall, stays upright); on the ground it stands as usual.</summary>
+    public bool WallMount { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
@@ -128,7 +130,7 @@ public static class Prefabs
         G("storage_pipe", "Storage pipe", "Props", PrefabShape.Pipe, 100, 100, 300, Steel),
         G("copper_pipe", "Copper pipe", "Props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
         // lights
-        G("utility_box", "Light switch box", "Lights", PrefabShape.Box, 80, 40, 120, Red, "the red power box: players throw its switch to turn all lights on or off"),
+        G("utility_box", "Light switch box", "Lights", PrefabShape.Box, 80, 40, 120, Red, "the red power box: its switch turns the point and spot lights on or off (the street lamps follow day and night); hangs on walls") with { WallMount = true },
         G("lamp_post", "Lamp post", "Lights", PrefabShape.Lamp, 35, 60, 390, Dark, "the game's lamp post (town style, 3.9 m)"),
         G("drainsim_street_light", "Street light", "Lights", PrefabShape.Lamp, 36, 290, 640, Dark, "the game's street light, arm 2.7 m long (6.3 m)"),
         G("townsquare_light", "Town square lamp", "Lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up: mount it on a pole or wall"),

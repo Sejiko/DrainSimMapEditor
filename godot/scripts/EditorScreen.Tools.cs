@@ -489,6 +489,13 @@ public partial class EditorScreen
             _objects.ShowGhost(_ghost, true);
             return;
         }
+        if (_ghost.Prefab?.WallMount == true && SurfaceHitAt(at) is var (wp, wn) && Mathf.Abs(wn.Z) < 0.5f)
+        {   // on a wall: the back against it, upright
+            _ghost.MountOn(wn);
+            _ghost.Position = wp - _ghost.UnrealAxes().X * _ghost.ScaledOffset.X;   // centred on the aimed point
+            _objects.ShowGhost(_ghost, true);
+            return;
+        }
         if (_ghost.Prefab?.StandsOn == true && SurfaceHitAt(at) is var (gp, gn) && gn.Z > 0.5f)   // slopes up to 60°; walls: upright as usual
         {   // stand on the aimed surface, upright along its normal
             _ghost.StandOn(gn);
@@ -557,6 +564,14 @@ public partial class EditorScreen
         {
             target = Snapped(hit, _objects.BodiesOf(_objects.Selected));
             target.Z += _movePrimary.HalfHeightUu();
+        }
+        if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !az
+            && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (wp2, wn2) && Mathf.Abs(wn2.Z) < 0.5f)
+        {   // slides along walls with its back against them
+            _movePrimary.MountOn(wn2);
+            _movePrimary.Position = wp2 - _movePrimary.UnrealAxes().X * _movePrimary.ScaledOffset.X;
+            _objects.UpdateTransform(_movePrimary);
+            return;
         }
         if (_movePrimary.Prefab?.StandsOn == true && _moveStart.Count == 1 && !az
             && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (sp2, sn2) && sn2.Z > 0.5f)

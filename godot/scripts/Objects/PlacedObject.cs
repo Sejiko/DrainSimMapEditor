@@ -118,6 +118,13 @@ public class PlacedObject
     /// <summary>Lift (uu) from the surface to the pivot along the object's up: the bottom of the box sits on the surface.</summary>
     public float BottomLiftUu() => Size.Z / 2 - ScaledOffset.Z;
 
+    /// <summary>Upright, with the local -Y (the back of a wall box) pointing out of a wall with this normal.</summary>
+    public void MountOn(Vector3 normal)
+    {
+        Yaw = Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X)) + 90;
+        Pitch = 0; Roll = 0;
+    }
+
     /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>
     public void FaceAlong(Vector3 normal)
     {

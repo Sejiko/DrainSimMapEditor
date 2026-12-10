@@ -3000,9 +3000,9 @@
     "Intensity": 2400,
     "AttenuationRadius": 970,
     "LightColor": {
-     "r": 0.07618538148130785,
-     "g": 0.4969329950608704,
-     "b": 1.0,
+     "r": 1.0,
+     "g": 0.9,
+     "b": 0.75,
      "a": 1
     },
     "CastShadows": false,
@@ -3046,9 +3046,9 @@
     "Intensity": 6800,
     "AttenuationRadius": 760,
     "LightColor": {
-     "r": 0.24228112246555486,
-     "g": 0.07227185068231748,
-     "b": 1.0,
+     "r": 1.0,
+     "g": 0.9,
+     "b": 0.75,
      "a": 1
     },
     "CastShadows": false,

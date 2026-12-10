@@ -462,7 +462,11 @@ Product owner's test of phase 1, and what changed:
   editor-only beam cone. Assumes the game's spot light shines along the actor's X (to check in game).
 - **Cones** (traffic cone, basic cone) `StandsOn`: on slopes and ramps up to 60° they stand along the surface normal, keeping their turn
   (`PlacedObject.StandOn`, bottom on the aimed point); steeper surfaces: upright as before.
-- `lamps_test`: switch box raised onto a 1 m block (the thunderstorm's rain flooded the floor and cut the power), spot light on a wall,
+- In game: the switch box only turned off the spot light (Quiet point/spot lights); the DrainSim lamps follow day and night.
+  Point and spot light templates had a purple / blue LightColor from the prototype scene: now warm white (1, 0.9, 0.75).
+- **Switch box** `WallMount`: on walls its back (mesh -Y side, pivot plane) goes against the wall, upright, centred on the aimed
+  point (`PlacedObject.MountOn`); on the ground it stands as before.
+- `lamps_test`: switch box on the wall (earlier: raised onto a 1 m block (the thunderstorm's rain flooded the floor and cut the power), spot light on a wall,
   both cones on a 15° ramp.
 
 ### Lamps, basic cone and plane, export tutorial, weather (2026-12-10)
