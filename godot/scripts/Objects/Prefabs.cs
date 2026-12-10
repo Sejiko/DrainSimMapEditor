@@ -117,7 +117,6 @@ public static class Prefabs
         G("bucket", "Bucket", "Machines & tools", PrefabShape.Cylinder, 30, 30, 35, Water),
         G("wrench", "Wrench", "Machines & tools", PrefabShape.Box, 50, 10, 5, Steel),
         G("rake", "Rake", "Machines & tools", PrefabShape.Box, 160, 40, 8, Wood),
-        G("utility_box", "Utility box", "Machines & tools", PrefabShape.Box, 80, 40, 120, new Color(0.45f, 0.52f, 0.45f)),
         // props
         G("cone", "Traffic cone", "Props", PrefabShape.Cone, 40, 40, 70, Orange),
         G("road_closed", "Road closed sign", "Props", PrefabShape.Box, 150, 40, 120, Red),
@@ -127,6 +126,7 @@ public static class Prefabs
         G("storage_pipe", "Storage pipe", "Props", PrefabShape.Pipe, 100, 100, 300, Steel),
         G("copper_pipe", "Copper pipe", "Props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
         // lights
+        G("utility_box", "Light switch box", "Lights", PrefabShape.Box, 80, 40, 120, Red, "the red power box: players throw its switch to turn all lights on or off"),
         G("lamp_post", "Lamp post", "Lights", PrefabShape.Lamp, 35, 60, 390, Dark, "the game's lamp post (town style, 3.9 m)"),
         G("drainsim_street_light", "Street light", "Lights", PrefabShape.Lamp, 36, 290, 640, Dark, "the game's street light, arm 2.7 m long (6.3 m)"),
         G("townsquare_light", "Town square lamp", "Lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up: mount it on a pole or wall"),

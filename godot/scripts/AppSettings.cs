@@ -32,6 +32,8 @@ public class AppSettings
     public bool Maximized;
     public float UiScale = 1f;
     public bool ShowExportTutorial = true;
+    /// <summary>Workshop id of the test slot (GamePaths.TestSlotItem unless set in settings.json as "test_slot").</summary>
+    public string TestSlot = GamePaths.TestSlotItem;
     /// <summary>Prefab ids on the hotbar (keys 1-9).</summary>
     public string[] Hotbar = System.Array.Empty<string>();
 
@@ -75,6 +77,7 @@ public class AppSettings
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
                 if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
+                if (d.ContainsKey("test_slot") && d["test_slot"].AsString() is { Length: > 0 } slot) s.TestSlot = slot;
             }
         }
         if (string.IsNullOrWhiteSpace(s.GameDir)) s.GameDir = GamePaths.Detect() ?? "";
@@ -101,6 +104,7 @@ public class AppSettings
             ["maximized"] = Maximized,
             ["ui_scale"] = UiScale,
             ["show_export_tutorial"] = ShowExportTutorial,
+            ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
         };
         using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);

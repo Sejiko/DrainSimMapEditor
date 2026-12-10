@@ -25,7 +25,7 @@ public partial class App : Node
     Control _screen;
     EditorScreen _editor;
 
-    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-barns", "--export-scene", "--zscale", "--weather" };
+    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-barns", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot" };
 
     public override void _Ready()
     {

@@ -446,6 +446,18 @@ Product owner's test of phase 1, and what changed:
   asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 30 cm; 10 and 20 cm were still too low: draining from a corner took much longer than from the middle and left an almost invisible film). Open question: the game may ignore the box height (its own example goal is 15 m tall and reaches 2 m below the ground); if 30 cm changes nothing, the lever is `TargetHeight`. In game at 30 cm (2026-12-10): OK, the goal clears just as the pump stalls; the dirt layer may make the last film a bit worse
   lifts the box's bottom above the ground.
 
+### In-game check, switch box, test slot (2026-12-10)
+- Checked in game (product owner): weather export works (the player's own game settings can override it); all lamps light up.
+- **Light switch box**: the "red box on/off" from workshop maps is `BP_UtilityBox` (blueprint: ToggleAllLights, TurnOnOffLights,
+  power switch). The existing `utility_box` prefab moved to Lights as "Light switch box" (red). In `lamps_test` to try.
+- Lamp blueprints: `TogglePower`, Sunrise/Sunset events; `BP_StreetLight` has an `Enum_Streetlight` variant (Default, Double,
+  TelephonePole), probably the property `Variant`; not exposed until a saved example shows the property names.
+- **Test slot** (product owner's choice: option 2, one shared empty workshop map): DrainSim's own level editor spawns no truck, so it
+  is no real test. Esc > "Test in game (test slot)" exports into `workshop/content/2963800/<GamePaths.TestSlotItem>` under the scene
+  name found in that folder (works like the Barns route; checked against Barns with `--test-slot 3846326208 --export-test-slot`).
+  `TestSlotItem` is empty until the product owner publishes the map (page text and steps: `docs/test-slot-workshop.md`); until then
+  the button explains this. Settings override: "test_slot" in settings.json. "Quick export" is now "Quick export to the level editor".
+
 ### Lamps, basic cone and plane, export tutorial, weather (2026-12-10)
 - **Lamps** (Tab > Lights): the game's own editor lamps `DrainSim/LevelEditor/EditorAssets/Lamps/BP_LampPost`, `BP_StreetLight` and
   `BP_StreetLight_Townsquare`; the old "Street light" is now "City street light" (Downtown_West prop). Sizes measured from their meshes

@@ -120,6 +120,7 @@ public partial class EditorScreen : Node3D
 
         if (App.Arg(args, "--shot") is string shot) TakeShotAndQuit(shot, App.Arg(args, "--size"));
         else if (args.Contains("--export-barns")) ExportBarns(quit: true);
+        else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
@@ -306,8 +307,11 @@ public partial class EditorScreen : Node3D
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
-        var quick = Btn("Quick export (test in game)", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
-        quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps.";
+        var play = Btn("Test in game (test slot)", () => { ToggleEscMenu(false); ExportTestSlot(quit: false); });
+        play.TooltipText = "Play this level in DrainSim with the truck and all tools, through the shared test slot map.";
+        box.AddChild(play);
+        var quick = Btn("Quick export to the level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
+        quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps (no truck when played there).";
         box.AddChild(quick);
         if (Settings.GameValid && System.IO.Directory.Exists(Settings.Game.BarnsDir))
             box.AddChild(Btn("Export to Barns test map (dev)", () => { ToggleEscMenu(false); ExportBarns(quit: false); }, "FlatButton"));
@@ -538,6 +542,44 @@ public partial class EditorScreen : Node3D
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
                 () => _ = Export(dir, name, hint, quit, markExported: true, done));
         else _ = Export(dir, name, hint, quit, markExported: true, done);
+    }
+
+    /// <summary>Overwrite the local copy of the shared test slot workshop map with this level (see GamePaths.TestSlotItem).</summary>
+    void ExportTestSlot(bool quit)
+    {
+        if (!Settings.GameValid) { Fail("Set the DrainSim folder in Settings first.", quit); return; }
+        string id = App.Arg(_args, "--test-slot") ?? Settings.TestSlot;   // --test-slot: try another item (dev)
+        string dir = string.IsNullOrEmpty(id) ? null : Settings.Game.WorkshopItemDir(id);
+        string scene = dir == null ? null : GamePaths.SceneNameIn(dir);
+        if (scene == null)
+        {
+            if (quit) { Fail(id == "" ? "No test slot set up yet." : $"Test slot not subscribed: {dir}", quit); return; }
+            ShowTestSlotHelp(id);
+            return;
+        }
+        _ = Export(dir, scene, "In DrainSim: mission board > Workshop > the test slot map. Steam may restore the empty map when it updates; just test again.",
+                   quit, markExported: false);
+    }
+
+    void ShowTestSlotHelp(string id)
+    {
+        var d = new AcceptDialog { Title = "Test in game", DialogAutowrap = true, MinSize = new Vector2I(560, 0), OkButtonText = "Close" };
+        d.DialogText = id == ""
+            ? "The test slot is not available yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
+              "The test slot is an empty Workshop map: subscribe to it once, and this editor puts your level into it, so you can play it " +
+              "with the truck and every tool. Until it is published, use Quick export and check the level in DrainSim's level editor."
+            : "Subscribe to the test slot map on the Steam Workshop once (it is an empty map made for this editor), start DrainSim so it " +
+              "downloads, then press Test in game again.\n\nThe editor only replaces your local copy of that map; nothing is uploaded.";
+        if (id != "")
+        {
+            string url = $"https://steamcommunity.com/sharedfiles/filedetails/?id={id}";
+            d.AddButton("Open the Workshop page", true, "open");
+            d.CustomAction += a => { if (a == "open") OS.ShellOpen(url); };
+        }
+        d.Confirmed += () => d.QueueFree();
+        d.Canceled += () => d.QueueFree();
+        _ui.AddChild(d);
+        d.PopupCentered();
     }
 
     void ExportBarns(bool quit)
