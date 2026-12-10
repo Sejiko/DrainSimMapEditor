@@ -443,7 +443,7 @@ Product owner's test of phase 1, and what changed:
 - Finish level checks: no goal (warning), goal without water (error, the game would hang), goal already met (error).
 - Test level `water_test` (product owner's projects folder; also in SaveScenes and the Barns slot): 6 x 6 m pool, 60 cm, dirt walls,
   goal to 5 cm, pump, generator, spawns. Tried in game (2026-12-10): water stands in the pool, the goal works. The product owner
-  asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 10 cm)
+  asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 20 cm; 10 cm was still a bit low, raised again the same day)
   lifts the box's bottom above the ground.
 
 ### Voxel dirt in play mode (solved 2026-12-09)
