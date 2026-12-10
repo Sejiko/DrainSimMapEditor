@@ -203,6 +203,18 @@ public partial class ObjectLayer : Node3D
                     Part(new BoxMesh { Size = new Vector3(0.3f, Mathf.Min(0.45f, size.Y * 0.2f), 0.3f) }, new Vector3(pivot.X, top - Mathf.Min(0.45f, size.Y * 0.2f) / 2 - 0.05f, pivot.Z), glass);
                 break;
             }
+            case PrefabShape.Spot:   // a lamp housing on the surface (local x = out of it) and its beam (editor only)
+            {
+                Part(new BoxMesh { Size = size }, c0, dark);
+                Part(Cyl(size.Y * 0.4f, 0.02f), new Vector3(size.X / 2 + 0.011f, c0.Y, 0) + c0 with { Y = 0 }, Mat(new Color(1f, 0.95f, 0.7f)), new Vector3(0, 0, 90));
+                var beam = new StandardMaterial3D
+                {
+                    AlbedoColor = new Color(1f, 0.93f, 0.6f, 0.18f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                };
+                Part(Cyl(0.6f, 1.6f, 0.08f), new Vector3(size.X / 2 + 0.8f, c0.Y, 0) + c0 with { Y = 0 }, beam, new Vector3(0, 0, 90), editorOnly: true);
+                break;
+            }
             case PrefabShape.Plate:  // a square that lies on the surface (local x = out of the surface), with an arrow showing the spray
             {
                 Part(new BoxMesh { Size = size }, c0);

@@ -4,7 +4,7 @@ using Godot;
 namespace DrainSimMapEditor.Objects;
 
 public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn, Goal, WaterFill }
-public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
+public enum PrefabShape { Spot, Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
 public record GameMaterial(string Id, string Name, string Path, Color Color);
@@ -26,6 +26,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool Measured { get; init; }
     /// <summary>Sticks to any surface (wall, pipe, ground): the pivot sits on the aimed point and the object's X points away from it.</summary>
     public bool Sticks { get; init; }
+    /// <summary>Stands on slopes and ramps (up to 60°): the bottom sits on the aimed point and the object's up follows the surface.</summary>
+    public bool StandsOn { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
@@ -80,7 +82,7 @@ public static class Prefabs
         new("pillar", "Pillar", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
         new("pipe", "Pipe section", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
         new("ball", "Ball", "Building", PrefabKind.Mesh, PrefabShape.Sphere, new Vector3(100, 100, 100), "white", Hint: "1 m"),
-        new("basic_cone", "Cone", "Building", PrefabKind.Mesh, PrefabShape.Cone, new Vector3(100, 100, 100), "white", Hint: "1 m, the editor's basic cone"),
+        new("basic_cone", "Cone", "Building", PrefabKind.Mesh, PrefabShape.Cone, new Vector3(100, 100, 100), "white", Hint: "1 m, the editor's basic cone; stands on slopes") { StandsOn = true },
         new("plane", "Flat plane", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 1), "white",
             Hint: "a paper-thin square, seen from above only; scale it into a sheet")
             { MeshOverride = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Plane.SM_Plane'" },
@@ -118,7 +120,7 @@ public static class Prefabs
         G("wrench", "Wrench", "Machines & tools", PrefabShape.Box, 50, 10, 5, Steel),
         G("rake", "Rake", "Machines & tools", PrefabShape.Box, 160, 40, 8, Wood),
         // props
-        G("cone", "Traffic cone", "Props", PrefabShape.Cone, 40, 40, 70, Orange),
+        G("cone", "Traffic cone", "Props", PrefabShape.Cone, 40, 40, 70, Orange, "stands upright on slopes and ramps") with { StandsOn = true },
         G("road_closed", "Road closed sign", "Props", PrefabShape.Box, 150, 40, 120, Red),
         G("construction_light", "Construction light", "Props", PrefabShape.Lamp, 100, 100, 300, Yellow),
         G("pallets", "Pallet stack", "Props", PrefabShape.Box, 120, 100, 60, Wood),
@@ -132,7 +134,7 @@ public static class Prefabs
         G("townsquare_light", "Town square lamp", "Lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up: mount it on a pole or wall"),
         G("street_light", "City street light", "Lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
         G("point_light", "Point light", "Lights", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions", lift: 200),
-        G("spot_light", "Spot light", "Lights", PrefabShape.Cone, 30, 30, 40, Light, "shines one way", lift: 200),
+        G("spot_light", "Spot light", "Lights", PrefabShape.Spot, 30, 25, 25, Light, "shines one way (the arrow); sticks to walls, ceilings and the ground") with { Sticks = true },
         // nature
         G("beech_tree", "Beech tree", "Nature", PrefabShape.Tree, 600, 600, 1200, Green),
         G("fir_large", "Fir, large", "Nature", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f)),

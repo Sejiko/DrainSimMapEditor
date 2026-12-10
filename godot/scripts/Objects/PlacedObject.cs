@@ -87,7 +87,7 @@ public class PlacedObject
     {
         var p = Prefab;
         if (p == null) return 0;
-        if (p.Sticks) return 0;
+        if (p.Sticks || p.StandsOn) return 0;
         if (p.Hangs && !p.Measured) return p.Lift;
         if (p.IsDirt) return 0;
         // lowest point of the turned box = centre offset (turned) minus the turned half height; lift the pivot by that much
@@ -97,6 +97,26 @@ public class PlacedObject
         float half = 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
         return half - centreZ;
     }
+
+    /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>
+    public void StandOn(Vector3 normal)
+    {
+        var az = normal.Normalized();
+        float y = Mathf.DegToRad(Yaw);
+        var ax = new Vector3(Mathf.Cos(y), Mathf.Sin(y), 0);
+        ax -= az * ax.Dot(az);   // keep the turn: the old forward, laid onto the surface
+        if (ax.Length() < 1e-3f) ax = new Vector3(1, 0, 0) - az * az.X;
+        ax = ax.Normalized();
+        var ay = az.Cross(ax);
+        float cp;
+        Pitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(ax.Z, -1, 1)));
+        Yaw = Mathf.RadToDeg(Mathf.Atan2(ax.Y, ax.X));
+        cp = Mathf.Cos(Mathf.DegToRad(Pitch));
+        Roll = cp < 1e-4f ? 0 : Mathf.RadToDeg(Mathf.Atan2(-ay.Z, az.Z));
+    }
+
+    /// <summary>Lift (uu) from the surface to the pivot along the object's up: the bottom of the box sits on the surface.</summary>
+    public float BottomLiftUu() => Size.Z / 2 - ScaledOffset.Z;
 
     /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>
     public void FaceAlong(Vector3 normal)

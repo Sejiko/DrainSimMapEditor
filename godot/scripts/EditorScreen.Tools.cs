@@ -489,6 +489,13 @@ public partial class EditorScreen
             _objects.ShowGhost(_ghost, true);
             return;
         }
+        if (_ghost.Prefab?.StandsOn == true && SurfaceHitAt(at) is var (gp, gn) && gn.Z > 0.5f)   // slopes up to 60°; walls: upright as usual
+        {   // stand on the aimed surface, upright along its normal
+            _ghost.StandOn(gn);
+            _ghost.Position = gp + _ghost.UnrealAxes().Z * _ghost.BottomLiftUu();
+            _objects.ShowGhost(_ghost, true);
+            return;
+        }
         var pos = Snapped(hit);
         pos.Z += _ghost.HalfHeightUu();
         _ghost.Position = pos;
@@ -550,6 +557,14 @@ public partial class EditorScreen
         {
             target = Snapped(hit, _objects.BodiesOf(_objects.Selected));
             target.Z += _movePrimary.HalfHeightUu();
+        }
+        if (_movePrimary.Prefab?.StandsOn == true && _moveStart.Count == 1 && !az
+            && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (sp2, sn2) && sn2.Z > 0.5f)
+        {   // slides over surfaces, standing upright on them
+            _movePrimary.StandOn(sn2);
+            _movePrimary.Position = sp2 + _movePrimary.UnrealAxes().Z * _movePrimary.BottomLiftUu();
+            _objects.UpdateTransform(_movePrimary);
+            return;
         }
         if (_movePrimary.Prefab?.Sticks == true && _moveStart.Count == 1 && !az
             && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (mp, mn))

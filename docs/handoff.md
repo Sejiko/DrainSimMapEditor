@@ -457,6 +457,13 @@ Product owner's test of phase 1, and what changed:
   name found in that folder (works like the Barns route; checked against Barns with `--test-slot 3846326208 --export-test-slot`).
   `TestSlotItem` is empty until the product owner publishes the map (page text and steps: `docs/test-slot-workshop.md`); until then
   the button explains this. Settings override: "test_slot" in settings.json. "Quick export" is now "Quick export to the level editor".
+  The product owner wants the test slot done last (after the build tools).
+- **Spot light** sticks like the leak (`Sticks`): on walls, ceilings, ground; X = beam direction, drawn as a housing with an
+  editor-only beam cone. Assumes the game's spot light shines along the actor's X (to check in game).
+- **Cones** (traffic cone, basic cone) `StandsOn`: on slopes and ramps up to 60° they stand along the surface normal, keeping their turn
+  (`PlacedObject.StandOn`, bottom on the aimed point); steeper surfaces: upright as before.
+- `lamps_test`: switch box raised onto a 1 m block (the thunderstorm's rain flooded the floor and cut the power), spot light on a wall,
+  both cones on a 15° ramp.
 
 ### Lamps, basic cone and plane, export tutorial, weather (2026-12-10)
 - **Lamps** (Tab > Lights): the game's own editor lamps `DrainSim/LevelEditor/EditorAssets/Lamps/BP_LampPost`, `BP_StreetLight` and

@@ -93,6 +93,11 @@ public partial class PrefabIcon : Control
                 Cone(m, u * 0.75f, u * 1.7f, c);
                 ci.DrawRect(new Rect2(m.X - u * 0.9f, m.Y + u * 0.85f, u * 1.8f, u * 0.15f), dark);
                 break;
+            case PrefabShape.Spot:
+                ci.DrawColoredPolygon(new[] { m + new Vector2(-u * 0.3f, -u * 0.3f), m + new Vector2(u * 1.1f, -u * 0.9f), m + new Vector2(u * 1.1f, u * 0.9f), m + new Vector2(-u * 0.3f, u * 0.3f) }, c with { A = 0.35f });
+                ci.DrawRect(new Rect2(m.X - u * 0.9f, m.Y - u * 0.4f, u * 0.65f, u * 0.8f), dark);
+                ci.DrawRect(new Rect2(m.X - u * 0.3f, m.Y - u * 0.3f, u * 0.12f, u * 0.6f), c);
+                break;
             case PrefabShape.Tree:
                 ci.DrawRect(new Rect2(m.X - u * 0.12f, m.Y, u * 0.24f, u * 0.95f), new Color(0.40f, 0.30f, 0.20f));
                 Ball(m - new Vector2(0, u * 0.35f), u * 0.85f, c);
