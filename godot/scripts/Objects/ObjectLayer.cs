@@ -198,6 +198,7 @@ public partial class ObjectLayer : Node3D
             }
             case PrefabShape.Zone:   // invisible in game: a see-through box with solid edges
             {
+                if (o.Settings != null && o.Settings.TryGetValue("Raise", out var raise)) c0 += new Vector3(0, (float)(raise / 100), 0);   // goal box lifted
                 var zm = new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = ghost ? 0.15f : 0.22f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,

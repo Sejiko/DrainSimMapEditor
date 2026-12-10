@@ -263,7 +263,8 @@ public class SceneExporter
     {
         double hx = g.Size.X / 2, hy = g.Size.Y / 2, hz = g.Size.Z / 2;
         var (ax, ay, az) = g.UnrealAxes();
-        var c = g.Position + az * (float)hz;
+        double raise = g.Settings != null && g.Settings.TryGetValue("Raise", out var r) ? r : 10;   // product owner 2026-12-10: sit a bit higher
+        var c = g.Position + az * (float)(hz + raise);
         m["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = $"Editor_Goal_{number}" };
         var q = g.UnrealQuat();
         m["Transform"] = new JsonObject

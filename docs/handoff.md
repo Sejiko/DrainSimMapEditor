@@ -442,7 +442,9 @@ Product owner's test of phase 1, and what changed:
   it, TargetHeight from its setting (cm, default 5), Location "Goal N". With at least one goal the hidden never-met pit is dropped.
 - Finish level checks: no goal (warning), goal without water (error, the game would hang), goal already met (error).
 - Test level `water_test` (product owner's projects folder; also in SaveScenes and the Barns slot): 6 x 6 m pool, 60 cm, dirt walls,
-  goal to 5 cm, pump, generator, spawns. Not yet tried in game.
+  goal to 5 cm, pump, generator, spawns. Tried in game (2026-12-10): water stands in the pool, the goal works. The product owner
+  asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 10 cm)
+  lifts the box's bottom above the ground.
 
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
