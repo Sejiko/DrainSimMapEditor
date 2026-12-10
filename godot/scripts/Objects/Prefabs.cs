@@ -91,7 +91,7 @@ public static class Prefabs
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "sweep a rectangle: it fills up to the water level; scroll sets the depth", Color: Water),
         new("goal_area", "Goal area", "Water", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
             Hint: "the level's goal: drain the water in this box down to the target depth", Color: new Color(0.3f, 0.95f, 0.5f))
-            { Settings = new() { ["TargetHeight"] = 5, ["Raise"] = 20 } },
+            { Settings = new() { ["TargetHeight"] = 5, ["Raise"] = 30 } },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
         // water helpers from the game's editor (asset_dump, 2026-12-10); invisible in game, drawn as outlined boxes here
         G("flood_zone", "Flood zone", "Water", PrefabShape.Zone, 400, 400, 100, new Color(0.25f, 0.55f, 1f), "marks an area that floods (size it with scale)"),
