@@ -77,9 +77,9 @@ public partial class BrowserScreen : Control
         var tex = LoadImage(p.CardImagePath) ?? LoadImage(BaseWorlds.PreviewPath(p.BaseWorld));
         box.AddChild(Picture(tex, new Vector2(300, 169)));
         var title = Lbl(p.Title);
-        title.AddThemeFontSizeOverride("font_size", 18);
+        title.AddThemeFontSizeOverride("font_size", 20);
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.CustomMinimumSize = new Vector2(240, 0);
+        title.CustomMinimumSize = new Vector2(170, 0);
         var row = HBox(4);
         row.AddChild(title);
         row.AddChild(Spacer());
@@ -92,6 +92,12 @@ public partial class BrowserScreen : Control
         pop.AddSeparator();
         pop.AddItem("Delete", 4);
         pop.IdPressed += id => OnMenu(p, (int)id);
+        var del = Btn("Delete", () => OnMenu(p, 4), "FlatButton");
+        del.TooltipText = "Move this level to the trash (asks first)";
+        del.AddThemeColorOverride("font_color", UiTheme.Error);
+        del.AddThemeColorOverride("font_hover_color", UiTheme.Error.Lightened(0.3f));
+        del.FocusMode = FocusModeEnum.None;
+        row.AddChild(del);
         row.AddChild(menu);
         box.AddChild(row);
         box.AddChild(Line($"{BaseWorlds.Get(p.BaseWorld).Name}   ·   edited {LevelProject.Ago(p.Modified)}"));

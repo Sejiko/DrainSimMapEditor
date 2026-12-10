@@ -12,11 +12,10 @@ namespace DrainSimMapEditor;
 public class GamePaths
 {
     public const string AppId = "2963800";
-    /// <summary>Test slot: the subscribed workshop map "Barns" (dev test route, see docs/handoff.md).</summary>
-    public const string BarnsItem = "3846326208", BarnsName = "barns";
     /// <summary>The shared "test slot" workshop item (an empty map the product owner publishes; players subscribe once and the
-    /// editor overwrites its local copy to play a level with the truck and tools). Empty until it is published.</summary>
-    public const string TestSlotItem = "";
+    /// editor overwrites its local copy to play a level with the truck and tools). Published 2026-12-10 (private for now),
+    /// scene "DrainSimMapEditor Test Slot".</summary>
+    public const string TestSlotItem = "3853867804";
 
     public string GameDir { get; }
     public GamePaths(string gameDir) => GameDir = Path.GetFullPath(gameDir);
@@ -48,7 +47,6 @@ public class GamePaths
         catch { return null; }
     }
 
-    public string BarnsDir => WorkshopItemDir(BarnsItem);
     public string WorkshopItemDir(string item) => Path.Combine(SteamApps, "workshop", "content", AppId, item);
 
     /// <summary>The scene name inside a downloaded workshop item (its .json file), or null.</summary>

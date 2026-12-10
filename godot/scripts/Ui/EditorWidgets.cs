@@ -16,12 +16,15 @@ public partial class PrefabIcon : Control
     public override void _Draw() => Draw(this, new Rect2(Vector2.Zero, Size), Prefab);
 
     /// <summary>Draw a prefab picture into a rectangle of any control.</summary>
+    /// <summary>Material for new building pieces (prefab menu / paint tool): building-piece icons show its colour.</summary>
+    public static string PlaceMaterial;
+
     public static void Draw(CanvasItem ci, Rect2 r, Prefab p)
     {
         var bg = UiTheme.Box(new Color("#16364A"), UiTheme.Border, 7);
         ci.DrawStyleBox(bg, r);
         if (p == null) return;
-        var c = Prefabs.ColorOf(p);
+        var c = p.Kind == PrefabKind.Mesh && PlaceMaterial != null ? Prefabs.Material(PlaceMaterial).Color : Prefabs.ColorOf(p);
         var light = c.Lightened(0.25f);
         var dark = c.Darkened(0.35f);
         var line = new Color(0, 0, 0, 0.35f);
@@ -202,16 +205,27 @@ public partial class ToolWheel : Control
             DrawArc(p, Slot, 0, Mathf.Tau, 48, hot ? UiTheme.Hover : on ? UiTheme.Ok : UiTheme.Border, on ? 3 : 2, true);
             var ink = hot ? UiTheme.Background : UiTheme.Text;
             ToolGlyph(this, name, p - new Vector2(0, 10), 15, ink);
-            var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 14);
-            DrawString(font, p + new Vector2(-sz.X / 2, 28), name, HorizontalAlignment.Left, -1, 14, ink);
+            var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 16);
+            DrawString(font, p + new Vector2(-sz.X / 2, 28), name, HorizontalAlignment.Left, -1, 16, ink);
         }
         string mid = Hovered >= 0 ? Items[Hovered].Hint : "Move the mouse towards a tool,\nthen let go of Q / G";
         var lines = mid.Split('\n');
         for (int l = 0; l < lines.Length; l++)
         {
-            var ms = font.GetStringSize(lines[l], HorizontalAlignment.Left, -1, 15);
-            DrawString(font, c + new Vector2(-ms.X / 2, 5 + (l - (lines.Length - 1) / 2f) * 20), lines[l], HorizontalAlignment.Left, -1, 15, UiTheme.Muted);
+            var ms = font.GetStringSize(lines[l], HorizontalAlignment.Left, -1, 17);
+            DrawString(font, c + new Vector2(-ms.X / 2, 5 + (l - (lines.Length - 1) / 2f) * 20), lines[l], HorizontalAlignment.Left, -1, 17, UiTheme.Muted);
         }
+    }
+
+    static Vector2[] Drop(Vector2 c, float s)
+    {
+        var pts = new List<Vector2> { c + new Vector2(0, -1f) * s };
+        for (int i = 0; i <= 16; i++)
+        {
+            float a = Mathf.Pi * (-0.15f + 1.3f * i / 16f);   // the round bottom
+            pts.Add(c + new Vector2(Mathf.Cos(a) * 0.62f, 0.28f + Mathf.Sin(a) * 0.62f) * s);
+        }
+        return pts.ToArray();
     }
 
     /// <summary>Line-drawn tool symbols.</summary>
@@ -256,6 +270,57 @@ public partial class ToolWheel : Control
             case "Snap":
                 for (int i = -1; i <= 1; i++) { L(new Vector2(i * 0.6f, -0.9f), new Vector2(i * 0.6f, 0.9f)); L(new Vector2(-0.9f, i * 0.6f), new Vector2(0.9f, i * 0.6f)); }
                 break;
+            case "Water":
+                ci.DrawColoredPolygon(Drop(c, s), ink);
+                break;
+            case "Paint":   // a paint roller
+                ci.DrawRect(new Rect2(c + new Vector2(-0.9f, -0.9f) * s, new Vector2(1.5f, 0.6f) * s), ink);
+                L(new Vector2(0.6f, -0.6f), new Vector2(0.9f, -0.6f)); L(new Vector2(0.9f, -0.6f), new Vector2(0.9f, -0.05f));
+                L(new Vector2(0.9f, -0.05f), new Vector2(-0.1f, -0.05f)); L(new Vector2(-0.1f, -0.05f), new Vector2(-0.1f, 0.9f));
+                break;
+        }
+    }
+}
+
+/// <summary>The current tool in the top panel: its symbol, or the prefab in hand while placing.</summary>
+public partial class ToolIcon : Control
+{
+    string _tool;
+    Prefab _prefab;
+    public ToolIcon() { MouseFilter = MouseFilterEnum.Ignore; }
+    public void Set(string tool, Prefab prefab) { _tool = tool; _prefab = prefab; QueueRedraw(); }
+
+    public override void _Draw()
+    {
+        var r = new Rect2(Vector2.Zero, Size);
+        if (_prefab != null) { PrefabIcon.Draw(this, r, _prefab); return; }
+        DrawStyleBox(UiTheme.Box(UiTheme.Accent, UiTheme.Accent, 8), r);
+        if (_tool != null) ToolWheel.ToolGlyph(this, _tool, r.GetCenter(), Size.X * 0.3f, UiTheme.Background);
+    }
+}
+
+/// <summary>Flying (wings) or walking (a boot) badge in the top panel.</summary>
+public partial class ModeIcon : Control
+{
+    public bool Walking;
+    public ModeIcon() { MouseFilter = MouseFilterEnum.Ignore; }
+
+    public override void _Draw()
+    {
+        var r = new Rect2(Vector2.Zero, Size);
+        var c = r.GetCenter();
+        float u = Size.X / 2;
+        DrawCircle(c, u, Walking ? UiTheme.Ok : UiTheme.Accent);
+        var ink = UiTheme.Background;
+        if (Walking)
+        {   // a boot: shaft and sole
+            DrawRect(new Rect2(c + new Vector2(-0.35f, -0.6f) * u, new Vector2(0.45f, 0.85f) * u), ink);
+            DrawRect(new Rect2(c + new Vector2(-0.35f, 0.15f) * u, new Vector2(0.95f, 0.38f) * u), ink);
+        }
+        else
+        {   // a paper plane
+            DrawColoredPolygon(new[] { c + new Vector2(-0.7f, 0.05f) * u, c + new Vector2(0.7f, -0.55f) * u, c + new Vector2(-0.1f, 0.15f) * u }, ink);
+            DrawColoredPolygon(new[] { c + new Vector2(-0.1f, 0.15f) * u, c + new Vector2(0.7f, -0.55f) * u, c + new Vector2(0.1f, 0.65f) * u }, ink.Lightened(0.25f));
         }
     }
 }
@@ -290,7 +355,7 @@ public partial class HotbarSlot : Control
     public int Number;
     public Prefab Prefab;
     public bool Active;
-    public HotbarSlot() { CustomMinimumSize = new Vector2(68, 78); MouseFilter = MouseFilterEnum.Ignore; }
+    public HotbarSlot() { CustomMinimumSize = new Vector2(76, 88); MouseFilter = MouseFilterEnum.Ignore; }
 
     public override void _Draw()
     {
@@ -298,18 +363,21 @@ public partial class HotbarSlot : Control
         DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.85f }, Active ? UiTheme.Accent : UiTheme.Border, 9, Active ? 3 : 1), r);
         PrefabIcon.Draw(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab);
         var font = ThemeDB.FallbackFont;
-        DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 12, Active ? UiTheme.Hover : UiTheme.Muted);
+        DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 14, Active ? UiTheme.Hover : UiTheme.Muted);
         string name = Prefab == null ? "" : Prefab.Name.Split(' ', ',')[0];
-        var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 11);
-        DrawString(font, new Vector2((Size.X - sz.X) / 2, Size.Y - 7), name, HorizontalAlignment.Left, -1, 11, Active ? UiTheme.Text : UiTheme.Muted);
+        var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 13);
+        DrawString(font, new Vector2((Size.X - sz.X) / 2, Size.Y - 7), name, HorizontalAlignment.Left, -1, 13, Active ? UiTheme.Text : UiTheme.Muted);
     }
 }
 
-/// <summary>Tab menu: groups on the left, the group's prefabs on the right, search on top. Click picks; pointing at an
-/// item and pressing 1-9 puts it on the hotbar.</summary>
+/// <summary>Tab menu (feedback round 1: bigger, a grid of tiles): groups on the left, the group's prefabs as tiles on the
+/// right, search and material on top, the hovered prefab's description at the bottom. Click picks; pointing at a tile and
+/// pressing 1-9 puts it on the hotbar.</summary>
 public partial class PrefabMenu : Control
 {
     public Action<Prefab> Picked;
+    /// <summary>A click outside the panel: close the menu.</summary>
+    public Action CloseRequested;
     public Action<int, Prefab> Assigned;
     public Action<string> MaterialChosen;
     /// <summary>The Advanced switch changed (the editor saves it in the settings).</summary>
@@ -318,54 +386,58 @@ public partial class PrefabMenu : Control
     public Prefab HoveredPrefab;
     readonly LineEdit _search;
     readonly VBoxContainer _groups;
-    readonly HFlowContainer _items;
-    readonly Label _groupTitle;
+    readonly GridContainer _items;
+    readonly ScrollContainer _scroll;
+    readonly Label _groupTitle, _detailName, _detailHint;
+    readonly PrefabIcon _detailIcon;
+    readonly OptionButton _material;
     string _group = Prefabs.Groups[0];
+    const float Tile = 150;
 
     public PrefabMenu()
     {
         Fill(this);
         Visible = false;
         Theme = UiTheme.Shared;
-        AddChild(Fill(new ColorRect { Color = UiTheme.Background with { A = 0.55f } }));
-        var center = Fill(new CenterContainer());
-        AddChild(center);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(940, 580) };
-        center.AddChild(panel);
-        var col = VBox(10);
+        var shade = Fill(new ColorRect { Color = UiTheme.Background with { A = 0.55f }, MouseFilter = MouseFilterEnum.Stop });
+        shade.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true }) CloseRequested?.Invoke(); };   // click outside closes
+        AddChild(shade);
+        var panel = new PanelContainer { AnchorLeft = 0.07f, AnchorRight = 0.93f, AnchorTop = 0.06f, AnchorBottom = 0.94f };
+        AddChild(panel);
+        var col = VBox(12);
         panel.AddChild(col);
         var head = HBox(12);
         head.AddChild(Lbl("Prefabs", "HeaderMedium"));
         head.AddChild(Spacer());
-        _search = new LineEdit { PlaceholderText = "Search all prefabs...", CustomMinimumSize = new Vector2(280, 0) };
+        _search = new LineEdit { PlaceholderText = "Search all prefabs...", CustomMinimumSize = new Vector2(340, 0) };
         _search.TextChanged += _ => Build();
         head.AddChild(_search);
-        // material for new building pieces (top right corner)
-        var mat = new OptionButton { TooltipText = "Material for new building pieces", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(170, 0) };
-        mat.AddItem("Material: default", 0);
+        // material for new building pieces (the paint tool uses the same one)
+        _material = new OptionButton { TooltipText = "Material for new building pieces (the Paint tool uses it too)", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 0) };
+        _material.AddItem("Material: default", 0);
         for (int i = 0; i < Prefabs.Materials.Length; i++)
         {
             var m = Prefabs.Materials[i];
-            var img = Image.CreateEmpty(16, 16, false, Image.Format.Rgb8);
+            var img = Image.CreateEmpty(18, 18, false, Image.Format.Rgb8);
             img.Fill(m.Color);
-            mat.AddIconItem(ImageTexture.CreateFromImage(img), m.Name, i + 1);
+            _material.AddIconItem(ImageTexture.CreateFromImage(img), m.Name, i + 1);
         }
-        mat.ItemSelected += i => MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id);
-        head.AddChild(mat);
+        _material.ItemSelected += i => { MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id); Build(); };
+        head.AddChild(_material);
         col.AddChild(head);
         _advanced = new CheckButton { Text = "Advanced", FocusMode = FocusModeEnum.None,
                                       TooltipText = "Show more groups: extra building shapes, stronger pumps, vehicles and buildings, more props and lights" };
         _advanced.Toggled += on => { if (!on && Array.IndexOf(Prefabs.Groups, _group) < 0) _group = Prefabs.Groups[0]; Build(); AdvancedChanged?.Invoke(on); };
 
-        var body = HBox(14);
+        var body = HBox(16);
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
         col.AddChild(body);
         var left = VBox(8);
-        left.CustomMinimumSize = new Vector2(210, 0);
+        left.CustomMinimumSize = new Vector2(250, 0);
         body.AddChild(left);
         _groups = VBox(4);
         left.AddChild(_groups);
-        left.AddChild(Spacer());
+        left.AddChild(Spacer(false));
         left.AddChild(_advanced);
         body.AddChild(new VSeparator());
         var right = VBox(8);
@@ -373,14 +445,40 @@ public partial class PrefabMenu : Control
         body.AddChild(right);
         _groupTitle = Lbl("", "HeaderSmall");
         right.AddChild(_groupTitle);
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        right.AddChild(scroll);
-        _items = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _items.AddThemeConstantOverride("h_separation", 10);
-        _items.AddThemeConstantOverride("v_separation", 10);
-        scroll.AddChild(_items);
+        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        right.AddChild(_scroll);
+        _items = new GridContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Columns = 4 };
+        _items.AddThemeConstantOverride("h_separation", 12);
+        _items.AddThemeConstantOverride("v_separation", 12);
+        _scroll.AddChild(_items);
+        _scroll.Resized += FitColumns;
+
+        // the hovered prefab, described at the bottom
+        var detail = new PanelContainer { ThemeTypeVariation = "Card", CustomMinimumSize = new Vector2(0, 96) };
+        var drow = HBox(14);
+        detail.AddChild(drow);
+        _detailIcon = new PrefabIcon(null, 72);
+        drow.AddChild(_detailIcon);
+        var dtext = VBox(4);
+        dtext.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _detailName = Lbl("", "HeaderSmall");
+        _detailHint = Lbl("", "Muted", wrap: true);
+        dtext.AddChild(_detailName);
+        dtext.AddChild(_detailHint);
+        drow.AddChild(dtext);
+        col.AddChild(detail);
         col.AddChild(Lbl("Click to take it in hand.   Point at one and press 1-9 to put it on the hotbar.   Tab or Esc closes.", "Muted"));
         Build();
+        ShowDetail(null);
+    }
+
+    void FitColumns() => _items.Columns = Math.Max(2, (int)((_scroll.Size.X - 16) / (Tile + 12)));
+
+    void ShowDetail(Prefab p)
+    {
+        _detailIcon.Prefab = p; _detailIcon.QueueRedraw();
+        _detailName.Text = p?.Name ?? "Point at a prefab";
+        _detailHint.Text = p == null ? "Its description appears here." : (p.Hint.Length > 0 ? p.Hint : p.Group) + (p.Kind == PrefabKind.Mesh ? "   ·   Building piece: takes the chosen material." : "");
     }
 
     public void Open() { Visible = true; _search.Text = ""; Build(); _search.CallDeferred(Control.MethodName.GrabFocus); }
@@ -391,6 +489,8 @@ public partial class PrefabMenu : Control
         if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) { _group = g; _search.Text = ""; Build(); }
     }
     public bool Advanced { get => _advanced.ButtonPressed; set => _advanced.SetPressedNoSignal(value); }
+    /// <summary>Show a material chosen elsewhere (the paint tool).</summary>
+    public void SetMaterial(string id) => _material.Select(id == null ? 0 : Array.FindIndex(Prefabs.Materials, m => m.Id == id) + 1);
     public void Close() { Visible = false; HoveredPrefab = null; _search.ReleaseFocus(); }
 
     void Build()
@@ -404,7 +504,7 @@ public partial class PrefabMenu : Control
         {
             if (g == Prefabs.AdvancedGroups[0])
             {
-                var sep = Lbl("ADVANCED", "Muted"); sep.AddThemeFontSizeOverride("font_size", 11);
+                var sep = Lbl("ADVANCED", "Muted"); sep.AddThemeFontSizeOverride("font_size", 13);
                 _groups.AddChild(sep);
             }
             int count = Prefabs.Menu(adv).Count(p => p.Group == g);
@@ -417,24 +517,22 @@ public partial class PrefabMenu : Control
             : Prefabs.Menu(adv).Where(p => p.Group == _group).ToList();
         _groupTitle.Text = q.Length > 0 ? $"SEARCH: {items.Count} FOUND" : _group.ToUpperInvariant();
         foreach (var p in items) _items.AddChild(Item(p));
+        FitColumns();
     }
 
     Control Item(Prefab p)
     {
-        var card = new PanelContainer { ThemeTypeVariation = "Card", CustomMinimumSize = new Vector2(330, 0), MouseFilter = MouseFilterEnum.Stop };
-        var row = HBox(12);
-        card.AddChild(row);
-        row.AddChild(new PrefabIcon(p, 64));
-        var text = VBox(2);
-        text.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        text.AddChild(Lbl(p.Name));
-        var hint = Lbl(p.Hint.Length > 0 ? p.Hint : p.Group, "Muted");
-        hint.AddThemeFontSizeOverride("font_size", 12);
-        hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        hint.CustomMinimumSize = new Vector2(230, 0);
-        text.AddChild(hint);
-        row.AddChild(text);
-        card.MouseEntered += () => { card.ThemeTypeVariation = "CardHover"; HoveredPrefab = p; };
+        var card = new PanelContainer { ThemeTypeVariation = "Card", CustomMinimumSize = new Vector2(Tile, 0), MouseFilter = MouseFilterEnum.Stop };
+        var box = VBox(6);
+        card.AddChild(box);
+        var icon = new PrefabIcon(p, Tile - 30) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        box.AddChild(icon);
+        var name = Lbl(p.Name);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        name.CustomMinimumSize = new Vector2(Tile - 24, 0);
+        box.AddChild(name);
+        card.MouseEntered += () => { card.ThemeTypeVariation = "CardHover"; HoveredPrefab = p; ShowDetail(p); };
         card.MouseExited += () => { card.ThemeTypeVariation = "Card"; if (HoveredPrefab == p) HoveredPrefab = null; };
         card.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) Picked?.Invoke(p); };
         return card;
@@ -471,13 +569,64 @@ public partial class KeymapPanel : PanelContainer
         {
             var row = HBox(10);
             var k = Lbl(key);
-            k.CustomMinimumSize = new Vector2(118, 0);
-            k.AddThemeFontSizeOverride("font_size", 14);
+            k.CustomMinimumSize = new Vector2(140, 0);
+            k.AddThemeFontSizeOverride("font_size", 16);
             k.AddThemeColorOverride("font_color", UiTheme.Hover);
             row.AddChild(k);
             row.AddChild(Lbl(what, "Muted"));
             _box.AddChild(row);
         }
         _box.AddChild(Lbl("H hides this", "Muted"));
+    }
+}
+
+/// <summary>Water tool help above the hotbar (feedback round 2: text was not enough): three small pictures, click in a
+/// room (fills to the walls), sweep (a rectangle), right click (removes), with the current depth.</summary>
+public partial class WaterHowTo : Control
+{
+    public double Depth = 50;
+    public WaterHowTo() { MouseFilter = MouseFilterEnum.Ignore; CustomMinimumSize = new Vector2(660, 132); }
+
+    public override void _Draw()
+    {
+        var font = ThemeDB.FallbackFont;
+        DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.88f }, UiTheme.Border, 10), new Rect2(Vector2.Zero, Size));
+        var water = new Color(0.25f, 0.55f, 0.95f, 0.85f);
+        var wall = new Color(0.75f, 0.75f, 0.72f);
+        float w = Size.X / 3;
+        void Caption(int i, string a, string b)
+        {
+            foreach (var (t, y, col) in new[] { (a, 104f, UiTheme.Text), (b, 122f, UiTheme.Muted) })
+            {
+                var sz = font.GetStringSize(t, HorizontalAlignment.Left, -1, 15);
+                DrawString(font, new Vector2(i * w + (w - sz.X) / 2, y), t, HorizontalAlignment.Left, -1, 15, col);
+            }
+        }
+        void Cursor(Vector2 p)
+        {
+            DrawColoredPolygon(new[] { p, p + new Vector2(0, 18), p + new Vector2(5, 13), p + new Vector2(11, 15) }, Colors.White);
+            DrawPolyline(new[] { p, p + new Vector2(0, 18), p + new Vector2(5, 13), p + new Vector2(11, 15), p }, Colors.Black, 1);
+        }
+        // 1: a room seen from above, filled to its walls
+        var r1 = new Rect2(w * 0.5f - 62, 12, 124, 72);
+        DrawRect(r1.Grow(-6), water);
+        DrawRect(r1, wall, false, 6);
+        Cursor(r1.GetCenter() - new Vector2(4, 6));
+        Caption(0, "Click in a room", "fills up to the walls");
+        // 2: a swept rectangle with a drag arrow
+        var r2 = new Rect2(w * 1.5f - 62, 16, 124, 64);
+        DrawRect(r2, water with { A = 0.55f });
+        DrawRect(r2, UiTheme.Hover, false, 2);
+        DrawLine(r2.Position + new Vector2(10, 10), r2.End - new Vector2(14, 14), Colors.White, 2);
+        DrawColoredPolygon(new[] { r2.End - new Vector2(8, 8), r2.End - new Vector2(22, 12), r2.End - new Vector2(12, 22) }, Colors.White);
+        Cursor(r2.End - new Vector2(10, 10));
+        Caption(1, "Hold and sweep", "a rectangle of water");
+        // 3: depth and removing
+        float cx = w * 2.5f;
+        DrawRect(new Rect2(cx - 50, 44, 100, 34), water);
+        DrawLine(new Vector2(cx + 60, 44), new Vector2(cx + 60, 78), Colors.White, 2);
+        DrawString(font, new Vector2(cx + 66, 66), $"{Depth:0} cm", HorizontalAlignment.Left, -1, 14, Colors.White);
+        DrawString(font, new Vector2(cx - 50, 34), "Wheel: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
+        Caption(2, "Right click on water", "removes it");
     }
 }

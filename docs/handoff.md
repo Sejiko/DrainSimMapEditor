@@ -822,3 +822,281 @@ phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, ho
 - **Round 9 result (product owner): mound 4 "not perfect but good enough".** Final state of the no-dig tools: Dirt blocker box
   (BlockAll, clearly bigger than the dirt) is the reliable option; No-dig plates (off the surface, overlapping) mostly hold but a
   determined player can still find an angle. Door 4 of the door map is closed by a solid dirt blocker (its room is empty).
+
+### Map creation test (2026-12-10)
+- The product owner runs a full by-hand editor test: `docs/map-creation-test.md`. It has 13 steps (0 to 12), and each
+  explains a tool and its keys before the tool is used. The PO writes their findings into the Notes lines.
+- The reference map is "Flooded workshop", project `flooded_workshop_reference`, built by `--build-practice`
+  (`EditorScreen.TestMaps.cs`). It has 33 objects, 3 dirt areas, 3 spheres, one water body and Rain. Keep the builder
+  and the guide's table in step. Screenshots are in `docs/images/map-test/`.
+- Seen while building it (not fixed): the dirt label says "The player starts on the first area." even when a Player
+  start is placed.
+
+### Feedback round 1 fixes (2026-12-10)
+- The product owner's first map creation test gave 18 findings. `docs/feedback-round-1.md` groups them into six core
+  issues, with how other editors solve each and the fix.
+- **Readability:**
+  - Fonts went up: 18 base, 16 small, 19/27/44 headers. Panels are wider. Interface size now goes to 200%.
+  - The Create screen stacks title over description and has **Ground** cards (Dirt ground / Superflat, `GroundSwatch`)
+    above Base world.
+- **Camera** (`FlyCamera`):
+  - Level flying by default; Space/E up, Shift/C down. "Fly where you look" is a setting (`fly_along_view`).
+  - F toggles walking. The fly/walk badge (`ModeIcon`) sits in the top panel.
+  - On window focus loss the camera stops ("Click to continue editing"), and the first mouse jump after capture is
+    skipped. Alt+Tab no longer opens the prefab menu.
+- **Menus:**
+  - New **Map settings** window (`EditorScreen.MapSettings.cs`: title, description, weather, ground), opened from a
+    top-panel button (hold Alt) and the Esc menu.
+  - The Esc menu has Finish level and Map settings; weather and superflat moved out of it.
+  - The top panel shows a tool icon (`ToolIcon`; the prefab's icon while placing).
+- **Prefab menu:** about 86% of the screen, a grid of tiles (columns fit the width) with a detail bar at the bottom.
+  Building-piece icons (menu and hotbar) take the chosen material (`PrefabIcon.PlaceMaterial`).
+- **Handles** (`EditorScreen.Handles.cs`):
+  - Gizmo for Move (world arrows), Rotate (yaw/pitch/roll rings) and Scale (own-axis handles and a centre cube).
+    It is drawn with an ImmediateMesh, picked in screen space, and dragged with relative mouse motion while the camera
+    is held still.
+  - A **Ctrl tap** (`EditorKeys.AxisToggle`) cycles the Scale and Rotate axis; the wheel and the handles use it.
+  - **Paint** tool in the toolbelt: the wheel picks, a click paints, a middle click copies. The material list left the
+    properties panel.
+  - **Edge snapping** of box building pieces: top edge to top edge; the same prefab takes the target's turn.
+  - **Zoop:** hold and pull to place up to 20 pieces in a row.
+- **Water:**
+  - A click fills the enclosed room: a flood fill over voxel columns that stops at Mesh pieces with BlocksWater and at
+    water blockers. The rays use `HitFromInside`, since they start inside walls. The fill refuses when the water would
+    reach the map edge or 40,000 cells. It is stored as merged rectangles.
+  - Right click or Del removes a connected body; middle click takes its depth.
+  - Water bodies have sides.
+- **Goal:** a Size row (and scale handles), and a **Name** that is exported as the measuring area's `Location`
+  (default "Goal N").
+- **Self-test:** `--level 0 --test-round1 DIR` runs 15 checks (fill, open-room refusal, removal, gizmo move, rotate and
+  scale, axis toggle, paint, ramp snap, zoop, goal panel) and saves screenshots. All pass.
+- Already broken before this round (same result at 7dac5a6): `--test-dirt-drag` adds no area, and `--test-tools`
+  throws and hangs.
+- `docs/map-creation-test.md` is updated for the retest.
+
+### Feedback round 2 fixes (2026-12-10)
+- **Delete tool:** the toolbelt's Delete is now a tool (`Tool.Delete`): a left click removes only the aimed object; Del
+  still removes the selection. **Esc > Exit without saving** asks first. Level cards have a visible red **Delete**,
+  which asks first and moves the level to the trash. **F11** toggles fullscreen anywhere (`fullscreen` setting).
+- **Create screen:** two columns (form and ground on the left; worlds and weather on the right). It fits 2294x960 at
+  125% without scrolling. "3D view" is a real button; the world notes became tooltips.
+- **Camera:** flying down to the ground, or into it, lands and walks (`FlyCamera.LandOnGround`, ground layer 1 only).
+  The superflat floor has a 1 m / 5 m grid (shader in `DirtAreas.GridFloor`).
+- **Snap and zoop:**
+  - An edge snaps only within a quarter of the piece across that edge (80 cm max), so the middle of a top stacks.
+  - The snapped edge is drawn yellow.
+  - Zoop adds piece i at 0.1 into it, i.e. 60% across the gap; the direction locks after the first copy.
+- **Dirt spheres:** hold and sweep lays a line, one ball per 3/4 radius, at the stroke's height (a stroke does not climb
+  itself). A stroke is one undo step. Balls mostly inside existing ones are skipped (`DirtAreas.SphereCovered`). The
+  exporter now checks only the spheres near each column, so many spheres stay fast.
+- **Water:** `ComputeFill` serves both the click and a live preview (1 ray per column, at most 4,000 columns, refreshed
+  when the aim moves). The preview is blue; a leak shows a red X. `WaterHowTo` shows a picture card above the hotbar.
+- **Required items:** a **Needs** bar (`EditorScreen.Required.cs`) sits right of the top-left panel. Player start, truck
+  spawn and goal show orange when missing (a click takes one in hand) and ticked when placed (a click flies there).
+  Placed ones get light beams (editor-only layer).
+- **Tutorial:** 4 pages. Page 3 is the test slot (with the in-game path to Workshop maps), page 4 gives exact steps in
+  DrainSim's editor (launch option, File > Open Scene, Shift+P / Ctrl+P, Upload tab). The done page follows.
+- **Photo mode:** releases button focus and captures the mouse at once; its buttons are not focusable.
+- **Test slot:** Settings > Test in game takes the Workshop link or id. `docs/test-slot-workshop.md` has the publish
+  steps and page text.
+- **Self-test:** `--level 0 --test-round2 DIR` runs 18 checks; all pass, and round 1 still passes. A test window's
+  centre must be read after it settles; a size that does not fit the screen is resized.
+- **Test slot published** (2026-12-10, private for now): Workshop item `3853867804`, scene "DrainSimMapEditor Test Slot" (the
+  name has spaces; no `_voxel.sav` or minimap in the item). It is now `GamePaths.TestSlotItem`, so Test in game works with
+  no setting. DrainSim's upload screen warns that empty or test submissions may be removed: keep it private until launch,
+  then make it a small playable level and set it to public.
+- **Barns route removed** (2026-12-10): the Esc button, `ExportBarns`, `--export-barns` and `GamePaths.Barns*` are gone; the
+  test slot replaces them. Older notes in this file that mention Barns are history.
+
+### Feedback round 3 fixes (2026-12-10)
+- **Hotbar scrolling:** the wheel scrolls the hotbar in tools that don't use it; Ctrl + wheel scrolls it in every tool.
+  Fly speed moved to Alt + wheel.
+- **Test in game** first shows the steps (`TestInGame`, setting `show_test_tutorial`, "Don't show this again"), then
+  exports.
+- **Water to the brim:** a column a wall only partly covers was dropped, which left a dry strip of up to 30 cm along
+  walls off the grid. Such columns now get water too, but the fill does not spread on from them, so thin walls still
+  hold (`WaterBlockedRays`).
+- **Needs bar:** it kept its widest size and covered the key list. It now removes its old items at once and shrinks.
+- The goal area's Size row, Name field and scale handles were already in round 1.
+- Round 2 self-test: 22 checks, all pass; round 1 still passes.
+- **Corner snapping** (`SnapToCorner`): a piece held at 90° to the aimed one, aimed within 80 cm (or a quarter of its
+  length) of that piece's end, at any height. It butts against the side the crosshair is on: its end touches that side
+  face, its outer face is flush with the end face, the bottoms line up. The corner is drawn yellow. It needs a target
+  1.5 times longer than it is thick; with Snap off, nothing snaps. Self-test check: "corner snap: flush, no gap".
+
+### Feedback round 4 fixes (2026-12-10)
+- The product owner's own level worked in game through the test slot.
+- **Hotbar:** only Ctrl + wheel scrolls it now; the plain wheel belongs to the tool, and fly speed is Alt + wheel.
+- **Typing:** with a text field focused, no flying or walking, and no Q/G/Tab (C used to sink the camera to the ground).
+- **Zoop:** long pieces (walls) and tilted ramps zoop only along their length (pulling forward stacked thin wall
+  copies); square pieces go either way.
+- **Snapping after a corner:** for upright pieces the distance to an end is measured across the ground, so aiming
+  anywhere up a wall's end continues it (before, only the top edge counted: half way up the end was 1.5 m away).
+- **Water:**
+  - The fill preview reuses its last search while the aim stays inside it at the same ground height. Before, it ran
+    again every 150 ms and every second.
+  - Export writes no water in columns whose centre is inside a water-blocking piece (`SceneExporter.WaterInsidePiece`),
+    against the sloshing at walls in game. Not yet checked in game.
+- **Goal:**
+  - A selected goal shows a pillar and a yellow plane at TargetHeight; dragging its handle sets it (5 cm steps with
+    Snap).
+  - A goal placed on dirt sits above the highest dirt under its footprint plus the dirt lift (`LiftGoalOverDirt`).
+- **Climb rungs** (Helpers, sticks to walls, `climb_rungs`): exported as invisible BlockAll ledges (the dirt blocker
+  template). They are 50 cm deep, 10 cm thick, every 1.2 m, with the last one at the top (`SceneExporter.Rungs`). The
+  earlier dirt-blocker boxes could be climbed in game; the ledges themselves are untested in game.
+- **Minimap:**
+  - Workshop maps ship `<scene>_minimap.jpg` (1024 x 1024). Without one, the game shows an old picture.
+  - Measured on the original Barns minimap: pixel = 511.5 - world / 29.297 on both axes (+X left, +Y up, about 300 m
+    across), checked with its water blockers, trees and parked cars.
+  - The export now renders one (`CaptureMinimap`: orthographic, straight down, its own fog-free environment); the dirt
+    square lands on pixels 250..774 like Barns'.
+- Self-tests: round 2 has 29 checks, all pass; round 1 passes.
+
+### Feedback round 5 (2026-12-10)
+- **Removing dirt and water:** the Delete tool, Del (with nothing selected or aimed) and right click in the dirt tools
+  now remove the dirt or water under the crosshair (`AimedTerrain`, `RemoveAimedTerrain`).
+  - The order: water in that column, then the dirt ball the ground ray hits (within 1.5 voxels of its surface), then
+    the topmost dirt area there.
+  - Ctrl+Z brings it back. Before this, only Undo or Clear dirt (everything) removed dirt.
+- **Dirt ball strokes are slower:** one ball per 1.2 radii (was 3/4) and at most one per 0.1 s.
+- Self-test round 2: 33 checks, all pass.
+
+### Feedback round 6 (2026-12-10)
+- **Water sloshing at level start:** the water-sim start images (`_Ground/_Height/_Velocity.exr`) only held the dirt, and
+  15 cm too low (the voxels get `DirtLift`). Walls, floors and blocks were missing, so the start state did not match the
+  world.
+  - `WriteImages` now lifts dirt pixels by DirtLift and raises the ground to the top face of every water-blocking
+    building piece that stands on the ground (`RasterTop`; hanging pieces such as lintels are skipped, so doorways stay
+    open).
+  - Water depth = body level (`WaterLayer.LevelAt`) minus that ground, so the surface matches the editor. On dirt the
+    water is 15 cm shallower than the editor's depth number.
+  - Goal MaxHeight uses the same ground.
+  - Checked in the exported images of the reference map: walls at their top, doorway open, flat surface. Not yet
+    played in game.
+  - Also fixed: round 4's WaterInsidePiece got the level in capture units (+1741).
+- **Water tool marker:** a ring on the aimed column and a stick up to the water level (red where a click would run
+  out); while sweeping, the start corner in yellow.
+- **Selection:** Ctrl+click selects every object of the same prefab, size and material; Shift+click adds one.
+- **Goal (findings, not changed yet):** `BP_MeasureVolume` spawns measure points over its footprint (`MeasurePoints`,
+  `ScanSize`) and reads the water sim's height there (`Get Readback Indexed Position Height`). It has `Money`,
+  `MeasureReduction` and `Drained`.
+  - Workshop goals are tall boxes (AreaSize z about 970 to 1040, about 20 m), with TargetHeight 13 to 25. Their
+    MaxHeight values look like absolute readings, not depths.
+  - So the box height probably does not matter: our 30 cm Raise and the dirt lift only move the drawn box.
+  - The upload screen says "Reward is amount of measure zones multiplied by 50". No workshop map sets `Money`.
+- **Goal target plane** (round 7, the product owner's choice): drawn inside the goal box, measured from the box's bottom
+  (`BoxBottom` = pivot + Raise). Dragging stays between the box's bottom and top. Only the drawing changed; the exported
+  TargetHeight number is the same.
+
+### Feedback round 8 (2026-12-10)
+- **Water tool X:**
+  - The fill preview tested only each column's centre. A 30 cm wall exactly on the 30 cm grid (every 1.5 m with Snap's
+    0.5 m grid) covers no centre, so the preview leaked and showed the red X in real rooms. It now uses the same five
+    rays as the fill.
+  - The water tool no longer shows the red X crosshair at all; the ring marker and the hint say it.
+  - Self-test checks 30 cm walls at six offsets.
+- **Prefab menu stuck:**
+  - Its search box holds the keyboard, and round 4's "no tool keys while typing" swallowed Tab and Esc too. With the
+    menu open, they work again.
+  - A click outside the panel also closes it (`PrefabMenu.CloseRequested`).
+
+### Feedback round 9: played the product owner's FloodedHouse (2026-12-10)
+- Played through the editor bridge, on a copy with a 5 m viewing tower and the start on it (`scratchpad/fh/floodedhouse_view`,
+  exported to the test slot; the product owner's project is untouched). The house holds 2.5 m of water.
+- As built (30 cm walls, a 60 cm water blocker in the doorway): water bursts out at the doorway at once, the level sinks
+  until the house is empty (about 30 s), and the goal counts as won (5 stars, reward $50).
+- With 60 cm walls and a 1 m thick, 4 m high water blocker: waves inside for the first seconds, foam at the wall bases,
+  then calm; the water stays for the whole 108 s.
+- So the game's water grid (about 15 cm per pixel) lets deep water through 30 cm walls and thin blockers.
+  - The defaults are now: Wall 60 cm thick, Water blocker 1 m x 4 m.
+  - Finish level warns about walls thinner than 60 cm next to standing water, and water blockers thinner than 1 m.
+- The waves at the start are smaller but not gone. Next to look at: whether the game takes our start Height or rebuilds
+  the water from depth over its own ground.
+- **Reward:** one goal paid $50 (the upload screen's "measure zones x 50").
+- **Spawn pad:** 5 cm over the game's dirt (it z-fought: it was 10 cm under it).
+- **Goal on dirt:** 5 cm over the game's dirt.
+- Retry on the result card reloads the scene files, so a re-export plus Retry tests a change without going back to the
+  garage. Retry needed a second click: the first one only woke the cursor.
+
+### Feedback round 10: water in game, floors, rungs (2026-12-10)
+- **Water outside the walls at the start** (product owner: "corners leak"): our start Height gave every pixel under a
+  wall the wall top. Where the game rasterizes the wall a pixel narrower, that became a wall-high column of water: spill
+  outside, splashes inside. `WriteImages` now gives pixels under a piece the surface of the water next to them (inner
+  side, 2 px reach) or the bare ground (outer side). In game the spill along the walls is gone.
+- **Floor pieces hold water** (round 10 bug): `WaterBlockedRays` counted any piece below the surface, so a floor under
+  water counted as a wall and the export wrote depth 0 (the game then started no water; a goal over it hung "Loading
+  Meshes"). Now only a piece whose top reaches the surface blocks (the ray hit is at its start). The fill measures its
+  depth from the aimed surface (`WaterStartGround`), and `RasterTop` runs bottom-up so walls on floors count.
+- **Superflat tests** (scratchpad `wt/`): A = 60 cm walls on the base floor, 2 m water; B = walls on a 1 m raised floor
+  of floor pieces, 2 m water. Both hold in game; B starts with small ripples for a few seconds, then calm.
+- **Still open: blocky start on dirt maps.** On the product owner's FloodedHouse (dirt ground), the water starts as
+  blocks about 4-5 m wide at different heights that slosh for ~10 s (sometimes over the far corner). It stays the same
+  with a floor under the water and with the water blocker replaced by a wall; it does not happen on superflat. The game
+  ignores our `_Ground.exr` as start ground (+1 m there changed nothing). Guess: the sim starts tile by tile while the
+  voxel chunks mesh. Next: the same house on superflat with dirt only where placed.
+- **Water blocker size is right:** it is `/Engine/BasicShapes/Cube` (100 uu, centred pivot), as we export it.
+- **Climb rungs:** the dirt-blocker ledges are not climbable in game (round 6 lab), and stacked 1.2 m apart the next ledge
+  is at head height (player 1.8 m, climbs 1.6 m). Now hidden BlockAll cubes (`HiddenInGame`), alternating left/right
+  (`ObjectLayer.RungLayout`: 70 cm wide, 20 cm gap), default width 1.6 m. Not yet climbed in game.
+
+### Measurements: editor vs game (2026-12-10, round 10)
+- **Rounding:** `measure_map` (every build block, helper and gameplay piece at odd positions, sizes and angles: 0.37 uu,
+  12.345°, +0.25 uu sizes) exported, opened in DrainSim's level editor and saved there. All 93 actors came back with the
+  same translation, scale and rotation (worst 0.000002°). The game does not round anything.
+- **Build block meshes** (vertices read from the paks): SM_Cube, SM_Cylinder, SM_Sphere, SM_Cone are 100 uu, centred;
+  SM_Plane is 100 x 100 x 0, centred. The water blocker is `/Engine/BasicShapes/Cube` (100 uu, centred). All as the
+  editor assumes.
+- **Helpers** (`helper_measure`: each at default size, 2 m up, with 4 cm posts at the corners the editor computes):
+  - Wireframes in the game editor match the posts for: player blocker, dirt blocker, hose blocker, no-dig plate (Box
+    components with the engine default 64 uu), water blocker (grid cube). Goal: the game shows Area Size = half our size.
+  - No border in the game editor: hint area (Box 64 uu, default extent), flood zone (no volume at all: Arrow + Scene
+    only), dam breach (no volume: uses the bounds of BreachActor walls and a Radius), dig spot (Box + Capsule, extent not
+    set in the blueprint; our 320 uu unit is unconfirmed), climb rungs (our hidden cubes).
+- **Round-trip differences** (game-saved vs ours): water and hose blocker CollisionEnabled becomes NoCollision; the
+  hint text (`Volume`) is empty in the editor's save (the product owner saw the text in game before, so play is fine).
+- **Export fixes this round:** water over floor pieces; wall pixels on the water side start at the water surface (also
+  for walls on floors); wet/dry is decided per image pixel (the per-voxel check left a dry 15 cm strip in front of walls
+  whose face cut a voxel); water blockers rasterized per pixel; pieces rasterized bottom-up.
+- **Grid basins** (`grid_basins`: walls on vs half a pixel off the 15.36 cm water grid): both hold; the product owner
+  found the right one calmer. Which basin that is still needs the material swap (off-grid = concrete) to tell.
+- **Basin comparison in game** (scratchpad `wt/basins_flat`, `wt/basins_dirt`; 2 m water each):
+  - Superflat, on the 15.36 cm water grid (metal): no spill, small waves inside.
+  - Superflat, half a pixel off the grid (concrete): water runs down its outer face and pools at a corner at the start.
+  - Superflat, turned 45° (white): the worst, a puddle all around it.
+  - Raised-dirt ring on superflat: spills over one side at the start.
+  - Raised-dirt ring on dirt ground: calm, no spill.
+  - The construction site (`02_construction_site`, mostly 60 cm deep) starts with a thin sheet of water over all the
+    ground that drains within ~20 s.
+  - So the start spill comes from wall faces that do not lie on the water grid (off-grid, turned), not from dirt.
+- **Player start facing:** now exported (it never was), but the game ignores the PlayerStart rotation: the player always
+  spawns looking along +X.
+- **Climb rungs as dirt balls (round 10, final, climbed by the product owner):** hidden cubes (any depth), solid rock balls
+  (45 cm out, 60 and 75 cm out) did not climb well; only dirt worked. Tested walls (scratchpad `wt/dirt_*`):
+  - 30 cm dirt balls against the wall: no; 45 cm: yes, but at 90-180 cm spacing the next ball sat over the head.
+  - 30 cm balls with the centre 30 cm in front of the wall (sticking out 60 cm): best. 120 cm left/right spacing with 1.4 m
+    steps climbed to the top; 1.5-1.8 m steps only with jump and timing; spacing 100 cm works by walking into the next
+    ball and pressing Space; 90 cm and less: the next ball blocks the head.
+  - Export now (`SceneExporter.RungSpheres`, `AllSpheres`): each climb_rungs helper adds dirt balls to the voxel world (and
+    the water images); no actors. r = 30 cm, outer side at the helper's front (default depth 60), centres at the left/right
+    edge (`RungWidth` 60 = ball diameter; default width 160 -> 1 m apart), tops at 1.3 m, then every 1.4 m, last one at the
+    helper's top (`RungFirst` 130, `RungStep` 140). Default helper 60 x 160 x 400. The editor draws the balls.
+  - Checked: the helper's voxel file is byte-identical to the hand-placed balls of the climbed wall. Balls can be dug.
+  - Clean-up (end of round 10): the Climb rungs helper now uses the Ladder's values (r 30, 65 cm out, 1.1 m apart, first
+    1.3 m, every 1.8 m; default 65 x 170 x 490) and the same blocker cores (`SceneExporter.BallCores`).
+- **Climb rungs, cube attempt (product owner, by hand):** 10 cm thick, 40 cm wide, 1.2 m apart, alternating left/right with
+  a 50 cm gap (helper default 40 x 130 x 360). 30 cm deep was "barely" climbable; now 40 cm deep (to confirm).
+- **Climb rungs (round 10, earlier attempts):** the game climbs with ALS v4 mantling (`advancedlocomotionv4`, mantle_1m/2m).
+  Rungs are now 80 x 80 cm hidden cubes, 10 cm thick, 1.2 m apart, alternating at the left and right edge (`RungLayout`,
+  `RungWidth` 80; a helper wider than 160 leaves the middle open); you climb sideways from one rung onto the next.
+  The bridge cannot test climbing: Space from the virtual input did not climb even a plain 1.2 m block (control), so all
+  automated climb runs are inconclusive. The test slot holds `climb_a` (rungs made visible) for a manual test.
+- **Water grid snap (round 10):** with Snap on, water-blocking building pieces turned in 90° steps put their edges on the
+  15.36 uu water grid; placing and scaling also round width and length to whole grid steps (`EditorScreen.WaterGrid.cs`).
+  Defaults: wall 399.36 x 61.44 x 300, floor 399.36 x 399.36 x 20, dam wall like the wall. Finish level warns about
+  off-grid or turned walls and floors at standing water. No dry rim in the export (the map maker fixes the walls).
+- **Ladder prefab** (`ladder`, Build menu, round 10, from the product owner's best test wall): a rock-coloured wall
+  184.32 x 61.44 x 850 (on the water grid) with dirt balls on its +Y face: r 30 cm, 65 cm out, 110 cm apart left/right,
+  tops at 1.3 m then every 1.8 m (`Prefabs.Climb*`, `ObjectLayer.LadderBalls`, `SceneExporter.LadderSpheres`). Export also
+  puts a 70 cm dirt blocker cube (BlockAll) in the core of every ball (45 and 60 cm still climbed but left too much dirt to dig; at 70 the faces are 10 cm under the ball surface as the game builds it, r 30 + 15 dirt lift, the corners poke out); the bottom ball (reachable from the ground, its side was still diggable) gets a second core turned 45° (`SceneExporter.LadderCores`, `Prefabs.ClimbCore`):
+  inside the dirt, so the surface stays climbable; a dug ball keeps its core as a foothold. (A box around all balls was
+  the first idea; dropped because the round-6 blocker box was "solid, not climbable".) Not yet tested in game. Test slot: `wt/ladder`.

@@ -84,7 +84,28 @@ public partial class DirtAreas : Node3D
         double z = _superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ;
         _slab.Position = new Vector3(0, (float)(z / 100), 0);
         _slabBody.Position = _slab.Position - new Vector3(0, 0.5f, 0);
-        _slab.MaterialOverride = _superflat ? new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.48f, 0.47f), Roughness = 1 } : _slabMat;
+        _slab.MaterialOverride = _superflat ? GridFloor() : _slabMat;
+    }
+
+    /// <summary>The superflat floor: grey with a 1 m grid and stronger 5 m lines (feedback round 2: the plain grey gave no
+    /// sense of position or height).</summary>
+    static ShaderMaterial GridFloor()
+    {
+        var sh = new Shader
+        {
+            Code = @"shader_type spatial;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float lines(vec2 p) { vec2 g = abs(fract(p - 0.5) - 0.5) / fwidth(p); return 1.0 - min(min(g.x, g.y), 1.0); }
+void fragment() {
+    vec3 c = vec3(0.50, 0.50, 0.49);
+    c = mix(c, c * 0.72, lines(wp.xz) * 0.7);
+    c = mix(c, vec3(0.22, 0.24, 0.26), lines(wp.xz / 5.0) * 0.85);
+    ALBEDO = c;
+    ROUGHNESS = 1.0;
+}",
+        };
+        return new ShaderMaterial { Shader = sh };
     }
 
     /// <summary>Render layer of editor-only helpers (map border, drag preview): pictures and exports leave it out.</summary>
@@ -224,7 +245,14 @@ public partial class DirtAreas : Node3D
     }
 
     public void Add(Area a) { Remember(); Areas.Add(a); Rebuild(); Changed?.Invoke(); }
+    public void RemoveArea(int i) { Remember(); Areas.RemoveAt(i); Rebuild(); Changed?.Invoke(); }
+    public void RemoveSphere(int i) { Remember(); Spheres.RemoveAt(i); Rebuild(); Changed?.Invoke(); }
     public void AddSphere(Sphere sp) { Remember(); Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
+    /// <summary>Another sphere of the same drag stroke: no extra undo step (the stroke's first sphere made one).</summary>
+    public void AddSphereToStroke(Sphere sp) { Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
+    /// <summary>Would this sphere add (almost) nothing? True when it lies mostly inside an existing sphere at least as big.</summary>
+    public bool SphereCovered(Sphere sp) => Spheres.Exists(o => o.R >= sp.R * 0.9 &&
+        Math.Sqrt((o.X - sp.X) * (o.X - sp.X) + (o.Y - sp.Y) * (o.Y - sp.Y) + (o.Z - sp.Z) * (o.Z - sp.Z)) + sp.R * 0.5 <= o.R);
     public void Clear() { if (Areas.Count == 0 && Spheres.Count == 0) return; Remember(); Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
 
     public bool Undo()

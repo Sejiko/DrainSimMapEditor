@@ -18,7 +18,7 @@ public static class ZoneSymbols
     public static bool IsBlocker(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker";
 
     public static bool Has(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker"
-        or "hint_area" or "flood_zone" or "dam_breach" or "nav_link";
+        or "hint_area" or "flood_zone" or "dam_breach" or "nav_link" or "climb_rungs";
 
     public static ImageTexture Get(string id)
     {
@@ -109,6 +109,15 @@ public static class ZoneSymbols
                     if (crossing && y > 0.35f && y < 0.62f && MathF.Abs(x) < 0.22f) return new Color(0.55f, 0.56f, 0.58f);  // the obstacle
                     if (x > -0.62f && x < 0.45f && MathF.Abs(y - wave) < 0.08f) return crossing ? green : amber;
                     if (x >= 0.45f && x < 0.62f && MathF.Abs(y - (crossing ? 0.35f : 0.18f * MathF.Sin(0.45f * 5.5f))) < 0.11f) return dark;
+                    return null;
+                };
+            case "climb_rungs":     // a ladder
+                return (x, y) =>
+                {
+                    var c = new Color(0.16f, 0.16f, 0.18f);
+                    if (MathF.Abs(MathF.Abs(x) - 0.32f) < 0.07f && MathF.Abs(y) < 0.66f) return c;
+                    foreach (float r in new[] { -0.4f, 0f, 0.4f })
+                        if (MathF.Abs(y - r) < 0.06f && MathF.Abs(x) < 0.32f) return c;
                     return null;
                 };
             case "hint_area":       // "!"

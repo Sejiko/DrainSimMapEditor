@@ -74,12 +74,16 @@ public partial class ObjectLayer : Node3D
     }
 
     // ---------------------------------------------------------------- ghost
-    public void ShowGhost(PlacedObject o, bool ok)
+    public void ShowGhost(PlacedObject o, bool ok) => ShowGhosts(o == null ? null : new[] { o }, ok);
+
+    /// <summary>Several see-through copies at once (zoop: a row of building pieces).</summary>
+    public void ShowGhosts(IReadOnlyList<PlacedObject> list, bool ok)
     {
         _ghost?.QueueFree();
         _ghost = null;
-        if (o == null) return;
-        _ghost = Build(o, ghost: true, false, ok);
+        if (list == null || list.Count == 0) return;
+        _ghost = new Node3D { Name = "Ghosts" };
+        foreach (var o in list) _ghost.AddChild(Build(o, ghost: true, false, ok));
         AddChild(_ghost);
     }
 
@@ -148,6 +152,13 @@ public partial class ObjectLayer : Node3D
         }
         CylinderMesh Cyl(float r, float h, float top = -1) => new() { TopRadius = top < 0 ? r : top, BottomRadius = r, Height = h, RadialSegments = 24 };
 
+        if (p.Id == "ladder")   // the dirt balls on its +Y face (each with a small dirt blocker core in the export)
+        {
+            float r = Prefabs.ClimbBallR / 100, outC = (Prefabs.ClimbOut - Prefabs.ClimbBallR) / 100, face = size.Z / 2;
+            var soil = Mat(Prefabs.Material("soil").Color);
+            foreach (var (across, top) in LadderBalls(o.Size.Z))
+                Part(new SphereMesh { Radius = r, Height = 2 * r }, c0 + new Vector3(across / 100, -size.Y / 2 + top / 100 - r, face + outC), soil);
+        }
         if (!(p.Kind == PrefabKind.Game && DetailModel(p.Id, size, c0, bottom, Mat, mat, dark, Part, Cyl)))
         switch (p.Shape)
         {
@@ -241,6 +252,12 @@ public partial class ObjectLayer : Node3D
                     Part(new BoxMesh { Size = new Vector3(size.X, e, e) }, c0 + new Vector3(0, sx * size.Y / 2, sz * size.Z / 2), em, null, editorOnly: true);
                     Part(new BoxMesh { Size = new Vector3(e, e, size.Z) }, c0 + new Vector3(sx * size.X / 2, sz * size.Y / 2, 0), em, null, editorOnly: true);
                 }
+                if (p.Id == "climb_rungs")   // the dirt balls the export makes, staggered left and right, outer side at the helper's front
+                    foreach (var (h, across, width) in RungLayout(o.Size.Y, o.Size.Z))
+                    {
+                        float rr = width / 2;
+                        Part(new SphereMesh { Radius = rr / 100, Height = 2 * rr / 100 }, c0 + new Vector3((o.Size.X / 2 - rr) / 100, (h - o.Size.Z / 2 - rr) / 100, across / 100), em, null, editorOnly: true);
+                    }
                 if (p.Id == "nav_link")   // the hose crossing's target, 1 m along Y
                     Part(new BoxMesh { Size = size }, c0 + new Vector3(0, 0, 1), zm, null, editorOnly: true);
                 if (ZoneSymbols.Get(p.Id) is { } sign)   // what the helper does (blockers: what they stop, crossed out), facing the camera
@@ -327,5 +344,38 @@ public partial class ObjectLayer : Node3D
         }
         Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
+    }
+
+    /// <summary>Climb rungs: the heights (uu above the zone's bottom) of the ledges' tops: RungFirst, then every RungStep, and one at the top.</summary>
+    public static System.Collections.Generic.List<float> RungHeights(float height)
+    {
+        var list = new System.Collections.Generic.List<float>();
+        for (float h = Prefabs.RungFirst; h < height - 30; h += Prefabs.RungStep) list.Add(h);
+        list.Add(height);
+        return list;
+    }
+
+    /// <summary>Ladder: the dirt balls on its +Y face as (across along X, top height above the bottom), uu.</summary>
+    public static System.Collections.Generic.List<(float Across, float Top)> LadderBalls(float height)
+    {
+        var list = new System.Collections.Generic.List<(float, float)>();
+        int k = 0;
+        for (float h = Prefabs.ClimbFirst; h <= height + 0.5f; h += Prefabs.ClimbStep) list.Add(((k++ % 2 == 0 ? -1 : 1) * Prefabs.ClimbHalf, h));
+        return list;
+    }
+
+    /// <summary>
+    /// Climb rungs (feedback round 10): the ledges alternate between the left and the right edge of the helper, so the ledge
+    /// above the one the player stands on is beside the player's head, not over it (the player is 1.8 m tall and climbs at
+    /// most about 1.6 m). Each ledge: top height, centre across the helper (uu along its Y), width.
+    /// </summary>
+    public static System.Collections.Generic.List<(float Height, float Across, float Width)> RungLayout(float width, float height)
+    {
+        float w = Mathf.Min(Prefabs.RungWidth, width / 2);   // ball diameter; balls at the edges (170 wide: centres 1.1 m apart, like the ladder)
+        float across = width / 2 - w / 2;
+        var list = new System.Collections.Generic.List<(float, float, float)>();
+        int k = 0;
+        foreach (float h in RungHeights(height)) list.Add((h, (k++ % 2 == 0 ? -1 : 1) * across, w));
+        return list;
     }
 }

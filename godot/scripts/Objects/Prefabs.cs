@@ -95,9 +95,12 @@ public static class Prefabs
     public static readonly Prefab[] All = ApplyMeasured(new Prefab[]
     {
         // ---- Build: the level editor's basic shapes
-        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 30, 300), Hint: "4 m long, 3 m high; resize it in the properties panel"),
-        new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 400, 20), Hint: "4 x 4 m slab"),
+        // 60 cm: in game 30 cm walls let deep water through (feedback round 9, played: a 2.5 m deep house drained empty)
+        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), Hint: "4 m long, 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
+        new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 399.36f, 20), Hint: "4 x 4 m slab"),
         new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
+        new("ladder", "Ladder", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(184.32f, 61.44f, 850), "rock",
+            Hint: "a narrow wall with dirt balls to climb on one side (walk into the next ball and press Space); a small dirt blocker cube in each ball keeps a foothold if the shovel digs the ball"),
         new("ramp", "Ramp", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
         new("pillar", "Pillar", "Build", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
         G("stairs", "Stairs", "Build", PrefabShape.Steps, 300, 145, 200, Steel, "the game's metal stairs, 2 m up"),
@@ -121,7 +124,7 @@ public static class Prefabs
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a street drain: water that reaches it runs away (the game's openable grate with a sink under it, intensity -40)"),
         G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it with the wrench; sticks to walls, pipes and the ground") with { Sticks = true },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
-        new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 60, 300), "soil",
+        new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), "soil",
             Hint: "a wall that a Dam breach (Helpers) opens when its countdown ends; build the dam from these") { ExtraTags = new[] { "BreachActor" } },
         G("grate_cover", "Grate cover", "More props", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
         // ---- Gameplay
@@ -182,7 +185,7 @@ public static class Prefabs
         G("flood_lights", "Flood light trailer", "More lights", PrefabShape.Lamp, 397, 158, 415, Yellow, "a light tower on a generator trailer"),
         G("hanging_light", "Hanging lamp", "More lights", PrefabShape.Lamp, 43, 43, 160, Dark, "hangs 1.6 m down from its top; put it under a ceiling"),
         // ---- Helpers: invisible in game; drawn as see-through boxes with a symbol of what they do (blockers: crossed out)
-        Z("water_blocker", "Water blocker", "Helpers", 400, 60, 200, 100, new Color(0.3f, 0.85f, 0.9f),
+        Z("water_blocker", "Water blocker", "Helpers", 400, 100, 400, 100, new Color(0.3f, 0.85f, 0.9f),
             "An invisible wall for water only. The player, tools and hoses pass through it, water does not. Put it in a doorway or the open side of a pool to hold the water back. Scale it to the opening."),
         Z("player_blocker", "Player blocker", "Helpers", 400, 60, 300, 64, new Color(0.95f, 0.55f, 0.25f),
             "An invisible wall for the player only (the game's 'Pawn' collision, as in workshop maps). Water passes. Use it to keep players out of places (the level edge, a deep pit, a roof) without changing how the water flows."),
@@ -190,6 +193,9 @@ public static class Prefabs
             "A no-dig zone for a whole area: an invisible solid box; the shovel hits it like stone, so the dirt inside cannot be dug. Make it clearly bigger than the dirt on every side, or the dirt can be dug from the side or at an angle. The player cannot walk through it or climb it, so keep it off paths. Resize it with the scale tool (hold X, Y or Z for one side)."),
         Z("nodig_plate", "No-dig plate", "Helpers", 30, 200, 200, 64, new Color(0.75f, 0.5f, 0.25f),
             "A thin invisible plate that protects the dirt behind it from the shovel: stick it onto any dirt surface (top or side), wall or object; it stands a little off the surface. Solid, the player can walk on it. Make it bigger than you would expect, and let plates overlap well at corners and edges, or the shovel gets through at an angle. For a whole area the Dirt blocker box is safer.")
+            with { Template = "dirt_blocker", Sticks = true },
+        Z("climb_rungs", "Climb rungs", "Helpers", 65, 170, 490, 64, new Color(0.55f, 0.85f, 0.95f),
+            "Makes a wall climbable: stick it onto the wall. In game it becomes dirt balls like the Ladder's (30 cm radius, sticking out as far as the helper is deep, 65 cm by default): the first at 1.3 m, then every 1.8 m, alternating left and right 1.1 m apart, the last one level with its top. Walk into the next ball and press Space. Make it as high as the wall; 1.7 m wide gives the 1.1 m spacing. A dirt blocker core in each ball keeps a foothold when the shovel digs it.")
             with { Template = "dirt_blocker", Sticks = true },
         // dig test variants of the dirt blocker (hidden; blocker_test map, 2026-12-10)
         Z("dirt_blocker_blockall", "Dirt blocker (BlockAll)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile BlockAll") with { Legacy = true },
@@ -230,6 +236,7 @@ public static class Prefabs
                 var hi = new Vector3((float)mx[0], (float)mx[1], (float)mx[2]);
                 return p with { Size = (hi - lo).Max(new Vector3(1, 1, 1)), Offset = (lo + hi) / 2, Measured = true };
             }
+            if (p.Id == "climb_rungs") return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // balls right against the wall
             if (p.Sticks && p.Shape == PrefabShape.Zone) return p with { Offset = new Vector3(p.Size.X / 2 + 10, 0, 0) };   // no-dig plate: stands 10 uu off the surface (round 9: touching it let the shovel through)
             if (p.Sticks) return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // plate lies on the surface, facing out along X
             return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
@@ -269,6 +276,13 @@ public static class Prefabs
         "TraceRadius" => "radius in cm (40 by default)",
         _ => "",
     };
+
+    /// <summary>Climb rungs: height between the ledges (the player climbs up to about 1.5 m) and a ledge's thickness (uu).</summary>
+    /// <summary>Ladder (round 10, climbed by the product owner): dirt balls r 30 cm sticking out 65 cm, 110 cm apart
+    /// left/right, first top at 1.3 m, then every 1.8 m.</summary>
+    public const float ClimbBallR = 30, ClimbOut = 65, ClimbHalf = 55, ClimbFirst = 130, ClimbStep = 180, ClimbCore = 70;
+    /// <summary>Climb rungs helper: the same balls as the ladder (diameter, first top, step).</summary>
+    public const float RungStep = ClimbStep, RungFirst = ClimbFirst, RungWidth = 2 * ClimbBallR;
 
     public static readonly string[] Groups = { "Build", "Dirt", "Water", "Gameplay", "Decoration", "Helpers" };
     /// <summary>Extra groups the prefab menu shows with its Advanced switch on.</summary>

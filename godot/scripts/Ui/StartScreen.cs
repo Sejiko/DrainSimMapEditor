@@ -50,7 +50,7 @@ public partial class StartScreen : Control
         var link = new LinkButton { Text = "GitHub", Uri = "https://github.com/Sejiko/DrainSimMapEditor", Underline = LinkButton.UnderlineMode.OnHover };
         link.AddThemeColorOverride("font_color", UiTheme.Accent);
         link.AddThemeColorOverride("font_hover_color", UiTheme.Hover);
-        link.AddThemeFontSizeOverride("font_size", 14);
+        link.AddThemeFontSizeOverride("font_size", 16);
         footer.AddChild(link);
         col.AddChild(footer);
 
@@ -88,7 +88,7 @@ public partial class StartScreen : Control
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         text.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var title = Lbl(p.Title, big ? "HeaderMedium" : null);
-        if (!big) title.AddThemeFontSizeOverride("font_size", 18);
+        if (!big) title.AddThemeFontSizeOverride("font_size", 20);
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         title.CustomMinimumSize = new Vector2(120, 0);
         text.AddChild(title);

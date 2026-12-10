@@ -16,7 +16,8 @@ public partial class CreateScreen : Control
     readonly List<PanelContainer> _cards = new();
     readonly List<(PanelContainer Card, int Preset)> _weatherCards = new();
     int _world = 2, _weather = 0;
-    CheckBox _superflat;
+    bool _superflat;
+    readonly List<(PanelContainer Card, bool Flat)> _groundCards = new();
 
     public CreateScreen(App app)
     {
@@ -24,67 +25,76 @@ public partial class CreateScreen : Control
         Fill(this);
         AddChild(Fill(new ColorRect { Color = UiTheme.Background }));
 
+        // two columns (feedback round 2: at 125% on a wide, low screen the single column needed scrolling): the form on the
+        // left, the pictures on the right; the scroll stays only for small windows
         var scroll = Fill(new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled });
         AddChild(scroll);
-        var margin = Margins(96, 40, 96, 32);
+        var margin = Margins(56, 22, 56, 22);
         margin.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(margin);
-        var col = VBox(12);
-        margin.AddChild(col);
+        var page = VBox(10);
+        margin.AddChild(page);
 
+        var head = HBox(18);
         var back = Btn("‹  Back", app.ShowStart, "FlatButton");
-        back.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        col.AddChild(back);
-        col.AddChild(Lbl("Create level", "HeaderLarge"));
+        back.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        head.AddChild(back);
+        head.AddChild(Lbl("Create level", "HeaderLarge"));
+        page.AddChild(head);
 
-        var form = HBox(24);
-        col.AddChild(form);
-        var left = VBox(6);
-        left.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        left.SizeFlagsStretchRatio = 1;
-        form.AddChild(left);
-        left.AddChild(Lbl("Title", "HeaderSmall"));
+        var body = HBox(32);
+        page.AddChild(body);
+        var form = VBox(6);
+        form.CustomMinimumSize = new Vector2(460, 0);
+        body.AddChild(form);
+        var right = VBox(8);
+        right.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        body.AddChild(right);
+
+        // left: title over description, ground, buttons
+        form.AddChild(Lbl("Title", "HeaderSmall"));
         _title = new LineEdit { PlaceholderText = "e.g. Water slide", MaxLength = 60 };
         _title.TextChanged += _ => UpdateForm();
         _title.TextSubmitted += _ => Create();
-        left.AddChild(_title);
-        _folder = Lbl("", "Muted");
-        left.AddChild(_folder);
-
-        var right = VBox(6);
-        right.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        right.SizeFlagsStretchRatio = 1.4f;
-        form.AddChild(right);
-        right.AddChild(Lbl("Description (optional)", "HeaderSmall"));
-        _description = new TextEdit { PlaceholderText = "What is this level about? You can reuse it for the Workshop page.", CustomMinimumSize = new Vector2(0, 74), WrapMode = TextEdit.LineWrappingMode.Boundary };
-        right.AddChild(_description);
-
-        col.AddChild(Gap(4));
-        col.AddChild(Lbl("Base world", "HeaderSmall"));
-        var grid = new GridContainer { Columns = 4 };
-        grid.AddThemeConstantOverride("h_separation", 14);
-        grid.AddThemeConstantOverride("v_separation", 14);
-        col.AddChild(grid);
-        foreach (var w in BaseWorlds.All) grid.AddChild(WorldCard(w));
-        _superflat = new CheckBox { Text = "Superflat: no dirt layer, the game's flat base floor is the ground (dirt only where you place it)", FocusMode = FocusModeEnum.None };
-        col.AddChild(_superflat);
-
-        col.AddChild(Gap(4));
-        col.AddChild(Lbl("Weather", "HeaderSmall"));
-        col.AddChild(Lbl("Sets the sky in the editor and in the game. You can change it later in the editor's menu (Esc).", "Muted"));
-        var weathers = new HFlowContainer();
-        weathers.AddThemeConstantOverride("h_separation", 10);
-        weathers.AddThemeConstantOverride("v_separation", 10);
-        col.AddChild(weathers);
-        foreach (var w in Weathers.All) weathers.AddChild(WeatherCard(w));
-        SelectWeather(_weather);
-
+        form.AddChild(_title);
+        _folder = Lbl("", "Muted", wrap: true);
+        form.AddChild(_folder);
+        form.AddChild(Gap(2));
+        form.AddChild(Lbl("Description (optional)", "HeaderSmall"));
+        _description = new TextEdit { PlaceholderText = "What is this level about? You can reuse it for the Workshop page.", CustomMinimumSize = new Vector2(0, 84), WrapMode = TextEdit.LineWrappingMode.Boundary };
+        form.AddChild(_description);
+        form.AddChild(Gap(2));
+        form.AddChild(Lbl("Ground", "HeaderSmall"));
+        form.AddChild(GroundCard(false, "Dirt ground", "The usual 153.6 m dirt square. Players dig anywhere; you add more dirt on top."));
+        form.AddChild(GroundCard(true, "Superflat", "No dirt layer: the game's flat base floor is the ground. Dirt only where you place it."));
+        SelectGround(false);
+        form.AddChild(Gap(8));
         var buttons = HBox(12);
-        col.AddChild(Gap(6));
-        col.AddChild(buttons);
+        form.AddChild(buttons);
         buttons.AddChild(Btn("Cancel", app.ShowStart, null, 140));
         _create = Btn("Create and open", Create, "AccentButton", 220);
         buttons.AddChild(_create);
+
+        // right: base world and weather
+        right.AddChild(Lbl("Base world", "HeaderSmall"));
+        var grid = new GridContainer { Columns = 4 };
+        grid.AddThemeConstantOverride("h_separation", 12);
+        grid.AddThemeConstantOverride("v_separation", 12);
+        right.AddChild(grid);
+        foreach (var w in BaseWorlds.All) grid.AddChild(WorldCard(w));
+        right.AddChild(Gap(2));
+        var wrow = HBox(12);
+        wrow.AddChild(Lbl("Weather", "HeaderSmall"));
+        var wnote = Lbl("Sets the sky in the editor and in the game; change it later under Map settings.", "Muted");
+        wnote.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        wrow.AddChild(wnote);
+        right.AddChild(wrow);
+        var weathers = new HFlowContainer();
+        weathers.AddThemeConstantOverride("h_separation", 8);
+        weathers.AddThemeConstantOverride("v_separation", 8);
+        right.AddChild(weathers);
+        foreach (var w in Weathers.All) weathers.AddChild(WeatherCard(w));
+        SelectWeather(_weather);
 
         SelectWorld(_world);
         UpdateForm();
@@ -96,7 +106,7 @@ public partial class CreateScreen : Control
         var card = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Stop };
         var box = VBox(4);
         card.AddChild(box);
-        var pic = new Control { CustomMinimumSize = new Vector2(0, 160), MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
+        var pic = new Control { CustomMinimumSize = new Vector2(0, 100), MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
         pic.AddChild(Fill(Picture(LoadImage(BaseWorlds.PreviewPath(w.Level)), Vector2.Zero)));
         if (LoadImage(BaseWorlds.MapPath(w.Level)) is Texture2D map)
         {
@@ -117,14 +127,15 @@ public partial class CreateScreen : Control
         box.AddChild(pic);
         var nameRow = HBox(6);
         var name = Lbl(w.Name);
-        name.AddThemeFontSizeOverride("font_size", 17);
+        name.AddThemeFontSizeOverride("font_size", 19);
         nameRow.AddChild(name);
         nameRow.AddChild(Spacer());
-        var view = Btn("3D view", () => ShowWorld(w), "FlatButton");
+        var view = Btn("3D view", () => ShowWorld(w));   // a real button: as flat text it read like a label
         view.TooltipText = "Look around this world in 3D";
+        view.FocusMode = FocusModeEnum.None;
         nameRow.AddChild(view);
         box.AddChild(nameRow);
-        box.AddChild(Lbl(w.Note, "Muted", wrap: true));
+        card.TooltipText = w.Note;
         card.GuiInput += e =>
         {
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mb)
@@ -139,12 +150,38 @@ public partial class CreateScreen : Control
         return card;
     }
 
+    Control GroundCard(bool flat, string name, string note)
+    {
+        var card = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Stop, TooltipText = "" };
+        var row = HBox(14);
+        card.AddChild(row);
+        row.AddChild(new GroundSwatch(flat) { CustomMinimumSize = new Vector2(110, 62), MouseFilter = MouseFilterEnum.Ignore });
+        var text = VBox(4);
+        text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var title = Lbl(name);
+        title.AddThemeFontSizeOverride("font_size", 20);
+        text.AddChild(title);
+        text.AddChild(Lbl(note, "Muted", wrap: true));
+        row.AddChild(text);
+        card.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) SelectGround(flat); };
+        card.MouseEntered += () => { if (_superflat != flat) card.ThemeTypeVariation = "CardHover"; };
+        card.MouseExited += () => { if (_superflat != flat) card.ThemeTypeVariation = "Card"; };
+        _groundCards.Add((card, flat));
+        return card;
+    }
+
+    void SelectGround(bool flat)
+    {
+        _superflat = flat;
+        foreach (var (card, f) in _groundCards) card.ThemeTypeVariation = f == flat ? "CardSelected" : "Card";
+    }
+
     Control WeatherCard(Weathers.Info w)
     {
         var card = new PanelContainer { ThemeTypeVariation = "Card", MouseFilter = MouseFilterEnum.Stop, TooltipText = "" };
         var box = VBox(4);
         card.AddChild(box);
-        box.AddChild(new WeatherSwatch(w) { CustomMinimumSize = new Vector2(118, 66), MouseFilter = MouseFilterEnum.Ignore });
+        box.AddChild(new WeatherSwatch(w) { CustomMinimumSize = new Vector2(92, 46), MouseFilter = MouseFilterEnum.Ignore });
         var name = Lbl(w.Name);
         name.HorizontalAlignment = HorizontalAlignment.Center;
         box.AddChild(name);
@@ -189,10 +226,37 @@ public partial class CreateScreen : Control
         try
         {
             var p = LevelProject.Create(_app.Settings.EffectiveProjectsDir, _title.Text, _description.Text, _world, _weather);
-            if (_superflat.ButtonPressed) { p.Superflat = true; p.Save(_app.Settings.BackupsToKeep); }
+            if (_superflat) { p.Superflat = true; p.Save(_app.Settings.BackupsToKeep); }
             _app.OpenEditor(p);
         }
         catch (Exception e) { Info(this, "Create level", $"Could not create the level:\n{e.Message}"); }
+    }
+}
+
+/// <summary>A small cross-section of the ground: a thick dirt layer on the base floor, or the bare base floor (superflat).</summary>
+public partial class GroundSwatch : Control
+{
+    readonly bool _flat;
+    public GroundSwatch(bool flat) => _flat = flat;
+
+    public override void _Draw()
+    {
+        var s = Size;
+        DrawRect(new Rect2(Vector2.Zero, s), new Color(0.45f, 0.62f, 0.80f));                                   // sky
+        float floorTop = s.Y * 0.78f;
+        DrawRect(new Rect2(0, floorTop, s.X, s.Y - floorTop), new Color(0.80f, 0.62f, 0.38f));                  // base floor (sand tiles)
+        for (float x = 8; x < s.X; x += 16) DrawLine(new Vector2(x, floorTop), new Vector2(x, s.Y), new Color(0, 0, 0, 0.15f), 1);
+        if (!_flat)
+        {
+            DrawRect(new Rect2(0, s.Y * 0.42f, s.X, floorTop - s.Y * 0.42f), new Color(0.42f, 0.30f, 0.20f));   // dirt layer
+            DrawRect(new Rect2(0, s.Y * 0.42f, s.X, 4), new Color(0.52f, 0.38f, 0.25f));
+        }
+        else
+        {   // a dirt pile placed by hand
+            DrawColoredPolygon(new[] { new Vector2(s.X * 0.55f, floorTop), new Vector2(s.X * 0.68f, s.Y * 0.55f), new Vector2(s.X * 0.8f, s.Y * 0.52f), new Vector2(s.X * 0.92f, floorTop) },
+                               new Color(0.42f, 0.30f, 0.20f));
+        }
+        DrawRect(new Rect2(Vector2.Zero, s), UiTheme.Border, false, 1);
     }
 }
 

@@ -18,7 +18,6 @@ namespace DrainSimMapEditor;
 ///   --dirt x0,y0,x1,y1[,raise]  add a dirt area in voxel coordinates, optional raise above ground in uu (repeatable)
 ///   --sphere x,y,z,r       add a dirt ball, voxel coordinates and radius (repeatable)
 ///   --game DIR             DrainSim install folder
-///   --export-barns         export to the Barns slot and quit (after --dirt/--level)
 ///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
 /// </summary>
 public partial class EditorScreen : Node3D
@@ -43,6 +42,13 @@ public partial class EditorScreen : Node3D
     /// <summary>Mouse always looks (captured) unless classic hold-to-look is chosen.</summary>
     bool MouseLook => !Settings.HoldRightToLook;
     bool _dirty, _busy;
+    /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
+    bool _focusLost;
+    Label _resume;
+    ModeIcon _modeIcon;
+    Label _modeLabel;
+    ToolIcon _toolIcon;
+    PanelContainer _topLeft;
     DateTime? _lastSave;
     double _autosaveIn, _labelTick;
 
@@ -71,6 +77,7 @@ public partial class EditorScreen : Node3D
             Sensitivity = 0.003f * Settings.MouseSensitivity,
             InvertY = Settings.InvertY,
             HoldToLook = Settings.HoldRightToLook,
+            FlyAlongView = Settings.FlyAlongView,
         };
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
@@ -79,6 +86,8 @@ public partial class EditorScreen : Node3D
         BuildEscMenu();
         BuildTools();
         BuildFinish();
+        BuildMapSettings();
+        UpdateModeBadge();
 
         // the level
         var args = _args;
@@ -120,16 +129,17 @@ public partial class EditorScreen : Node3D
         UpdateSavedLabel();
 
         if (App.Arg(args, "--shot") is string shot) TakeShotAndQuit(shot, App.Arg(args, "--size"));
-        else if (args.Contains("--export-barns")) ExportBarns(quit: true);
         else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
+        if (args.Contains("--map-settings")) OpenMapSettings();
         if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
         if (args.Contains("--build-showcase")) BuildShowcaseAndQuit();
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
+        if (args.Contains("--build-practice")) BuildPracticeAndQuit();
         if (args.Contains("--finish")) OpenFinish();
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
@@ -139,6 +149,8 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();
         if (args.Contains("--test-tools")) TestToolsAndQuit();
+        if (App.Arg(args, "--test-round1") is string r1) TestRound1AndQuit(r1);
+        if (App.Arg(args, "--test-round2") is string r2) TestRound2AndQuit(r2);
         if (args.Contains("--test-walk")) TestWalkAndQuit();
         if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
@@ -217,22 +229,42 @@ public partial class EditorScreen : Node3D
         _hud = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = UiTheme.Shared });
         _ui.AddChild(_hud);
 
-        var panel = new PanelContainer { ThemeTypeVariation = "Overlay", Position = new Vector2(14, 14), CustomMinimumSize = new Vector2(340, 0) };
+        var panel = new PanelContainer { ThemeTypeVariation = "Overlay", Position = new Vector2(14, 14), CustomMinimumSize = new Vector2(380, 0) };
+        _topLeft = panel;
         _hud.AddChild(panel);
         var box = VBox(8);
         panel.AddChild(box);
 
         var title = Lbl(_project.Title, "HeaderMedium");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.CustomMinimumSize = new Vector2(310, 0);
+        title.CustomMinimumSize = new Vector2(350, 0);
+        _titleLabel = title;
         box.AddChild(title);
         box.AddChild(Lbl(BaseWorlds.Get(_project.BaseWorld).Name + (_project.IsTemporary ? "   ·   temporary level" : $"   ·   projects/{_project.Name}"), "Muted"));
+        // fly / walk badge and the map settings button (hold Alt to click)
+        var modeRow = HBox(8);
+        _modeIcon = new ModeIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        modeRow.AddChild(_modeIcon);
+        _modeLabel = Lbl("");
+        _modeLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        modeRow.AddChild(_modeLabel);
+        modeRow.AddChild(Spacer());
+        var mapBtn = Btn("Map settings", OpenMapSettings);
+        mapBtn.TooltipText = "Title, description, weather and ground. Hold Alt to click it.";
+        mapBtn.FocusMode = Control.FocusModeEnum.None;
+        modeRow.AddChild(mapBtn);
+        box.AddChild(modeRow);
 
         box.AddChild(new HSeparator());
+        var toolRow = HBox(10);
+        _toolIcon = new ToolIcon { CustomMinimumSize = new Vector2(46, 46) };
+        toolRow.AddChild(_toolIcon);
         _toolLabel = Lbl("", "HeaderSmall");
-        box.AddChild(_toolLabel);
+        _toolLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        toolRow.AddChild(_toolLabel);
+        box.AddChild(toolRow);
         _toolHint = Lbl("", "Muted", wrap: true);
-        _toolHint.CustomMinimumSize = new Vector2(310, 0);
+        _toolHint.CustomMinimumSize = new Vector2(350, 0);
         box.AddChild(_toolHint);
         var row = HBox();
         var undo = Btn("Undo", () => UndoRedo(false));
@@ -250,18 +282,19 @@ public partial class EditorScreen : Node3D
         _saved = Lbl("", "Muted");
         box.AddChild(_saved);
         _status = Lbl("", "Muted", wrap: true);
-        _status.CustomMinimumSize = new Vector2(310, 0);
+        _status.CustomMinimumSize = new Vector2(350, 0);
         _status.Visible = false;
         box.AddChild(_status);
 
-        // the one place to finish the level (top right)
-        var finish = Btn("Finish level", OpenFinish, "AccentButton", 180);
-        finish.Disabled = _project.IsTemporary;
-        finish.AnchorLeft = finish.AnchorRight = 1;
-        finish.OffsetRight = -14; finish.OffsetTop = 14;
-        finish.GrowHorizontal = Control.GrowDirection.Begin;
-        _hud.AddChild(finish);
+        // Finish level and Test in game live in the Esc menu only (feedback round 3: one place each, no duplicates)
 
+
+        _resume = new Label { Text = "Click to continue editing", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore,
+                              HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _resume.AddThemeFontSizeOverride("font_size", 30);
+        _resume.AddThemeColorOverride("font_outline_color", UiTheme.Background);
+        _resume.AddThemeConstantOverride("outline_size", 8);
+        _hud.AddChild(Fill(_resume));
 
         _crosshair = new Crosshair { MouseFilter = Control.MouseFilterEnum.Ignore };
         _crosshair.SetAnchorsPreset(Control.LayoutPreset.Center);
@@ -281,7 +314,7 @@ public partial class EditorScreen : Node3D
 
     void UpdateDirtLabel() => _dirtLabel.Text = _dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0
         ? "No dirt yet. Dirt fits inside the default dirt square (153.6 m)."
-        : $"{_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s). The player starts on the first area.";
+        : $"{_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)." + (_objects?.Objects.Any(o => o.PrefabId == "player_start") == true ? "" : " The player starts on the first area.");
 
     void UpdateSavedLabel()
     {
@@ -300,7 +333,7 @@ public partial class EditorScreen : Node3D
         _escMenu.AddChild(Fill(new ColorRect { Color = UiTheme.Background with { A = 0.6f } }));
         var center = Fill(new CenterContainer());
         _escMenu.AddChild(center);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(380, 0) };
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(420, 0) };
         center.AddChild(panel);
         var box = VBox(10);
         panel.AddChild(box);
@@ -313,31 +346,36 @@ public partial class EditorScreen : Node3D
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
-        var play = Btn("Test in game (test slot)", () => { ToggleEscMenu(false); ExportTestSlot(quit: false); });
+        var play = Btn("Test in game (test slot)", () => { ToggleEscMenu(false); TestInGame(); });
         play.TooltipText = "Play this level in DrainSim with the truck and all tools, through the shared test slot map.";
         box.AddChild(play);
         var quick = Btn("Quick export to the level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
         quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps (no truck when played there).";
         box.AddChild(quick);
-        if (Settings.GameValid && System.IO.Directory.Exists(Settings.Game.BarnsDir))
-            box.AddChild(Btn("Export to Barns test map (dev)", () => { ToggleEscMenu(false); ExportBarns(quit: false); }, "FlatButton"));
-        box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
+        var fin = Btn("Finish level", OpenFinish);
+        fin.Disabled = _project.IsTemporary;
+        fin.TooltipText = "Description, picture, checks, export and how to publish";
+        box.AddChild(fin);
+        box.AddChild(Btn("Map settings", OpenMapSettings));
         box.AddChild(Gap(4));
-        var weatherRow = HBox(10);
-        var wl = Lbl("Weather");
-        wl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        weatherRow.AddChild(wl);
-        var weather = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None };
-        foreach (var w in Weathers.All) weather.AddItem(w.Name, w.Preset);
-        weather.Select(weather.GetItemIndex(_project.Weather));
-        weather.ItemSelected += i => { SetWeather(weather.GetItemId((int)i)); _dirty = true; };
-        weatherRow.AddChild(weather);
-        box.AddChild(weatherRow);
-        var flat = new CheckBox { Text = "Superflat (no dirt layer)", ButtonPressed = _project.Superflat, FocusMode = Control.FocusModeEnum.None,
-                                  TooltipText = "No default dirt: the game's flat base floor is the ground; dirt only where you place it. Objects keep their height." };
-        flat.Toggled += on => { _project.Superflat = on; _dirt.Superflat = on; _dirt.Rebuild(); _water.Rebuild(); _dirty = true; UpdateSavedLabel(); };
-        box.AddChild(flat);
-        box.AddChild(Lbl("Finish level is at the top right.", "Muted"));
+        box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
+        if (!_project.IsTemporary)
+        {
+            var discard = Btn("Exit without saving", () => Confirm(_ui, "Exit without saving",
+                "Leave the level and throw away the changes since the last save?" + (Settings.AutosaveMinutes > 0 ? $"\n(Autosave runs every {Settings.AutosaveMinutes} min; what it saved stays.)" : ""),
+                "Exit without saving", () => _app.CloseEditor()), "FlatButton");
+            discard.AddThemeColorOverride("font_color", UiTheme.Error);
+            box.AddChild(discard);
+        }
+    }
+
+    void UpdateModeBadge()
+    {
+        if (_modeIcon == null) return;
+        bool walk = _camera.Walking;
+        _modeIcon.Walking = walk;
+        _modeIcon.QueueRedraw();
+        _modeLabel.Text = walk ? "Walking   ·   F flies" : "Flying   ·   F walks";
     }
 
     void ToggleEscMenu(bool show)
@@ -356,9 +394,15 @@ public partial class EditorScreen : Node3D
     // ---------------------------------------------------------------- input
     public override void _UnhandledInput(InputEvent e)
     {
+        if (_focusLost)
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) _focusLost = false;
+            if (e is InputEventMouseButton or InputEventMouseMotion) { GetViewport().SetInputAsHandled(); return; }
+        }
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
             if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
+            if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
             // undo/redo by key label (Ctrl+Z is the key printed "Z" on any layout)
@@ -372,7 +416,7 @@ public partial class EditorScreen : Node3D
                 return;
             }
         }
-        if (_escMenu.Visible || FinishOpen) return;
+        if (_escMenu.Visible || FinishOpen || MapSettingsOpen) return;
         if (HandleToolInput(e)) { GetViewport().SetInputAsHandled(); return; }
         if (!DirtMode) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
@@ -405,14 +449,15 @@ public partial class EditorScreen : Node3D
     }
 
     /// <summary>Where the user aims: the crosshair while the mouse is captured, else the mouse.</summary>
-    Vector2 PointerPosition(Vector2 mouse) =>
-        Input.MouseMode == Input.MouseModeEnum.Captured ? GetViewport().GetVisibleRect().Size / 2 : mouse;
+    Vector2 PointerPosition(Vector2 mouse) => _aimOverride ??
+        (Input.MouseMode == Input.MouseModeEnum.Captured ? GetViewport().GetVisibleRect().Size / 2 : mouse);
 
     /// <summary>Mouse captured for looking, unless a menu, a dialog or Alt needs the cursor.</summary>
     void UpdateMouseMode()
     {
+        if (_resume != null) _resume.Visible = _focusLost && !_escMenu.Visible && !FinishOpen;
         if (!MouseLook || !DisplayServer.WindowIsFocused()) return;
-        bool free = _escMenu.Visible || _finish.Visible || _menu.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
+        bool free = _focusLost || MapSettingsOpen || _escMenu.Visible || _finish.Visible || _menu.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
         var want = free ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (Input.MouseMode != want) Input.MouseMode = want;
     }
@@ -435,8 +480,9 @@ public partial class EditorScreen : Node3D
         if (!captured) return;
         var center = GetViewport().GetVisibleRect().Size / 2;
         var v = GroundVoxel(center);
+        // (no X for water: sweeping works anywhere; the ring marker turns red where a click would run out)
         bool blocked = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
-        _crosshair.SetBlocked(blocked);
+        _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the map border");
         if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
     }
 
@@ -471,6 +517,12 @@ public partial class EditorScreen : Node3D
 
     public override void _Notification(int what)
     {
+        if (what == NotificationApplicationFocusOut && _camera != null)
+        {   // Alt+Tab: stop looking and moving; a click into the view resumes (feedback round 1)
+            _focusLost = true;
+            _camera.StopLooking();
+            if (_wheel?.Visible == true) CloseWheel(apply: false);
+        }
         if (what == NotificationWMCloseRequest && !_project.IsTemporary)
         {
             try { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
@@ -511,6 +563,39 @@ public partial class EditorScreen : Node3D
             GD.PrintErr(err.ToString());
         }
         finally { _busy = false; UpdateSavedLabel(); }
+    }
+
+    /// <summary>
+    /// The game's minimap picture: straight down, 1024 x 1024 px over 30000 uu around the map centre, +X to the left and +Y
+    /// up (measured on the original Barns minimap: water blockers, trees and parked cars land within a few pixels of
+    /// 511.5 - world / 29.3). Editor-only helpers are left out.
+    /// </summary>
+    async Task<Image> CaptureMinimap()
+    {
+        const int px = 1024;
+        var vp = new SubViewport { Size = new Vector2I(px, px), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa2X };
+        var cam = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 300, Near = 1, Far = 3000, KeepAspect = Camera3D.KeepAspectEnum.Height,
+                                 CullMask = 0xFFFFF & ~DirtAreas.EditorOnlyLayer,
+                                 // its own clear view: the level's fog (rain, snow) washed the picture out from up there
+                                 Environment = new Godot.Environment
+                                 {
+                                     BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.05f, 0.05f, 0.05f),
+                                     AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.75f, 0.75f, 0.75f), AmbientLightEnergy = 0.6f,
+                                     FogEnabled = false, VolumetricFogEnabled = false, TonemapMode = Godot.Environment.ToneMapper.Filmic,
+                                 } };
+        bool fallWas = _fall?.Visible ?? false;
+        if (_fall != null) _fall.Visible = false;   // no rain streaks in the picture
+        vp.AddChild(cam);
+        AddChild(vp);
+        // screen right = Godot -X (Unreal -X), screen up = Godot +Z (Unreal +Y), looking down
+        cam.GlobalTransform = new Transform3D(new Basis(new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 1, 0)), new Vector3(0, 60, 0));
+        cam.Current = true;
+        for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var img = vp.GetTexture().GetImage();
+        vp.QueueFree();
+        if (_fall != null) _fall.Visible = fallWas;
+        img.Convert(Image.Format.Rgb8);
+        return img;
     }
 
     /// <summary>Render the current camera view without the HUD (a second camera in a SubViewport of the same world).</summary>
@@ -571,13 +656,42 @@ public partial class EditorScreen : Node3D
                    quit, markExported: false);
     }
 
+    /// <summary>Esc > Test in game: first the steps (until "don't show again"), then into the test slot.</summary>
+    void TestInGame()
+    {
+        if (!Settings.ShowTestTutorial) { ExportTestSlot(quit: false); return; }
+        var d = new ConfirmationDialog { Title = "Test in game", OkButtonText = "Put it in the test slot", CancelButtonText = "Cancel", MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared };
+        var box = VBox(10);
+        box.AddChild(Lbl("Play your level in DrainSim with the truck", "HeaderSmall"));
+        string[] steps =
+        {
+            "1.  This puts your level into your own copy of the test slot map (an empty Workshop map made for this editor). Nothing is uploaded; nobody else sees it.",
+            "2.  Start DrainSim (normally, not the level editor). Already running? Leave the mission and start it again after this.",
+            "3.  Play > Continue, walk to the mission board and press E.",
+            "4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"DrainSimMapEditor Test Slot\".",
+            "5.  Press Start Mission. The truck is there with all tools.",
+            "Changed something? Test in game again, then restart the mission. If Steam resets the map to empty, just test again.",
+        };
+        foreach (var t in steps) { var l = Lbl(t, wrap: true); l.CustomMinimumSize = new Vector2(600, 0); box.AddChild(l); }
+        var never = new CheckBox { Text = "Don't show this again", FocusMode = Control.FocusModeEnum.None };
+        box.AddChild(never);
+        d.AddChild(box);
+        d.Confirmed += () => { if (never.ButtonPressed) { Settings.ShowTestTutorial = false; Settings.Save(); } d.QueueFree(); ExportTestSlot(quit: false); };
+        d.Canceled += () => d.QueueFree();
+        _ui.AddChild(d);
+        d.PopupCentered();
+    }
+
     void ShowTestSlotHelp(string id)
     {
         var d = new AcceptDialog { Title = "Test in game", DialogAutowrap = true, MinSize = new Vector2I(560, 0), OkButtonText = "Close" };
         d.DialogText = id == ""
-            ? "The test slot is not available yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
-              "The test slot is an empty Workshop map: subscribe to it once, and this editor puts your level into it, so you can play it " +
-              "with the truck and every tool. Until it is published, use Quick export and check the level in DrainSim's level editor."
+            ? "No test slot set up yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
+              "The test slot is an empty Workshop map; this editor puts your level into your own copy of it.\n\n" +
+              "1. Subscribe to the test slot map on the Steam Workshop and start DrainSim once, so it downloads.\n" +
+              "2. Paste its Workshop link under Settings > Test in game.\n" +
+              "3. Press Esc > Test in game (test slot) here.\n" +
+              "4. In DrainSim: Play > Continue, mission board (E) > workshop icon > Workshop tab > the test slot map > Start Mission."
             : "Subscribe to the test slot map on the Steam Workshop once (it is an empty map made for this editor), start DrainSim so it " +
               "downloads, then press Test in game again.\n\nThe editor only replaces your local copy of that map; nothing is uploaded.";
         if (id != "")
@@ -590,14 +704,6 @@ public partial class EditorScreen : Node3D
         d.Canceled += () => d.QueueFree();
         _ui.AddChild(d);
         d.PopupCentered();
-    }
-
-    void ExportBarns(bool quit)
-    {
-        if (!Settings.GameValid) { Fail("Set the DrainSim folder in Settings first.", quit); return; }
-        var paths = Settings.Game;
-        if (!System.IO.Directory.Exists(paths.BarnsDir)) { Fail($"Barns is not subscribed: {paths.BarnsDir} is missing.", quit); return; }
-        _ = Export(paths.BarnsDir, GamePaths.BarnsName, "In DrainSim: mission board > Workshop > Barns.", quit, markExported: false);
     }
 
     void Fail(string msg, bool quit)
@@ -616,9 +722,10 @@ public partial class EditorScreen : Node3D
         // the picture chosen in "Finish level", else the current view
         Image thumb = _project.HasPreview ? Image.LoadFromFile(_project.PreviewPath) : await Capture(new Vector2I(1920, 1080));
         if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
+        var minimap = await CaptureMinimap();
         try
         {
-            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
@@ -853,10 +960,12 @@ public partial class Crosshair : Control
     /// <summary>Short line under the crosshair: what the current tool would do here.</summary>
     public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
 
-    public void SetBlocked(bool blocked)
+    string _blockedText = "";
+    public void SetBlocked(bool blocked, string text = "Dirt only fits inside the map border")
     {
-        if (blocked == _blocked) return;
+        if (blocked == _blocked && text == _blockedText) return;
         _blocked = blocked;
+        _blockedText = text;
         QueueRedraw();
     }
 
@@ -873,11 +982,11 @@ public partial class Crosshair : Control
                 DrawLine(c + new Vector2(-8, 8), c + new Vector2(8, -8), col, w, true);
             }
             var font = GetThemeDefaultFont();
-            const string text = "Dirt only fits inside the map border";
-            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+            string text = _blockedText;
+            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 16);
             var pos = c + new Vector2(-size.X / 2, 30);
-            DrawString(font, pos + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 14, shadow);
-            DrawString(font, pos, text, HorizontalAlignment.Left, -1, 14, red);
+            DrawString(font, pos + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 16, shadow);
+            DrawString(font, pos, text, HorizontalAlignment.Left, -1, 16, red);
         }
         else
         {
@@ -890,10 +999,10 @@ public partial class Crosshair : Control
         if (!_blocked && _hint.Length > 0)
         {
             var f = GetThemeDefaultFont();
-            var hs = f.GetStringSize(_hint, HorizontalAlignment.Left, -1, 14);
+            var hs = f.GetStringSize(_hint, HorizontalAlignment.Left, -1, 16);
             var hp = c + new Vector2(-hs.X / 2, 32);
-            DrawString(f, hp + new Vector2(1, 1), _hint, HorizontalAlignment.Left, -1, 14, shadow);
-            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, 14, new Color(1, 1, 1, 0.92f));
+            DrawString(f, hp + new Vector2(1, 1), _hint, HorizontalAlignment.Left, -1, 16, shadow);
+            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, 16, new Color(1, 1, 1, 0.92f));
         }
     }
 }

@@ -129,7 +129,11 @@ public partial class EditorScreen
     }
 
     // ---------------------------------------------------------------- export tutorial
-    static readonly (string Title, string[] Lines)[] TutorialPages =
+    // DrainSim facts behind pages 3 and 4 (docs/handoff.md, "Editor bridge"): the level editor is the Steam launch option
+    // "Launch Level Editor"; its menu bar is File, Edit, Create, View, Tools, Play and an "Upload" tab; File > Open Scene
+    // takes the name in "Level Name"; Shift+P plays, Ctrl+P stops. Workshop maps: mission board (E) > workshop icon >
+    // Workshop tab > the map > Start Mission.
+    (string Title, string[] Lines)[] TutorialPages => new[]
     {
         ("1  Finish your level here", new[]
         {
@@ -144,11 +148,20 @@ public partial class EditorScreen
             "Your level stays in this editor too: keep working on it any time.",
             "Changed something later? Use Finish level again. It replaces the scene in DrainSim.",
         }),
-        ("3  Test and publish in DrainSim", new[]
+        ("3  Play it with the truck (test slot)", new[]
         {
-            "Start DrainSim and open its level editor.",
-            "Load your scene and play it once: is the goal reachable, does the water behave?",
-            "Happy with it? Publish it to the Steam Workshop from DrainSim's level editor. Paste your description on the Workshop page.",
+            "DrainSim's own level editor has no truck, so there are no pumps or hoses to test with there.",
+            "The test slot is an empty Workshop map made for this editor. Subscribe to it once (Settings has the link) and start DrainSim once so it downloads.",
+            "Esc > Test in game (test slot) puts your level into your own copy of that map. Nothing is uploaded and nobody else sees it.",
+            "In DrainSim: Play > Continue, walk to the mission board and press E, click the workshop icon (top left of the map), open the Workshop tab, pick the test slot map and press Start Mission.",
+            "Changed something? Press Test in game again and start the mission again. If Steam ever resets the map to empty, just test again.",
+        }),
+        ("4  Publish from DrainSim's level editor", new[]
+        {
+            "Open DrainSim's level editor: in Steam press Play on DrainSim and choose \"Launch Level Editor\". (It is only reachable this way, not from the game's menus.)",
+            $"Click File (top left) > Open Scene, type the scene name \"{SceneName}\" into Level Name and open it.",
+            "Shift+P plays it inside the editor, Ctrl+P stops (still without the truck; the test slot is the real test).",
+            "Open the Upload tab (at the end of the menu bar, after Play) to publish it to the Steam Workshop. Paste your description there.",
         }),
     };
 
@@ -158,7 +171,7 @@ public partial class EditorScreen
         var b = _finishBody;
         b.AddChild(Lbl("FINISH LEVEL", "HeaderSmall"));
         b.AddChild(Lbl("Do you want a short export tutorial?", "HeaderMedium"));
-        b.AddChild(Lbl("Three quick pages: how finishing works, where your level goes, and how to test and publish it in DrainSim.", "Muted", wrap: true));
+        b.AddChild(Lbl("Four quick pages: how finishing works, where your level goes, how to play it with the truck, and how to publish it from DrainSim's editor.", "Muted", wrap: true));
         var never = new CheckBox { Text = "Don't ask again (the tutorial stays in the Finish window)", FocusMode = Control.FocusModeEnum.None };
         b.AddChild(Gap(2));
         b.AddChild(never);
@@ -310,6 +323,21 @@ public partial class EditorScreen
                 list.Add(new(Severity.Ok, $"Goal {i + 1}: drain from {start:0} cm down to {target:0} cm."));
         }
         if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
+        // thin walls next to standing water: in game deep water gets through walls under 60 cm (played 2026-12-10)
+        int thin = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && Mathf.Min(o.Size.X, o.Size.Y) < 55
+            && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100
+                                   && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100));
+        int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
+        if (thin > 0) list.Add(new(Severity.Warning, $"{thin} wall(s) next to standing water are thinner than 60 cm: in game the water can leak through. Make them at least 60 cm thick."));
+        // walls and floors at standing water whose edges are off the game's 15.36 cm water grid, or turned: in game the water
+        // ran over them at the start (round 10, basin test)
+        int offGrid = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && !OnWaterGrid(o)
+            && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2));
+        if (offGrid > 0) list.Add(new(Severity.Warning, $"{offGrid} wall(s) or floor(s) at standing water are off the game's water grid or turned: the water can splash over them when the level starts. Turn Snap on and move or scale them once (they then snap to the grid); keep walls at standing water straight (0°, 90°, 180°, 270°)."));
+        if (thinBlockers > 0) list.Add(new(Severity.Warning, $"{thinBlockers} water blocker(s) thinner than 1 m: deep water can get past. Make them 1 m thick and as high as the walls."));
 
         if (string.IsNullOrWhiteSpace(_project.Description))
             list.Add(new(Severity.Warning, "No description yet."));
@@ -392,10 +420,10 @@ public partial class EditorScreen
         steps.AddChild(Lbl("To publish it:", "HeaderSmall"));
         string[] lines =
         {
-            "1.  Start DrainSim and open the level editor.",
-            $"2.  Load the scene \"{SceneName}\".",
-            "3.  Play it once to check that everything works.",
-            "4.  Publish it to the Steam Workshop from the level editor.",
+            "1.  Test it with the truck first: Esc > Test in game (test slot).",
+            "2.  Open DrainSim's level editor: Steam > Play > \"Launch Level Editor\".",
+            $"3.  File > Open Scene, type \"{SceneName}\" into Level Name, open it.",
+            "4.  Publish it with the Upload tab (at the end of the menu bar).",
         };
         foreach (var l in lines) steps.AddChild(Lbl(l, wrap: true));
         steps.AddChild(Lbl("Changed something later? Use Finish level again; it replaces the scene.", "Muted", wrap: true));
@@ -427,11 +455,14 @@ public partial class EditorScreen
         bar.OffsetBottom = -18;
         var box = HBox(14);
         bar.AddChild(box);
-        var hint = Lbl("Fly to the view you want:  right mouse look  ·  W A S D  ·  Space / Shift", "Muted");
+        var hint = Lbl("Fly to the view you want:  mouse looks  ·  W A S D  ·  Space / Shift up and down", "Muted");
         hint.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         box.AddChild(hint);
-        box.AddChild(Btn("Cancel  (Esc)", EndPhoto, null, 140));
-        box.AddChild(Btn("Take picture  (Enter)", () => _ = TakePhoto(), "AccentButton", 200));
+        var cancel = Btn("Cancel  (Esc)", EndPhoto, null, 140);
+        var take = Btn("Take picture  (Enter)", () => _ = TakePhoto(), "AccentButton", 200);
+        cancel.FocusMode = take.FocusMode = Control.FocusModeEnum.None;   // Space and Enter belong to flying and the shot
+        box.AddChild(cancel);
+        box.AddChild(take);
         _photo.AddChild(bar);
     }
 
@@ -443,6 +474,10 @@ public partial class EditorScreen
         _hud.Visible = false;
         _photo.Visible = true;
         _camera.InputEnabled = true;
+        // ready at once (feedback round 2): no button keeps the keyboard, the mouse looks without a click first
+        GetViewport().GuiReleaseFocus();
+        _focusLost = false;
+        if (MouseLook) Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
     void EndPhoto()

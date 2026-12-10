@@ -1,0 +1,366 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using DrainSimMapEditor.Objects;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>`--test-round2 DIR` (temporary level): the feedback round 2 tools. Prints PASS / FAIL, saves screenshots.</summary>
+public partial class EditorScreen
+{
+    async void TestRound2AndQuit(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        int fails = 0;
+        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
+        async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        async Task Shot(string name)
+        {
+            for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, name + ".png"));
+        }
+        void Look(double x, double y, double z, double yaw, double pitch) =>
+            _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
+        var centre = GetViewport().GetVisibleRect().Size / 2;
+        _aimOverride = centre; _focusLost = false;
+        await Frames(5);
+        _objects.Objects.Clear(); _water.Bodies.Clear();
+        double G0 = GroundAt(0, 0);
+
+        // required bar: nothing placed -> three warnings; then place all three
+        UpdateRequired();
+        Check("needs bar: 3 items", _needsBar.GetChildCount() >= 4, $"{_needsBar.GetChildCount()} children");
+        Look(-600, -600, G0 + 500, 45, -25); await Frames(); await Shot("needs_missing");
+        PutAt("player_start", -300, 0); PutAt("truck_spawn", -300, -600);
+        var goal = PutAt("goal_area", 300, 300);
+        _objects.Rebuild(); ObjectsChanged(); await Frames();
+        Check("beacons: 3", _beacons.GetChildCount() == 3, $"{_beacons.GetChildCount()}");
+        Look(-1500, -1500, G0 + 700, 45, -15); await Frames(); await Shot("needs_done");
+
+        // delete tool: only the aimed object, on a click
+        var a = PutAt("block", 1500, 0); var b = PutAt("block", 1500, 300);
+        _objects.Rebuild(); await Frames();
+        _objects.SetSelection(new[] { b });
+        SetTool(Tool.Delete);
+        Look(1500, 0, G0 + 500, 0, -89); await Frames();
+        centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
+        DeleteAt(centre);
+        Check("delete tool: aimed one gone, selected one stays", !_objects.Objects.Contains(a) && _objects.Objects.Contains(b), "");
+        Check("delete tool: hotbar unfocused", _hotbar.Active == -1, "");
+
+        // snap: a 1 m block, aim at the middle of its top -> stacks; near an edge -> snaps
+        _objects.Objects.Clear(); _objects.Rebuild();
+        var blk = PutAt("block", 0, 2000);
+        _objects.Rebuild(); await Frames();
+        Hold(Prefabs.Get("block"));
+        var top = blk.Position + new Vector3(0, 0, blk.Size.Z / 2);
+        Look(top.X, top.Y, top.Z + 300, 0, -89); await Frames();
+        var g1 = _template.Clone(); g1.Position = top;
+        Check("snap: middle of a 1 m top stacks", !SnapToPiece(g1, top), "");
+        var nearEdge = top + new Vector3(40, 0, 0);
+        _aimOverride = Screen(nearEdge);
+        var g2 = _template.Clone(); g2.Position = nearEdge;
+        Check("snap: 10 cm from the edge snaps", SnapToPiece(g2, nearEdge), $"{g2.Position}");
+        _aimOverride = centre;
+
+        // corner snap: a wall along X, a second wall turned 90°, aimed at the first one's +X end, +Y side
+        _objects.Objects.Clear(); _objects.Rebuild();
+        var w1 = PutAt("wall", 0, 4000);
+        w1.Size = new Vector3(400, 30, 300);
+        w1.Position = w1.Position with { Z = (float)(G0 + 150) };
+        _objects.Rebuild(); await Frames();
+        Hold(Prefabs.Get("wall"));
+        var g3 = _template.Clone(); g3.Yaw = 90; g3.Size = new Vector3(400, 30, 300);
+        var aimC = new Vector3(190, 4005, (float)(G0 + 300));
+        Look(aimC.X - 200, aimC.Y + 300, aimC.Z + 200, -55, -35); await Frames();
+        _aimOverride = Screen(aimC);
+        bool cs = SnapToPiece(g3, aimC);
+        // expected: g3 spans y 4015..4415 (end on w1's side face), x 170..200 (outer face on w1's end face), same bottom
+        var gc = g3.Position;
+        Check("corner snap: flush, no gap", cs && Mathf.Abs(gc.X - 185) < 0.5f && Mathf.Abs(gc.Y - 4215) < 0.5f && Mathf.Abs(gc.Z - w1.Position.Z) < 0.5f,
+              $"snapped {cs}, centre {gc} (want 185, 4215, {w1.Position.Z})");
+        _objects.Objects.Add(g3); _objects.Rebuild(); _snapEdge = null;
+        await Frames();
+        // continue the corner wall: same turn, aimed at its far end half way up -> its end meets the far end
+        var g4 = _template.Clone(); g4.Yaw = 90; g4.Size = new Vector3(400, 30, 300);
+        var aimF = new Vector3(185, 4405, (float)(G0 + 150));
+        _aimOverride = Screen(aimF);
+        bool cont = SnapToPiece(g4, aimF);
+        Check("after a corner: the next wall continues it", cont && Mathf.Abs(g4.Position.X - 185) < 0.5f && Mathf.Abs(g4.Position.Y - 4615) < 0.5f,
+              $"snapped {cont}, centre {g4.Position} (want 185, 4615)");
+        _aimOverride = centre;
+        await Frames(); await Shot("corner_snap");
+        _objects.Objects.Clear(); _objects.Rebuild();
+
+        // zoop of a wall: pulling sideways (across its thickness) adds nothing, along its length it does
+        Hold(Prefabs.Get("wall"));
+        _template.Yaw = 0;
+        Look(0, -6000, G0 + 600, 0, -89); await Frames(); UpdateGhost();
+        StartZoop();
+        var wz = _zoopStart.Position;
+        Look(wz.X, wz.Y + 300, G0 + 600, 0, -89); await Frames(); UpdateZoop();
+        int sideways = _zoopRow.Count;
+        Look(wz.X + 2.2f * _zoopStart.Size.X, wz.Y + 300, G0 + 600, 0, -89); await Frames(); UpdateZoop();
+        Check("zoop: wall only along its length", sideways == 1 && _zoopRow.Count == 3 && _zoopRow.All(r => Mathf.Abs(r.Position.Y - wz.Y) < 1), $"sideways {sideways}, along {_zoopRow.Count}");
+        _zoopStart = null; _zoopRow = null; SetTool(Tool.Select);
+
+        // zoop: half a piece pull -> still one; 1.7 pieces -> two
+        Hold(Prefabs.Get("floor"));
+        Look(0, -2000, G0 + 600, 0, -89); await Frames(); UpdateGhost();
+        StartZoop();
+        var z0 = _zoopStart.Position;
+        foreach (var (pull, want) in new[] { (0.5f, 1), (1.7f, 2), (3.2f, 4) })
+        {
+            Look(z0.X + pull * _zoopStart.Size.X, z0.Y, G0 + 600, 0, -89); await Frames();
+            UpdateZoop();
+            Check($"zoop: pull {pull} pieces -> {want}", _zoopRow.Count == want, $"{_zoopRow.Count}");
+        }
+        _zoopStart = null; _zoopRow = null; SetTool(Tool.Select);
+
+        // dirt sphere stroke: a sweep of 6 m lays a few spheres, a second sweep over them adds none
+        SetTool(Tool.DirtSphere);
+        int s0 = _dirt.Spheres.Count;
+        Look(-3000, 3000, G0 + 800, 0, -89); await Frames();
+        PlaceDirtSphere();
+        _testLeftHeld = true;
+        for (int i = 1; i <= 20; i++) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
+        int afterSweep = _dirt.Spheres.Count - s0;
+        for (int i = 20; i >= 0; i--) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
+        _testLeftHeld = false; UpdateSphereStroke();
+        Check("sphere stroke: 6 m sweep lays 3-4 balls", afterSweep is >= 3 and <= 4, $"{afterSweep}");
+        Check("sphere stroke: sweeping back adds none", _dirt.Spheres.Count - s0 == afterSweep, $"{_dirt.Spheres.Count - s0}");
+        Look(-3300, 2600, G0 + 500, 50, -35); await Frames(); await Shot("sphere_stroke");
+
+        // water preview in rooms of default walls (30 cm thick) at several offsets to the 30 cm grid: must not leak
+        foreach (int off in new[] { 0, 5, 10, 15, 20, 25 })
+        {
+            _objects.Objects.Clear();
+            double x0 = 4500 + off, y0 = off, x1 = x0 + 600, y1 = y0 + 400;
+            Piece("wall", x0, y0, x1, y0, 300, 30); Piece("wall", x1, y0, x1, y1, 300, 30);
+            Piece("wall", x1, y1, x0, y1, 300, 30); Piece("wall", x0, y1, x0, y0, 300, 30);
+            _objects.Rebuild(); await Frames();
+            SetTool(Tool.Water);
+            Look(x0 + 300, y0 + 200, G0 + 900, 0, -89); await Frames();
+            centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
+            _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+            Check($"water preview: 30 cm walls hold (offset {off})", !_fillLeaks && _fillCells > 100, $"leaks {_fillLeaks}, {_fillCells} cells");
+        }
+        _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
+
+        // water: preview inside a closed room, leak outside
+        SetTool(Tool.Water);
+        Piece("wall", 3000, 0, 3600, 0, 200, 60); Piece("wall", 3600, 0, 3600, 400, 200, 60);
+        Piece("wall", 3600, 400, 3000, 400, 200, 60); Piece("wall", 3000, 400, 3000, 0, 200, 60);
+        _objects.Rebuild(); await Frames();
+        Look(3300, 200, G0 + 900, 0, -89); await Frames();
+        _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+        Check("water preview: room", !_fillLeaks && _fillCells > 150, $"{_fillCells} cells");
+        Look(3000, 200, G0 + 1500, 0, -60); await Frames(); UpdateHoverAndHint(); await Shot("water_preview");
+        Look(3300, -1500, G0 + 900, 0, -89); await Frames();
+        _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+        Check("water preview: open ground leaks", _fillLeaks, "");
+        UpdateHoverAndHint(); await Shot("water_leak");
+
+        // water to the brim: a room with 3 m walls (inner faces at x 30..570, y 30..370 uu), filled 300 cm deep
+        _water.Bodies.Clear();
+        _objects.Objects.Clear();
+        Piece("wall", 0, 0, 600, 0, 300, 60); Piece("wall", 600, 0, 600, 400, 300, 60);
+        Piece("wall", 600, 400, 0, 400, 300, 60); Piece("wall", 0, 400, 0, 0, 300, 60);
+        _objects.Rebuild(); await Frames();
+        _waterDepth = 300;
+        FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
+        int wx0 = int.MaxValue, wx1 = int.MinValue, wy0 = int.MaxValue, wy1 = int.MinValue;
+        for (int x = -3; x <= 22; x++) for (int y = -3; y <= 16; y++)
+            if (_water.DepthAt(x, y) > 1) { wx0 = Math.Min(wx0, x); wx1 = Math.Max(wx1, x); wy0 = Math.Min(wy0, y); wy1 = Math.Max(wy1, y); }
+        double lvl = _water.Bodies.Count > 0 ? _water.Bodies[0].Level - G0 : 0;
+        // columns 1..18 and 1..12 hold water; 0, 19 and 13 are mostly wall
+        Check("brim: water reaches every wall", wx0 == 1 && wx1 == 18 && wy0 == 1 && wy1 == 12, $"x {wx0}..{wx1}, y {wy0}..{wy1}, level {lvl:0} cm, {_status.Text}");
+        _water.Rebuild();
+        Look(300, -500, G0 + 700, 90, -45); await Frames(); await Shot("water_brim");
+        _waterDepth = 50;
+
+        // landing: flying down near the ground lands and walks
+        SetTool(Tool.Select);
+        _camera.SetWalking(false);
+        var gp = WorldCoords.FromUnreal(-2000, -2000, G0 + 140);
+        bool landed = _camera.TestLand(gp, new Vector3(0, -0.2f, 0));
+        Check("landing: flying down lands", landed && _camera.Walking && Mathf.Abs(_camera.Position.Y - (float)(G0 / 100 + 1.65)) < 0.1f, $"y {_camera.Position.Y:0.00}, ground {G0 / 100:0.00}");
+        _camera.SetWalking(false);
+        bool level = _camera.TestLand(WorldCoords.FromUnreal(-2000, -2000, G0 + 400), new Vector3(0.3f, 0, 0));
+        Check("landing: level flight 4 m up does not land", !level && !_camera.Walking, "");
+
+        // superflat grid
+        _project.Superflat = true; _dirt.Superflat = true; _dirt.Rebuild();
+        Look(0, -3000, -3200 + 400, 90, -20); await Frames(); await Shot("superflat_grid");
+        Check("superflat: grid material", _dirt.FindChildren("*", "MeshInstance3D", true, false).Any(n => n is MeshInstance3D m && m.MaterialOverride is ShaderMaterial), "");
+
+        // goal: lifted over dirt; its target height by dragging the handle
+        _objects.Objects.Clear(); _water.Bodies.Clear();
+        _dirt.SetState(new[] { new DirtAreas.Area(VoxOf(-6300), VoxOf(-6300), VoxOf(-5700), VoxOf(-5700), 80) }, Array.Empty<DirtAreas.Sphere>());
+        var gl = PlacedObject.Create(Prefabs.Get("goal_area"), Vector3.Zero);
+        gl.Position = new Vector3(-6000, -6000, (float)G0);
+        LiftGoalOverDirt(gl);
+        double dirtTop = _dirt.SurfaceUu(VoxOf(-6000), VoxOf(-6000));
+        Check("goal on dirt: 5 cm over the game dirt", Mathf.Abs(gl.Position.Z - (float)(dirtTop + 20)) < 0.5f, $"goal {gl.Position.Z:0}, dirt {dirtTop:0}");
+        _objects.Objects.Add(gl); _objects.Rebuild(); _objects.SetSelection(new[] { gl }); UpdateProps();
+        SetTool(Tool.Select);
+        Look(-6900, -6900, gl.Position.Z + 500, 45, -25); await Frames(); UpdateGizmo();
+        _aimOverride = _goalHandleScreen; UpdateGizmo();
+        bool gd = StartGoalDrag();
+        FeedGoalDrag(_goalDragDir.Normalized() * _goalDragDir.Length() * 50);
+        EndGoalDrag();
+        Check("goal: drag the target up 50 cm", gd && Math.Abs(TargetOf(gl) - 55) < 0.5, $"grabbed {gd}, target {TargetOf(gl)}");
+        // the target plane never goes below the box: dragging far down stops at the box's bottom
+        StartGoalDrag();
+        FeedGoalDrag(-_goalDragDir.Normalized() * _goalDragDir.Length() * 500);
+        EndGoalDrag();
+        Check("goal: the plane stays inside the box", TargetOf(gl) >= 0 && BoxBottom(gl).Z + TargetOf(gl) >= BoxBottom(gl).Z, $"target {TargetOf(gl)}, box bottom {BoxBottom(gl).Z:0}");
+
+        _aimOverride = centre;
+        await Frames(); UpdateGizmo(); await Shot("goal_target");
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+
+        // climb rungs (round 10, same balls as the ladder): a 4.9 m helper -> tops 1.3 / 3.1 / 4.9 m, 1.1 m apart, sticking out 65 cm
+        var cr = PlacedObject.Create(Prefabs.Get("climb_rungs"), Vector3.Zero);   // yaw 0: sticks out along +X from its pivot
+        cr.Position = new Vector3(0, 0, (float)(G0 + 245));
+        var balls = SceneExporter.RungSpheres(cr).ToList();
+        var bottom = cr.Position + cr.TurnedOffset() - new Vector3(0, 0, cr.Size.Z / 2);
+        var face = cr.Position + cr.TurnedOffset() - new Vector3(cr.Size.X / 2, 0, 0);
+        var tops = balls.Select(b => Formats.GameUnits.Z0 + (b.Z + b.R) * Formats.GameUnits.Voxel - bottom.Z).ToList();
+        Check("climb rungs: 3 balls, tops at 1.3 / 3.1 / 4.9 m", balls.Count == 3 && Math.Abs(tops[0] - 130) < 1 && Math.Abs(tops[1] - 310) < 1 && Math.Abs(tops[2] - 490) < 1,
+              string.Join(", ", tops.Select(t => $"{t:0}")));
+        var sides = balls.Select(b => b.Y * Formats.GameUnits.Voxel - cr.Position.Y).ToList();
+        double outMost = (balls[0].X + balls[0].R) * Formats.GameUnits.Voxel - face.X;
+        Check("climb rungs: r 30 cm, alternate left / right 1.1 m apart, stick out 65 cm, a core in each", Math.Abs(balls[0].R * Formats.GameUnits.Voxel - 30) < 0.5
+              && sides[0] * sides[1] < 0 && sides[0] * sides[2] > 0 && Math.Abs(Math.Abs(sides[0]) - 55) < 0.5 && Math.Abs(outMost - 65) < 0.5
+              && SceneExporter.LadderCores(cr).Count() == balls.Count + 1,
+              $"sides {string.Join(", ", sides.Select(t => $"{t:0}"))}, out {outMost:0.0}");
+
+        // ladder (round 10): 8.5 m -> 5 dirt balls, tops 1.3 / 3.1 / 4.9 / 6.7 / 8.5 m, 110 cm apart, 65 cm out of its +Y face
+        var cw = PlacedObject.Create(Prefabs.Get("ladder"), new Vector3(0, 0, (float)G0 + 425));
+        var cwb = SceneExporter.LadderSpheres(cw).ToList();
+        double cwBottom = cw.Position.Z - cw.Size.Z / 2, cwFace = cw.Position.Y + cw.Size.Y / 2;
+        var cwTops = cwb.Select(b => Formats.GameUnits.Z0 + (b.Z + b.R) * Formats.GameUnits.Voxel - cwBottom).ToList();
+        var cwOut = cwb.Select(b => (b.Y + b.R) * Formats.GameUnits.Voxel - cwFace).ToList();
+        var cwSide = cwb.Select(b => b.X * Formats.GameUnits.Voxel - cw.Position.X).ToList();
+        Check("ladder: 5 balls 1.3 / 3.1 / 4.9 / 6.7 / 8.5 m, 65 cm out, 110 cm apart", cwb.Count == 5 && Math.Abs(cwTops[0] - 130) < 1 && Math.Abs(cwTops[1] - 310) < 1
+              && Math.Abs(cwTops[4] - 850) < 1 && cwOut.All(v => Math.Abs(v - 65) < 0.5) && Math.Abs(cwSide[0] + 55) < 0.5 && Math.Abs(cwSide[1] - 55) < 0.5,
+              $"tops {string.Join(", ", cwTops.Select(t => $"{t:0}"))}, out {cwOut[0]:0.0}, sides {cwSide[0]:0}/{cwSide[1]:0}");
+        var cores = SceneExporter.LadderCores(cw).ToList();
+        // the bottom ball has two cores (0° and 45°), the others one
+        var coreBalls = new[] { cwb[0] }.Concat(cwb).ToList();
+        bool coresInside = cores.Count == cwb.Count + 1 && Mathf.Abs(Mathf.Wrap(cores[1].Yaw - cores[0].Yaw, -180, 180) - 45) < 0.01f && cores.Zip(coreBalls).All(t =>
+        {
+            var cc = t.First.Position + t.First.TurnedOffset();
+            var bc = new Vector3((float)(t.Second.X * Formats.GameUnits.Voxel), (float)(t.Second.Y * Formats.GameUnits.Voxel), (float)(Formats.GameUnits.Z0 + t.Second.Z * Formats.GameUnits.Voxel));
+            // the cube fills the ball as the game builds it (r 30 + 15 dirt lift): its faces stay inside, the corners may poke out
+            // (product owner, round 10: a bigger core leaves less dirt to dig)
+            return cc.DistanceTo(bc) < 0.5f && t.First.Size.X / 2 < (t.Second.R + Formats.GameUnits.DirtLift) * Formats.GameUnits.Voxel;
+        });
+        Check("ladder: a dirt blocker core inside every ball, the bottom one doubled at 45°", coresInside, $"{cores.Count} cores, size {(cores.Count > 0 ? cores[0].Size : default)}");
+
+        // water grid (round 10): wall edges land on the game's 15.36 cm water grid, at 0° and 90°; a 45° wall is left alone
+        bool snapWas = _snap; _snap = true;
+        var wg = PlacedObject.Create(Prefabs.Get("wall"), new Vector3(123.4f, 77.7f, (float)G0 + 150));
+        wg.Size = new Vector3(405, 58, 300);
+        AlignToWaterGrid(wg, size: true);
+        Check("water grid: wall at 0° on the grid", OnWaterGrid(wg) && Mathf.Abs(wg.Size.X - 399.36f) < 0.01f && Mathf.Abs(wg.Size.Y - 61.44f) < 0.01f, $"{wg.Position} {wg.Size}");
+        wg.Yaw = 90; wg.Position = new Vector3(531.1f, -212.9f, wg.Position.Z);
+        AlignToWaterGrid(wg, size: false);
+        Check("water grid: wall at 90° on the grid", OnWaterGrid(wg), $"{wg.Position}");
+        wg.Yaw = 45;
+        Check("water grid: 45° wall left alone, counts as off the grid", !AlignToWaterGrid(wg, size: true) && !OnWaterGrid(wg), "");
+        _snap = snapWas;
+
+        // typing in a text field does not fly
+        var field = new LineEdit();
+        _hud.AddChild(field);
+        field.GrabFocus();
+        await Frames();
+        var before = _camera.Position;
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.C, PhysicalKeycode = Key.C, Pressed = true });
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.C, PhysicalKeycode = Key.C, Pressed = false });
+        Check("typing: C in a text field does not sink the camera", _camera.Position.DistanceTo(before) < 0.01f, $"moved {_camera.Position.DistanceTo(before):0.00} m");
+        field.QueueFree();
+
+        // removing dirt and water: Delete tool on water, a ball, an area; right click in a dirt tool; undo
+        _objects.Objects.Clear(); _objects.Rebuild(); _water.Bodies.Clear();
+        _dirt.SetState(new[] { new DirtAreas.Area(VoxOf(5000), VoxOf(5000), VoxOf(5600), VoxOf(5600), 60) },
+                       new[] { new DirtAreas.Sphere(VoxOf(6500) + 0.5, VoxOf(5300) + 0.5, Formats.GameUnits.WorldZToVoxel(G0) + 2, 6) });
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(5000), VoxOf(6500)), new Vector2I(VoxOf(5600), VoxOf(7000)), 40));
+        _water.Rebuild(); await Frames();
+        SetTool(Tool.Delete);
+        async Task<Vector2> AimDown(double x, double y) { Look(x, y, G0 + 900, 0, -89); await Frames(); centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre; return centre; }
+        var at1 = await AimDown(5300, 6750);
+        string tk1 = AimedTerrain(at1).Kind.ToString();
+        DeleteAt(at1);
+        Check("delete tool: water", _water.Bodies.Count == 0, $"aimed {tk1}, {_status.Text}");
+        var at2 = await AimDown(6500, 5300);
+        string tk2 = AimedTerrain(at2).Kind.ToString();
+        DeleteAt(at2);
+        Check("delete tool: dirt ball", _dirt.Spheres.Count == 0, $"aimed {tk2}, {_status.Text}");
+        _dirt.Rebuild(); await Frames();
+        var at3 = await AimDown(5300, 5300);
+        SetTool(Tool.DirtSphere);
+        bool rc = HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at3 });
+        Check("right click in a dirt tool: dirt area", rc && _dirt.Areas.Count == 0, $"{_status.Text}");
+        UndoRedo(false);
+        Check("undo brings the area back", _dirt.Areas.Count == 1, "");
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        SetTool(Tool.Select);
+
+        // Ctrl+click: every object of the same kind
+        _objects.Objects.Clear();
+        for (int k = 0; k < 4; k++) PutAt("cone", 7000 + k * 200, -7000);
+        var odd = PutAt("cone", 7000, -6600); odd.Size *= 2;
+        PutAt("block", 7400, -6600);
+        _objects.Rebuild(); await Frames();
+        await AimDown(7000, -7000);
+        var cAim = Screen(new Vector3(7000, -7000, (float)(G0 + 20)));
+        SelectAt(cAim, false, same: true);
+        Check("ctrl+click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        // water tool: the aim marker shows while holding the tool
+        SetTool(Tool.Water);
+        Look(7300, -7600, G0 + 500, 90, -40); await Frames(); UpdateGizmo(); await Shot("water_marker");
+        SetTool(Tool.Select);
+
+        // prefab menu: Tab closes it while its search box has the keyboard; a click outside the panel closes it
+        _aimOverride = null;
+        OpenMenu(); await Frames(); await Frames();
+        bool focused = TypingInField();
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Tab, PhysicalKeycode = Key.Tab, Pressed = true });
+        await Frames();
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Tab, PhysicalKeycode = Key.Tab, Pressed = false });
+        Check("prefab menu: Tab closes it (search focused)", focused && !_menu.Visible, $"search focused {focused}, open {_menu.Visible}");
+        OpenMenu(); await Frames(); await Frames();
+        var corner = new Vector2(8, GetViewport().GetVisibleRect().Size.Y - 8);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = corner, GlobalPosition = corner });
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = corner, GlobalPosition = corner });
+        await Frames();
+        Check("prefab menu: a click outside closes it", !_menu.Visible, "");
+        if (_menu.Visible) CloseMenu();
+        _aimOverride = centre;
+
+        // hotbar scrolling: from nothing in hand, down -> slot 1, again -> slot 2, up -> slot 1
+        SetTool(Tool.Select);
+        ScrollHotbar(1); int h1 = _hotbar.Active; var p1 = _template?.PrefabId;
+        ScrollHotbar(1); int h2 = _hotbar.Active;
+        ScrollHotbar(-1); int h3 = _hotbar.Active;
+        Check("hotbar scroll", h1 == 0 && h2 == 1 && h3 == 0 && p1 == _hotbar.Ids[0], $"{h1} {h2} {h3} ({p1})");
+        SetTool(Tool.Select);
+
+        // Test in game shows its steps first
+        Settings.ShowTestTutorial = true;
+        TestInGame();
+        await Frames(); await Shot("test_tutorial");
+        Check("test in game: steps dialog", DialogOpen(), "");
+        await Frames();
+        Check("needs bar: no wider than its content", _needsPanel.Size.X < _needsBar.GetCombinedMinimumSize().X + 60, $"{_needsPanel.Size.X:0} px");
+
+        GD.Print(fails == 0 ? "ROUND2 ALL PASS" : $"ROUND2 {fails} FAILED");
+        GetTree().Quit(fails == 0 ? 0 : 1);
+    }
+}

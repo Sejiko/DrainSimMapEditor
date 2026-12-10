@@ -43,7 +43,7 @@ public static class UiTheme
 
     public static Theme Build()
     {
-        var t = new Theme { DefaultFontSize = 16 };
+        var t = new Theme { DefaultFontSize = 18 };
 
         // text
         foreach (var type in new[] { "Label", "Button", "CheckBox", "CheckButton", "OptionButton", "MenuButton", "LineEdit", "TextEdit", "ItemList", "PopupMenu", "LinkButton", "SpinBox", "Tree" })
@@ -58,16 +58,16 @@ public static class UiTheme
 
         // headers
         t.SetTypeVariation("HeaderLarge", "Label");
-        t.SetFontSize("font_size", "HeaderLarge", 40);
+        t.SetFontSize("font_size", "HeaderLarge", 44);
         t.SetColor("font_color", "HeaderLarge", Text);
         t.SetTypeVariation("HeaderMedium", "Label");
-        t.SetFontSize("font_size", "HeaderMedium", 24);
+        t.SetFontSize("font_size", "HeaderMedium", 27);
         t.SetTypeVariation("HeaderSmall", "Label");
-        t.SetFontSize("font_size", "HeaderSmall", 17);
+        t.SetFontSize("font_size", "HeaderSmall", 19);
         t.SetColor("font_color", "HeaderSmall", Accent);
         t.SetTypeVariation("Muted", "Label");
         t.SetColor("font_color", "Muted", Muted);
-        t.SetFontSize("font_size", "Muted", 14);
+        t.SetFontSize("font_size", "Muted", 16);
 
         // panels
         t.SetStylebox("panel", "PanelContainer", Box(Panel, Border, 8, 1, 16, 14));

@@ -16,7 +16,7 @@ namespace DrainSimMapEditor;
 ///   --projects DIR         use this projects folder for this run (not saved)
 ///   --ui-shot path.png     save the window, UI included, after it settled, and quit   [--size WxH]
 ///   Editor test options (open a temporary level): --level, --shot, --cam, --dirt, --sphere, --game,
-///   --export-barns, --export-scene, --zscale (see EditorScreen).
+///   --export-scene, --zscale (see EditorScreen).
 /// </summary>
 public partial class App : Node
 {
@@ -25,7 +25,7 @@ public partial class App : Node
     Control _screen;
     EditorScreen _editor;
 
-    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-barns", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot" };
+    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot" };
 
     public override void _Ready()
     {
@@ -89,13 +89,27 @@ public partial class App : Node
         var area = DisplayServer.ScreenGetUsableRect(target);
         DisplayServer.WindowSetPosition(area.Position + (area.Size - size) / 2);
         if (Settings.Maximized) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+        if (Settings.Fullscreen) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
+    }
+
+    /// <summary>F11 anywhere: fullscreen on / off (remembered for the next start).</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) return;
+        bool full = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        DisplayServer.WindowSetMode(full ? (Settings.Maximized ? DisplayServer.WindowMode.Maximized : DisplayServer.WindowMode.Windowed) : DisplayServer.WindowMode.Fullscreen);
+        Settings.Fullscreen = !full;
+        if (Settings.ProjectsDirRunOverride == null) Settings.Save();
+        GetViewport().SetInputAsHandled();
     }
 
     /// <summary>Remember the window's screen and state for the next start.</summary>
     public void RememberWindow()
     {
         Settings.LastScreen = DisplayServer.WindowGetCurrentScreen();
-        Settings.Maximized = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Maximized;
+        var mode = DisplayServer.WindowGetMode();
+        if (mode != DisplayServer.WindowMode.Fullscreen) Settings.Maximized = mode == DisplayServer.WindowMode.Maximized;
+        Settings.Fullscreen = mode == DisplayServer.WindowMode.Fullscreen;
         if (Settings.ProjectsDirRunOverride == null) Settings.Save();
     }
 

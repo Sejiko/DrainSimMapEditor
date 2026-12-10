@@ -24,14 +24,20 @@ public class AppSettings
     public bool InvertY;
     /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
     public bool HoldRightToLook;
+    /// <summary>Fly where you look (W also climbs and sinks). Off (default): level flying, height only with Space / Shift.</summary>
+    public bool FlyAlongView;
     public float FlySpeed = 20f;          // metres per second
     public float Fov = 90f;               // like the game's setting: horizontal on a 16:9 screen
     /// <summary>Screen to open the window on (-1 = where it was last).</summary>
     public int Screen = -1;
     public int LastScreen = -1;
     public bool Maximized;
+    /// <summary>F11: fullscreen (remembered).</summary>
+    public bool Fullscreen;
     public float UiScale = 1f;
     public bool ShowExportTutorial = true;
+    /// <summary>Show the "Test in game" steps before putting the level into the test slot.</summary>
+    public bool ShowTestTutorial = true;
     /// <summary>Workshop id of the test slot (GamePaths.TestSlotItem unless set in settings.json as "test_slot").</summary>
     public string TestSlot = GamePaths.TestSlotItem;
     /// <summary>Prefab ids on the hotbar (keys 1-9).</summary>
@@ -70,6 +76,8 @@ public class AppSettings
                 s.BackupsToKeep = (int)Num("backups_to_keep", s.BackupsToKeep);
                 s.MouseSensitivity = (float)Num("mouse_sensitivity", s.MouseSensitivity);
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
+                s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
+                s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
                 s.HoldRightToLook = d.ContainsKey("hold_right_to_look") && d["hold_right_to_look"].AsBool();
                 s.FlySpeed = (float)Num("fly_speed", s.FlySpeed);
                 s.Fov = (float)Num("fov", s.Game.GameFov() ?? s.Fov);
@@ -80,6 +88,7 @@ public class AppSettings
                 if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
                 s.AdvancedPrefabs = d.ContainsKey("advanced_prefabs") && d["advanced_prefabs"].AsBool();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
+                s.ShowTestTutorial = !d.ContainsKey("show_test_tutorial") || d["show_test_tutorial"].AsBool();
                 if (d.ContainsKey("test_slot") && d["test_slot"].AsString() is { Length: > 0 } slot) s.TestSlot = slot;
             }
         }
@@ -99,6 +108,8 @@ public class AppSettings
             ["backups_to_keep"] = BackupsToKeep,
             ["mouse_sensitivity"] = MouseSensitivity,
             ["invert_y"] = InvertY,
+            ["fullscreen"] = Fullscreen,
+            ["fly_along_view"] = FlyAlongView,
             ["hold_right_to_look"] = HoldRightToLook,
             ["fly_speed"] = FlySpeed,
             ["fov"] = Fov,
@@ -107,6 +118,7 @@ public class AppSettings
             ["maximized"] = Maximized,
             ["ui_scale"] = UiScale,
             ["show_export_tutorial"] = ShowExportTutorial,
+            ["show_test_tutorial"] = ShowTestTutorial,
             ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
             ["advanced_prefabs"] = AdvancedPrefabs,

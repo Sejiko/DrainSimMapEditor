@@ -9,6 +9,7 @@ namespace DrainSimMapEditor;
 /// Test maps built from the command line on a fresh level (best on the Blank world), saved, then the editor quits:
 ///   --build-blocker-test  six doorways in a long wall, one helper in each (see BuildBlockerTestAndQuit)
 ///   --build-dam-breach    a reservoir behind a dam of Dam walls, a walled yard below it, a Dam breach on the dam
+///   --build-practice      "Flooded workshop": the reference map of the map creation test (docs/map-creation-test.md)
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
 public partial class EditorScreen
@@ -266,5 +267,97 @@ public partial class EditorScreen
         PutAt("grate", -2000, 1500);
         PutAt("construction_light", 1100, -1200);
         await FinishTestMap("Dam breach", -2300, -1900, GroundAt(0, 0) + 900, 35, -18);
+    }
+
+    // ---------------------------------------------------------------- practice map (map creation test)
+    /// <summary>
+    /// `--build-practice`: "Flooded workshop", the map the product owner rebuilds by hand in docs/map-creation-test.md.
+    /// Every placement here is one the guide walks through with the editor's own tools, so keep the two in step.
+    /// A 10 x 12 m workshop (60 cm cement walls, 3 m, a 2 m doorway on the west with a lintel and a water blocker), 50 cm of
+    /// standing water inside, a 3 x 3 x 1 m platform with a ramp and the generator on it, a leak on the east wall, a water
+    /// source over the room that starts after 30 s, the goal over the room. Outside: player start, van, pump, drain grate,
+    /// a 1 m dirt mound (two stacked areas), three dirt spheres, a dirt column wall, cones, sign, lights, a car, trees, a
+    /// player blocker behind the start and a hint at the door. Weather: Rain.
+    /// </summary>
+    async void BuildPracticeAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
+        const double H = 300, T = 60;
+
+        // workshop walls (cement), doorway y -100..100 in the west wall, lintel over it (2.5 m clear)
+        foreach (var w in new[]
+        {
+            Piece("wall", 0, -600, 0, -100, H, T), Piece("wall", 0, 100, 0, 600, H, T),
+            Piece("wall", 0, 600, 1000, 600, H, T), Piece("wall", 1000, 600, 1000, -600, H, T), Piece("wall", 1000, -600, 0, -600, H, T),
+            Piece("wall", 0, -100, 0, 100, 50, T, 250),
+        }) w.Material = "cement";
+        Piece("water_blocker", 0, -120, 0, 120, H, 100);
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(-600 + T) + 1), new Vector2I(VoxOf(1000 - T) - 1, VoxOf(600 - T) - 1), 50));
+
+        // platform with a ramp up from the west (the default 15° ramp, 4 m), generator on top
+        var plat = Piece("block", 650, 400, 950, 400, 100, 300);
+        plat.Material = "grey";
+        var ramp = PutAt("ramp", 457, 400);
+        ramp.Position = ramp.Position with { Z = (float)(GroundAt(457, 400) + 52) };
+        ramp.Material = "metal";
+        var gen = PutAt("generator", 800, 400, 180);
+        gen.Position = gen.Position with { Z = gen.Position.Z + 100 };
+        var pallets = PutAt("pallets", 200, -400, 90);
+
+        // the leak on the inside of the east wall, 1.5 m up; a water source over the room (starts after 30 s, runs 40 s)
+        var leak = PlacedObject.Create(Prefabs.Get("broken_pipe"), Vector3.Zero);
+        leak.FaceAlong(new Vector3(-1, 0, 0));
+        leak.Position = new Vector3((float)(1000 - T / 2 - leak.Size.X / 2), -200, (float)(GroundAt(900, -200) + 150));
+        _objects.Objects.Add(leak);
+        var src = PutAt("water_source", 300, 200);
+        src.Position = src.Position with { Z = (float)(GroundAt(300, 200) + 350) };
+        src.Settings["DelayAtStart"] = 30;
+        src.Settings["Duration"] = 40;
+
+        var goal = PutAt("goal_area", 500, 0);
+        goal.Size = new Vector3(800, 1000, 200);
+        var zone = PutAt("flood_zone", 500, 0);
+        zone.Size = new Vector3(1000, 1200, 100);
+        var hint = Piece("hint_area", -250, -150, -250, 150, 250, 300);
+        hint.Text = "Pump the workshop dry. The generator waits on the platform.";
+
+        // yard: start, van, pump, drain grate
+        PutAt("player_start", -2500, 0);
+        PutAt("truck_spawn", -2500, -1600);
+        PutAt("pump", -400, -400);
+        PutAt("grate", -600, 500);
+        Piece("player_blocker", -3500, -2000, -3500, 2000, H, 60);
+
+        // dirt: a 1 m mound (two 50 cm areas stacked, the top one smaller), three dirt spheres, a 1.5 m dirt column wall
+        var areas = new List<DirtAreas.Area>
+        {
+            new(VoxOf(-1800), VoxOf(900), VoxOf(-1000), VoxOf(1500)),
+            new(VoxOf(-1650), VoxOf(1050), VoxOf(-1150), VoxOf(1350)),
+            new(VoxOf(-1000), VoxOf(-1260), VoxOf(1000), VoxOf(-1200), 150, true),
+        };
+        _dirt.SetState(areas, Array.Empty<DirtAreas.Sphere>());
+        var spheres = new List<DirtAreas.Sphere>();
+        foreach (double sx in new[] { -2000.0, -1700, -1400 })
+        {
+            int vx = VoxOf(sx), vy = VoxOf(-700);
+            spheres.Add(new DirtAreas.Sphere(vx + 0.5, vy + 0.5, Formats.GameUnits.WorldZToVoxel(GroundAt(sx, -700)) + 6 * 0.4, 6));
+        }
+        _dirt.SetState(areas, spheres);
+
+        // decoration: five cones 2 m apart along the column wall, a road closed sign, lights, a car, a tree and bushes
+        for (int k = 0; k < 5; k++) PutAt("cone", -800 + k * 400, -1500);
+        PutAt("road_closed", -1300, -1500, 90);
+        PutAt("lamp_post", -700, -800);
+        PutAt("construction_light", -1500, -200);
+        PutAt("car", 1800, -1900);
+        PutAt("beech_tree", 2000, 1500);
+        PutAt("bush", 1500, 900);
+        PutAt("bush", 1700, 650);
+
+        SetWeather(5);
+        await FinishTestMap("Practice (Flooded workshop)", -2600, -2200, GroundAt(0, 0) + 900, 35, -20, areas.Count);
     }
 }

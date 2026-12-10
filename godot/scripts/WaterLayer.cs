@@ -47,6 +47,16 @@ public partial class WaterLayer : Node3D
         return depth;
     }
 
+    /// <summary>The water surface (uu) over a voxel column: the highest body covering it that is wet there; NaN when dry.</summary>
+    public double LevelAt(int vx, int vy)
+    {
+        double level = double.NaN;
+        foreach (var b in Bodies)
+            if (vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Dirt.SurfaceUu(vx, vy) && !(level >= b.Level))
+                level = b.Level;
+        return level;
+    }
+
     /// <summary>A body over a rectangle: its surface `depth` above the lowest ground in it.</summary>
     public Body MakeBody(Vector2I a, Vector2I b, double depth)
     {
@@ -57,6 +67,22 @@ public partial class WaterLayer : Node3D
         for (int y = r.Y0; y <= r.Y1; y += step)
             low = Math.Min(low, Dirt.SurfaceUu(x, y));
         return new Body(r.X0, r.Y0, r.X1, r.Y1, low + depth);
+    }
+
+    readonly List<MeshInstance3D> _previews = new();
+
+    /// <summary>Preview of several bodies (the water tool's fill preview); null hides it.</summary>
+    public void ShowPreviewMany(List<Body> bodies)
+    {
+        foreach (var m in _previews) m.QueueFree();
+        _previews.Clear();
+        if (bodies == null) return;
+        foreach (var b in bodies)
+            if (BuildMesh(b, 0.05f) is ArrayMesh mesh)
+            {
+                var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = _previewMat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(mi); _previews.Add(mi);
+            }
     }
 
     public void ShowPreview(Body? b)
@@ -77,9 +103,22 @@ public partial class WaterLayer : Node3D
             }
     }
 
-    /// <summary>The water surface over the wet cells of a body (cells of a few voxels).</summary>
-    ArrayMesh BuildMesh(Body b, float lift)
+    /// <summary>A column is under water at this level: inside the given body or any placed body, and its ground lower.</summary>
+    bool Wet(int vx, int vy, double level, Body? within)
     {
+        if (Dirt.SurfaceUu(vx, vy) >= level) return false;
+        if (within is Body w && vx >= w.X0 && vx <= w.X1 && vy >= w.Y0 && vy <= w.Y1) return true;
+        foreach (var o in Bodies) if (vx >= o.X0 && vx <= o.X1 && vy >= o.Y0 && vy <= o.Y1 && Math.Abs(o.Level - level) < 1) return true;
+        return false;
+    }
+
+    /// <summary>The bodies covering a voxel column.</summary>
+    public System.Collections.Generic.List<Body> BodiesAt(int vx, int vy) => Bodies.FindAll(b => vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Dirt.SurfaceUu(vx, vy));
+
+    /// <summary>The water surface over the wet cells of a body (cells of a few voxels), with sides where it ends.</summary>
+    ArrayMesh BuildMesh(Body b, float lift, Body? preview = null)
+    {
+        preview ??= b;
         int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 100);
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -94,6 +133,19 @@ public partial class WaterLayer : Node3D
             st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z0)); st.AddVertex(new Vector3(x1, y, z1));
             st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z1)); st.AddVertex(new Vector3(x0, y, z1));
             quads++;
+            // sides down to the ground where the water ends (feedback round 1: it read as a floating sheet)
+            float g = (float)(Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) / 100);
+            void Side(Vector3 a, Vector3 c, Vector3 n)
+            {
+                st.SetNormal(n);
+                var a2 = a with { Y = g }; var c2 = c with { Y = g };
+                st.AddVertex(a); st.AddVertex(c); st.AddVertex(c2);
+                st.AddVertex(a); st.AddVertex(c2); st.AddVertex(a2);
+            }
+            if (!Wet(x - 1, yy, b.Level, preview)) Side(new Vector3(x0, y, z0), new Vector3(x0, y, z1), Vector3.Left);
+            if (!Wet(Math.Min(x + step, b.X1 + 1), yy, b.Level, preview)) Side(new Vector3(x1, y, z0), new Vector3(x1, y, z1), Vector3.Right);
+            if (!Wet(x, yy - 1, b.Level, preview)) Side(new Vector3(x0, y, z0), new Vector3(x1, y, z0), Vector3.Forward);
+            if (!Wet(x, Math.Min(yy + step, b.Y1 + 1), b.Level, preview)) Side(new Vector3(x0, y, z1), new Vector3(x1, y, z1), Vector3.Back);
         }
         return quads == 0 ? null : st.Commit();
     }

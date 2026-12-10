@@ -72,6 +72,14 @@ public class PlacedObject
         }
     }
 
+    /// <summary>ScaledOffset turned into Unreal world space: where the visual centre lies relative to the pivot.</summary>
+    public Vector3 TurnedOffset()
+    {
+        var (ax, ay, az) = UnrealAxes();
+        var off = ScaledOffset;
+        return ax * off.X + ay * off.Y + az * off.Z;
+    }
+
     /// <summary>Size in Godot metres along the local axes (x = length, y = height, z = width).</summary>
     public Vector3 GodotSize => new(Size.X / 100, Size.Z / 100, Size.Y / 100);
 

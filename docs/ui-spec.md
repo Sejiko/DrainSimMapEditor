@@ -90,11 +90,8 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   Badge (product owner, 2026-12-09): a small "Made with DrainSimMapEditor / Map editor by Sejiko" badge with a drain-grate logo
   in the bottom-right corner of the exported picture; a checkbox per level, on by default. Editor-only helpers (map border,
   drag preview) never show in pictures.
-- **Esc menu:** resume, save, quick export (test in game, no finishing steps), exit to menu (saves).
-  **Open issue (product owner, 2026-12-09, fix later):** quick export only writes into SaveScenes. Playing the level in
-  the game needs a workshop item id (today the dev route borrows the subscribed "Barns" item) or another way to start
-  an exported scene in play mode. Find that route before the release. Later: level
-  settings, settings, help/keymap. Layout to follow Plasma's editor menu (screenshot from the product owner pending).
+- **Esc menu:** resume, save, test in game (test slot, Workshop item 3853867804), quick export to the level editor,
+  finish level, map settings, save and exit, exit without saving. Finish level and Test in game exist only here. Layout to follow Plasma's editor menu (screenshot from the product owner pending).
   Every action has one place: no button appears both in the HUD and in the Esc menu.
 - **Level settings:** title, description, weather and time of day (if the format allows), goals, thumbnail from the camera.
 - **Export (inside Finish level):** checks first (player start, truck spawn on free ground, a goal area over water, floating or
