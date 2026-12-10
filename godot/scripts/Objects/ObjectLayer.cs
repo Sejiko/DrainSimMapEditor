@@ -188,6 +188,14 @@ public partial class ObjectLayer : Node3D
                 Part(new BoxMesh { Size = new Vector3(Mathf.Max(size.X, 0.6f), 0.25f, Mathf.Max(size.Z * 0.8f, 0.3f)) },
                      new Vector3(Mathf.Max(size.X, 0.6f) * 0.3f, bottom + size.Y, 0), Mat(new Color(1f, 0.95f, 0.7f)));
                 break;
+            case PrefabShape.Plate:  // a square that lies on the surface (local x = out of the surface), with an arrow showing the spray
+            {
+                Part(new BoxMesh { Size = size }, c0);
+                var am = Mat(new Color(0.4f, 0.8f, 1f));
+                Part(Cyl(0.02f, 0.4f), new Vector3(size.X + 0.2f, c0.Y, 0), am, new Vector3(0, 0, 90), editorOnly: true);
+                Part(Cyl(0.07f, 0.14f, 0.005f), new Vector3(size.X + 0.45f, c0.Y, 0), am, new Vector3(0, 0, -90), editorOnly: true);
+                break;
+            }
             case PrefabShape.Glow:   // lights and water sources: see-through, no shadow
                 var g = new StandardMaterial3D
                 {

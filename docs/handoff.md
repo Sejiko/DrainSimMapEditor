@@ -422,6 +422,13 @@ Product owner's test of phase 1, and what changed:
   multiplayer editor's lights/floor/wall, SM_Cone/SM_Plane and the "cubic" decoration set. Plan: the product owner saves one of each in
   the game's editor; their structure is read from that scene.
 
+### Leak = the game's fountain actor (2026-12-10)
+- The "fix a leak" object (seen in the workshop map Summit, 5 of them at pipe ends) is `BP_FluxNiagaraActor_Fountain` with tags
+  Interact / brokenPipes / NiceInteractable and no settings: our "Leak (broken pipe)" prefab. Works in play mode (Barns).
+- In the editor it is a 40 x 40 cm plate that sticks to any surface (`Prefab.Sticks`): placing and moving put the pivot on the aimed
+  point and turn the object's X along the surface normal (`PlacedObject.FaceAlong`); an arrow shows X (assumed spray direction,
+  to confirm in game). The guessed "water spout" preset was removed.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

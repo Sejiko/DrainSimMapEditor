@@ -87,6 +87,7 @@ public class PlacedObject
     {
         var p = Prefab;
         if (p == null) return 0;
+        if (p.Sticks) return 0;
         if (p.Hangs && !p.Measured) return p.Lift;
         if (p.IsDirt) return 0;
         // lowest point of the turned box = centre offset (turned) minus the turned half height; lift the pivot by that much
@@ -95,6 +96,15 @@ public class PlacedObject
         float centreZ = ax.Z * off.X + ay.Z * off.Y + az.Z * off.Z;
         float half = 0.5f * (Mathf.Abs(ax.Z) * Size.X + Mathf.Abs(ay.Z) * Size.Y + Mathf.Abs(az.Z) * Size.Z);
         return half - centreZ;
+    }
+
+    /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>
+    public void FaceAlong(Vector3 normal)
+    {
+        normal = normal.Normalized();
+        Pitch = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(normal.Z, -1, 1)));
+        Yaw = new Vector2(normal.X, normal.Y).Length() < 1e-3f ? Yaw : Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X));
+        Roll = 0;
     }
 
     // ---------------------------------------------------------------- level.json

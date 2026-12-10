@@ -4,7 +4,7 @@ using Godot;
 namespace DrainSimMapEditor.Objects;
 
 public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn }
-public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt }
+public enum PrefabShape { Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
 public record GameMaterial(string Id, string Name, string Path, Color Color);
@@ -24,6 +24,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public Vector3 Offset { get; init; }
     /// <summary>True when Size and Offset come from the game's own mesh.</summary>
     public bool Measured { get; init; }
+    /// <summary>Sticks to any surface (wall, pipe, ground): the pivot sits on the aimed point and the object's X points away from it.</summary>
+    public bool Sticks { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     public string MeshPath => Shape switch
@@ -87,7 +89,7 @@ public static class Prefabs
         G("water_sink", "Water sink", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water (negative intensity)", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red),
-        G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Pipe, 30, 30, 60, Steel, "a leak that sprays water until the player fixes it; put it at a pipe end"),
+        G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it; sticks to walls, pipes and the ground") with { Sticks = true },
         // machines and tools
         G("pump", "Pump", "Machines & tools", PrefabShape.Box, 80, 60, 60, Yellow, "pick-up pump with hoses"),
         G("generator", "Generator", "Machines & tools", PrefabShape.Box, 120, 80, 90, Orange, "power, with outlets"),
@@ -134,6 +136,7 @@ public static class Prefabs
                 var hi = new Vector3((float)mx[0], (float)mx[1], (float)mx[2]);
                 return p with { Size = (hi - lo).Max(new Vector3(1, 1, 1)), Offset = (lo + hi) / 2, Measured = true };
             }
+            if (p.Sticks) return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // plate lies on the surface, facing out along X
             return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
         }).ToArray();
     }

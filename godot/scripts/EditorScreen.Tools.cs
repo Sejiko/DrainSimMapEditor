@@ -410,6 +410,15 @@ public partial class EditorScreen
 
     /// <summary>Snap to the 0.5 m grid and read the surface height again at the snapped spot (on slopes and edges the
     /// height under the crosshair is not the height under the snapped point).</summary>
+    /// <summary>Surface point and its normal (both Unreal) under the crosshair.</summary>
+    (Vector3 Point, Vector3 Normal)? SurfaceHitAt(Vector2 screen, Rid[] exclude = null)
+    {
+        var hit = Ray(screen, 1u | ObjectLayer.PickLayer, exclude);
+        if (hit.Count == 0) return null;
+        var p = hit["position"].AsVector3(); var n = hit["normal"].AsVector3();
+        return (new Vector3(p.X * 100, p.Z * 100, p.Y * 100), new Vector3(n.X, n.Z, n.Y));
+    }
+
     Vector3 Snapped(Vector3 uu, Rid[] exclude = null)
     {
         if (!_snap) return uu;
@@ -439,6 +448,13 @@ public partial class EditorScreen
         var at = Input.MouseMode == Input.MouseModeEnum.Captured ? center : GetViewport().GetMousePosition();
         if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
         _ghost = _template.Clone();
+        if (_ghost.Prefab?.Sticks == true && SurfaceHitAt(at) is var (sp, sn))
+        {   // stick to the aimed surface, facing out of it
+            _ghost.FaceAlong(sn);
+            _ghost.Position = sp;
+            _objects.ShowGhost(_ghost, true);
+            return;
+        }
         var pos = Snapped(hit);
         pos.Z += _ghost.HalfHeightUu();
         _ghost.Position = pos;
@@ -500,6 +516,14 @@ public partial class EditorScreen
         {
             target = Snapped(hit, _objects.BodiesOf(_objects.Selected));
             target.Z += _movePrimary.HalfHeightUu();
+        }
+        if (_movePrimary.Prefab?.Sticks == true && _moveStart.Count == 1 && !az
+            && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (mp, mn))
+        {   // a sticking object slides over surfaces and turns with them
+            _movePrimary.FaceAlong(mn);
+            _movePrimary.Position = mp;
+            _objects.UpdateTransform(_movePrimary);
+            return;
         }
         var delta = target - start;
         if (ax) delta = new Vector3(delta.X, 0, 0);
