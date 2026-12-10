@@ -103,6 +103,8 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   Workshop; "don't show again", also under Help). Illustrated with text and our own icons, no game screenshots.
 
 ## Notes for later
+- **Check the invisible helpers in game** (product owner, 2026-12-10): flood zone, dam breach, water blocker, dirt blocker, hose
+  crossing and dig spot show in the editor and export, but their effects in play still need a test (showcase row 7).
 - **Weather must be selectable** (product owner, 2026-12-10): weather (and time of day) need a place in the editor, e.g. Level settings
   or the Create level page. The scene's `BP_WeatherProxy` has WeatherPreset, RainParticles, ThunderLightning, WindIntensity, TimeOfDay,
   exposure, saturation and water types.

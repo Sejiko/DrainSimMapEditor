@@ -98,7 +98,7 @@ public class PlacedObject
         return half - centreZ;
     }
 
-    /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>
+    /// <summary>Stand upright on a surface: the object's up along its normal, keeping the turn.</summary>
     public void StandOn(Vector3 normal)
     {
         var az = normal.Normalized();
@@ -118,11 +118,16 @@ public class PlacedObject
     /// <summary>Lift (uu) from the surface to the pivot along the object's up: the bottom of the box sits on the surface.</summary>
     public float BottomLiftUu() => Size.Z / 2 - ScaledOffset.Z;
 
-    /// <summary>Upright, with the local -Y (the back of a wall box) pointing out of a wall with this normal.</summary>
-    public void MountOn(Vector3 normal)
+    /// <summary>Hang on a wall: upright, the front (local +Y) facing out of the wall, the back of the box touching it, centred
+    /// sideways on the aimed point (in-game check: the switch box's door is on its +Y side).</summary>
+    public void MountAt(Vector3 point, Vector3 normal)
     {
-        Yaw = Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X)) + 90;
+        normal = new Vector3(normal.X, normal.Y, 0).Normalized();
+        Yaw = Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X)) - 90;
         Pitch = 0; Roll = 0;
+        var (ax, ay, _) = UnrealAxes();
+        var off = ScaledOffset;
+        Position = point - ax * off.X + ay * (Size.Y / 2 - off.Y);
     }
 
     /// <summary>Turn so the object's X points along a surface normal (Unreal axes).</summary>

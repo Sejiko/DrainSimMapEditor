@@ -83,8 +83,7 @@ public partial class EditorScreen
             spot.Position = new Vector3((float)wx + 100, (float)face, (float)g + 230);
             _objects.Objects.Add(spot);
             var box = PlacedObject.Create(Prefabs.Get("utility_box"), Vector3.Zero);
-            box.MountOn(outOfWall);
-            box.Position = new Vector3((float)wx - 100, (float)face, (float)g + 130) - box.UnrealAxes().X * box.ScaledOffset.X;
+            box.MountAt(new Vector3((float)wx - 100, (float)face, (float)g + 130), outOfWall);
             _objects.Objects.Add(box);
             x = wx + 200 + ShowGap + 200;
         }

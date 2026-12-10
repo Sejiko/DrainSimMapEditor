@@ -491,8 +491,7 @@ public partial class EditorScreen
         }
         if (_ghost.Prefab?.WallMount == true && SurfaceHitAt(at) is var (wp, wn) && Mathf.Abs(wn.Z) < 0.5f)
         {   // on a wall: the back against it, upright
-            _ghost.MountOn(wn);
-            _ghost.Position = wp - _ghost.UnrealAxes().X * _ghost.ScaledOffset.X;   // centred on the aimed point
+            _ghost.MountAt(wp, wn);
             _objects.ShowGhost(_ghost, true);
             return;
         }
@@ -568,8 +567,7 @@ public partial class EditorScreen
         if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !az
             && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (wp2, wn2) && Mathf.Abs(wn2.Z) < 0.5f)
         {   // slides along walls with its back against them
-            _movePrimary.MountOn(wn2);
-            _movePrimary.Position = wp2 - _movePrimary.UnrealAxes().X * _movePrimary.ScaledOffset.X;
+            _movePrimary.MountAt(wp2, wn2);
             _objects.UpdateTransform(_movePrimary);
             return;
         }

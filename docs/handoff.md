@@ -458,6 +458,12 @@ Product owner's test of phase 1, and what changed:
   1300 dirt (area, stacked areas, sphere, column); 3200 water (goal pool 60 cm, sink pool 40 cm, water source for 30 s over two
   grates, leak on a wall); 5600 invisible helpers. Project `showcase` in the product owner's projects folder, exported to SaveScenes
   and the Barns slot. Building-tool tests come next session.
+- In-game check of the showcase (product owner): switch box faced the wall -> its front is the mesh's +Y side; `MountAt` now turns
+  +Y out of the wall and puts the back face (mesh min Y) on it. Copper pipe showed about 100x too big at scale 1 (the vertex data
+  says 24 cm; the mesh must carry a build scale) -> template scale 0.01. Grate cover is the bare `sm_grate` (2 x 4 m) -> template
+  scale 0.3 to match the grate (whose blueprint shrinks the same mesh). Both to check again in game.
+- **To check in game (product owner): the invisible helpers' effects.** Flood zone, dam breach, water blocker, dirt blocker, hose
+  crossing (nav link) and dig spot are placed and exported (row 7 of the showcase), but what each does in play is not verified yet.
 
 ### In-game check, switch box, test slot (2026-12-10)
 - Checked in game (product owner): weather export works (the player's own game settings can override it); all lamps light up.

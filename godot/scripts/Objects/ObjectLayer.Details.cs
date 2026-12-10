@@ -98,14 +98,14 @@ public partial class ObjectLayer
                     Part(Box(0.008f, 0.008f, 0.06f), new Vector3(-L / 2 + L * (i + 0.5f) / teeth, c0.Y, -W / 2 + 0.02f), dark);
                 return true;
             }
-            case "utility_box": // the red power box: a door seam, a lever and a warning sign on the front (-z)
+            case "utility_box": // the red power box: a door seam, a lever and a warning sign on the front (+z = Unreal +Y)
             {
                 Part(Box(L, H, W), c0);
-                float front = -W / 2 - 0.004f;
+                float front = W / 2 + 0.004f;
                 Part(Box(0.006f, H * 0.9f, 0.006f), new Vector3(0, c0.Y, front), dark);
                 Part(Box(L * 0.9f, 0.006f, 0.006f), new Vector3(0, top - H * 0.05f, front), dark);
-                Part(Box(0.05f, 0.12f, 0.05f), new Vector3(L * 0.32f, c0.Y + H * 0.1f, front - 0.025f), black);   // the switch
-                Part(Box(0.12f, 0.12f, 0.004f), new Vector3(-L * 0.25f, c0.Y + H * 0.22f, front - 0.002f), Mat(new Color(0.95f, 0.8f, 0.15f)));
+                Part(Box(0.05f, 0.12f, 0.05f), new Vector3(L * 0.32f, c0.Y + H * 0.1f, front + 0.025f), black);   // the switch
+                Part(Box(0.12f, 0.12f, 0.004f), new Vector3(-L * 0.25f, c0.Y + H * 0.22f, front + 0.002f), Mat(new Color(0.95f, 0.8f, 0.15f)));
                 return true;
             }
             case "road_closed": // a barrier board with red and white stripes on two A-frames

@@ -28,7 +28,7 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool Sticks { get; init; }
     /// <summary>Stands on slopes and ramps (up to 60°): the bottom sits on the aimed point and the object's up follows the surface.</summary>
     public bool StandsOn { get; init; }
-    /// <summary>Hangs on walls with its back (local -Y points out of the wall, stays upright); on the ground it stands as usual.</summary>
+    /// <summary>Hangs on walls with its back against them (front = local +Y out of the wall, upright); on the ground it stands as usual.</summary>
     public bool WallMount { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }

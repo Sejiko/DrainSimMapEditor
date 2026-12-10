@@ -148,9 +148,9 @@
      "z": 0
     },
     "scale3D": {
-     "x": 1,
-     "y": 1,
-     "z": 1
+     "x": 0.3,
+     "y": 0.3,
+     "z": 0.3
     }
    },
    "Tags": [
@@ -210,7 +210,8 @@
    },
    "AttachedActors": []
   },
-  "attached": []
+  "attached": [],
+  "note": "bare sm_grate is 2 x 4 m; the grate blueprint shows it at about 0.3x, so the cover is exported at 0.3 to match"
  },
  "cone": {
   "actor": {
@@ -2656,9 +2657,9 @@
      "z": 0
     },
     "scale3D": {
-     "x": 1,
-     "y": 1,
-     "z": 1
+     "x": 0.01,
+     "y": 0.01,
+     "z": 0.01
     }
    },
    "Tags": [],
@@ -2716,7 +2717,8 @@
    },
    "AttachedActors": []
   },
-  "attached": []
+  "attached": [],
+  "note": "shown about 100x too big at scale 1 (in-game check 2026-12-10): exported at 0.01"
  },
  "hydrant": {
   "actor": {
