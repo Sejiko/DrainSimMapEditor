@@ -148,6 +148,7 @@ public partial class ObjectLayer : Node3D
         }
         CylinderMesh Cyl(float r, float h, float top = -1) => new() { TopRadius = top < 0 ? r : top, BottomRadius = r, Height = h, RadialSegments = 24 };
 
+        if (!(p.Kind == PrefabKind.Game && DetailModel(p.Id, size, c0, bottom, Mat, mat, dark, Part, Cyl)))
         switch (p.Shape)
         {
             case PrefabShape.Box:

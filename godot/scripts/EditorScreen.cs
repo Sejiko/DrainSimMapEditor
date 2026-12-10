@@ -124,6 +124,7 @@ public partial class EditorScreen : Node3D
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
+        if (args.Contains("--build-showcase")) BuildShowcaseAndQuit();
         if (args.Contains("--finish")) OpenFinish();
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);

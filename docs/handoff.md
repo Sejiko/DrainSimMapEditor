@@ -446,6 +446,19 @@ Product owner's test of phase 1, and what changed:
   asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 30 cm; 10 and 20 cm were still too low: draining from a corner took much longer than from the middle and left an almost invisible film). Open question: the game may ignore the box height (its own example goal is 15 m tall and reaches 2 m below the ground); if 30 cm changes nothing, the lever is `TargetHeight`. In game at 30 cm (2026-12-10): OK, the goal clears just as the pump stalls; the dirt layer may make the last film a bit worse
   lifts the box's bottom above the ground.
 
+### Lookalike details and the showcase map (2026-12-10)
+- **Detail models** (`Objects/ObjectLayer.Details.cs`, game objects only): grate (frame, bars, dark hole), grate cover (bars), pump
+  (body, motor, handle, outlet), generator (tube frame, control panel, outlets, exhaust), bucket (tapered, rim, handle), wrench (jaw),
+  rake (handle, toothed head), light switch box (door seam, lever, warning sign on the front -Y), road closed (striped board on two
+  A-frames), pallet stack (decks on runners), hydrant (flange, body, dome, nozzles), construction light (tripod mast, two lamp heads),
+  concrete / storage pipe (dark openings). All drawn inside the measured box.
+- **Showcase** (`EditorScreen.Showcase.cs`, `--build-showcase` on an open level, e.g. `--create-level "Showcase:0" --build-showcase`):
+  one of everything in rows along X, Blank world. Rows (Unreal Y): -4800 spawns + building pieces; -3300 machines, tools, props;
+  -1800 lamps, town square lamp on a 7 m pillar, wall with spot light + switch box, ramp with both cones standing on it; -300 nature;
+  1300 dirt (area, stacked areas, sphere, column); 3200 water (goal pool 60 cm, sink pool 40 cm, water source for 30 s over two
+  grates, leak on a wall); 5600 invisible helpers. Project `showcase` in the product owner's projects folder, exported to SaveScenes
+  and the Barns slot. Building-tool tests come next session.
+
 ### In-game check, switch box, test slot (2026-12-10)
 - Checked in game (product owner): weather export works (the player's own game settings can override it); all lamps light up.
 - **Light switch box**: the "red box on/off" from workshop maps is `BP_UtilityBox` (blueprint: ToggleAllLights, TurnOnOffLights,
