@@ -24,6 +24,8 @@ public class LevelProject
     public string Title = "";
     public string Description = "";
     public int BaseWorld;
+    /// <summary>The game's weather preset (Weathers.All; BP_WeatherProxy.WeatherPreset).</summary>
+    public int Weather;
     public DateTime Created = DateTime.Now, Modified = DateTime.Now;
     public DateTime? LastExported;
     /// <summary>Stamp the small "Made with DrainSimMapEditor" badge into the exported thumbnail.</summary>
@@ -69,10 +71,10 @@ public class LevelProject
         return path;
     }
 
-    public static LevelProject Create(string projectsDir, string title, string description, int baseWorld)
+    public static LevelProject Create(string projectsDir, string title, string description, int baseWorld, int weather = 0)
     {
         Directory.CreateDirectory(projectsDir);
-        var p = new LevelProject { Folder = FreeFolder(projectsDir, title), Title = title.Trim(), Description = description?.Trim() ?? "", BaseWorld = baseWorld };
+        var p = new LevelProject { Folder = FreeFolder(projectsDir, title), Title = title.Trim(), Description = description?.Trim() ?? "", BaseWorld = baseWorld, Weather = weather };
         Directory.CreateDirectory(p.Folder);
         p.Save(0);
         return p;
@@ -104,6 +106,7 @@ public class LevelProject
             Title = (string)root["title"] ?? System.IO.Path.GetFileName(folder),
             Description = (string)root["description"] ?? "",
             BaseWorld = (int?)root["base_world"] ?? 0,
+            Weather = (int?)root["weather"] ?? 0,
             Created = ParseDate((string)root["created"]) ?? DateTime.Now,
             Modified = ParseDate((string)root["modified"]) ?? File.GetLastWriteTime(System.IO.Path.Combine(folder, LevelFile)),
             LastExported = ParseDate((string)root["last_exported"]),
@@ -150,6 +153,7 @@ public class LevelProject
             ["title"] = Title,
             ["description"] = Description,
             ["base_world"] = BaseWorld,
+            ["weather"] = Weather,
             ["badge"] = Badge,
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),

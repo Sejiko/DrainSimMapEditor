@@ -446,6 +446,29 @@ Product owner's test of phase 1, and what changed:
   asked for the goal box a bit higher (a thin film pumps badly; many levels have that problem): goal setting `Raise` (default 30 cm; 10 and 20 cm were still too low: draining from a corner took much longer than from the middle and left an almost invisible film). Open question: the game may ignore the box height (its own example goal is 15 m tall and reaches 2 m below the ground); if 30 cm changes nothing, the lever is `TargetHeight`. In game at 30 cm (2026-12-10): OK, the goal clears just as the pump stalls; the dirt layer may make the last film a bit worse
   lifts the box's bottom above the ground.
 
+### Lamps, basic cone and plane, export tutorial, weather (2026-12-10)
+- **Lamps** (Tab > Lights): the game's own editor lamps `DrainSim/LevelEditor/EditorAssets/Lamps/BP_LampPost`, `BP_StreetLight` and
+  `BP_StreetLight_Townsquare`; the old "Street light" is now "City street light" (Downtown_West prop). Sizes measured from their meshes
+  (SM_LampPost, SM_LampPost01_a, SM_UtilityPole_Lamp; the town square lamp is only an arm 6.5-7.8 m up, no pole). Their templates are
+  **guessed**: class only, no component overrides (`"guessed": true` in templates/objects.json); the lamps reference Ultra Dynamic Sky
+  and power cords, so they may only light at night or with power. To check in game (`lamps_test`, also in Barns).
+  Lamp drawing: pole on the pivot, arm to the far side of the box, light at its end; a hanging lamp gets an editor-only guide line.
+- **Basic cone and flat plane** (Building): `QuietRuntimeEditor/UserContent/BasicAssets/SM_Cone` (100 uu, centred) and `SM_Plane`
+  (100 x 100, zero thickness, seen from above), material picker like the other basic shapes (`Prefab.MeshOverride` for the plane).
+- Note: data/prefab_sizes.json and templates/objects.json have hand edits (truck, grate, lamps); re-running measure_prefabs.py /
+  extract_object_templates.py would drop them (the lamp entries are in both scripts now, the truck/grate corrections are not).
+- **Export tutorial**: Finish level first asks "Do you want a short export tutorial?" (Yes / No, skip / "Don't ask again" ->
+  `show_export_tutorial`); three pages (finish here, export to DrainSim, test and publish there). "How does export work?" in the
+  Finish form opens it any time. Test hook `--tutorial-page N`.
+- **Weather** (`Weathers.cs`): the game's enum `E_Weather` (read from the asset): 0 ClearSkies, 1 Cloudy, 2 Foggy, 3 Overcast,
+  4 PartlyCloudy, 5 Rain, 6 RainLight, 7 Rain_Thunderstorm, 8 SandDustCalm, 9 SandDustStorm, 10 Snow, 11 SnowBlizzard, 12 SnowLight.
+  Picked on Create level (cards with a painted sky) and in the Esc menu; saved as `weather` in level.json; the 3D world preview uses it.
+  The editor sets sky colours, sun strength, fog and falling rain / snow / dust around the camera (editor-only layer, not in pictures).
+  Export writes `WeatherPreset` plus RainParticles / ThunderLightning / WindIntensity: thunderstorm 10/10/10 (seen in a workshop map),
+  the others guessed (rain 6/0/2, light rain 3/0/1, blizzard and sand storm wind 8). `lamps_test` uses Thunderstorm to check this.
+  Also found: `E_WaterTypes` (water colour: RiverGrey, Blood, Lava, OceanBlue, OceanGreen, RiverBlue, RiverYellow, ShoreBlue,
+  ShoreDirt1-3, ShoreGreen) for `WaterTypes` on the proxy; TimeOfDay (820-1910 seen) is not exposed yet.
+
 ### Voxel dirt in play mode (solved 2026-12-09)
 Symptom: dirt areas exported by the editor never appear when the map is played through the Barns slot: no mesh, no collision
 (walking through a 15 m "tower" works). The user reports the columns do show in the game's own map preview / editor.

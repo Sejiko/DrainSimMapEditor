@@ -4015,5 +4015,104 @@
    "AttachedActors": []
   },
   "attached": []
+ },
+ "lamp_post": {
+  "guessed": true,
+  "actor": {
+   "QuietComponent": {
+    "Guid": "00000000000000000000000000000000",
+    "Name": "BP_LampPost"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/Lamps/BP_LampPost.BP_LampPost_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "drainsim_street_light": {
+  "guessed": true,
+  "actor": {
+   "QuietComponent": {
+    "Guid": "00000000000000000000000000000000",
+    "Name": "BP_StreetLight"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/Lamps/BP_StreetLight.BP_StreetLight_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "townsquare_light": {
+  "guessed": true,
+  "actor": {
+   "QuietComponent": {
+    "Guid": "00000000000000000000000000000000",
+    "Name": "BP_StreetLight_Townsquare"
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/Lamps/BP_StreetLight_Townsquare.BP_StreetLight_Townsquare_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "AttachedActors": []
+  },
+  "attached": []
  }
 }

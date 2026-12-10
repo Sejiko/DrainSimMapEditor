@@ -302,6 +302,45 @@
    ],
    "mesh": "SM_Cargo_Van_Car",
    "note": "van mesh turned 90 degrees by the vehicle loader and placed from about +1 m to -4.25 m along the loader X (in-game check)"
+  },
+  "lamp_post": {
+   "min": [
+    -17.3,
+    -29.6,
+    -7.8
+   ],
+   "max": [
+    17.3,
+    29.0,
+    386.0
+   ],
+   "mesh": "SM_LampPost"
+  },
+  "drainsim_street_light": {
+   "min": [
+    -18.0,
+    -18.2,
+    -8.4
+   ],
+   "max": [
+    18.0,
+    273.9,
+    630.4
+   ],
+   "mesh": "SM_LampPost01_a"
+  },
+  "townsquare_light": {
+   "min": [
+    -17.1,
+    -293.6,
+    652.6
+   ],
+   "max": [
+    17.1,
+    -9.1,
+    778.3
+   ],
+   "mesh": "SM_UtilityPole_Lamp"
   }
  }
 }

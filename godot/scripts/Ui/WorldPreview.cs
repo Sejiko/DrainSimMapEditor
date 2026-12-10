@@ -18,10 +18,13 @@ public partial class WorldPreview : Control
     bool _dragging;
     SubViewport _vp;
 
-    public WorldPreview(BaseWorlds.Info world, Action onUse)
+    readonly int _weather;
+
+    public WorldPreview(BaseWorlds.Info world, Action onUse, int weather = 0)
     {
         _world = world;
         _onUse = onUse;
+        _weather = weather;
         Fill(this);
         Theme = UiTheme.Shared;
         MouseFilter = MouseFilterEnum.Stop;
@@ -61,7 +64,7 @@ public partial class WorldPreview : Control
     {
         var world = _world;
         // the world: sky, sun, landscape, the play area frame
-        EditorScreen.AddSkyAndSun(_vp);
+        EditorScreen.AddSkyAndSun(_vp, _weather);
         var land = new Landscape { Name = "Landscape" };
         _vp.AddChild(land);
         land.Load(world.Level);

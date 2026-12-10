@@ -161,7 +161,7 @@ public partial class ObjectLayer : Node3D
                 break;
             case PrefabShape.Cone:
                 Part(Cyl(size.X / 2, size.Y, 0.02f), c0);
-                Part(Cyl(size.X / 2 * 1.1f, 0.03f), new Vector3(0, bottom + 0.015f, 0), dark);
+                if (p.Kind != PrefabKind.Mesh) Part(Cyl(size.X / 2 * 1.1f, 0.03f), new Vector3(0, bottom + 0.015f, 0), dark);   // traffic cone's foot
                 break;
             case PrefabShape.Pipe:   // lying along its length (local x)
                 float pr = Mathf.Min(size.Y, size.Z) / 2;
@@ -183,11 +183,26 @@ public partial class ObjectLayer : Node3D
                     Part(new BoxMesh { Size = new Vector3(l, h, size.Z) }, new Vector3(-size.X / 2 + l * (k + 0.5f), bottom + h / 2, 0));
                 }
                 break;
-            case PrefabShape.Lamp:
-                Part(Cyl(Mathf.Max(size.X * 0.12f, 0.05f), size.Y), c0, dark);
-                Part(new BoxMesh { Size = new Vector3(Mathf.Max(size.X, 0.6f), 0.25f, Mathf.Max(size.Z * 0.8f, 0.3f)) },
-                     new Vector3(Mathf.Max(size.X, 0.6f) * 0.3f, bottom + size.Y, 0), Mat(new Color(1f, 0.95f, 0.7f)));
+            case PrefabShape.Lamp:   // pole on the pivot, an arm out to the far side of the box, the light at its end
+            {
+                var pivot = new Vector3(-shift.Position.X, 0, -shift.Position.Z);
+                float top = bottom + size.Y, r = 0.07f;
+                var glass = Mat(new Color(1f, 0.95f, 0.7f));
+                if (bottom < 0.5f) Part(Cyl(r, top - Mathf.Max(bottom, 0)), new Vector3(pivot.X, (top + Mathf.Max(bottom, 0)) / 2, pivot.Z), dark);
+                else Part(Cyl(0.015f, bottom), new Vector3(pivot.X, bottom / 2, pivot.Z), dark, editorOnly: true);   // hangs: guide to the ground
+                var far = new Vector3(Mathf.Abs(pivot.X) > 0.3f ? -Mathf.Sign(pivot.X) * (size.X / 2 - 0.15f) : pivot.X, 0,
+                                      Mathf.Abs(pivot.Z) > 0.3f ? -Mathf.Sign(pivot.Z) * (size.Z / 2 - 0.15f) : pivot.Z);
+                var arm = new Vector3(far.X - pivot.X, 0, far.Z - pivot.Z);
+                if (arm.Length() > 0.3f)
+                {
+                    var armMid = new Vector3((pivot.X + far.X) / 2, top - 0.08f, (pivot.Z + far.Z) / 2);
+                    Part(new BoxMesh { Size = new Vector3(Mathf.Abs(arm.X) + 0.1f, 0.1f, Mathf.Abs(arm.Z) + 0.1f) }, armMid, dark);
+                    Part(new BoxMesh { Size = new Vector3(0.45f, 0.14f, 0.45f) }, new Vector3(far.X, top - 0.2f, far.Z), glass);
+                }
+                else   // a lantern on top of the post
+                    Part(new BoxMesh { Size = new Vector3(0.3f, Mathf.Min(0.45f, size.Y * 0.2f), 0.3f) }, new Vector3(pivot.X, top - Mathf.Min(0.45f, size.Y * 0.2f) / 2 - 0.05f, pivot.Z), glass);
                 break;
+            }
             case PrefabShape.Plate:  // a square that lies on the surface (local x = out of the surface), with an arrow showing the spray
             {
                 Part(new BoxMesh { Size = size }, c0);

@@ -22,6 +22,8 @@ public class SceneExporter
     static readonly string[] Keep = { "EditorStreamLevelLoader", "PlayerStart", "WeatherProxy", "LevelController", "VehicleLoader", "PostProcessVolume" };
 
     public int Level;
+    /// <summary>Weather preset (Weathers.All) for BP_WeatherProxy.</summary>
+    public int Weather;
     public DirtAreas Dirt;
     /// <summary>Placed objects: meshes become StaticMeshActors; a placed player start / truck spawn replaces the automatic one.</summary>
     public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
@@ -184,6 +186,10 @@ public class SceneExporter
         var loader = actors.First(a => Tags(a).Contains("EditorStreamLevelLoader"));
         loader["Level"] = Level; loader["Background"] = 0; loader["CustomLevel"] = "";
         loader["CustomLocation"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["z"] = 0 };
+        var weather = actors.First(a => Class(a).Contains("WeatherProxy"));
+        var w = Weathers.Get(Weather);
+        weather["WeatherPreset"] = w.Preset;
+        weather["RainParticles"] = w.Rain; weather["ThunderLightning"] = w.Thunder; weather["WindIntensity"] = w.Wind;
 
         // player start: where the user placed it, else on the first dirt area, else at the world centre
         var ps = actors.First(a => Class(a).Contains("PlayerStart"));

@@ -122,7 +122,9 @@ public partial class EditorScreen : Node3D
         else if (args.Contains("--export-barns")) ExportBarns(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
+        if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
         if (args.Contains("--finish")) OpenFinish();
+        if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
         if (args.Contains("--photo")) StartPhoto();
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
@@ -147,10 +149,25 @@ public partial class EditorScreen : Node3D
     }
 
     // ---------------------------------------------------------------- scene
-    void BuildEnvironment() => AddSkyAndSun(this);
+    void BuildEnvironment()
+    {
+        AddSkyAndSun(this, _project.Weather);
+        SetWeather(_project.Weather);
+    }
+
+    GpuParticles3D _fall;
+    /// <summary>Sky, light and falling rain / snow / dust for a weather preset.</summary>
+    void SetWeather(int preset)
+    {
+        _project.Weather = preset;
+        Weathers.Apply(this, preset);
+        _fall?.QueueFree();
+        _fall = Weathers.Particles(preset);
+        if (_fall != null) AddChild(_fall);
+    }
 
     /// <summary>The editor's sky, fog and sun (also used by the 3D base-world preview).</summary>
-    public static void AddSkyAndSun(Node parent)
+    public static void AddSkyAndSun(Node parent, int weather = 0)
     {
         var sky = new ProceduralSkyMaterial
         {
@@ -173,11 +190,12 @@ public partial class EditorScreen : Node3D
             FogSkyAffect = 0.15f,
             FogAerialPerspective = 0.4f,
         };
-        parent.AddChild(new WorldEnvironment { Environment = env });
+        parent.AddChild(new WorldEnvironment { Name = "Env", Environment = env });
 
         var sun = new DirectionalLight3D { Name = "Sun", LightEnergy = 1.2f, ShadowEnabled = true, DirectionalShadowMaxDistance = 600 };
         parent.AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, -30, 0);
+        Weathers.Apply(parent, weather);
     }
 
     void PreviewView() =>
@@ -295,6 +313,16 @@ public partial class EditorScreen : Node3D
             box.AddChild(Btn("Export to Barns test map (dev)", () => { ToggleEscMenu(false); ExportBarns(quit: false); }, "FlatButton"));
         box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
         box.AddChild(Gap(4));
+        var weatherRow = HBox(10);
+        var wl = Lbl("Weather");
+        wl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        weatherRow.AddChild(wl);
+        var weather = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None };
+        foreach (var w in Weathers.All) weather.AddItem(w.Name, w.Preset);
+        weather.Select(weather.GetItemIndex(_project.Weather));
+        weather.ItemSelected += i => { SetWeather(weather.GetItemId((int)i)); _dirty = true; };
+        weatherRow.AddChild(weather);
+        box.AddChild(weatherRow);
         box.AddChild(Lbl("Finish level is at the top right.", "Muted"));
     }
 
@@ -414,6 +442,7 @@ public partial class EditorScreen : Node3D
 
     public override void _Process(double delta)
     {
+        if (_fall != null) _fall.GlobalPosition = _camera.GlobalPosition + Vector3.Up * 6;
         UpdateMouseMode();
         UpdateCrosshair();
         ProcessTools();
@@ -537,7 +566,7 @@ public partial class EditorScreen : Node3D
         if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
         try
         {
-            var ex = new SceneExporter { Level = _landscape.Level, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Dirt = _dirt, Thumbnail = thumb, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);

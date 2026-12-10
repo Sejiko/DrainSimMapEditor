@@ -28,8 +28,11 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool Sticks { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
-    public string MeshPath => Shape switch
+    /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
+    public string MeshOverride { get; init; }
+    public string MeshPath => MeshOverride ?? Shape switch
     {
+        PrefabShape.Cone => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cone.SM_Cone'",
         PrefabShape.Cylinder => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cylinder.SM_Cylinder'",
         PrefabShape.Sphere => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Sphere.SM_sphere'",
         _ => "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Cube.SM_Cube'",
@@ -77,6 +80,10 @@ public static class Prefabs
         new("pillar", "Pillar", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
         new("pipe", "Pipe section", "Building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
         new("ball", "Ball", "Building", PrefabKind.Mesh, PrefabShape.Sphere, new Vector3(100, 100, 100), "white", Hint: "1 m"),
+        new("basic_cone", "Cone", "Building", PrefabKind.Mesh, PrefabShape.Cone, new Vector3(100, 100, 100), "white", Hint: "1 m, the editor's basic cone"),
+        new("plane", "Flat plane", "Building", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 1), "white",
+            Hint: "a paper-thin square, seen from above only; scale it into a sheet")
+            { MeshOverride = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Plane.SM_Plane'" },
         G("stairs", "Stairs", "Building", PrefabShape.Steps, 300, 145, 200, Steel, "the game's stairs"),
         // dirt
         new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt: hold left and sweep over the ground"),
@@ -120,7 +127,10 @@ public static class Prefabs
         G("storage_pipe", "Storage pipe", "Props", PrefabShape.Pipe, 100, 100, 300, Steel),
         G("copper_pipe", "Copper pipe", "Props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
         // lights
-        G("street_light", "Street light", "Lights", PrefabShape.Lamp, 40, 40, 600, Dark),
+        G("lamp_post", "Lamp post", "Lights", PrefabShape.Lamp, 35, 60, 390, Dark, "the game's lamp post (town style, 3.9 m)"),
+        G("drainsim_street_light", "Street light", "Lights", PrefabShape.Lamp, 36, 290, 640, Dark, "the game's street light, arm 2.7 m long (6.3 m)"),
+        G("townsquare_light", "Town square lamp", "Lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up: mount it on a pole or wall"),
+        G("street_light", "City street light", "Lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
         G("point_light", "Point light", "Lights", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions", lift: 200),
         G("spot_light", "Spot light", "Lights", PrefabShape.Cone, 30, 30, 40, Light, "shines one way", lift: 200),
         // nature

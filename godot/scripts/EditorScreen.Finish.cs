@@ -48,7 +48,7 @@ public partial class EditorScreen
         _camera.StopLooking();
         _camera.InputEnabled = false;
         _dragStart = null; _dirt.ShowPreview(null);
-        ShowFinishForm();
+        if (Settings.ShowExportTutorial) ShowTutorialAsk(); else ShowFinishForm();
         _finish.Visible = true;
     }
 
@@ -120,11 +120,86 @@ public partial class EditorScreen
         b.AddChild(Gap(4));
         var buttons = HBox(12);
         buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
+        buttons.AddChild(Btn("How does export work?", () => ShowTutorialPage(0), "FlatButton"));
         buttons.AddChild(Spacer());
         _finishExport = Btn("Finish and export", FinishAndExport, "AccentButton", 220);
         buttons.AddChild(_finishExport);
         b.AddChild(buttons);
         RefreshChecks();
+    }
+
+    // ---------------------------------------------------------------- export tutorial
+    static readonly (string Title, string[] Lines)[] TutorialPages =
+    {
+        ("1  Finish your level here", new[]
+        {
+            "Finish level checks your level and gets it ready for DrainSim.",
+            "Write a short description: what should players do, any tips?",
+            "Pick a preview picture: fly to a nice view and take a picture, or use an image file. It becomes the thumbnail.",
+            "Look at the checks. Red items must be fixed first; yellow ones are only hints.",
+        }),
+        ("2  Export to DrainSim", new[]
+        {
+            "\"Finish and export\" writes your level into DrainSim's own level editor, as a scene with the same name as your level.",
+            "Your level stays in this editor too: keep working on it any time.",
+            "Changed something later? Use Finish level again. It replaces the scene in DrainSim.",
+        }),
+        ("3  Test and publish in DrainSim", new[]
+        {
+            "Start DrainSim and open its level editor.",
+            "Load your scene and play it once: is the goal reachable, does the water behave?",
+            "Happy with it? Publish it to the Steam Workshop from DrainSim's level editor. Paste your description on the Workshop page.",
+        }),
+    };
+
+    void ShowTutorialAsk()
+    {
+        ClearFinishBody();
+        var b = _finishBody;
+        b.AddChild(Lbl("FINISH LEVEL", "HeaderSmall"));
+        b.AddChild(Lbl("Do you want a short export tutorial?", "HeaderMedium"));
+        b.AddChild(Lbl("Three quick pages: how finishing works, where your level goes, and how to test and publish it in DrainSim.", "Muted", wrap: true));
+        var never = new CheckBox { Text = "Don't ask again (the tutorial stays in the Finish window)", FocusMode = Control.FocusModeEnum.None };
+        b.AddChild(Gap(2));
+        b.AddChild(never);
+        void Remember() { if (never.ButtonPressed) { Settings.ShowExportTutorial = false; Settings.Save(); } }
+        b.AddChild(Gap(4));
+        var buttons = HBox(12);
+        buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
+        buttons.AddChild(Spacer());
+        buttons.AddChild(Btn("No, skip it", () => { Remember(); ShowFinishForm(); }, null, 160));
+        buttons.AddChild(Btn("Yes, show me", () => { Remember(); ShowTutorialPage(0); }, "AccentButton", 180));
+        b.AddChild(buttons);
+    }
+
+    void ShowTutorialPage(int i)
+    {
+        ClearFinishBody();
+        var b = _finishBody;
+        var (title, lines) = TutorialPages[i];
+        b.AddChild(Lbl($"EXPORT TUTORIAL  ·  {i + 1} / {TutorialPages.Length}", "HeaderSmall"));
+        b.AddChild(Lbl(title[3..], "HeaderMedium"));
+        b.AddChild(Gap(2));
+        foreach (var l in lines)
+        {
+            var row = HBox(10);
+            var dot = Lbl("•");
+            dot.AddThemeColorOverride("font_color", UiTheme.Accent);
+            dot.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+            row.AddChild(dot);
+            var t = Lbl(l, wrap: true);
+            t.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            row.AddChild(t);
+            b.AddChild(row);
+        }
+        b.AddChild(Gap(4));
+        var buttons = HBox(12);
+        buttons.AddChild(Btn("Skip tutorial", ShowFinishForm, "FlatButton"));
+        buttons.AddChild(Spacer());
+        if (i > 0) buttons.AddChild(Btn("Back", () => ShowTutorialPage(i - 1), null, 120));
+        bool last = i == TutorialPages.Length - 1;
+        buttons.AddChild(Btn(last ? "Got it, finish my level" : "Next", () => { if (last) ShowFinishForm(); else ShowTutorialPage(i + 1); }, "AccentButton", last ? 240 : 120));
+        b.AddChild(buttons);
     }
 
     void UpdatePicture()

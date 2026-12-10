@@ -14,7 +14,8 @@ public partial class CreateScreen : Control
     readonly Label _folder;
     readonly Button _create;
     readonly List<PanelContainer> _cards = new();
-    int _world = 2;
+    readonly List<(PanelContainer Card, int Preset)> _weatherCards = new();
+    int _world = 2, _weather = 0;
 
     public CreateScreen(App app)
     {
@@ -64,6 +65,16 @@ public partial class CreateScreen : Control
         grid.AddThemeConstantOverride("v_separation", 14);
         col.AddChild(grid);
         foreach (var w in BaseWorlds.All) grid.AddChild(WorldCard(w));
+
+        col.AddChild(Gap(4));
+        col.AddChild(Lbl("Weather", "HeaderSmall"));
+        col.AddChild(Lbl("Sets the sky in the editor and in the game. You can change it later in the editor's menu (Esc).", "Muted"));
+        var weathers = new HFlowContainer();
+        weathers.AddThemeConstantOverride("h_separation", 10);
+        weathers.AddThemeConstantOverride("v_separation", 10);
+        col.AddChild(weathers);
+        foreach (var w in Weathers.All) weathers.AddChild(WeatherCard(w));
+        SelectWeather(_weather);
 
         var buttons = HBox(12);
         col.AddChild(Gap(6));
@@ -125,7 +136,32 @@ public partial class CreateScreen : Control
         return card;
     }
 
-    public void ShowWorld(BaseWorlds.Info w) => AddChild(new WorldPreview(w, () => SelectWorld(w.Level)));
+    Control WeatherCard(Weathers.Info w)
+    {
+        var card = new PanelContainer { ThemeTypeVariation = "Card", MouseFilter = MouseFilterEnum.Stop, TooltipText = "" };
+        var box = VBox(4);
+        card.AddChild(box);
+        box.AddChild(new WeatherSwatch(w) { CustomMinimumSize = new Vector2(118, 66), MouseFilter = MouseFilterEnum.Ignore });
+        var name = Lbl(w.Name);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        box.AddChild(name);
+        card.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) SelectWeather(w.Preset);
+        };
+        card.MouseEntered += () => { if (_weather != w.Preset) card.ThemeTypeVariation = "CardHover"; };
+        card.MouseExited += () => { if (_weather != w.Preset) card.ThemeTypeVariation = "Card"; };
+        _weatherCards.Add((card, w.Preset));
+        return card;
+    }
+
+    void SelectWeather(int preset)
+    {
+        _weather = preset;
+        foreach (var (card, p) in _weatherCards) card.ThemeTypeVariation = p == preset ? "CardSelected" : "Card";
+    }
+
+    public void ShowWorld(BaseWorlds.Info w) => AddChild(new WorldPreview(w, () => SelectWorld(w.Level), _weather));
 
     void SelectWorld(int level)
     {
@@ -149,9 +185,50 @@ public partial class CreateScreen : Control
         if (_create.Disabled) return;
         try
         {
-            var p = LevelProject.Create(_app.Settings.EffectiveProjectsDir, _title.Text, _description.Text, _world);
+            var p = LevelProject.Create(_app.Settings.EffectiveProjectsDir, _title.Text, _description.Text, _world, _weather);
             _app.OpenEditor(p);
         }
         catch (Exception e) { Info(this, "Create level", $"Could not create the level:\n{e.Message}"); }
+    }
+}
+
+/// <summary>A small painted sky for a weather preset: its sky colours, a sun or clouds, and rain, snow, fog or dust.</summary>
+public partial class WeatherSwatch : Control
+{
+    readonly Weathers.Info _w;
+    public WeatherSwatch(Weathers.Info w) => _w = w;
+
+    public override void _Draw()
+    {
+        var s = Size;
+        const int bands = 16;
+        for (int i = 0; i < bands; i++)   // sky: top colour to horizon
+            DrawRect(new Rect2(0, s.Y * 0.78f * i / bands, s.X, s.Y * 0.78f / bands + 1), _w.Top.Lerp(_w.Horizon, (float)i / (bands - 1)));
+        DrawRect(new Rect2(0, s.Y * 0.78f, s.X, s.Y * 0.22f), new Color(0.36f, 0.42f, 0.30f).Lerp(_w.Horizon, 0.35f));   // ground
+        var rng = new RandomNumberGenerator { Seed = (ulong)(_w.Preset * 7919 + 13) };
+        if (_w.Sun > 0.9f) { DrawCircle(new Vector2(s.X * 0.75f, s.Y * 0.28f), 11, new Color(1f, 0.93f, 0.6f)); }
+        else if (_w.Sun > 0.55f) DrawCircle(new Vector2(s.X * 0.75f, s.Y * 0.28f), 9, new Color(1f, 0.93f, 0.7f, 0.7f));
+        int clouds = _w.Sun > 1.1f ? 0 : _w.Sun > 0.9f ? 2 : _w.Sun > 0.5f ? 3 : 5;
+        var cloud = _w.Sun < 0.3f ? new Color(0.30f, 0.32f, 0.36f) : new Color(0.92f, 0.93f, 0.95f, 0.9f);
+        for (int i = 0; i < clouds; i++)
+        {
+            var c = new Vector2(rng.RandfRange(0.1f, 0.9f) * s.X, rng.RandfRange(0.12f, 0.4f) * s.Y);
+            DrawCircle(c, 8, cloud); DrawCircle(c + new Vector2(9, 2), 7, cloud); DrawCircle(c + new Vector2(-9, 3), 6, cloud);
+        }
+        if (_w.Fog > 0.005f)
+            for (int i = 0; i < 4; i++) DrawRect(new Rect2(0, s.Y * (0.45f + i * 0.09f), s.X, 4), _w.FogColor with { A = 0.55f });
+        int n = (int)(28 * _w.Amount);
+        for (int i = 0; i < n; i++)
+        {
+            var p = new Vector2(rng.Randf() * s.X, rng.Randf() * s.Y * 0.95f);
+            switch (_w.Falls)
+            {
+                case Weathers.Fall.Rain: DrawLine(p, p + new Vector2(-2, 7), new Color(0.8f, 0.88f, 1f, 0.8f), 1.2f); break;
+                case Weathers.Fall.Snow: DrawCircle(p, 1.6f, Colors.White); break;
+                case Weathers.Fall.Dust: DrawLine(p, p + new Vector2(6, 1), new Color(0.85f, 0.7f, 0.45f, 0.7f), 1.5f); break;
+            }
+        }
+        if (_w.Thunder > 0)
+            DrawPolyline(new[] { new Vector2(s.X * 0.3f, s.Y * 0.2f), new Vector2(s.X * 0.25f, s.Y * 0.45f), new Vector2(s.X * 0.32f, s.Y * 0.45f), new Vector2(s.X * 0.26f, s.Y * 0.72f) }, new Color(1f, 0.95f, 0.5f), 2f);
     }
 }
