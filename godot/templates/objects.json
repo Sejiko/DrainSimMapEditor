@@ -5676,7 +5676,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Squeegee",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {},
@@ -5709,7 +5716,13 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "Pickup",
+    "ToolMinimap",
+    "Inflateable",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -5811,7 +5824,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Generator",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -6070,7 +6090,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Pump",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -6330,7 +6357,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Pump",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -6590,7 +6624,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Pump",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -6934,7 +6975,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Shovel",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {},
@@ -6967,7 +7015,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "SiteLight",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {
@@ -7139,7 +7194,14 @@
      "z": 1
     }
    },
-   "Tags": [],
+   "Tags": [
+    "FluxHide",
+    "Pickup",
+    "ToolMinimap",
+    "Water Vacuum",
+    "WorkTools",
+    "NiceInteractable"
+   ],
    "Hidden": false,
    "Socket": "None",
    "ComponentsTree": {},

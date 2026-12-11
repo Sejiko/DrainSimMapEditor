@@ -705,6 +705,32 @@
     307
    ],
    "mesh": "blueprint (all parts)"
+  },
+  "fridge": {
+   "min": [
+    -42.6,
+    -53.5,
+    0.0
+   ],
+   "max": [
+    36.1,
+    53.5,
+    200.2
+   ],
+   "mesh": "SM_Fridge"
+  },
+  "water_vacuum": {
+   "min": [
+    -95.3,
+    -13.5,
+    -82.3
+   ],
+   "max": [
+    13.2,
+    33.7,
+    -13.8
+   ],
+   "mesh": "SK_FluidVac_Complete_Resting2 (on the Item box at -3, 2, -28; bp_bounds2)"
   }
  }
 }

@@ -1459,3 +1459,198 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   Round 7: the no-choice zone is no longer drawn (it still works: 30 mouse px); the line starts in the middle, fixed
   length 95 px (dimmer while inside the zone).
   `--test-wheel`, rounds 1-2, build and delete tests pass.
+
+### Tool fixes round (2026-12-11, product owner's list)
+- **Move:** a grabbed object kept sinking into the ground (the grabbed point followed the aimed surface). Now the grabbed
+  point slides on a level plane at the height where it was grabbed (`GrabPlanePoint`; beyond 150 m or above the horizon:
+  150 m out in the looking direction): the object keeps its height, the grabbed point stays under the crosshair; the
+  wheel still raises/lowers. Wall-mounted, standing and sticking objects keep their surface sliding.
+- **Rotate:** the three rings were on one sphere, so blue and green crossed and were hard to grab. Sizes now differ
+  (`RingSize`: yaw 0.95, pitch 0.72, roll 0.5 of the handle length); where they still cross on screen, the active
+  (solid) ring wins a near tie.
+- **Scale:** the red and green handles sit on the side facing the camera (`TowardsCamera`); dragging outward still grows.
+- **Paint:** "the highlight on a floating wall is never removed" was not reproduced (glow on and off, aiming at the sky
+  or the ground, also after a paint click; build test checks it). Waiting for the exact steps.
+- **Dirt area / columns:** the far corner follows the cursor at most 5 m ahead like the water box (`DirtCorner` =
+  `WaterReach`), also aiming at the sky (it was one column before).
+- **Snap:** G toggles it; removed from the toolbelt (8 slots); the key list shows "Q / G / Tab / 1-9".
+- Tests: build test checks move height + crosshair, scale handles facing, paint glow, dirt corner; wheel test checks G.
+
+### Tool fixes round 2 (2026-12-11, product owner's list)
+- **Move:** the grabbed point is held on the view ray at the horizontal distance where it was grabbed (`HeldPoint`), but
+  never below the grab height: looking down it slides on the floor at that height (closer), looking up it is lifted at
+  the holding distance; the two meet without a jump. Aiming at a spot further away at the same height therefore lifts
+  it a little: to carry it further, walk/fly or push it with the **wheel (now push away / pull closer, x1.1 per notch;
+  it was raise / lower)**. Arrow drags with Snap put props on the 0.5 m grid itself (pieces: edges on the water grid,
+  as before).
+- **Rotate:** like Move's arrows: three axis lines (yaw = world up, pitch = own Y, roll = own X) each ending in a small
+  ring around that axis (`RingAt` 1.0, `RingR` 0.3 of the length); the ring is grabbed. Replaces the big rings.
+- **Scale:** blue up, red to the right on screen (`TowardsRight`), green towards the player (`TowardsCamera`).
+- **Highlight:** picking a tool from the toolbelt clears the selection and the hover glow (the old tool's glow hid the
+  paint). Internal switches (Ctrl+D -> Move) keep their selection.
+- **Dirt area:** the top rises to the sweep's far corner when that is higher than the usual 0.5 m (fly up while
+  sweeping); `DirtCorner` keeps the corner height, `MakeDirt` sets `Raise`.
+- **Duplicate:** holding left on an object makes a copy on it and grabs it like Move (follows the crosshair, drops on
+  release); the tool stays Duplicate; one undo step.
+- Tests: build test (move lift/wheel/arrow grid, rotate rings apart + each turns its own angle, scale directions, dirt
+  rise), wheel test (glow cleared on a pick, duplicate drag, undo). The paint/dirt/scale checks lost in an earlier edit
+  of the build test are back.
+
+### Tool fixes round 3 (2026-12-11)
+- **Move:** looking down lowers the object until it rests on what is below it (ground or another object; `SupportZ`
+  casts down from the object's lowest point, `_moveBottom`), then it slides closer on that. So a floating piece can be
+  put down by looking down (it stopped at the grab height before). Looking up still lifts; the wheel pushes / pulls.
+- **Rotate:** the axes come from the turn only (`YawFrame`: up, turned Y, turned X), so they stay level / upright when
+  the object is tilted, and the centre and axes hold still while a ring is dragged (`_rotateCentre`, start yaw).
+  Longer arms and bigger rings (`RingAt` 1.45, `RingR` 0.38).
+- **Duplicate:** the copy starts beside the original (to the right on screen, its width + 20 cm away), then moves like
+  Move (so it can also be lowered).
+- **Dirt size (question):** the game's dirt is 30 cm voxels, so 30 cm is the smallest footprint (with the 1-voxel edge
+  rounding a tiny area looks like a bump); the 0.5 m height is the editor's default (`RaiseUu`), not a game limit.
+- **Scale "all sides":** the white centre cube was hard to find. Product owner's choice (option A): a fourth, white arm
+  between red, green and blue (`AllSidesDir` = red + green/2 + blue; green counts half so it does not point at the camera)
+  with an arrow head, picked and dragged like the others (outward grows every side by the same factor). `--select N --scale-tool` opens a level with Scale on that object (shots).
+
+### Gizmo facing and origin (2026-12-11)
+- **Move and Rotate:** every axis is drawn on the end that points towards the camera (`Facing`), so the corner where the
+  three lines meet faces the player and no line hides behind the object (up/down included). Dragging an arrow outward
+  therefore moves along -X when that end faces you (tests accept either sign).
+- **Gizmo position** (product owner's screenshot of the Move gizmo): every tool's gizmo sits on the middle of the box;
+  while a Rotate ring or a Scale handle is dragged it holds still where the drag started (`_rotateCentre`), since the
+  middle moves when an object turns or grows around its origin. (An origin-point version was tried first and replaced.)
+- **Duplicate:** the copy starts on the player's side of the original (its depth towards the camera + 20 cm away).
+
+### Gizmo rules (product owner, 2026-12-11; replaces the facing / origin / static rounds above)
+- Move, Rotate and Scale: **one arrow per axis, always in the same relation on screen** (`ViewFrame`): red on the end
+  pointing right on screen, green on the end pointing towards the player (against the looking direction), blue up. It
+  depends on where you look, not where you stand: walking sideways past the object flips nothing, and from behind it
+  you still look into the inner corner (the product owner's front/back screenshots). Rotate's arms are yaw / pitch /
+  roll (`RotateFrame` applies the same rule in that order; the turn-only frame is held during a ring drag).
+- **Move on tilted objects** (`MoveFrame`): built from the turn only, like Rotate: red level along the length, green level
+  across, blue straight up (the object's own tilted axes tilted the arrows); the view rule picks the ends. Scale uses the
+  same frame (each handle still sizes the object's own length / width / height); Rotate already had it.
+- **Next round (product owner):** Rotate's arms are fixed (straight up, world Y, world X), so its red and green arms no
+  longer turn with the object; its rings and the wheel turn around those fixed directions (`Turn` turns the object's
+  three axes around the world direction, `SetAngles` reads yaw / pitch / roll back; straight up / down puts the turn
+  into the yaw). Scale is the one gizmo relative to the object: its own axes, ends by the view rule (red right, green
+  towards you, blue up).
+- **The gizmo always sits on the object's centre** (box middle), also while dragging.
+- The build test's "dirt aimed at the sky" check failed once (no area made) and passed on two reruns: a timing flake to
+  watch.
+- Scale's white arm is the diagonal of the three. `--select N --move-tool` / `--scale-tool` (default Rotate) for shots.
+- Tests: red right / green towards / blue up from four sides, and walking 6 m left and right flips nothing.
+
+### Dirt modes, Scale stretch, gizmo contrast (2026-12-11)
+- **Dirt** works like the paint gun: a strip at the bottom shows Area / Sphere / Block (`DirtModeIcon`), the wheel
+  switches between them. **Sphere** is a brush like the game editor's: holding left keeps painting where the crosshair
+  hits (the new dirt included, so holding still builds up; every 0.08 s once moved half a radius, else every 0.25 s);
+  its size is on **+ / -** (Shift + wheel flew the view down). Organic strokes (round 2): stamps every quarter radius
+  along the path between frames (spacing measured sideways only: counting height made its own dirt trigger a runaway
+  pile), a third of a radius sunk into the hit surface, holding still raises the pile 0.12 radii per 0.1 s; a stamp adds
+  only its own mesh (`AddSphereNode`) instead of rebuilding all dirt; the export blends spheres with a smooth union
+  (`SmoothMin`, 1 voxel) so the game's dirt has no dents between them.
+  **Round 3 (product owner: it spammed spheres and looked ribbed): the stroke is a spline placed on release.** While held
+  the brush only records the aimed path (a point per quarter radius sideways) and shows a see-through tube
+  (`ShowStrokePreview`); on release the path is thinned to points 0.75 radii apart, a Catmull-Rom spline runs through
+  them, and a sphere is placed every quarter radius along it (`FinishStroke`). The spheres share a stroke number
+  (`Sphere.Stroke`, saved as "s" in level.json): one undo step, drawn as one smooth tube with round ends
+  (`BuildTube`, colliders per sphere), right click removes the whole stroke. A press in place makes one sphere,
+  taller the longer it is held (0.12 radii per 0.1 s, at most 4 radii). A second stroke over a first sits on top.
+  The yellow preview tube is the same spline (`SmoothStroke`, shared with the placing), so it is smooth while painting
+  (it showed every wobble of the aim before).
+- **Blob** (4th dirt mode, the old single ball; `Tool.DirtBlob`): a click puts one ball on top of the aimed surface
+  (bottom a tenth of a radius sunk so it joins), **B** sinks it in halfway (centre on the surface), **+ / -** size
+  (shared with Sphere). The wheel cycles Area / Sphere / Block / Blob.
+  Its preview (`ShowBlobPreview`) is a lit, see-through ball that the ground hides where it is buried, plus a bright
+  ring (drawn on top) where it meets the surface: on top = whole ball, small ring under it; sunk = a dome with a big ring. **Block** (was "columns": straight sides, digs away
+  quickly) is swept like an area and rises with the sweep's far corner; the separate column height is gone.
+- **Scale with Shift:** the three coloured handles become arrow heads and a drag stretches (`_stretchDrag`): the dragged
+  side follows, the opposite side stays; with Snap the size is rounded when you let go (pieces' length / width to the
+  water grid, else 10 cm), still keeping the opposite side. The white arm is unchanged.
+- **Contrast:** the selection glow is half as strong (emission 0.25 / hover 0.12); gizmo arms and rings have a dark
+  outline (`OLine`), the cubes and arrow heads too (`OCube`, `OCone`); inactive axes 55 % instead of 30 %.
+- The build test now quits with "BUILD CRASHED" if it throws (a crash left its window open, which looked like a hang).
+
+
+### Open models map, review continues (2026-12-11)
+- Still open in the picker (`picks`; barn picks there are outdated, the barn review above counts): none fit (-1) for pump,
+  generator, water vacuum, inflatable barrier, town square light, fridge; "need reference" for crate pile, wheelbarrow,
+  lamp post, DrainSim street light, street light; doubts on grate (game has several) and sandbag (more crumpled).
+- `--build-open-models` (TestMaps; `--create-level "Open models:0" --superflat --build-open-models`): those game objects in
+  three rows of six, facing the player start; hint text does not work in game, so black cubes in front count the place in
+  the row (1 = left). Rows: 1 pump, MK2, MK3, MK4, generator, small generator; 2 water vacuum, inflatable barrier, fridge,
+  sandbag, grate, grate cover; 3 crate pile, wheelbarrow, lamp post, DrainSim street light, street light, town square light;
+  4 squeegee, shovel, site light, wrench (pick-up check after the tag fix).
+  Project `open_models`, exported to SaveScenes and the test slot (3853867804).
+- Pump candidates (new search, standing pumps): sheet and list in the scratchpad `pump/sel.jpg(.json)`.
+- **Pump:** the game's pump looks like a stainless submersible dirty-water pump (product owner's reference: Clarke PVP11A:
+  stainless drum, wider base ring with round holes, black outlet on the front, wire handle, blue float switch on a cable).
+  Three searches (well pumps, hand pumps, submersible pumps) found no free model like it, so we build our own from the
+  product owner's in-game screenshots: done as a drawn detail model (`ObjectLayer.Details.cs`, case "pump", also MK2-4):
+  ground ring, four legs to an intake plate, flared lower housing, steel body, band, cap with carry handle, ribbed hose
+  stub. Coloured parts use the prefab colour (product owner: Pump grey, MK2 blue, MK3 yellow, MK4 red). Replaces the short-lived "Old water pump" pick.
+- **Water vacuum pick:** "Vacuum Cleaner" by Rescue3D Assets (yellow wet vacuum on wheels, CC-BY, 4571 tris,
+  uid ff52b849a1c84e7d89a9319977a6cdbc). Flamethrower and proton-pack backpacks were offered; not chosen.
+- Generator counts as decided by its picker note (Portable Generator + Low poly generator; MK1 yellow, MK2 red).
+- **Inflatable barrier pick:** the game's is an orange folded rubber mat. "Folded Towel Set" by paikfest (CC-BY, 6006 tris,
+  uid e19a76c4c94a4412be6e858fa8e14716), retextured as orange rubber at import. The drawn three-tube draft was reverted
+  (product owner: search models first, build only when nothing fits).
+- **Fridge pick:** "Fridge" by Bora Özakaltun (white, door open, CC-BY, 27334 tris, uid 517e1f1e66d14d3db379e92351a2a283).
+- **Fridge turned around (product owner: "the door is angled wrong"):** `BP_Fridge` (read with bp_bounds2.py): body
+  `SM_Fridge` 73 x 107 x 200 cm, pivot at the floor; both doors (`SM_FridgeDoorTop/Bottom`, closed) hang on its **-X**
+  side, hinged at -Y. The editor guessed 80 x 75 x 180 and drew the doors on +X, so a fridge facing the player in the
+  editor showed its back in game. Now: measured box in prefab_sizes.json, size 79 x 107 x 200, handles and seam on -X.
+  The export is unchanged (yaw as placed); fridges in older levels now show in the editor which way they really face.
+  `open_models` rebuilt (fridge yaw 0 so its doors face the player start), exported to SaveScenes and the test slot.
+- **Placement fixes (product owner, in game): the water vacuum and the inflatable barrier sink into the ground.**
+  - `data/prefab_sizes.json` entries live under `"prefabs"`; the fridge entry added earlier had landed at the top level and
+    was ignored (moved; the fridge's measured box now applies).
+  - Water vacuum: the game's item is a backpack vacuum (`SK_FluidVac_Complete_Resting2`, skeletal) on an `Item` box
+    (`Cube_Nanite`, 1 m, at -3, 2, -28). Its bottom is 82 cm under the actor origin, and we placed the origin on the
+    ground. Measured box added (min Z -82.3); the export now lifts it 82 cm (`open_models`: z -3200 -> -3117.7).
+    Not seen in game yet.
+  - Inflatable barrier: `Tube_Folded` spans Z 0..27 from the origin (`Item` at 0, 0, 0), so the data says it already sits
+    on the ground. The cause of its sinking is still open (asked the product owner how deep it goes).
+  - Fridge: the game's fridge door is static (product owner); "door open at a natural angle" is a note for the import.
+- `open_models` rebuilt and exported to SaveScenes and the test slot after these fixes.
+- **Town square light pick:** "Double guy arm streetlight 2" by Streetlights & ETC (CC-BY, 47682 tris,
+  uid 952fffd5b6504261a9a77bdc981000c7). **At import: cut out the pole**, keep only the arm with its head and brace rod.
+- **Town square light sits 6.5 m too low (checked, not fixed yet):** `BP_StreetLight_Townsquare` = `SM_UtilityPole_Lamp`
+  (an arm for a utility pole) at Z 653..778 above its origin. The measured box makes the editor rest the arm on the
+  ground, so the export puts the origin 6.5 m under it (`open_models`: z -3852.6 on ground -3200). Possible fix: origin
+  on the ground so the arm hangs at its own 6.5 m (needs a pole or wall under it).
+- **Box pile pick:** "Pile of Cardbored Box" by 4mecharmi (CC-BY, 7396 tris, uid daf5f4a329f946d08a7407001ec463c2),
+  cardboard box stacks on a pallet (game: `BP_CratesPile_04`).
+- **Wheelbarrow pick:** "Rusted Wheelbarrow" by Anna Rymarczyk (CC-BY, 2380 tris, uid 09fb4ec7b6134f13a765c5f540b4a982).
+- **Lamp post pick:** "Old English Street Lamp (.obj)" by rhcreations (CC-BY, 10408 tris, uid 6341be23fc704d19967944359a410d68).
+- **DrainSim street light pick (product owner's link):** "Street Light" by Frid.blend (CC-BY, 5660 tris,
+  uid 9b28be34cf754b71b54a1b6151b24a3c).
+- **City street light (`street_light`, BP_light_streetlight):** no free model fit (three searches); per the product owner's
+  screenshot it is now drawn in the editor (`ObjectLayer.Details.cs`, case "street_light"): base plate with bolts, tapered
+  grey pole with an access hatch, collar, short arm, flat round head with an orange lens, inside the measured box.
+- **Sandbag pick (more crumpled):** "Sandbag" by xylvnking (CC-BY, 4501 tris, uid ead56376605b473693b902df2266d8d2).
+- **Drain grate / grate cover:** drawn low-poly from the product owner's in-game screenshot (`ObjectLayer.Details.cs`, case
+  "grate"/"grate_cover"): steel frame, round 6-sided bars both ways (13 x 10 openings); the drain keeps a dark hole under it.
+- **Inflatable barrier export raise** (`SceneExporter.ExportRaiseUu`): raised 2 m it landed in play but upside down and
+  could not be picked up; now 30 cm. Whether it is upright and can be picked up is not checked yet.
+- **Inflatable barrier could not be picked up:** our template had no `Tags`; the game's own editor saves the barrier with
+  `Pickup, ToolMinimap, Inflateable, WorkTools, NiceInteractable` (product owner's scene `barrier_test`). Template fixed,
+  test slot updated; **confirmed in play: it can be picked up now.** The same gap (no tags in the template) exists for squeegee,
+  small generator, pump MK2-4, sandbag, shovel, site light and water vacuum; the game's tags for them are unknown
+  (pattern: Pickup, ToolMinimap, <kind>, WorkTools, NiceInteractable; pump/generator also FluxHide).
+- **Tool tags from the game (editor bridge, scene `tools_tags` -> `tools_tags_ingame`):** a scene with the nine untagged
+  tools and the `Tags` key left out, opened and re-saved in DrainSim's editor; the game filled in each blueprint's tags.
+  Copied into the templates: squeegee, shovel, site light, water vacuum (`Water Vacuum`), small generator (`Generator`),
+  pump MK2-4 (`Pump`): FluxHide, Pickup, ToolMinimap, <kind>, WorkTools, NiceInteractable; sandbag: Pickup,
+  NiceInteractable. Outlets already matched. Pick-up in play not yet checked for these.
+  Trick for later: leave `Tags` out and the game's own save restores a blueprint's defaults.
+- Product owner: the inflatable barrier just drops down to the ground in play, so the 30 cm export raise
+  (`ExportRaiseUu`) is removed; it is exported at its placed height again. The sandbag is only a prop in the game
+  (`BP_Sandbag`): it cannot be picked up, as expected.
+- **Pick-up check in play (product owner):** pumps MK2-4, small generator, water vacuum, squeegee, shovel, wrench and the
+  barrier can be picked up. Sandbag: should not be picked up (product owner); with `NiceInteractable` only it still
+  showed "E to pick up", so its tags are now empty (confirmed in play: no prompt).
+- **Site light** can be picked up, but a power cable would not connect (product owner unsure whether it ever does).
+  Compared with the game's own save (`tools_tags_ingame`): same tags, same outlet (also parked 100000 uu below, like the
+  game's); only the root's collision differs (game: NoCollision / WorldStatic / no step-up; ours: QueryAndPhysics /
+  GameTraceChannel1). Resolved (product owner): the current game has no cable for it; press E and it turns on.

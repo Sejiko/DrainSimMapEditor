@@ -123,7 +123,7 @@ public class LevelProject
                     p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false));
             if (dirt["spheres"] is JsonArray spheres)
                 foreach (var s in spheres)
-                    p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"]));
+                    p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0));
         }
         if (root["water"] is JsonArray water)
             foreach (var w in water)
@@ -149,7 +149,12 @@ public class LevelProject
             areas.Add(o);
         }
         var spheres = new JsonArray();
-        foreach (var s in Spheres) spheres.Add(new JsonObject { ["x"] = s.X, ["y"] = s.Y, ["z"] = s.Z, ["r"] = s.R });
+        foreach (var s in Spheres)
+        {
+            var o = new JsonObject { ["x"] = s.X, ["y"] = s.Y, ["z"] = s.Z, ["r"] = s.R };
+            if (s.Stroke > 0) o["s"] = s.Stroke;   // spheres of one brush stroke
+            spheres.Add(o);
+        }
         var root = new JsonObject
         {
             ["format"] = FormatVersion,

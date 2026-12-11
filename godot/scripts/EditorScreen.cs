@@ -139,6 +139,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-model-reference")) BuildModelReferenceAndQuit();
+        if (args.Contains("--build-open-models")) BuildOpenModelsAndQuit();
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--build-practice")) BuildPracticeAndQuit();
         if (args.Contains("--finish")) OpenFinish();
@@ -161,7 +162,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0]), float.Parse(xy[1]))); } else _wheel.Feed(new Vector2(60, -60)); }
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
-        { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(Tool.Rotate); }
+        { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
         if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
@@ -432,12 +433,12 @@ public partial class EditorScreen : Node3D
             var v = GroundVoxel(PointerPosition(mb.Position));
             if (mb.Pressed)
             {
-                if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
+                if (v is Vector2I start && DirtAreas.Inside(start)) { _dirtCornerZ = double.NaN; _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
                 else ShowStatus("Dirt only fits inside the red border (the 153.6 m build area).");
             }
             else if (_dragStart.HasValue)
             {
-                var end = v ?? _dragStart.Value;
+                var end = DirtCorner(PointerPosition(mb.Position));
                 _dirt.ShowPreview(null);
                 _dirt.Add(MakeDirt(_dragStart.Value, end));   // the far corner may lie outside: it stops at the frame
                 _dragStart = null;
@@ -445,15 +446,29 @@ public partial class EditorScreen : Node3D
             }
             GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventMouseMotion mm && _dragStart.HasValue && GroundVoxel(PointerPosition(mm.Position)) is Vector2I cur)
-            _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
+        else if (e is InputEventMouseMotion mm && _dragStart.HasValue)
+            _dirt.ShowPreview(MakeDirt(_dragStart.Value, DirtCorner(PointerPosition(mm.Position))));
     }
+
+    /// <summary>Dirt sweep: the far corner, like the water box: the aimed surface when closer than 5 m, else the point
+    /// 5 m ahead along the cursor ray (so it also works aiming at the sky or far away).</summary>
+    Vector2I DirtCorner(Vector2 screen)
+    {
+        var p = WaterReach(screen);
+        _dirtCornerZ = p.Y * 100;
+        return DirtAreas.VoxelAt(p);
+    }
+    double _dirtCornerZ = double.NaN;   // uu: height of the sweep's far corner (the dirt rises to it, like water)
 
     /// <summary>A dirt rectangle for the current tool: flat area, or quick-to-dig columns of the chosen height.</summary>
     DirtAreas.Area MakeDirt(Vector2I a, Vector2I b)
     {
         var area = DirtAreas.MakeArea(a, b);
-        return _tool == Tool.DirtColumn ? area with { Column = true, Raise = _columnHeight } : area;
+        if (_tool == Tool.DirtColumn) area = area with { Column = true };   // a block: straight sides, digs away quickly
+        // the top rises to the far corner's height when that is higher than the usual 0.5 m (fly up while sweeping)
+        if (double.IsNaN(_dirtCornerZ)) return area;
+        double raise = _dirtCornerZ - _dirt.SurfaceUu(a.X, a.Y);
+        return raise > _dirt.RaiseUu ? area with { Raise = Math.Min(raise, Formats.GameUnits.MaxTopZ - _dirt.SurfaceUu(a.X, a.Y)) } : area;
     }
 
     /// <summary>Where the user aims: the crosshair while the mouse is captured, else the mouse.</summary>
@@ -478,7 +493,7 @@ public partial class EditorScreen : Node3D
         if (!MouseLook)
         {
             // classic mode: a "not allowed" mouse cursor over ground where dirt cannot go
-            bool no = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !_escMenu.Visible && !FinishOpen
+            bool no = (DirtMode || _tool is Tool.DirtSphere or Tool.DirtBlob) && _dragStart == null && !_escMenu.Visible && !FinishOpen
                       && !(GroundVoxel(GetViewport().GetMousePosition()) is Vector2I m && DirtAreas.Inside(m));
             Input.SetDefaultCursorShape(no ? Input.CursorShape.Forbidden : Input.CursorShape.Arrow);
             return;
@@ -489,9 +504,9 @@ public partial class EditorScreen : Node3D
         var center = GetViewport().GetVisibleRect().Size / 2;
         var v = GroundVoxel(center);
         // (no X for water: sweeping works anywhere; the ring marker turns red where a click would run out)
-        bool blocked = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
+        bool blocked = (DirtMode || _tool is Tool.DirtSphere or Tool.DirtBlob) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
         _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the red border");
-        if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
+        if (_dragStart.HasValue) _dirt.ShowPreview(MakeDirt(_dragStart.Value, DirtCorner(center)));
     }
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>

@@ -89,6 +89,10 @@ public partial class ObjectLayer : Node3D
 
     // ---------------------------------------------------------------- hover
     PlacedObject _hover;
+    public PlacedObject Hovered => _hover;
+    /// <summary>Tests: does the object's node show the hover or selection glow?</summary>
+    public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var n) && n.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>()
+        .Any(m => (m.MaterialOverride ?? m.GetActiveMaterial(0)) is StandardMaterial3D s && s.EmissionEnabled);
     /// <summary>Light glow on the object a tool would act on (under the crosshair).</summary>
     public void SetHover(PlacedObject o)
     {
@@ -114,7 +118,7 @@ public partial class ObjectLayer : Node3D
             {
                 m.EmissionEnabled = true;
                 m.Emission = Ui.UiTheme.Accent;
-                m.EmissionEnergyMultiplier = selected ? 0.5f : 0.22f;
+                m.EmissionEnergyMultiplier = selected ? 0.25f : 0.12f;   // softer: the gizmo's colours stay readable on it
             }
             if (ghost)
             {

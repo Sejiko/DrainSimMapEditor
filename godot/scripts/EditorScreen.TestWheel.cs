@@ -85,18 +85,41 @@ public partial class EditorScreen
         Check("key-repeat pairs while Q is held keep the ring; letting go then picks Delete", stayed && _tool == Tool.Delete && !_wheel.Visible, $"stayed {stayed}, tool {_tool}");
         Hold(Objects.Prefabs.Get("wall")); await Frames(2);
 
+        // picking a tool clears the selection glow left by the last tool
+        {
+            SetTool(Tool.Select);
+            var gw = _objects.Objects[0]; _objects.SetSelection(new[] { gw }); await Frames(2);
+            bool glowBefore = _objects.Glows(gw);
+            await ReleaseOn("Paint", 110);
+            Check("picking a tool removes the selection glow", glowBefore && _tool == Tool.Paint && _objects.Selected.Count == 0 && !_objects.Glows(gw),
+                  $"before {glowBefore}, tool {_tool}, selected {_objects.Selected.Count}, glows {_objects.Glows(gw)}");
+            Hold(Objects.Prefabs.Get("wall")); await Frames(2);
+        }
+
         bool snap0 = _snap;
-        await ReleaseOn("Snap", 110);
-        Check("letting go on Snap toggles it (the held wall stays)", _snap != snap0 && _tool == Tool.Place && !_wheel.Visible, $"snap {snap0} -> {_snap}, tool {_tool}");
+        Key(Godot.Key.G, true); Key(Godot.Key.G, false); await Frames(2);
+        Check("G toggles Snap (the held wall stays)", _snap != snap0 && _tool == Tool.Place && !_wheel.Visible, $"snap {snap0} -> {_snap}, tool {_tool}");
+        Check("Snap is no longer in the toolbelt", System.Array.IndexOf(WheelTools, "Snap") < 0, "");
         _snap = snap0;
         // Duplicate only selects: picking it copies nothing; a click on an object then puts a copy in the hand
         int nd = _objects.Objects.Count;
         await ReleaseOn("Duplicate", 110);
         Check("letting go on Duplicate only selects it (nothing copied)", _tool == Tool.Duplicate && _objects.Objects.Count == nd, $"tool {_tool}, {nd} -> {_objects.Objects.Count}");
-        var dw = _objects.Objects[0];
-        _aimOverride = Screen(dw.Position + dw.TurnedOffset()); Mouse(MouseButton.Left, true); Mouse(MouseButton.Left, false); await Frames(3); _aimOverride = null;
-        Check("then a click on a wall puts a copy of it in the hand", _tool == Tool.Place && _template?.PrefabId == dw.PrefabId && _objects.Objects.Count == nd,
-              $"tool {_tool}, holding {_template?.PrefabId}, status '{_status.Text}'");
+        var dw = _objects.Objects[0]; var dw0 = dw.Position;
+        _aimOverride = Screen(dw.Position + dw.TurnedOffset()); _testLeftHeld = true;
+        Mouse(MouseButton.Left, true); await Frames(2);
+        var copyObj = _objects.Objects.Count > nd ? _objects.Objects[^1] : null;
+        var startCopy = copyObj?.Position;
+        _aimOverride = Screen(dw.Position + dw.TurnedOffset() + new Vector3(250, 180, 0)); for (int i = 0; i < 3; i++) await Frames(1);
+        _testLeftHeld = false; Mouse(MouseButton.Left, false); await Frames(3); _testLeftHeld = null; _aimOverride = null;
+        Check("the copy starts on the player's side of the original", startCopy is Vector3 sc0 && new Vector2(sc0.X - CameraUu().X, sc0.Y - CameraUu().Y).Length() < new Vector2(dw0.X - CameraUu().X, dw0.Y - CameraUu().Y).Length() - 50,
+              $"copy {startCopy}, original {dw0}, camera {CameraUu()}");
+        Check("then holding left on a wall makes a copy beside it that moves like with Move; the original stays", copyObj != null && _objects.Objects.Count == nd + 1
+              && startCopy is Vector3 sc && sc.DistanceTo(dw0) > 100 && Mathf.Abs(sc.Z - dw0.Z) < 1 && copyObj.Position.DistanceTo(sc) > 50 && dw.Position == dw0 && _tool == Tool.Duplicate && !_moving,
+              $"copies {_objects.Objects.Count - nd}, copy start {startCopy}, now {copyObj?.Position}, original {dw.Position}, tool {_tool}, status '{_status.Text}'");
+        UndoRedo(false); await Frames(2);
+        Check("Ctrl+Z takes the copy back in one step", _objects.Objects.Count == nd, $"{_objects.Objects.Count} objects");
+        Hold(Objects.Prefabs.Get("wall")); await Frames(2);   // the next checks build with a wall in the hand
         _testLeftHeld = true; Key(Godot.Key.Q, true); await Frames(2); bool openedWhileHeld = _wheel.Visible; Key(Godot.Key.Q, false); _testLeftHeld = null;
         Check("Q waits while a mouse button is held (zoop, move)", !openedWhileHeld, "");
 

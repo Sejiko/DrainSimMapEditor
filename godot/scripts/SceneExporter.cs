@@ -101,7 +101,7 @@ public class SceneExporter
             {
                 double d = Superflat ? 1000 : z - GameUnits.DefaultSurface;    // default ground (none on superflat levels)
                 for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
-                foreach (var sp in near) d = Math.Min(d, DirtAreas.SphereDistance(sp, x, y, z));
+                foreach (var sp in near) d = DirtAreas.SmoothMin(d, DirtAreas.SphereDistance(sp, x, y, z), 1.0);   // spheres blend smoothly
                 v.SetDistance(x, y, z, d);
             }
         }

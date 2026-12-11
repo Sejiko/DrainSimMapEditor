@@ -11,6 +11,7 @@ namespace DrainSimMapEditor;
 ///   --build-dam-breach    a reservoir behind a dam of Dam walls, a walled yard below it, a Dam breach on the dam
 ///   --build-practice      "Flooded workshop": the reference map of the map creation test (docs/map-creation-test.md)
 ///   --build-model-reference  the game's objects for the prefabs whose stand-in model is not chosen yet
+///   --build-open-models  the game's objects whose model is still open, numbered by black cubes
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
 public partial class EditorScreen
@@ -135,6 +136,50 @@ public partial class EditorScreen
             y = ids[0] == "barn_5" ? yBack : y + rowW + (pool ? 1100 : 800);
         }
         await FinishTestMap("Model reference", -7500, -7500, GroundAt(0, 0) + 900, 45, -15);
+    }
+
+    /// <summary>`--build-open-models` (best on a superflat level): the game's objects whose stand-in model is still open
+    /// (no candidate fit, or "need reference"), three short rows. Hint text does not work in the game, so small black
+    /// cubes in front of each object count its place in the row (1-6), left to right seen from the player start.</summary>
+    async void BuildOpenModelsAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        string[][] rows =
+        {
+            new[] { "pump", "pump_mk2", "pump_mk3", "pump_mk4", "generator", "generator_small" },
+            new[] { "water_vacuum", "inflatable_barrier", "fridge", "sandbag", "grate", "grate_cover" },
+            new[] { "crate_pile", "wheelbarrow", "lamp_post", "drainsim_street_light", "street_light", "townsquare_light" },
+            new[] { "squeegee", "shovel", "site_light", "wrench" },   // pick-up check for the tools whose tags were fixed
+        };
+        // the player stands at -X looking along +X; rows go away from the player, item 1 on the left (-Y)
+        PutAt("player_start", -1200, 0);
+        double x = 0;
+        foreach (var ids in rows)
+        {
+            double depth = 0;
+            foreach (var id in ids) depth = Math.Max(depth, Prefabs.Get(id).Size.X);
+            double y = 0, slotW = 350;
+            double y0 = (ids.Length - 1) * slotW / 2;
+            for (int k = 0; k < ids.Length; k++)
+            {
+                var p = Prefabs.Get(ids[k]);
+                var off = PlacedObject.Create(p, Vector3.Zero).ScaledOffset;
+                y = -y0 + k * slotW;   // Unreal +Y is to the right of a player looking along +X
+                PutAt(ids[k], x + depth / 2 - off.X, y - off.Y, ids[k] == "fridge" ? 0 : 180);   // facing the player (the fridge's doors are on its -X side)
+                for (int n = 0; n <= k; n++)
+                {
+                    var c = PutAt("block", x - 120, y - (k * 40) / 2.0 + n * 40);
+                    c.Size = new Vector3(25, 25, 25);
+                    c.Material = "black";
+                    c.Position = c.Position with { Z = (float)GroundAt(x - 120, y) + 12.5f };
+                }
+            }
+            x += depth + 700;
+        }
+        await FinishTestMap("Open models", -1600, 0, GroundAt(0, 0) + 400, 0, -12);
     }
 
     // ---------------------------------------------------------------- base floor probe

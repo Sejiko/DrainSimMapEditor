@@ -25,38 +25,57 @@ public partial class ObjectLayer
         var glass = Mat(new Color(1f, 0.95f, 0.7f));
         switch (id)
         {
-            case "grate":       // dark drain hole, a frame and bars
-            case "grate_cover":
+            case "grate":       // the game's grate (product owner's screenshot, 2026-12-11): a steel frame with a mesh of round
+            case "grate_cover": // bars both ways; the drain also gets a dark hole under it. Low poly: 6-sided bars
             {
-                bool frame = id == "grate";
-                if (frame)
+                var steelBar = Mat(new Color(0.62f, 0.64f, 0.67f));
+                if (id == "grate") Part(Box(L - 0.04f, 0.01f, W - 0.04f), new Vector3(0, bottom + 0.005f, 0), black);
+                float fw = Mathf.Min(L, W) * 0.05f;   // frame width
+                foreach (float s in new[] { -1f, 1f })
                 {
-                    Part(Box(L - 0.08f, 0.01f, W - 0.08f), new Vector3(0, bottom + 0.005f, 0), black);
-                    foreach (float s in new[] { -1f, 1f })
-                    {
-                        Part(Box(0.04f, H, W), new Vector3(s * (L / 2 - 0.02f), c0.Y, 0), dark);
-                        Part(Box(L, H, 0.04f), new Vector3(0, c0.Y, s * (W / 2 - 0.02f)), dark);
-                    }
+                    Part(Box(fw, H, W), new Vector3(s * (L / 2 - fw / 2), c0.Y, 0), steelBar);
+                    Part(Box(L, H, fw), new Vector3(0, c0.Y, s * (W / 2 - fw / 2)), steelBar);
                 }
-                int bars = Math.Max(4, (int)(W / 0.08f));
-                float span = W - (frame ? 0.1f : 0.02f);
-                for (int i = 0; i < bars; i++)
-                    Part(Box(L - (frame ? 0.08f : 0.0f), H * 0.8f, 0.025f), new Vector3(0, c0.Y, -span / 2 + span * (i + 0.5f) / bars), frame ? dark : mat);
-                Part(Box(0.02f, H * 0.8f, span), new Vector3(0, c0.Y, 0), frame ? dark : mat);
+                float br = Mathf.Min(H * 0.3f, 0.008f), il = L - 2 * fw, iw = W - 2 * fw;
+                CylinderMesh Bar(float len) => new() { TopRadius = br, BottomRadius = br, Height = len, RadialSegments = 6, Rings = 1 };
+                int nx = il >= iw ? 13 : 10, nz = il >= iw ? 10 : 13;   // the game's mesh: 13 x 10 openings
+                for (int i = 1; i < nx; i++)   // bars across the width, lower layer
+                    Part(Bar(iw), new Vector3(-il / 2 + il * i / nx, c0.Y - br, 0), steelBar, new Vector3(90, 0, 0));
+                for (int i = 1; i < nz; i++)   // bars along the length, upper layer
+                    Part(Bar(il), new Vector3(0, c0.Y + br, -iw / 2 + iw * i / nz), steelBar, new Vector3(0, 0, 90));
                 return true;
             }
             case "pump_mk2":
             case "pump_mk3":
             case "pump_mk4":
-            case "pump":        // hangs below its pivot: a motor on top, a long body, the intake at the bottom, a handle
-            {
-                float r = Mathf.Min(L, W) / 2 * 0.75f;
-                Part(Cyl(r, H * 0.68f), new Vector3(0, bottom + H * 0.12f + H * 0.34f, 0));   // reaches the motor
-                Part(Box(L * 0.95f, H * 0.2f, W * 0.95f), new Vector3(0, top - H * 0.12f, 0), dark);
-                Part(Cyl(r * 0.8f, H * 0.12f), new Vector3(0, bottom + H * 0.06f, 0), black);
-                Part(Box(L * 0.7f, 0.03f, 0.03f), new Vector3(0, top + 0.02f, 0), black);   // handle bar
-                foreach (float s in new[] { -1f, 1f }) Part(Box(0.03f, 0.06f, 0.03f), new Vector3(s * L * 0.33f, top - 0.01f, 0), black);
-                Part(Cyl(0.03f, W * 0.4f), new Vector3(0, top - H * 0.12f, W * 0.55f), black, new Vector3(90, 0, 0));   // hose outlet
+            case "pump":        // the game's submersible pump (product owner's screenshots, 2026-12-11): a ring on the ground,
+            {                   // four legs up to the intake plate, the coloured lower housing, a steel body, a coloured band,
+                                // a cap with a carry handle, the corrugated hose leaving the housing low on one side
+                float R = Mathf.Min(L, W) / 2, r = R * 0.52f;
+                float plateY = bottom + H * 0.2f;
+                var ring = new TorusMesh { InnerRadius = R - 0.025f, OuterRadius = R, Rings = 32, RingSegments = 8 };
+                Part(ring, new Vector3(0, bottom + 0.0125f, 0), mat);
+                Part(Cyl(R * 0.78f, 0.015f), new Vector3(0, plateY, 0), mat);   // the intake plate
+                float legH = plateY - bottom, rIn = R * 0.74f, tilt = Mathf.RadToDeg(Mathf.Atan2(R - 0.0125f - rIn, legH));
+                for (int i = 0; i < 4; i++)
+                {
+                    float phi = 45 + 90 * i, a = Mathf.DegToRad(phi), mid = (R - 0.0125f + rIn) / 2;
+                    Part(Box(0.022f, legH / Mathf.Cos(Mathf.DegToRad(tilt)), 0.012f),
+                         new Vector3(mid * Mathf.Cos(a), bottom + legH / 2, -mid * Mathf.Sin(a)), mat, new Vector3(0, phi, tilt));
+                }
+                Part(Cyl(r * 1.4f, H * 0.26f, r * 1.02f), new Vector3(0, plateY + H * 0.13f, 0), mat);    // lower housing, flared like a bell
+                Part(Cyl(r, H * 0.36f), new Vector3(0, plateY + H * 0.26f + H * 0.18f, 0), steel);        // the body
+                float bandY = plateY + H * 0.62f;
+                Part(Cyl(r * 1.06f, H * 0.08f), new Vector3(0, bandY + H * 0.04f, 0), mat);
+                Part(Cyl(r * 0.95f, H * 0.06f), new Vector3(0, bandY + H * 0.11f, 0), steel);               // the cap
+                float capTop = bandY + H * 0.14f;
+                foreach (float s in new[] { -1f, 1f }) Part(Box(0.015f, top - capTop, 0.015f), new Vector3(s * r * 0.7f, (capTop + top) / 2, 0), black);
+                Part(Box(r * 1.4f + 0.015f, 0.015f, 0.015f), new Vector3(0, top - 0.0075f, 0), black);       // handle bar
+                // hose stub: out of the housing and bending down towards the ground, ribbed like the game's
+                float hy = plateY + H * 0.12f, hr = 0.03f;
+                Part(Cyl(hr, R - r * 0.9f), new Vector3(0, hy, (r * 0.9f + R) / 2), steel, new Vector3(90, 0, 0));
+                for (int i = 0; i < 4; i++)
+                    Part(Cyl(hr + 0.006f, 0.008f), new Vector3(0, hy, r * 1.15f + (R - r * 1.15f) * i / 3f), dark, new Vector3(90, 0, 0));
                 return true;
             }
             case "generator_small":
@@ -289,12 +308,33 @@ public partial class ObjectLayer
                     Part(Box(0.08f, H * 0.45f, 0.08f), new Vector3(sx * r * 0.6f, bottom + H * 0.225f, sz * r * 0.6f), dark);
                 return true;
             }
-            case "fridge":      // a tall box, freezer seam, handles
-                Part(Box(L, H, W), c0);
-                Part(Box(0.01f, 0.01f, W * 0.95f), new Vector3(L / 2 + 0.005f, top - H * 0.3f, 0), dark);
-                Part(Box(0.03f, H * 0.2f, 0.03f), new Vector3(L / 2 + 0.02f, top - H * 0.45f, W * 0.38f), steel);
-                Part(Box(0.03f, H * 0.1f, 0.03f), new Vector3(L / 2 + 0.02f, top - H * 0.15f, W * 0.38f), steel);
+            case "street_light": // the tall city light (product owner's screenshot, 2026-12-11): a tapered grey pole on a base
+            {                    // plate with an access hatch, a collar at the top, a short arm and a flat round head (orange lens)
+                // measured box: pole at Unreal (0, 0); the box spans Unreal Y -28..115, so the pole sits at z = -(centre Y)
+                float pz = -(W / 2 - 0.277f), headR = Mathf.Min(L, W) / 2 * 0.95f, headZ = W / 2 - headR;
+                var grey = Mat(new Color(0.42f, 0.42f, 0.43f));
+                Part(Box(0.42f, 0.05f, 0.42f), new Vector3(0, bottom + 0.025f, pz), grey);                       // base plate
+                foreach (float sx in new[] { -1f, 1f }) foreach (float sz in new[] { -1f, 1f })
+                    Part(Cyl(0.025f, 0.05f), new Vector3(sx * 0.15f, bottom + 0.07f, pz + sz * 0.15f), dark);   // bolts
+                float poleH = H - 0.25f;
+                Part(Cyl(0.11f, poleH, 0.06f), new Vector3(0, bottom + 0.05f + poleH / 2, pz), grey);           // tapered pole
+                Part(Box(0.05f, 0.35f, 0.12f), new Vector3(0.11f, bottom + 0.55f, pz), grey);                    // access hatch
+                float headY = top - 0.12f;
+                Part(Cyl(0.075f, 0.16f), new Vector3(0, headY, pz), grey);                                       // collar
+                Part(Box(0.08f, 0.08f, headZ - pz), new Vector3(0, headY, (pz + headZ) / 2), grey);              // short arm
+                Part(Cyl(headR, 0.2f), new Vector3(0, headY, headZ), grey);                                     // round head
+                Part(Cyl(headR * 0.85f, 0.01f), new Vector3(0, headY - 0.1f - 0.005f, headZ), Mat(new Color(0.95f, 0.45f, 0.2f)));   // lens
                 return true;
+            }
+            case "fridge":      // a tall box, freezer seam, handles; the game's doors are on its -X side, hinged at -Y
+            {
+                float f = -L / 2;
+                Part(Box(L, H, W), c0);
+                Part(Box(0.01f, 0.01f, W * 0.95f), new Vector3(f - 0.005f, top - H * 0.31f, 0), dark);
+                Part(Box(0.03f, H * 0.2f, 0.03f), new Vector3(f - 0.02f, top - H * 0.45f, W * 0.4f), steel);
+                Part(Box(0.03f, H * 0.1f, 0.03f), new Vector3(f - 0.02f, top - H * 0.15f, W * 0.4f), steel);
+                return true;
+            }
             case "tv":          // a thin screen on a foot
                 Part(Box(L * 0.3f, H * 0.82f, W), new Vector3(0, top - H * 0.41f, 0));
                 Part(Box(0.005f, H * 0.75f, W * 0.95f), new Vector3(L * 0.15f + 0.003f, top - H * 0.41f, 0), black);

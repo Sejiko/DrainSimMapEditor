@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Water, Place, Paint, Delete, Duplicate }
+    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Water, Place, Paint, Delete, Duplicate, DirtBlob }
 
     ObjectLayer _objects;
     Tool _tool = Tool.Select;
@@ -31,7 +31,6 @@ public partial class EditorScreen
     bool _keymapHidden;
     double _sphereRadius = 6;      // voxels (0.3 m)
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
-    double _columnHeight = 200;    // uu above what lies under it
     double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
     double _waterStartZ;           // uu: height of the point where the sweep started
@@ -62,17 +61,18 @@ public partial class EditorScreen
     PlacedObject _movePrimary;
     Dictionary<PlacedObject, Vector3> _moveStart;
     Vector3 _moveGrab;   // uu: the grabbed point relative to the primary object's position
-    float _moveLift;
+    float _moveHold;
+    float _moveBottom;   // uu: the moved object's lowest point relative to its position   // uu: horizontal distance from the camera at which the grabbed point is held (wheel: push / pull)
     // history
     record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water);
     readonly List<Snapshot> _undo = new(), _redo = new();
     string _lastOp;
     ulong _lastOpMs;
 
-    static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Paint", "Dirt", "Duplicate", "Delete", "Snap" };
+    static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Paint", "Dirt", "Duplicate", "Delete" };   // Snap: the G key
     static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "stairs", "dirt", "player_start", "truck_spawn" };
 
-    /// <summary>Tools that drag a dirt rectangle (flat area or columns).</summary>
+    /// <summary>Tools that drag a dirt rectangle (area or block).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
     bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
     float AngleStep => _snap ? 5f : 1f;
@@ -88,7 +88,7 @@ public partial class EditorScreen
 
         _wheel = new ToolWheel();
         foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
-        _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && _tool is Tool.DirtSphere or Tool.DirtColumn);
+        _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && _tool is Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob);
         _hud.AddChild(Fill(_wheel));
 
         _hotbar = new Hotbar();
@@ -136,7 +136,7 @@ public partial class EditorScreen
         "Rotate" => "Drag a ring, or aim\nand scroll the wheel",
         "Scale" => "Drag a handle, or aim\nand scroll the wheel",
         "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
-        "Duplicate" => "Click an object to copy it\ninto your hand",
+        "Duplicate" => "Hold left on an object: the\ncopy moves like with Move",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
         "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 5° steps\nand edge snapping on / off",
         "Paint" => "Paint building pieces:\nwheel picks, click paints",
@@ -156,7 +156,8 @@ public partial class EditorScreen
         {
             Tool.Place => $"Placing: {_template?.Prefab?.Name}",
             Tool.DirtSphere => "Tool: Dirt sphere",
-            Tool.DirtColumn => "Tool: Dirt column",
+            Tool.DirtBlob => "Tool: Dirt blob",
+            Tool.DirtColumn => "Tool: Dirt block",
             Tool.Water => "Tool: Standing water",
             Tool.Paint => "Tool: Paint",
             Tool.Delete => "Tool: Delete",
@@ -170,12 +171,13 @@ public partial class EditorScreen
             Tool.Move => $"Drag an arrow (they follow the object's turn; tap {EditorKeys.AxisToggleName} for world axes), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
             Tool.Rotate => $"Drag a ring, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
             Tool.Scale => $"Drag a handle, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
-            Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt ball or water. Ctrl+Z brings it back. Del removes the selection.",
-            Tool.Duplicate => "Left click copies the object you aim at into your hand: place the copy with another click. Ctrl+D copies the selection at once.",
+            Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt sphere or water. Ctrl+Z brings it back. Del removes the selection.",
+            Tool.Duplicate => "Hold left on an object: a copy appears on it and follows the crosshair like with Move; let go to drop it. Ctrl+D copies the selection at once.",
             Tool.Paint => "Wheel picks the material, left click paints the aimed piece (or the selection), middle click copies a material.",
-            Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
-            Tool.DirtSphere => "Left click places a ball of dirt; hold and sweep for a line of them. Scroll changes the size.",
-            Tool.DirtColumn => "Hold left and sweep: quick-to-dig columns. Scroll sets the height.",
+            Tool.Dirt => "Hold left where the dirt starts and sweep: the corner follows the cursor, at most 5 m in front of you (like the water box).",
+            Tool.DirtSphere => "Hold left to paint dirt where you aim; holding still builds it up. + / - change the size, the wheel switches the dirt mode.",
+            Tool.DirtBlob => "Left click puts a ball of dirt on top of the ground (B: sunk in halfway). + / - change the size, the wheel switches the dirt mode.",
+            Tool.DirtColumn => "Hold left and sweep a block: straight sides, digs away quickly; the corner follows the cursor, at most 5 m ahead; fly up to raise it.",
             Tool.Water => "Click inside a room or basin to fill it, or hold left and sweep a box: its corner follows the cursor, at most 5 m in front of you, and the water rises to the higher corner (on a hill: aim uphill). It spreads from where you pressed and stops at walls and higher ground, so a box over a dam fills only your side. Scroll sets the least depth. Right click removes water.",
             Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
             _ => "",
@@ -185,7 +187,7 @@ public partial class EditorScreen
         if (t == Tool.Paint && _placeMaterial != null) _paintIndex = Math.Max(0, Array.FindIndex(Prefabs.Materials, m => m.Id == _placeMaterial));
         _toolIcon?.Set(t switch
         {
-            Tool.Place => null, Tool.Delete => "Delete", Tool.DirtSphere or Tool.DirtColumn or Tool.Dirt => "Dirt", Tool.Water => "Water", _ => t.ToString(),
+            Tool.Place => null, Tool.Delete => "Delete", Tool.DirtSphere or Tool.DirtColumn or Tool.Dirt or Tool.DirtBlob => "Dirt", Tool.Water => "Water", _ => t.ToString(),
         }, t == Tool.Place ? _template?.Prefab : null);
         UpdateKeymap();
         UpdateProps();
@@ -242,24 +244,25 @@ public partial class EditorScreen
                 break;
             case Tool.Move:
                 keys.Add(("Left (drag arrow)", "move along it")); keys.Add(("Left (hold)", "drag where you grabbed it"));
-                keys.Add(("Wheel (while dragging)", "raise / lower")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
+                keys.Add(("Look up / down (dragging)", "lift / slide on the floor")); keys.Add(("Wheel (while dragging)", "push away / pull closer")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
                 keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"arrows: {(_moveWorldAxes ? "world" : "the object's own")}"));
                 break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {RotateAxisNames[_rotateAxis]}")); break;
-            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
+            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Shift + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
-            case Tool.Duplicate: keys.Add(("Left click", "copy what you aim at into your hand")); break;
+            case Tool.Duplicate: keys.Add(("Left (hold)", "copy what you aim at and move the copy")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
-            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt")); keys.Add(("Right click", "remove that dirt")); break;
-            case Tool.DirtSphere: keys.Add(("Right click", "remove that dirt")); keys.Add(("Left click", "place ball")); keys.Add(("Left (hold, sweep)", "a line of balls")); keys.Add(("Wheel", $"size {_sphereRadius * 0.3:0.0} m")); break;
-            case Tool.DirtColumn: keys.Add(("Right click", "remove that dirt")); keys.Add(("Left (hold)", "sweep columns")); keys.Add(("Wheel", $"height {_columnHeight / 100:0.0} m")); break;
+            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
+            case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
+            case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
+            case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Shift adds, Ctrl: same kind)")); break;
         }
-        if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn)) keys.Add(("Right click", "select object"));
+        if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
         keys.Add(("", ""));
-        keys.Add(("Q / Tab / 1-9", "toolbelt / prefabs / hotbar"));
+        keys.Add(("Q / G / Tab / 1-9", $"toolbelt / snap {(_snap ? "off" : "on")} / prefabs / hotbar"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly, up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Y, Ctrl+D, Del", "undo / redo, copy, delete"));
         keys.Add(("Alt (hold) / Esc", "free mouse / menu"));
@@ -393,6 +396,13 @@ public partial class EditorScreen
     void OpenMenu() { _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
     void CloseMenu() { _menu.Close(); _camera.InputEnabled = true; }
 
+    void ToggleSnap()
+    {
+        _snap = !_snap;
+        ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 5° steps, edge snapping" : "off")}   (G)");
+        UpdateKeymap();
+    }
+
     void CloseWheel(bool apply)
     {
         int pick = _wheel.Hovered;
@@ -400,6 +410,11 @@ public partial class EditorScreen
         _wheel.Visible = false;
         _camera.InputEnabled = true;
         if (!apply || pick < 0) return;
+        // a tool picked by the player starts clean: no selection or hover glow left over from the last tool (it hid the
+        // paint and looked like the object was still in use)
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        _objects.SetHover(null);
+        UpdateProps();
         switch (WheelTools[pick])
         {
             case "Select": SetTool(Tool.Select); break;
@@ -410,9 +425,8 @@ public partial class EditorScreen
             case "Dirt": SetTool(Tool.Dirt); break;
             case "Duplicate": SetTool(Tool.Duplicate); break;
             case "Delete": SetTool(Tool.Delete); break;
-            case "Snap": _snap = !_snap; ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 5° steps" : "off")}"); UpdateKeymap(); break;
         }
-        if (WheelTools[pick] != "Snap") ShowStatus($"{WheelTools[pick]} tool");
+        ShowStatus($"{WheelTools[pick]} tool");
     }
 
     /// <summary>Tool keys and clicks (called from _UnhandledInput). True when handled.</summary>
@@ -428,6 +442,22 @@ public partial class EditorScreen
                 return true;
             }
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
+            if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
+            if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
+            {
+                _blobSunk = !_blobSunk;
+                ShowStatus(_blobSunk ? "Blob: sunk into the ground halfway" : "Blob: on top of the ground");
+                UpdateKeymap(); UpdatePaintStrip();
+                return true;
+            }
+            if (_tool is Tool.DirtSphere or Tool.DirtBlob && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+            {   // the brush size (the wheel switches the dirt mode)
+                int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
+                _sphereRadius = Math.Clamp(_sphereRadius + d, 2, 30);
+                ShowStatus($"Sphere size {_sphereRadius * 0.3:0.0} m");
+                UpdateKeymap(); UpdatePaintStrip();
+                return true;
+            }
             if (k.Keycode == Key.D && k.CtrlPressed) { Duplicate(); return true; }
             if (k.Keycode is Key.Delete or Key.Backspace && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
             if (k.Keycode is Key.Delete or Key.Backspace) { DeleteSelection(); return true; }
@@ -490,7 +520,7 @@ public partial class EditorScreen
                 case MouseButton.Right when _tool == Tool.Water:
                     RemoveWaterAt(at);
                     return true;
-                case MouseButton.Right when _tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn:
+                case MouseButton.Right when _tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob:
                     if (!RemoveAimedTerrain(at)) ShowStatus("Aim at dirt to remove it.");
                     return true;
                 case MouseButton.Right:
@@ -519,12 +549,27 @@ public partial class EditorScreen
                         case Tool.Duplicate:
                             if (PickObject(at) is PlacedObject dsrc && dsrc.Prefab != null)
                             {
-                                if (dsrc.Prefab.Unique) ShowStatus("The player start and the truck spawn exist only once.");
-                                else { Hold(dsrc.Prefab, dsrc); ShowStatus($"A copy of the {dsrc.Prefab.Name} is in your hand: click to place it."); }
+                                if (dsrc.Prefab.Unique) { ShowStatus("The player start and the truck spawn exist only once."); return true; }
+                                // the copy appears on the original and is grabbed like with Move: it follows the crosshair
+                                // and drops where the button is let go
+                                Remember();
+                                var copy = dsrc.Clone();
+                                {   // it starts next to the original on the player's side, not inside it
+                                    var toCam = CameraUu() - (copy.Position + copy.TurnedOffset());
+                                    var towards = new Vector3(toCam.X, toCam.Y, 0).Normalized();
+                                    var (cx, cy, _) = copy.UnrealAxes();
+                                    float depth = Mathf.Abs(cx.Dot(towards)) * copy.Size.X + Mathf.Abs(cy.Dot(towards)) * copy.Size.Y;
+                                    copy.Position += towards * (depth + 20);
+                                }
+                                _objects.Objects.Add(copy);
+                                _objects.Rebuild();
+                                StartMove(at, copy, remember: false);
+                                ShowStatus($"Copy of the {dsrc.Prefab.Name}: move it and let go to drop it.");
                             }
                             else ShowStatus("Aim at an object to copy it.");
                             return true;
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
+                        case Tool.DirtBlob: PlaceBlob(); return true;
                         case Tool.Move: StartMove(at); return true;
                         case Tool.Select: case Tool.Rotate: case Tool.Scale: SelectAt(at, mb.ShiftPressed, mb.CtrlPressed); return true;
                     }
@@ -534,7 +579,10 @@ public partial class EditorScreen
         return false;
     }
 
-    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.DirtSphere or Tool.DirtColumn or Tool.Water or Tool.Paint || _moving;
+    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water or Tool.Paint || _moving;
+
+    static readonly Tool[] DirtModes = { Tool.Dirt, Tool.DirtSphere, Tool.DirtColumn, Tool.DirtBlob };
+    static string DirtModeName(Tool t) => t switch { Tool.DirtSphere => "Sphere", Tool.DirtColumn => "Block", Tool.DirtBlob => "Blob", _ => "Area" };
 
     /// <summary>Take the next (dir 1) or previous (-1) filled hotbar slot in hand.</summary>
     void ScrollHotbar(int dir)
@@ -556,7 +604,7 @@ public partial class EditorScreen
     void OnWheel(int dir)
     {
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
-        if (_moving) { _moveLift += dir * (_snap ? 25 : 10); return; }
+        if (_moving) { _moveHold = Mathf.Clamp(_moveHold * (dir > 0 ? 1.1f : 1 / 1.1f), 100, 15000); return; }   // push away / pull closer
         if (_tool == Tool.Place && _template != null)
         {
             if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
@@ -566,8 +614,15 @@ public partial class EditorScreen
         if (_tool == Tool.Paint) { ChoosePaint(_paintIndex - dir); return; }
         if (_tool == Tool.Rotate && !ax && !ay) { ax = _rotateAxis == 2; ay = _rotateAxis == 1; }
         if (_tool == Tool.Scale && !ax && !ay && !az) { ax = _scaleAxis == 1; ay = _scaleAxis == 2; az = _scaleAxis == 3; }
-        if (_tool == Tool.DirtSphere) { _sphereRadius = Math.Clamp(_sphereRadius + dir, 2, 30); UpdateKeymap(); return; }
-        if (_tool == Tool.DirtColumn) { _columnHeight = Math.Clamp(_columnHeight + dir * 50, 50, 1500); UpdateKeymap(); return; }
+        // dirt, like the paint gun: the wheel switches the mode (area / sphere / block); + / - set the sphere's size
+        if (_tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)
+        {
+            int i = Array.IndexOf(DirtModes, _tool);
+            SetTool(DirtModes[Mathf.PosMod(i - dir, DirtModes.Length)]);
+            ShowStatus($"Dirt: {DirtModeName(_tool)}");
+            return;
+        }
+
         if (_tool == Tool.Water) { _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip(); return; }
         // the aimed object wins over a selection it is not part of (scrolling at one object turned another, selected one)
         var aimedObj = PickObject(AimPoint());
@@ -579,7 +634,7 @@ public partial class EditorScreen
             if (_tool == Tool.Rotate)
             {
                 float d = dir * AngleStep;
-                if (ax) o.Roll = Wrap(o.Roll + d); else if (ay) o.Pitch = Wrap(o.Pitch + d); else o.Yaw = Wrap(o.Yaw + d);
+                Turn(o, ax ? 2 : ay ? 1 : 0, d);   // around the fixed world directions, like the gizmo's rings
             }
             else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal)
             {
@@ -761,45 +816,125 @@ public partial class EditorScreen
         if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return null;
         var hit = SurfaceAt(AimPoint());
         double surface = hit.HasValue ? hit.Value.Z : _dirt.SurfaceUu(v.X, v.Y);
-        double z = Formats.GameUnits.WorldZToVoxel(surface) + _sphereRadius * 0.4;
+        double z = Formats.GameUnits.WorldZToVoxel(surface) - _sphereRadius * 0.35;   // a third sunk into the surface: a gentle bump
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }
 
-    // drag stroke: hold left and sweep to lay spheres in a line
-    bool _sphereStroke;
-    bool? _testLeftHeld;   // test runs: the left button "held"
-    ulong _lastSphereMs;
-    Vector3 _lastSphere;
-    double _strokeLift;   // the stroke's height above the ground (voxels), so a stroke does not climb its own spheres
 
+    bool _blobSunk;   // Blob: sunk into the ground halfway instead of sitting on top
+    double _blobSurface;   // voxel z of the surface under the blob (for the preview's ground ring)
+
+    /// <summary>Blob (the old single-ball mode): one ball of dirt on top of the aimed surface (its bottom touching it, a
+    /// tenth of a radius sunk so it joins), or with B sunk in halfway (centre on the surface).</summary>
+    Vector3? BlobAt()
+    {
+        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return null;
+        var hit = SurfaceAt(AimPoint());
+        double surface = hit.HasValue ? hit.Value.Z : _dirt.SurfaceUu(v.X, v.Y);
+        _blobSurface = Formats.GameUnits.WorldZToVoxel(surface);
+        double z = _blobSurface + (_blobSunk ? 0 : _sphereRadius * 0.9);
+        return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
+    }
+
+    void PlaceBlob()
+    {
+        if (BlobAt() is not Vector3 c) { ShowStatus("Dirt only fits inside the red border (the 153.6 m build area)."); return; }
+        var sp = new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius);
+        if (_dirt.SphereCovered(sp)) { ShowStatus("There is a blob like this here already."); return; }
+        _dirt.AddSphere(sp);
+        ShowStatus("");
+    }
+
+    /// <summary>Sphere brush, pressed: start recording a stroke (nothing is placed until the button is let go).</summary>
     void PlaceDirtSphere()
     {
         if (DirtSphereAt() is not Vector3 c) { ShowStatus("Dirt only fits inside the red border (the 153.6 m build area)."); return; }
-        var sp = new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius);
         _sphereStroke = true;
-        _lastSphere = c;
-        _strokeLift = c.Z - Formats.GameUnits.WorldZToVoxel(_dirt.GroundUu((int)Math.Floor(c.X), (int)Math.Floor(c.Y)));
-        if (_dirt.SphereCovered(sp)) { ShowStatus("There is dirt like this here already."); return; }
-        _dirt.AddSphere(sp);
-        ShowStatus("Hold and sweep to lay more in a line.");
+        _strokePath.Clear();
+        _strokePath.Add(c);
+        _strokeStartMs = Time.GetTicksMsec();
+        _dirt.ShowStrokePreview(new[] { new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius) });
+        ShowStatus("Paint the path; let go to place it as one smooth stroke (hold still to make it taller).");
     }
 
-    /// <summary>While the left button stays down: another sphere each time the crosshair moved 1.2 radii, at the
-    /// stroke's height, skipped where it would only overlap existing dirt.</summary>
+    // the stroke being recorded (voxel coordinates of the sphere centres along the aim)
+    bool _sphereStroke;
+    bool? _testLeftHeld;   // test runs: the left button "held"
+    readonly List<Vector3> _strokePath = new();
+    ulong _strokeStartMs;
+
+    /// <summary>While the button is held: record the path where the crosshair hits (a point each quarter radius sideways)
+    /// and show it as a see-through tube. Let go: the path becomes a smooth spline, placed evenly as one stroke (one undo
+    /// step, drawn as one tube). A press without moving makes one sphere; holding it longer makes it taller.</summary>
     void UpdateSphereStroke()
     {
         if (!_sphereStroke) return;
-        if (_tool != Tool.DirtSphere || !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left))) { _sphereStroke = false; return; }
-        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return;
-        var c = new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)(Formats.GameUnits.WorldZToVoxel(_dirt.GroundUu(v.X, v.Y)) + _strokeLift));
-        // one ball per 1.2 radii and at most one per 0.1 s (3/4 radius felt too fast)
-        if (new Vector2(c.X - _lastSphere.X, c.Y - _lastSphere.Y).Length() < _sphereRadius * 1.2) return;
-        if (Time.GetTicksMsec() - _lastSphereMs < 100) return;
-        _lastSphereMs = Time.GetTicksMsec();
-        _lastSphere = c;
-        var sp = new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius);
-        if (_dirt.SphereCovered(sp)) return;
-        _dirt.AddSphereToStroke(sp);
+        bool held = _tool == Tool.DirtSphere && (_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left));
+        if (!held) { FinishStroke(); return; }
+        if (DirtSphereAt() is not Vector3 c) return;
+        var last = _strokePath[^1];
+        if (new Vector2(c.X - last.X, c.Y - last.Y).Length() < _sphereRadius * 0.25) return;
+        _strokePath.Add(c);
+        // the preview is the same smooth spline the stroke will be (the raw points showed every wobble of the aim)
+        _dirt.ShowStrokePreview(SmoothStroke(_strokePath, (float)_sphereRadius).Select(p => new DirtAreas.Sphere(p.X, p.Y, p.Z, _sphereRadius)).ToList());
+    }
+
+    void FinishStroke()
+    {
+        _sphereStroke = false;
+        _dirt.ShowStrokePreview(null);
+        if (_strokePath.Count == 0) return;
+        int id = _dirt.NextStrokeId();
+        float r = (float)_sphereRadius;
+        var spheres = new List<DirtAreas.Sphere>();
+        float length = 0;
+        for (int i = 1; i < _strokePath.Count; i++) length += new Vector2(_strokePath[i].X - _strokePath[i - 1].X, _strokePath[i].Y - _strokePath[i - 1].Y).Length();
+        if (length < r * 0.5f)
+        {   // a press in place: one sphere, taller the longer it was held (0.12 radii per 0.1 s, at most 4 radii)
+            var c = _strokePath[0];
+            int extra = (int)Math.Min(33, (Time.GetTicksMsec() - _strokeStartMs) / 100);
+            for (int k = 0; k <= extra; k++) spheres.Add(new DirtAreas.Sphere(c.X, c.Y, c.Z + k * r * 0.12f, r, extra > 0 ? id : 0));
+        }
+        else
+            spheres.AddRange(SmoothStroke(_strokePath, r).Select(q => new DirtAreas.Sphere(q.X, q.Y, q.Z, r, id)));
+        _dirt.AddStroke(spheres);
+        _strokePath.Clear();
+        ShowStatus(spheres.Count > 1 ? "Stroke placed. Ctrl+Z takes it back; right click removes it." : "");
+    }
+
+    /// <summary>A recorded path made smooth: points kept about 0.75 radii apart, a Catmull-Rom spline through them, and
+    /// a point every quarter radius along it (the stroke's spheres, and its preview).</summary>
+    static List<Vector3> SmoothStroke(IReadOnlyList<Vector3> path, float r)
+    {
+        var keys = new List<Vector3> { path[0] };
+        foreach (var p in path.Skip(1))
+            if (new Vector2(p.X - keys[^1].X, p.Y - keys[^1].Y).Length() >= r * 0.75f) keys.Add(p);
+        if (path.Count > 1 && keys[^1] != path[^1]) keys.Add(path[^1]);
+        var fine = new List<Vector3>();
+        for (int i = 0; i + 1 < keys.Count; i++)
+        {
+            Vector3 p0 = keys[Math.Max(i - 1, 0)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Math.Min(i + 2, keys.Count - 1)];
+            for (int s = 0; s < 16; s++) fine.Add(CatmullRom(p0, p1, p2, p3, s / 16f));
+        }
+        fine.Add(keys[^1]);
+        float step = r * 0.25f, carry = 0;
+        var outp = new List<Vector3> { fine[0] };
+        for (int i = 1; i < fine.Count; i++)
+        {
+            float seg = fine[i].DistanceTo(fine[i - 1]);
+            if (seg < 1e-5f) continue;
+            float pos = step - carry;
+            while (pos <= seg) { outp.Add(fine[i - 1].Lerp(fine[i], pos / seg)); pos += step; }
+            carry = seg - (pos - step);
+        }
+        if (outp[^1].DistanceTo(fine[^1]) > step * 0.3f) outp.Add(fine[^1]);
+        return outp;
+    }
+
+    static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+    {
+        float t2 = t * t, t3 = t2 * t;
+        return 0.5f * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
     }
 
     // ---------------------------------------------------------------- water fill
@@ -1044,20 +1179,26 @@ public partial class EditorScreen
     }
 
     // ---------------------------------------------------------------- moving
-    void StartMove(Vector2 screen)
+    void StartMove(Vector2 screen, PlacedObject only = null, bool remember = true)
     {
-        var o = PickObject(screen);
-        if (o != null && !_objects.Selected.Contains(o)) _objects.SetSelection(new[] { o });
+        var o = only ?? PickObject(screen);
+        if (only != null) _objects.SetSelection(new[] { only });
+        else if (o != null && !_objects.Selected.Contains(o)) _objects.SetSelection(new[] { o });
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object to move it."); return; }
-        Remember();
+        if (remember) Remember();
         _moving = true;
         _movePrimary = o ?? _objects.Selected.First();
         _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position);
-        _moveLift = 0;
         // the point under the crosshair is the handle: it follows the aimed surface, so the object keeps where it was
         // grabbed (no jump to its centre) and sinks into the ground when grabbed above its bottom
         var grab = SurfaceAt(screen) ?? _movePrimary.Position;
         _moveGrab = grab - _movePrimary.Position;
+        {   // the object's lowest point relative to its position (for resting on what is below)
+            var (bx, by, bz) = _movePrimary.UnrealAxes(); var hs = _movePrimary.Size / 2;
+            _moveBottom = _movePrimary.TurnedOffset().Z - (Mathf.Abs(bx.Z) * hs.X + Mathf.Abs(by.Z) * hs.Y + Mathf.Abs(bz.Z) * hs.Z);
+        }
+        var cam = CameraUu();
+        _moveHold = Mathf.Max(100, new Vector2(grab.X - cam.X, grab.Y - cam.Y).Length());
         UpdateProps();
     }
 
@@ -1068,8 +1209,10 @@ public partial class EditorScreen
         var start = _moveStart[_movePrimary];
         var target = start;
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
-        if (!az && SurfaceAt(at, _objects.BodiesOf(_objects.Selected)) is Vector3 hit)
-        {
+        if (!az && HeldPoint(at, _moveHold) is Vector3 hit)
+        {   // the grabbed point stays under the crosshair, held at the holding distance: looking up lifts it, looking down
+            // lowers it until it rests on what is below (ground or another object), then it slides closer on that (the
+            // wheel pushes / pulls)
             target = hit - _moveGrab;
             if (_snap) target = new Vector3(Mathf.Snapped(target.X, 50), Mathf.Snapped(target.Y, 50), target.Z);
         }
@@ -1100,7 +1243,6 @@ public partial class EditorScreen
         if (ax) delta = new Vector3(delta.X, 0, 0);
         else if (ay) delta = new Vector3(0, delta.Y, 0);
         else if (az) delta = Vector3.Zero;
-        delta.Z += _moveLift;
         if (_snap && OnWaterGridShape(_movePrimary))
         {   // the group moves so that the first piece's edges land on the water grid
             var probe = _movePrimary.Clone();
@@ -1113,6 +1255,43 @@ public partial class EditorScreen
             o.Position = p + delta;
             _objects.UpdateTransform(o);
         }
+    }
+
+    Vector3 CameraUu() { var g = _camera.GlobalPosition; return new Vector3(g.X * 100, g.Z * 100, g.Y * 100); }
+
+    /// <summary>Where the grabbed point is held for a screen point: on the view ray at the horizontal holding distance,
+    /// unless the object would sink into what is below it there; then where the ray meets the height at which the object
+    /// rests on that (closer). The two meet without a jump.</summary>
+    Vector3? HeldPoint(Vector2 screen, float hold)
+    {
+        var o = _camera.ProjectRayOrigin(screen); var r = _camera.ProjectRayNormal(screen);
+        var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100);
+        var dir = new Vector3(r.X, r.Z, r.Y);
+        float flat = new Vector2(dir.X, dir.Y).Length();
+        if (flat < 1e-4f) return null;   // straight up or down
+        var p = from + dir * (hold / flat);
+        var exclude = _objects.BodiesOf(_objects.Selected);
+        for (int i = 0; i < 4; i++)
+        {   // the resting height depends on what is under the object there: settle in a few steps
+            var objAt = p - _moveGrab + _movePrimary.TurnedOffset();
+            float rest = SupportZ(objAt.X, objAt.Y, p.Z - _moveGrab.Z + _moveBottom, exclude) - _moveBottom + _moveGrab.Z;   // grab height when resting
+            if (p.Z >= rest - 0.5f) return p;
+            if (dir.Z >= -1e-4f) return p with { Z = rest };
+            float t = (rest - from.Z) / dir.Z;
+            if (t <= 0) return p with { Z = rest };
+            p = from + dir * t;
+        }
+        return p;
+    }
+
+    /// <summary>Height (uu) of the first surface below a point (objects in `exclude` ignored), else the ground.</summary>
+    float SupportZ(float x, float y, float fromZ, Rid[] exclude)
+    {
+        var top = WorldCoords.FromUnreal(x, y, fromZ + 30);
+        var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 200, 1u | ObjectLayer.PickLayer);
+        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count > 0 ? hit["position"].AsVector3().Y * 100 : (float)GroundAt(x, y);
     }
 
     void EndMove()
@@ -1187,7 +1366,7 @@ public partial class EditorScreen
         return area >= 0 ? (Terrain.Area, area) : (Terrain.None, -1);
     }
 
-    static string TerrainName(Terrain k) => k switch { Terrain.Water => "water", Terrain.Ball => "dirt ball", Terrain.Area => "dirt area", _ => "" };
+    static string TerrainName(Terrain k) => k switch { Terrain.Water => "water", Terrain.Ball => "dirt sphere", Terrain.Area => "dirt area", _ => "" };
 
     /// <summary>Remove the dirt or water under the crosshair. True when something was removed.</summary>
     bool RemoveAimedTerrain(Vector2 screen)
@@ -1368,7 +1547,8 @@ public partial class EditorScreen
             {
                 Tool.Move => $"Hold left and drag: move along {"XYZ"[a]}",
                 Tool.Rotate => $"Hold left and drag: {RotateAxisNames[a]}",
-                _ => a == 3 ? "Hold left and drag: all sides" : $"Hold left and drag: {ScaleAxisNames[a + 1]}",
+                _ => a == 3 ? "Hold left and drag: all sides"
+                    : Stretching ? $"Hold left and drag: stretch {ScaleAxisNames[a + 1]} (the other side stays)" : $"Hold left and drag: {ScaleAxisNames[a + 1]}   ·   Shift: stretch",
             };
             return;
         }
@@ -1380,14 +1560,15 @@ public partial class EditorScreen
                 Tool.Scale => name != null ? $"Scroll to resize the {name}" : _objects.Selected.Count > 0 ? "Scroll to resize the selection" : "Aim at an object",
                 Tool.Move => name != null ? $"Hold left to move the {name}" : "Aim at an object",
                 Tool.Select => name != null ? $"Click to select the {name}" : "",
-                Tool.Duplicate => name != null ? $"Click to copy the {name}" : "Aim at an object",
+                Tool.Duplicate => name != null ? $"Hold left to copy and move the {name}" : "Aim at an object",
                 Tool.Delete => name != null ? $"Click to delete the {name}"
                     : AimedTerrain(AimPoint()).Kind is var tk and not Terrain.None ? $"Click to delete this {TerrainName(tk)}" : "Aim at an object, dirt or water",
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
                 Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
                 Tool.Place => _placeHint ?? "",
-                Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
-                Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
+                Tool.DirtSphere => $"Hold: paint dirt, sphere {_sphereRadius * 0.6:0.0} m wide   ·   + / - size",
+                Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
+                Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor, 5 m ahead",
                 Tool.Water when _fillLeaks => "No walls all around here: a click would run out   ·   sweep a rectangle instead",
@@ -1404,6 +1585,9 @@ public partial class EditorScreen
         if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
             _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));
         else _dirt.ShowSpherePreview(null);
+        if (_tool == Tool.DirtBlob && !ToolMenusOpen && BlobAt() is Vector3 bc)
+            _dirt.ShowBlobPreview(new DirtAreas.Sphere(bc.X, bc.Y, bc.Z, _sphereRadius), _blobSurface);
+        else _dirt.ShowBlobPreview(null);
     }
 
     /// <summary>Per frame: ghost, move drag, wheel speed, panel numbers.</summary>

@@ -10,7 +10,14 @@ namespace DrainSimMapEditor;
 /// zoop on any axis and face snapping. Prints PASS / FAIL, saves screenshots.</summary>
 public partial class EditorScreen
 {
+    /// <summary>Runs the build test; a crash prints it and still quits (a crashed test left its window hanging open).</summary>
     async void TestBuildAndQuit(string dir)
+    {
+        try { await TestBuildBody(dir); }
+        catch (Exception e) { GD.PrintErr(e.ToString()); GD.Print("BUILD CRASHED"); GetTree().Quit(1); }
+    }
+
+    async Task TestBuildBody(string dir)
     {
         System.IO.Directory.CreateDirectory(dir);
         int fails = 0;
@@ -51,21 +58,341 @@ public partial class EditorScreen
         Key(Godot.Key.Q, false);
         _testLeftHeld = true;
 
-        // grab-point move: grabbed on the top, the top follows the aimed ground (the block sinks into it); no jump at the start
-        var blk = PutAt("block", 1000, 0); blk.Position = new Vector3(1000, 0, blk.Position.Z);
+        // grab-point move: a wall grabbed at mid-height keeps its height while the aim moves over the ground; the grabbed
+        // point stays under the crosshair (product owner, 2026-12-11: it went straight into the ground); no jump at the start
+        var blk = PutAt("wall", 1000, 0); blk.Position = new Vector3(1000, 0, blk.Position.Z);
         _objects.Rebuild(); await Frames();
-        var topPt = blk.Position + new Vector3(30, 20, blk.Size.Z / 2);
-        Look(1000, -400, G0 + 400, 90, -35); await Frames();
+        float wallZ0 = blk.Position.Z;
+        var topPt = blk.Position + blk.TurnedOffset();
+        Look(1000, -700, G0 + 300, 90, -15); await Frames();
+        bool snapWas = _snap; _snap = false;   // Snap moves it onto the 0.5 m grid, away from the exact crosshair point
         _aimOverride = Screen(topPt);
         StartMove(_aimOverride.Value); UpdateMove();
         var still = blk.Position;
-        Check("move: no jump when grabbed off-centre (only the water-grid nudge)", (still - new Vector3(1000, 0, blk.Position.Z)).Length() < 8, $"{still}");
+        Check("move: no jump when grabbed", (still - new Vector3(1000, 0, wallZ0)).Length() < 8, $"{still}");
         var groundPt = new Vector3(1530, 220, (float)GroundAt(1530, 220));
         _aimOverride = Screen(groundPt); await Frames(1); UpdateMove();
-        float blkTop = blk.Position.Z + blk.Size.Z / 2;
-        Check("move: the grabbed top follows the ground, the block sinks into it", Mathf.Abs(blkTop - groundPt.Z) < 3 && Mathf.Abs(blk.Position.X - 1500) < 8 && Mathf.Abs(blk.Position.Y - 200) < 8,
-              $"top {blkTop - G0:0.0} over ground {groundPt.Z - G0:0.0}, at {blk.Position.X:0},{blk.Position.Y:0}");
+        var grabNow = blk.Position + _moveGrab;
+        var onScreen = Screen(grabNow);
+        Check("move: looking down at the floor, a wall grabbed at mid-height keeps its height", Mathf.Abs(blk.Position.Z - wallZ0) < 1,
+              $"z {blk.Position.Z - wallZ0:0.0} cm from the start");
+        Check("move: the grabbed point stays under the crosshair", onScreen.DistanceTo(_aimOverride.Value) < 4 && Mathf.Abs(blk.Position.X - 1000) > 50,
+              $"grab point {onScreen.DistanceTo(_aimOverride.Value):0.0} px from the crosshair, wall at {blk.Position.X:0},{blk.Position.Y:0}");
+        // looking up: lifted at the holding distance, the grabbed point still under the crosshair
+        var upPt = blk.Position + _moveGrab + new Vector3(0, 0, 250);
+        _aimOverride = Screen(upPt); await Frames(1); UpdateMove();
+        float rose = blk.Position.Z - wallZ0;
+        var onScreen2 = Screen(blk.Position + _moveGrab);
+        Check("move: looking up lifts it (grabbed point under the crosshair)", rose > 150 && onScreen2.DistanceTo(_aimOverride.Value) < 4,
+              $"rose {rose:0} cm, grab point {onScreen2.DistanceTo(_aimOverride.Value):0.0} px off");
+        // the wheel pushes it away
+        var camNow = CameraUu(); float d0 = new Vector2(blk.Position.X + _moveGrab.X - camNow.X, blk.Position.Y + _moveGrab.Y - camNow.Y).Length();
+        OnWheel(1); OnWheel(1); UpdateMove();
+        float d1 = new Vector2(blk.Position.X + _moveGrab.X - camNow.X, blk.Position.Y + _moveGrab.Y - camNow.Y).Length();
+        Check("move: the wheel pushes it further away", d1 > d0 * 1.15f, $"{d0:0} -> {d1:0} uu");
         EndMove();
+        // a floating wall comes down when you look down, and stops resting on the ground (it could not be lowered)
+        {
+            _objects.Objects.Clear();
+            var fl = PutAt("wall", 1000, 0); fl.Position = new Vector3(1000, 0, fl.Position.Z + 300); _objects.Rebuild(); await Frames(2);
+            float groundZ = fl.Position.Z - 300;
+            Look(1000, -700, G0 + 450, 90, 5); await Frames(2);
+            _aimOverride = Screen(fl.Position + fl.TurnedOffset());
+            StartMove(_aimOverride.Value); UpdateMove();
+            float lowest = float.MaxValue;
+            for (int i = 1; i <= 12; i++)
+            {
+                _aimOverride = Screen(fl.Position + _moveGrab + new Vector3(0, 0, -60 * i)); await Frames(1); UpdateMove();
+                lowest = Mathf.Min(lowest, fl.Position.Z);
+            }
+            Check("move: a floating wall comes down when looking down and rests on the ground (never below)", Mathf.Abs(lowest - groundZ) < 2,
+                  $"lowest {lowest - groundZ:0.0} cm over the ground");
+            EndMove();
+        }
+        _snap = snapWas;
+
+        // arrows with Snap: a building piece lands with its edges on the water grid, a prop on the 0.5 m grid (props moved
+        // in 0.5 m steps from an off-grid start)
+        foreach (var pid in new[] { "block", "cone" })
+        {
+            _objects.Objects.Clear();
+            var ab = PutAt(pid, 1013, 377); ab.Position = new Vector3(1013, 377, ab.Position.Z); _objects.Rebuild(); await Frames();
+            bool sw0 = _snap; _snap = true;
+            _objects.SetSelection(new[] { ab }); SetTool(Tool.Move);
+            Look(1013, -300, G0 + 300, 90, -20); await Frames(2);
+            UpdateGizmo();
+            int xi = _handles.FindIndex(h => h.Axis == 0);
+            _hotHandle = xi; _aimOverride = _handles[xi].Screen[1];
+            bool started = StartGizmoDrag();
+            FeedGizmoDrag(_dragDir * 137);
+            float x = ab.Position.X;
+            float x0 = x - ab.Size.X / 2;   // a piece's edge on the water grid (its length need not be whole steps)
+            bool onGrid = pid == "block" ? Mathf.Abs(x0 - Mathf.Snapped(x0, WaterGrid)) < 0.5f : Mathf.Abs(x - Mathf.Snapped(x, 50)) < 0.5f;
+            EndGizmoDrag(); _snap = sw0;
+            Check($"move: an arrow drag with Snap puts the {pid} on its grid ({(pid == "block" ? "water grid" : "0.5 m")})", started && onGrid && Mathf.Abs(x - 1013) > 40,
+                  $"started {started}, x {x:0.0}");
+            _aimOverride = centre;
+        }
+
+        // Dirt area: like the water box, the far corner follows the crosshair at most 5 m ahead (also aiming at the sky)
+        {
+            _objects.Objects.Clear(); _objects.Rebuild();
+            SetTool(Tool.Dirt);
+            Look(0, -1200, G0 + 250, 90, -60); await Frames(3);
+            int areas0 = _dirt.Areas.Count;
+            var startPt = new Vector3(0, -1080, (float)G0);   // just in front of the feet
+            _aimOverride = Screen(startPt);
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+            Look(0, -1200, G0 + 250, 90, 25); await Frames(3);   // looking up at the sky
+            _aimOverride = centre; await Frames(2);
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
+            await Frames(2);
+            var a = _dirt.Areas.Count > areas0 ? _dirt.Areas[^1] : default;
+            int along = a.Y1 - a.Y0 + 1;
+            Check("dirt: released while aiming at the sky, the area reaches towards the crosshair (5 m ahead), not one column",
+                  _dirt.Areas.Count == areas0 + 1 && along >= 6, $"areas {areas0} -> {_dirt.Areas.Count}, area {a.X0},{a.Y0} .. {a.X1},{a.Y1}");
+            _aimOverride = centre;
+            SetTool(Tool.Select);
+        }
+
+        // Dirt area: flying up while sweeping raises the dirt to the far corner's height (like water)
+        {
+            SetTool(Tool.Dirt);
+            Look(2000, -1200, G0 + 250, 90, -60); await Frames(3);
+            int areas0 = _dirt.Areas.Count;
+            _aimOverride = Screen(new Vector3(2000, -1080, (float)G0));
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+            Look(2000, -1200, G0 + 550, 90, 0); await Frames(3);   // 3 m higher, looking straight ahead
+            _aimOverride = centre; await Frames(2);
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
+            await Frames(2);
+            var a = _dirt.Areas.Count > areas0 ? _dirt.Areas[^1] : default;
+            double raise = double.IsNaN(a.Raise) ? _dirt.RaiseUu : a.Raise;
+            Check("dirt: flying up while sweeping raises it to the corner's height", _dirt.Areas.Count == areas0 + 1 && raise > 400,
+                  $"raise {raise:0} uu (default {_dirt.RaiseUu:0})");
+            _aimOverride = centre; SetTool(Tool.Select);
+            // the sphere brush: holding still keeps painting and builds up; + / - change its size
+            {
+                SetTool(Tool.DirtSphere);
+                Look(3500, -1200, G0 + 300, 90, -50); await Frames(3);
+                _aimOverride = Screen(new Vector3(3500, -900, (float)G0));
+                double r0 = _sphereRadius;
+                _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Plus, PhysicalKeycode = Godot.Key.Plus, Pressed = true });
+                bool bigger = _sphereRadius == r0 + 1;
+                _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Minus, PhysicalKeycode = Godot.Key.Minus, Pressed = true });
+                bool back = _sphereRadius == r0;
+                int n0 = _dirt.Spheres.Count;
+                _testLeftHeld = true;
+                PlaceDirtSphere();
+                await ToSignal(GetTree().CreateTimer(1.4), SceneTreeTimer.SignalName.Timeout);
+                _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);   // let go: the stroke is placed
+                _testLeftHeld = true;   // back to this test's default (the zoop checks need it)
+                var made = _dirt.Spheres.Skip(n0).ToList();
+                double rise = made.Count > 1 ? made.Max(s => s.Z) - made[0].Z : 0;
+                Check("dirt sphere: + / - change the size; a press held in place makes it taller", bigger && back && made.Count >= 3 && rise > _sphereRadius * 0.8,
+                      $"size {(bigger ? "ok" : "no")} / {(back ? "ok" : "no")}, {made.Count} spheres, top rose {rise:0.0} voxels");
+                _aimOverride = centre;
+            }
+            // the block: swept like an area, rises when you fly up, straight sides (Column)
+            {
+                SetTool(Tool.DirtColumn);
+                Look(5000, -1200, G0 + 250, 90, -60); await Frames(3);
+                int a0 = _dirt.Areas.Count;
+                _aimOverride = Screen(new Vector3(5000, -1080, (float)G0));
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+                Look(5000, -1200, G0 + 550, 90, 0); await Frames(3);
+                _aimOverride = centre; await Frames(2);
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
+                await Frames(2);
+                var ba = _dirt.Areas.Count > a0 ? _dirt.Areas[^1] : default;
+                Check("dirt block: swept like an area, it rises when you fly up and has straight sides", _dirt.Areas.Count == a0 + 1 && ba.Column && ba.Raise > 400,
+                      $"column {ba.Column}, raise {ba.Raise:0}");
+                _aimOverride = centre; SetTool(Tool.Select);
+            }
+            // the blob (the old single-ball mode): reached with the wheel; a click puts a ball on top of the ground, B sinks it in
+            {
+                SetTool(Tool.DirtColumn); OnWheel(-1);
+                bool reached = _tool == Tool.DirtBlob;
+                // pictures of the preview: on top, then sunk in halfway
+                Look(6500, -1500, G0 + 220, 90, -18); await Frames(2);
+                _aimOverride = Screen(new Vector3(6500, -800, (float)G0)); await Frames(3); await Shot("blob_top");
+                _blobSunk = true; await Frames(3); await Shot("blob_sunk"); _blobSunk = false;
+                Look(6500, -1200, G0 + 300, 90, -50); await Frames(3);
+                _aimOverride = Screen(new Vector3(6500, -900, (float)G0));
+                double groundV = Formats.GameUnits.WorldZToVoxel(G0);
+                int nb = _dirt.Spheres.Count;
+                PlaceBlob(); var top = _dirt.Spheres.Count > nb ? _dirt.Spheres[^1] : default;
+                _UnhandledInput(new InputEventKey { Keycode = Godot.Key.B, PhysicalKeycode = Godot.Key.B, Pressed = true });
+                _aimOverride = Screen(new Vector3(6900, -900, (float)G0));
+                double r0b = _sphereRadius;
+                _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Plus, PhysicalKeycode = Godot.Key.Plus, Pressed = true });
+                PlaceBlob(); var sunk = _dirt.Spheres.Count > nb + 1 ? _dirt.Spheres[^1] : default;
+                _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Minus, PhysicalKeycode = Godot.Key.Minus, Pressed = true });
+                _blobSunk = false;
+                bool onTop = Math.Abs(top.Z - top.R - groundV) < top.R * 0.2, half = Math.Abs(sunk.Z - groundV) < 0.6;
+                Check("dirt blob: the wheel reaches it; a click puts a ball on top of the ground, B sinks it in halfway, + makes it bigger",
+                      reached && onTop && half && sunk.R == r0b + 1 && top.Stroke == 0,
+                      $"tool {_tool}, on top: bottom {top.Z - top.R - groundV:0.00} voxels over the ground, sunk: centre {sunk.Z - groundV:0.00}, r {top.R} -> {sunk.R}");
+                _aimOverride = centre; SetTool(Tool.Select);
+            }
+            _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // later checks aim over clean ground
+        }
+
+        // Paint: the hover glow on a floating wall goes away when the aim leaves it
+        {
+            _objects.Objects.Clear();
+            var fw = PutAt("wall", 300, 300); fw.Position += new Vector3(0, 0, 300); _objects.Rebuild(); await Frames(3);
+            SetTool(Tool.Paint);
+            Look(300, -500, G0 + 450, 90, -5); await Frames(2);
+            _aimOverride = Screen(fw.Position + fw.TurnedOffset()); for (int i = 0; i < 6; i++) await Frames(1);
+            bool on = _objects.Hovered == fw && _objects.Glows(fw);
+            var sky = Screen(fw.Position + fw.TurnedOffset() + new Vector3(0, 0, 900));
+            _aimOverride = sky; for (int i = 0; i < 6; i++) await Frames(1);
+            bool offSky = _objects.Hovered == null && !_objects.Glows(fw);
+            _aimOverride = Screen(fw.Position + fw.TurnedOffset()); for (int i = 0; i < 6; i++) await Frames(1);
+            _aimOverride = Screen(new Vector3(1500, 300, (float)G0)); for (int i = 0; i < 6; i++) await Frames(1);
+            bool offGround = _objects.Hovered == null && !_objects.Glows(fw);
+            Check("paint: a floating wall glows while aimed and stops when the aim moves to the sky or the ground", on && offSky && offGround,
+                  $"on {on}, off (sky) {offSky}, off (ground) {offGround}, hovered now {_objects.Hovered?.PrefabId ?? "none"}");
+            _aimOverride = centre;
+        }
+
+        // Rotate: axis lines with a small ring at each end; the rings are apart on screen and each turns its own angle
+        {
+            _objects.Objects.Clear();
+            var rw = PutAt("wall", 400, 400); _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { rw }); SetTool(Tool.Rotate);
+            Look(-300, -200, G0 + 350, 40, -20); await Frames(2);
+            UpdateGizmo();
+            float minGap = float.MaxValue;
+            for (int a = 0; a < 3; a++) for (int b = a + 1; b < 3; b++)
+                foreach (var pa in _handles[a].Screen) foreach (var pb in _handles[b].Screen) minGap = Mathf.Min(minGap, pa.DistanceTo(pb));
+            Check("rotate: the three rings are apart on screen", minGap > 8, $"closest {minGap:0.0} px");
+            string ringTurned = ""; bool allOk = true, steady = true;
+            for (int a = 0; a < 3; a++)
+            {
+                rw.Yaw = rw.Pitch = rw.Roll = 0; _objects.UpdateTransform(rw); UpdateGizmo();
+                int hi = _handles.FindIndex(h => h.Axis == a);
+                _hotHandle = hi; _aimOverride = _handles[hi].Screen[6];
+                var cBefore = GizmoCentre();
+                bool st = StartGizmoDrag();
+                FeedGizmoDrag(_dragDir * 30);
+                var axDuring = GizmoAxes(rw);
+                steady &= GizmoCentre().DistanceTo(rw.Position + rw.TurnedOffset()) < 0.5f && Mathf.Abs(axDuring[1].Z) < 1e-3f && Mathf.Abs(axDuring[2].Z) < 1e-3f;
+                float[] rAng = { rw.Yaw, rw.Pitch, rw.Roll };
+                EndGizmoDrag();
+                bool ok = st && Mathf.Abs(Mathf.Abs(rAng[a]) - 30) < 1.5f && Enumerable.Range(0, 3).Where(i => i != a).All(i => Mathf.Abs(rAng[i]) < 0.5f);
+                allOk &= ok; ringTurned += $"{RotateAxisNames[a]}: {rAng[0]:0.0}/{rAng[1]:0.0}/{rAng[2]:0.0}  ";
+            }
+            Check("rotate: dragging each ring 30 degrees turns only its own angle by 30", allOk, ringTurned);
+            Check("rotate: while turning, the gizmo stays on the centre and its pitch / roll lines stay level", steady, "");
+            rw.Yaw = 0; rw.Pitch = 0; rw.Roll = 0; _objects.UpdateTransform(rw);
+            var armsA = GizmoAxes(rw); rw.Yaw = 70; _objects.UpdateTransform(rw); var armsB = GizmoAxes(rw); rw.Yaw = 0; _objects.UpdateTransform(rw);
+            Check("rotate: the red and green arms stay put when the object turns", Enumerable.Range(0, 3).All(k => armsA[k].DistanceTo(armsB[k]) < 1e-3f), "");
+            _objects.SetSelection(Array.Empty<PlacedObject>()); _aimOverride = centre;
+        }
+
+        // the gizmo rules (product owner): one arrow per axis in the same relation from every side: red right on screen,
+        // green towards the player, blue up; walking sideways past the object flips nothing; always at the centre
+        {
+            _objects.Objects.Clear();
+            var fw2 = PutAt("wall", 400, 400); fw2.Yaw = 30; _objects.Rebuild(); await Frames();
+            bool relOk = true, noFlip = true; string finfo = "";
+            foreach (var tool in new[] { Tool.Move, Tool.Rotate, Tool.Scale })
+            {
+                SetTool(tool); _objects.SetSelection(new[] { fw2 });
+                foreach (var (cx, cy) in new[] { (400.0, -300.0), (400.0, 1100.0), (-300.0, 400.0), (1100.0, 400.0) })
+                {
+                    double yaw = Mathf.RadToDeg(Mathf.Atan2((float)(400 - cy), (float)(400 - cx)));
+                    Look(cx, cy, G0 + 250, yaw, -15); await Frames(2);
+                    var c0 = Screen(GizmoCentre()); var ax = GizmoAxes(fw2);
+                    int ri = tool == Tool.Rotate ? 2 : 0, bi = tool == Tool.Rotate ? 0 : 2;   // Rotate: yaw (blue), pitch, roll (red)
+                    var r = Screen(GizmoCentre() + ax[ri] * 100) - c0; var bl = Screen(GizmoCentre() + ax[bi] * 100) - c0;
+                    var toCam = CameraUu() - GizmoCentre();
+                    bool ok = (r.X > 0 || Mathf.Abs(r.X) < 3) && bl.Y < 0 && ax[1].Dot(toCam) >= -1;
+                    relOk &= ok; if (!ok) finfo += $"{tool} ({cx},{cy}) red {r.X:0} blue {bl.Y:0}; ";
+                    // walk 6 m to the left and to the right (same looking direction): nothing flips
+                    var side = new Vector3(-Mathf.Sin(Mathf.DegToRad((float)yaw)), Mathf.Cos(Mathf.DegToRad((float)yaw)), 0) * 600;
+                    foreach (var s in new[] { -1f, 1f })
+                    {
+                        Look(cx + side.X * s, cy + side.Y * s, G0 + 250, yaw, -15); await Frames(1);
+                        var ax2 = GizmoAxes(fw2);
+                        bool same = Enumerable.Range(0, 3).All(k => ax2[k].DistanceTo(ax[k]) < 1e-3f);
+                        noFlip &= same; if (!same) finfo += $"{tool} flips walking {(s < 0 ? "right" : "left")} from ({cx},{cy}); ";
+                    }
+                }
+            }
+            Check("gizmos: red right, green towards the player, blue up from every side", relOk, finfo);
+            Check("gizmos: walking sideways past the object flips no arrow", noFlip, finfo);
+            var car = PutAt("car", 900, -600); _objects.Rebuild(); await Frames();
+            bool steadyOk = true; string oinfo = "";
+            foreach (var tool in new[] { Tool.Rotate, Tool.Scale })
+            {
+                SetTool(tool); _objects.SetSelection(new[] { car }); car.Yaw = 0; car.Size = PlacedObject.Create(car.Prefab, Vector3.Zero).Size; _objects.UpdateTransform(car);
+                Look(900, -1600, G0 + 300, 90, -12); await Frames(2); UpdateGizmo();
+                var c0 = GizmoCentre();
+                bool atMiddle = c0.DistanceTo(car.Position + car.TurnedOffset()) < 0.5f;
+                int hi = tool == Tool.Rotate ? _handles.FindIndex(h => h.Axis == 0) : _handles.FindIndex(h => h.Axis == 3);
+                _hotHandle = hi; _aimOverride = _handles[hi].Screen[^1];
+                bool st = StartGizmoDrag(); FeedGizmoDrag(_dragDir * (tool == Tool.Rotate ? 60 : 40));
+                bool held = GizmoCentre().DistanceTo(car.Position + car.TurnedOffset()) < 0.5f;   // on the centre while dragging
+                bool changed = tool == Tool.Rotate ? Mathf.Abs(car.Yaw) > 10 : car.Size.X > 1.05f * PlacedObject.Create(car.Prefab, Vector3.Zero).Size.X;
+                EndGizmoDrag();
+                bool ok2 = atMiddle && st && held && changed;
+                steadyOk &= ok2; oinfo += $"{tool}: middle {atMiddle}, held {held}, changed {changed}; ";
+            }
+            Check("rotate / scale: the gizmo sits on the object's centre, also while dragging", steadyOk && car.TurnedOffset().Length() > 1, oinfo);
+            _aimOverride = centre;
+            _objects.SetSelection(Array.Empty<PlacedObject>());
+        }
+
+        // Scale: the white "all sides" arm
+        {
+            _objects.Objects.Clear();
+            var sw = PutAt("wall", 400, 400); sw.Yaw = 30; _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { sw }); SetTool(Tool.Scale);
+            // the white "all sides" arm: up-left on screen; dragging it outward grows every side by the same factor
+            Look(400, -300, G0 + 250, 90, -15); await Frames(2);
+            UpdateGizmo();
+            int wi = _handles.FindIndex(h => h.Axis == 3);
+            var wseg = _handles[wi].Screen; var wv = wseg[1] - Screen(GizmoCentre());
+            var size0 = sw.Size;
+            _hotHandle = wi; _aimOverride = wseg[1];
+            bool wst = StartGizmoDrag();
+            FeedGizmoDrag(_dragDir * 60);
+            var size1 = sw.Size; EndGizmoDrag();
+            float fx = size1.X / size0.X, fy = size1.Y / size0.Y, fz = size1.Z / size0.Z;
+            float MinAng(Vector2 v) => Enumerable.Range(0, 3).Min(k => Mathf.Abs(Mathf.RadToDeg(v.AngleTo(_handles[_handles.FindIndex(h => h.Axis == k)].Screen[1] - Screen(GizmoCentre())))));
+            float apart = MinAng(wv);
+            // Shift: stretch: the dragged side follows, the opposite side stays; Snap rounds the size on release
+            {
+                sw.Size = PlacedObject.Create(sw.Prefab, Vector3.Zero).Size; sw.Yaw = 0; sw.Pitch = 0; sw.Roll = 0; _objects.UpdateTransform(sw);
+                Look(400, -300, G0 + 250, 90, -15); await Frames(2); UpdateGizmo();
+                bool snapWas2 = _snap; _snap = true;
+                int ri = _handles.FindIndex(h => h.Axis == 0);
+                _hotHandle = ri; _aimOverride = _handles[ri].Screen[1];
+                var axR = GizmoAxes(sw)[0];
+                var far0 = sw.Position - axR * sw.Size.X / 2;   // the side opposite the red handle
+                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = true }); await Frames(1);
+                bool st2 = StartGizmoDrag();
+                FeedGizmoDrag(_dragDir * 73);
+                var far1 = sw.Position - axR * sw.Size.X / 2; float during = sw.Size.X;
+                EndGizmoDrag();
+                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = false }); await Frames(1);
+                var far2 = sw.Position - axR * sw.Size.X / 2;
+                float step = OnWaterGridShape(sw) ? WaterGrid : 10;
+                bool onGrid = Mathf.Abs(sw.Size.X - Mathf.Snapped(sw.Size.X, step)) < 0.01f;
+                _snap = snapWas2;
+                Check("scale with Shift: stretching keeps the opposite side; Snap rounds the size when you let go", st2 && far1.DistanceTo(far0) < 0.5f && far2.DistanceTo(far0) < 0.5f
+                      && Mathf.Abs(during - (size0X(sw) + 73)) < 1 && onGrid, $"started {st2}, far side moved {far1.DistanceTo(far0):0.0} / {far2.DistanceTo(far0):0.0}, size {during:0.0} -> {sw.Size.X:0.0} (step {step:0.00})");
+                float size0X(PlacedObject o) => PlacedObject.Create(o.Prefab, Vector3.Zero).Size.X;
+                _aimOverride = centre;
+            }
+            Check("scale: the white arm sits between the three (apart on screen) and dragging it out grows all sides alike", wst && apart > 12 && fx > 1.15f
+                  && Mathf.Abs(fx - fy) < 0.02f && Mathf.Abs(fx - fz) < 0.02f, $"arm {wv.X:0},{wv.Y:0} px, {apart:0}° from the nearest handle, factors {fx:0.00}/{fy:0.00}/{fz:0.00}");
+            _aimOverride = centre;
+            _objects.SetSelection(Array.Empty<PlacedObject>());
+        }
 
         // Move on a selected object aimed at its middle: the click grabs the object, not an arrow (they all start there)
         {
@@ -102,7 +429,31 @@ public partial class EditorScreen
         if (grabbed) { FeedGizmoDrag(_dragDir * 150); EndGizmoDrag(); }
         var moved = turned.Position - before;
         await Shot("move_turned");
-        Check("move arrows: a turned block moves along its own X", grabbed && Mathf.Abs(moved.Dot(tx) - 150) < 2 && Mathf.Abs(moved.Dot(ty)) < 1 && Mathf.Abs(moved.Dot(tz)) < 1,
+        var level = new Vector3(Mathf.Cos(Mathf.DegToRad(30)), Mathf.Sin(Mathf.DegToRad(30)), 0);
+        var mAx = GizmoAxes(turned);
+        Check("move arrows on a tilted block: red level, blue straight up", Mathf.Abs(mAx[0].Z) < 1e-3f && mAx[2].DistanceTo(new Vector3(0, 0, 1)) < 1e-3f,
+              $"red {mAx[0]}, blue {mAx[2]}");
+        SetTool(Tool.Rotate); _objects.SetSelection(new[] { turned }); var rAx = GizmoAxes(turned);   // yaw (blue), pitch, roll (red)
+        SetTool(Tool.Scale); _objects.SetSelection(new[] { turned }); var sAx = GizmoAxes(turned);
+        bool rotFixed = rAx[0].DistanceTo(new Vector3(0, 0, 1)) < 1e-3f && Mathf.Abs(Mathf.Abs(rAx[1].Y) - 1) < 1e-3f && Mathf.Abs(Mathf.Abs(rAx[2].X) - 1) < 1e-3f;
+        bool scaleOwn = Mathf.Abs(Mathf.Abs(sAx[0].Dot(tx)) - 1) < 1e-3f && Mathf.Abs(Mathf.Abs(sAx[1].Dot(ty)) - 1) < 1e-3f && Mathf.Abs(Mathf.Abs(sAx[2].Dot(tz)) - 1) < 1e-3f;
+        Check("rotate arms are fixed (up, world Y, world X); scale arrows follow the tilted block", rotFixed && scaleOwn,
+              $"rotate {rAx[0]} {rAx[1]} {rAx[2]}, scale {sAx[0]} {sAx[1]} {sAx[2]}");
+        {   // the world-axis turn reads its angles back exactly, also on a turned and tilted object
+            var probe = turned.Clone(); var (p0x, p0y, p0z) = probe.UnrealAxes();
+            Turn(probe, 1, 25); Turn(probe, 2, -40); Turn(probe, 2, 40); Turn(probe, 1, -25);
+            var (p1x, p1y, p1z) = probe.UnrealAxes();
+            Check("rotate: turning around world Y / X and back restores the object exactly", p0x.DistanceTo(p1x) < 1e-3f && p0y.DistanceTo(p1y) < 1e-3f && p0z.DistanceTo(p1z) < 1e-3f,
+                  $"{p0x} -> {p1x}");
+            var probe2 = turned.Clone(); var before2 = probe2.UnrealAxes();
+            Turn(probe2, 1, 30);
+            var after2 = probe2.UnrealAxes();
+            var w = new Vector3(0, 1, 0);
+            bool aroundY = Mathf.Abs(before2.X.Dot(w) - after2.X.Dot(w)) < 1e-3f && Mathf.Abs(before2.Z.Dot(w) - after2.Z.Dot(w)) < 1e-3f;
+            Check("rotate: the green ring turns around the fixed world Y (it keeps the axes' Y parts)", aroundY, "");
+        }
+        SetTool(Tool.Move); _objects.SetSelection(new[] { turned });
+        Check("move arrows: a turned, tilted block moves level along its length (red)", grabbed && Mathf.Abs(Mathf.Abs(moved.Dot(level)) - 150) < 2 && Mathf.Abs(moved.Z) < 1,
               $"grabbed {grabbed}, moved {moved} (along X {moved.Dot(tx):0.0})");
 
         // zoop: along the length, then upwards (the axis is not locked by the first pull)

@@ -23,7 +23,9 @@ public partial class DirtAreas : Node3D
 
     public readonly List<Area> Areas = new();
     /// <summary>Dirt balls (voxel coordinates, radius in voxels), like the game editor's dirt brush.</summary>
-    public record struct Sphere(double X, double Y, double Z, double R);
+    /// <summary>Stroke: spheres of one brush stroke share a number (0 = a single sphere); a stroke is drawn as one smooth
+    /// tube and removed as a whole.</summary>
+    public record struct Sphere(double X, double Y, double Z, double R, int Stroke = 0);
     public readonly List<Sphere> Spheres = new();
     /// <summary>Rounding radius of area edges in voxels (smooth edges dig like the game's own dirt).</summary>
     public const double EdgeRound = 1.0;
@@ -246,13 +248,25 @@ void fragment() {
 
     public void Add(Area a) { Remember(); Areas.Add(a); Rebuild(); Changed?.Invoke(); }
     public void RemoveArea(int i) { Remember(); Areas.RemoveAt(i); Rebuild(); Changed?.Invoke(); }
-    public void RemoveSphere(int i) { Remember(); Spheres.RemoveAt(i); Rebuild(); Changed?.Invoke(); }
+    public void RemoveSphere(int i)
+    {
+        Remember();
+        int stroke = Spheres[i].Stroke;
+        if (stroke > 0) Spheres.RemoveAll(s => s.Stroke == stroke); else Spheres.RemoveAt(i);
+        Rebuild(); Changed?.Invoke();
+    }
+    /// <summary>A whole brush stroke at once: one undo step.</summary>
+    public void AddStroke(IReadOnlyList<Sphere> spheres) { if (spheres.Count == 0) return; Remember(); Spheres.AddRange(spheres); Rebuild(); Changed?.Invoke(); }
+    public int NextStrokeId() => Spheres.Count == 0 ? 1 : Spheres.Max(s => s.Stroke) + 1;
     public void AddSphere(Sphere sp) { Remember(); Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
     /// <summary>Another sphere of the same drag stroke: no extra undo step (the stroke's first sphere made one).</summary>
-    public void AddSphereToStroke(Sphere sp) { Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
-    /// <summary>Would this sphere add (almost) nothing? True when it lies mostly inside an existing sphere at least as big.</summary>
-    public bool SphereCovered(Sphere sp) => Spheres.Exists(o => o.R >= sp.R * 0.9 &&
-        Math.Sqrt((o.X - sp.X) * (o.X - sp.X) + (o.Y - sp.Y) * (o.Y - sp.Y) + (o.Z - sp.Z) * (o.Z - sp.Z)) + sp.R * 0.5 <= o.R);
+    /// <summary>Only this sphere's mesh and collider are added (a brush stroke adds many: rebuilding all the dirt for each
+    /// one made dense strokes slow).</summary>
+    public void AddSphereToStroke(Sphere sp) { Spheres.Add(sp); _tops.Clear(); AddSphereNode(sp); Changed?.Invoke(); }
+    /// <summary>Would this sphere add (almost) nothing? True when an existing sphere at least as big has its centre within
+    /// `within` radii of this one's (0.5: mostly inside; a brush stroke uses less, so its close stamps still count).</summary>
+    public bool SphereCovered(Sphere sp, double within = 0.5) => Spheres.Exists(o => o.R >= sp.R * 0.9 &&
+        Math.Sqrt((o.X - sp.X) * (o.X - sp.X) + (o.Y - sp.Y) * (o.Y - sp.Y) + (o.Z - sp.Z) * (o.Z - sp.Z)) + sp.R * (1 - within) <= o.R);
     public void Clear() { if (Areas.Count == 0 && Spheres.Count == 0) return; Remember(); Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
 
     public bool Undo()
@@ -292,6 +306,14 @@ void fragment() {
         return Math.Sqrt(Math.Max(qx, 0) * Math.Max(qx, 0) + Math.Max(qz, 0) * Math.Max(qz, 0)) + Math.Min(Math.Max(qx, qz), 0) - r;
     }
 
+    /// <summary>Smooth union of two distance values (k voxels of blending): spheres flow into each other and into the ground
+    /// instead of leaving dents between them (brush strokes looked chunky).</summary>
+    public static double SmoothMin(double a, double b, double k)
+    {
+        double h = Math.Clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+        return b + (a - b) * h - k * h * (1 - h);
+    }
+
     public static double SphereDistance(Sphere sp, int vx, int vy, int z)
     {
         double dx = vx - sp.X, dy = vy - sp.Y, dz = z - sp.Z;
@@ -322,6 +344,41 @@ void fragment() {
         _spherePreview.Position = WorldCoords.FromUnreal(sp.Value.X * GameUnits.Voxel, sp.Value.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Value.Z));
     }
 
+    MeshInstance3D _blobPreview, _blobRing;
+    StandardMaterial3D _blobMat, _ringMat;
+    /// <summary>Blob preview with depth: a lit, see-through ball that the ground hides where it is buried, and a bright ring
+    /// where it meets the surface (drawn on top), so "on top" and "sunk in halfway" read at a glance. surfaceZ: voxel z.</summary>
+    public void ShowBlobPreview(Sphere? sp, double surfaceZ = 0)
+    {
+        if (_blobPreview == null)
+        {
+            _blobMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.9f, 0.6f, 0.3f, 0.7f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Roughness = 0.6f, RimEnabled = true, Rim = 0.6f,
+            };
+            _ringMat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.9f, 0.3f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true };
+            _blobPreview = new MeshInstance3D { Name = "BlobPreview", MaterialOverride = _blobMat, Layers = EditorOnlyLayer, Visible = false };
+            _blobRing = new MeshInstance3D { Name = "BlobRing", MaterialOverride = _ringMat, Layers = EditorOnlyLayer, Visible = false };
+            AddChild(_blobPreview); AddChild(_blobRing);
+        }
+        _blobPreview.Visible = sp.HasValue;
+        _blobRing.Visible = false;
+        if (!sp.HasValue) return;
+        var s = sp.Value;
+        float rr = (float)(s.R * GameUnits.Voxel / 100);
+        if (_blobPreview.Mesh is not SphereMesh m || Math.Abs(m.Radius - rr) > 0.001f) _blobPreview.Mesh = new SphereMesh { Radius = rr, Height = 2 * rr };
+        _blobPreview.Position = WorldCoords.FromUnreal(s.X * GameUnits.Voxel, s.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(s.Z));
+        double d = s.Z - surfaceZ;   // centre over the surface (voxels)
+        if (Math.Abs(d) >= s.R) return;
+        float ringR = (float)(Math.Sqrt(s.R * s.R - d * d) * GameUnits.Voxel / 100);
+        float w = Math.Max(0.025f, rr * 0.04f);
+        if (_blobRing.Mesh is not TorusMesh tm || Math.Abs(tm.OuterRadius - (ringR + w)) > 0.001f)
+            _blobRing.Mesh = new TorusMesh { InnerRadius = Math.Max(0.001f, ringR - w), OuterRadius = ringR + w, Rings = 48, RingSegments = 8 };
+        _blobRing.Position = WorldCoords.FromUnreal(s.X * GameUnits.Voxel, s.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(surfaceZ) + 1);
+        _blobRing.Visible = true;
+    }
+
     /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
     public void Rebuild()
     {
@@ -338,16 +395,105 @@ void fragment() {
             body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
             AddChild(body); _meshes.Add(body);
         }
-        foreach (var sp in Spheres)
-        {
-            float rr = (float)(sp.R * GameUnits.Voxel / 100);
-            var pos = WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));
-            var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = rr, Height = 2 * rr }, MaterialOverride = _dirtMat, Position = pos };
+        foreach (var sp in Spheres) if (sp.Stroke == 0) AddSphereNode(sp);
+        foreach (var g in Spheres.Where(s => s.Stroke > 0).GroupBy(s => s.Stroke))
+        {   // a brush stroke: one smooth tube (with round ends) to look at, a collider per sphere to aim at and stand on
+            var list = g.ToList();
+            var m = new MeshInstance3D { Mesh = BuildTube(list), MaterialOverride = _dirtMat };
             AddChild(m); _meshes.Add(m);
-            var body = new StaticBody3D { Position = pos };
-            body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = rr } });
-            AddChild(body); _meshes.Add(body);
+            foreach (var sp in list)
+            {
+                float rr = (float)(sp.R * GameUnits.Voxel / 100);
+                var body = new StaticBody3D { Position = SpherePos(sp) };
+                body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = rr } });
+                AddChild(body); _meshes.Add(body);
+            }
         }
+    }
+
+    static Vector3 SpherePos(Sphere sp) => WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));
+
+    /// <summary>A tube through sphere centres (Godot metres): rings of 20 around each centre, turned along the path
+    /// (parallel transport, so it does not twist), closed with half balls at both ends.</summary>
+    static ArrayMesh BuildTube(IReadOnlyList<Sphere> path)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int Seg = 20;
+        var pts = path.Select(SpherePos).ToList();
+        var rad = path.Select(s => (float)(s.R * GameUnits.Voxel / 100)).ToList();
+        if (pts.Count == 1) { pts.Add(pts[0] + Vector3.Up * 0.001f); rad.Add(rad[0]); }
+        var rings = new List<Vector3[]>();
+        var normals = new List<Vector3[]>();
+        Vector3 prevN = Vector3.Zero;
+        for (int i = 0; i < pts.Count; i++)
+        {
+            var tdir = (pts[Math.Min(i + 1, pts.Count - 1)] - pts[Math.Max(i - 1, 0)]).Normalized();
+            if (tdir.LengthSquared() < 1e-6f) tdir = Vector3.Up;
+            var n = i == 0 ? (Mathf.Abs(tdir.Dot(Vector3.Up)) > 0.9f ? Vector3.Right : Vector3.Up).Cross(tdir).Normalized()
+                           : (prevN - tdir * prevN.Dot(tdir)).Normalized();
+            if (n.LengthSquared() < 1e-6f) n = tdir.Cross(Vector3.Right).Normalized();
+            prevN = n;
+            var b = tdir.Cross(n).Normalized();
+            var ring = new Vector3[Seg]; var nr = new Vector3[Seg];
+            for (int k = 0; k < Seg; k++)
+            {
+                float a = k * Mathf.Tau / Seg;
+                var d = n * Mathf.Cos(a) + b * Mathf.Sin(a);
+                ring[k] = pts[i] + d * rad[i]; nr[k] = d;
+            }
+            rings.Add(ring); normals.Add(nr);
+        }
+        void V(Vector3 p, Vector3 nn) { st.SetNormal(nn); st.AddVertex(p); }
+        for (int i = 0; i + 1 < rings.Count; i++)
+            for (int k = 0; k < Seg; k++)
+            {
+                int k2 = (k + 1) % Seg;
+                V(rings[i][k], normals[i][k]); V(rings[i + 1][k], normals[i + 1][k]); V(rings[i + 1][k2], normals[i + 1][k2]);
+                V(rings[i][k], normals[i][k]); V(rings[i + 1][k2], normals[i + 1][k2]); V(rings[i][k2], normals[i][k2]);
+            }
+        // round ends: a ball at each end
+        foreach (var (c, r) in new[] { (pts[0], rad[0]), (pts[^1], rad[^1]) })
+        {
+            const int Lat = 10, Lon = 20;
+            for (int la = 0; la < Lat; la++)
+            for (int lo = 0; lo < Lon; lo++)
+            {
+                Vector3 P(int a, int o)
+                {
+                    float th = Mathf.Pi * a / Lat, ph = Mathf.Tau * o / Lon;
+                    return new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+                }
+                var p00 = P(la, lo); var p01 = P(la, lo + 1); var p10 = P(la + 1, lo); var p11 = P(la + 1, lo + 1);
+                V(c + p00 * r, p00); V(c + p10 * r, p10); V(c + p11 * r, p11);
+                V(c + p00 * r, p00); V(c + p11 * r, p11); V(c + p01 * r, p01);
+            }
+        }
+        return st.Commit();
+    }
+
+    MeshInstance3D _strokePreview;
+    /// <summary>See-through tube along the path a brush stroke is recording (null hides it).</summary>
+    public void ShowStrokePreview(IReadOnlyList<Sphere> path)
+    {
+        if (_strokePreview == null)
+        {
+            _strokePreview = new MeshInstance3D { Name = "StrokePreview", MaterialOverride = _previewMat, Layers = EditorOnlyLayer, Visible = false };
+            AddChild(_strokePreview);
+        }
+        _strokePreview.Visible = path != null && path.Count > 0;
+        if (_strokePreview.Visible) _strokePreview.Mesh = BuildTube(path);
+    }
+
+    void AddSphereNode(Sphere sp)
+    {
+        float rr = (float)(sp.R * GameUnits.Voxel / 100);
+        var pos = WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));
+        var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = rr, Height = 2 * rr }, MaterialOverride = _dirtMat, Position = pos };
+        AddChild(m); _meshes.Add(m);
+        var body = new StaticBody3D { Position = pos };
+        body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = rr } });
+        AddChild(body); _meshes.Add(body);
     }
 
     /// <summary>Top surface of an area sampled every few voxels, plus skirts down to the ground.</summary>

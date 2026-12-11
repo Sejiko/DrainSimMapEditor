@@ -68,3 +68,23 @@ they have not been tried by hand yet.
 | 33 | Barns were boxes of a guessed size and sank 2-3.6 m into the ground in game. | **Fixed:** sizes and pivots measured from all parts of the game's barns. |
 | 34 | Hint areas show "example hint" in game. | **Game limit:** DrainSim does not load custom hint text (checked in game). Icon crossed out, note in the panel. |
 | 35 | Holding Q, moving onto a tool and letting go did nothing, so the held wall stayed and the next click placed a wall instead of deleting (since item 11, only a click picked). | **Fixed:** the ring is open while Q is held; a cursor points, letting go of Q (or a click) picks what it points at; a no-choice circle in the middle (letting go there changes nothing); Q waits while a mouse button is held; no tap mode. |
+| 36 | A grabbed wall went straight into the ground while moving. | **Fixed:** it keeps its height; the grabbed point stays under the crosshair. |
+| 37 | Rotate: the blue and green rings overlapped at their edges, hard to pick one. | **Fixed:** the rings have different sizes; the active ring wins where they cross on screen. |
+| 38 | Scale: the green handle often pointed away from the player. | **Fixed:** red and green handles sit on the side facing the camera. |
+| 39 | Paint: on a floating wall the highlight was never removed. | **Fixed** (it was the previous tool's selection glow; see below). |
+| 40 | Dirt area: the corner jumped far away or stuck when aiming at the sky. | **Fixed:** the corner follows the cursor at most 5 m ahead, like the water box. |
+| 41 | Snap was a toolbelt slot. | **Changed:** G toggles Snap; the slot is gone. |
+| 42 | Move: looking up did not lift a grabbed object; arrows with Snap moved props in 0.5 m steps from an off-grid start. | **Fixed:** looking up lifts it, looking down slides it on the floor; the wheel pushes / pulls; arrows land props on the grid. |
+| 43 | Rotate: big rings around the middle were hard to tell apart. | **Changed:** axis lines like Move, each with a small ring at its end. |
+| 44 | Scale: handle directions depended on the object's turn. | **Changed:** blue up, red to the right, green towards the player. |
+| 45 | Paint: the previous tool's highlight stayed and hid the paint. | **Fixed:** picking a tool clears the selection and hover glow. |
+| 46 | Dirt area: could not be raised while sweeping. | **Fixed:** flying up while sweeping raises it to the corner's height. |
+| 47 | Duplicate put the copy in the hand (snapped to the ground like placing). | **Changed:** the copy appears on the original and moves like with Move. |
+| 48 | Scale: the white "all sides" cube in the middle was hard to find. | **Fixed:** a white arm between the three with an arrow head, used like the coloured handles. |
+| 49 | Move / Rotate: an axis pointing away from the player was hidden behind the object. | **Fixed:** every axis is drawn on the end facing the player. |
+| 50 | Rotate / Scale: the gizmo moved when the object turned (it sat on the box centre). | **Fixed:** it sits on the box middle like Move's and holds still while a ring or handle is dragged. |
+| 51 | Duplicate: the copy started to the right. | **Changed:** it starts on the player's side of the original. |
+| 52 | Gizmo arrows flipped with the view and the gizmo moved off the centre while dragging. | **Fixed:** one arrow per axis, always red right / green towards you / blue up (walking sideways flips nothing); the gizmo always on the object's centre. |
+| 53 | Dirt modes (area, ball, columns) were three entries under Tab > Dirt. | **Changed:** a strip like the paint gun (Area / Sphere / Block); the wheel switches; the sphere is a paint brush, + / - set its size; the block rises with the sweep. |
+| 54 | Scale could only grow both sides. | **Added:** Shift + drag stretches one side (the opposite side stays); Snap rounds on release. |
+| 55 | The gizmo was hard to see on a selected (glowing) object. | **Fixed:** softer selection glow, outlined gizmo lines. |

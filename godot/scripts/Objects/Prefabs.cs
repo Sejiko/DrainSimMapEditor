@@ -117,8 +117,8 @@ public static class Prefabs
             { MeshOverride = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Plane.SM_Plane'" },
         // ---- Dirt
         new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt the player can dig: hold left and sweep over the ground"),
-        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a ball of dirt, like the game editor's brush; the wheel changes the size"),
-        new("dirt_column", "Dirt column", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "a quick-to-dig wall: one dig removes a whole column; the wheel sets the height"),
+        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a brush like the game editor's: hold to paint dirt where you aim, it builds up; + / - change the size"),
+        new("dirt_column", "Dirt block", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "a block of dirt with straight sides that digs away quickly; sweep it like an area, fly up to raise it"),
         // ---- Water
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
         G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time (Duration); push it sideways for a spout", lift: 300) with { Settings = WaterSettings(2, 0) },
@@ -141,7 +141,7 @@ public static class Prefabs
         new("goal_area", "Goal area", "Gameplay", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
             Hint: "the level's goal: drain the water in this box down to the target depth", Color: new Color(0.3f, 0.95f, 0.5f))
             { Settings = new() { ["TargetHeight"] = 5, ["Raise"] = 30 } },
-        G("pump", "Pump", "Gameplay", PrefabShape.Box, 80, 60, 60, Yellow, "an extra pump lying in the level (the van brings the player's own)"),
+        G("pump", "Pump", "Gameplay", PrefabShape.Box, 80, 60, 60, new Color(0.62f, 0.63f, 0.65f), "an extra pump lying in the level (the van brings the player's own)"),
         G("generator", "Generator", "Gameplay", PrefabShape.Box, 120, 80, 90, Orange, "power for pumps and lights, with outlets"),
         G("bucket", "Bucket", "Gameplay", PrefabShape.Cylinder, 30, 30, 35, Water, "scoops water by hand"),
         G("wrench", "Wrench", "Gameplay", PrefabShape.Box, 50, 10, 5, Steel, "fixes leaks"),
@@ -178,9 +178,9 @@ public static class Prefabs
         G("fir_medium", "Fir, medium", "More props", PrefabShape.Fir, 350, 350, 900, new Color(0.20f, 0.35f, 0.22f)),
         G("fern", "Fern", "More props", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
         // ---- Advanced groups (shown with the menu's Advanced switch)
-        G("pump_mk2", "Pump MK2", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.85f, 0.70f, 0.20f), "the stronger pump from the shop") with { Template = "pump_mk2" },
-        G("pump_mk3", "Pump MK3", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.75f, 0.55f, 0.15f), "stronger again"),
-        G("pump_mk4", "Pump MK4", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.60f, 0.40f, 0.10f), "the strongest pump"),
+        G("pump_mk2", "Pump MK2", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.20f, 0.42f, 0.85f), "the stronger pump from the shop") with { Template = "pump_mk2" },
+        G("pump_mk3", "Pump MK3", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.95f, 0.80f, 0.15f), "stronger again"),
+        G("pump_mk4", "Pump MK4", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.85f, 0.18f, 0.15f), "the strongest pump"),
         G("generator_small", "Small generator", "More tools", PrefabShape.Box, 73, 102, 66, new Color(0.85f, 0.30f, 0.15f), "the old generator, 2 outlets"),
         G("passenger_van", "Passenger van", "Vehicles", PrefabShape.Box, 599, 210, 274, Steel, "a parked van (decoration, not the player's truck)"),
         G("bulldozer", "Bulldozer", "Vehicles", PrefabShape.Box, 788, 271, 343, Yellow),
@@ -194,7 +194,7 @@ public static class Prefabs
         G("water_depot", "Water tank", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
         G("water_depot_2", "Water tank 2", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
         G("water_depot_3", "Water tank 3", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
-        G("fridge", "Fridge", "More props", PrefabShape.Box, 80, 75, 180, new Color(0.92f, 0.92f, 0.90f), "size estimated"),
+        G("fridge", "Fridge", "More props", PrefabShape.Box, 79, 107, 200, new Color(0.92f, 0.92f, 0.90f), "a kitchen fridge; its doors face the -X side"),
         G("tv", "TV", "More props", PrefabShape.Box, 32, 160, 96, Dark),
         G("radio", "Radio", "More props", PrefabShape.Box, 30, 15, 20, Dark, "plays music; size estimated"),
         G("safe", "Safe", "More props", PrefabShape.Box, 80, 80, 120, Dark, "size estimated"),

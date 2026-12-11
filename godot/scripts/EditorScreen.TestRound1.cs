@@ -70,7 +70,7 @@ public partial class EditorScreen
         FeedGizmoDrag(_dragDir.Normalized() * _dragDir.Length() * 200);   // 200 uu along X
         EndGizmoDrag();
         // with Snap on, building pieces land on the game's 15.36 cm water grid
-        Check("move: +2 m along X, on the water grid", Mathf.Abs(block.Position.X - p0.X - 200) < WaterGrid && Mathf.Abs(block.Position.Y - p0.Y) < WaterGrid
+        Check("move: 2 m along the X arrow (on the end facing you), on the water grid", Mathf.Abs(Mathf.Abs(block.Position.X - p0.X) - 200) < WaterGrid && Mathf.Abs(block.Position.Y - p0.Y) < WaterGrid
               && Mathf.Abs(Mathf.PosMod(block.Position.X - block.Size.X / 2 + 0.5f, WaterGrid) - 0.5f) < 0.01f, $"{p0} -> {block.Position}");
 
         // ---- rotate ring (yaw) and the axis toggle

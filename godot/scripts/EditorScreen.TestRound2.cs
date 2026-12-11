@@ -119,18 +119,52 @@ public partial class EditorScreen
         }
         _zoopStart = null; _zoopRow = null; SetTool(Tool.Select);
 
-        // dirt sphere stroke: a sweep of 6 m lays a few spheres, a second sweep over them adds none
+        // dirt sphere brush: nothing is placed while sweeping; on release the path becomes one smooth, continuous stroke;
+        // a second stroke over it sits on top
         SetTool(Tool.DirtSphere);
         int s0 = _dirt.Spheres.Count;
         Look(-3000, 3000, G0 + 800, 0, -89); await Frames();
-        PlaceDirtSphere();
         _testLeftHeld = true;
+        PlaceDirtSphere();
         for (int i = 1; i <= 20; i++) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
-        int afterSweep = _dirt.Spheres.Count - s0;
-        for (int i = 20; i >= 0; i--) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
-        _testLeftHeld = false; UpdateSphereStroke();
-        Check("sphere stroke: 6 m sweep lays 3-4 balls", afterSweep is >= 3 and <= 4, $"{afterSweep}");
-        Check("sphere stroke: sweeping back adds none", _dirt.Spheres.Count - s0 == afterSweep, $"{_dirt.Spheres.Count - s0}");
+        int during = _dirt.Spheres.Count - s0;
+        _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+        var line = _dirt.Spheres.Skip(s0).ToList();
+        float maxGap = 0; for (int i = 1; i < line.Count; i++) maxGap = Mathf.Max(maxGap, new Vector3((float)(line[i].X - line[i - 1].X), (float)(line[i].Y - line[i - 1].Y), (float)(line[i].Z - line[i - 1].Z)).Length());
+        Check("sphere brush: nothing is placed while sweeping; on release one continuous stroke (even spacing, one stroke number)",
+              during == 0 && line.Count >= 8 && maxGap <= _sphereRadius * 0.3 && line.All(s => s.Stroke == line[0].Stroke && s.Stroke > 0),
+              $"during {during}, {line.Count} spheres, widest gap {maxGap:0.00} voxels, strokes {string.Join(",", line.Select(s => s.Stroke).Distinct())}");
+        SetTool(Tool.Select); Look(-2850, 2100, G0 + 600, 90, -30); await Frames(3); await Shot("brush_stroke"); SetTool(Tool.DirtSphere);
+        // a wobbly (zigzag) aim: the preview tube is already the smooth spline, without kinks
+        {
+            _testLeftHeld = true; Look(-3000, 3600, G0 + 800, 0, -89); await Frames(2);
+            PlaceDirtSphere();
+            for (int i = 1; i <= 24; i++) { Look(-3000 + i * 30, 3600 + (i % 2 == 0 ? 25 : -25), G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
+            var prev = SmoothStroke(_strokePath, (float)_sphereRadius);
+            float maxTurn = 0;
+            for (int i = 2; i < prev.Count; i++)
+            {
+                var u1 = new Vector2(prev[i - 1].X - prev[i - 2].X, prev[i - 1].Y - prev[i - 2].Y); var u2 = new Vector2(prev[i].X - prev[i - 1].X, prev[i].Y - prev[i - 1].Y);
+                if (u1.Length() > 1e-3f && u2.Length() > 1e-3f) maxTurn = Mathf.Max(maxTurn, Mathf.RadToDeg(Mathf.Abs(u1.AngleTo(u2))));
+            }
+            Look(-2850, 3100, G0 + 600, 90, -30); await Frames(2); await Shot("brush_preview");
+            Check("sphere brush: the preview of a wobbly stroke is smooth (no kinks)", prev.Count > 5 && maxTurn < 20, $"{prev.Count} points, sharpest turn {maxTurn:0}°");
+            _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+        }
+        int s1 = _dirt.Spheres.Count;
+        _testLeftHeld = true; Look(-3000, 3000, G0 + 800, 0, -89); await Frames(2);
+        PlaceDirtSphere();
+        for (int i = 1; i <= 20; i++) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
+        _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+        var second = _dirt.Spheres.Skip(s1).ToList();
+        int afterSweep = line.Count;
+        Check("sphere brush: a second stroke over the first sits on top of it", second.Count >= 8 && second.Average(s => s.Z) > line.Average(s => s.Z) + 1,
+              $"first z {line.Average(s => s.Z):0.0}, second z {(second.Count > 0 ? second.Average(s => s.Z) : 0):0.0}");
+        // right click on a stroke removes the whole stroke
+        int sphBefore = _dirt.Spheres.Count;
+        int iStroke = _dirt.Spheres.FindIndex(s => s.Stroke == second[0].Stroke);
+        _dirt.RemoveSphere(iStroke);
+        Check("sphere brush: removing a stroke removes all of it", _dirt.Spheres.Count == sphBefore - second.Count, $"{sphBefore} -> {_dirt.Spheres.Count}");
         Look(-3300, 2600, G0 + 500, 50, -35); await Frames(); await Shot("sphere_stroke");
 
         // water preview in rooms of default walls (30 cm thick) at several offsets to the 30 cm grid: must not leak

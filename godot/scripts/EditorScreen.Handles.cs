@@ -87,6 +87,10 @@ public partial class EditorScreen
 
     static readonly Color[] AxisColors = { new(0.95f, 0.30f, 0.30f), new(0.40f, 0.85f, 0.35f), new(0.35f, 0.55f, 1f), new(0.95f, 0.95f, 0.95f) };
     static readonly Color HotColor = new(1f, 0.85f, 0.25f);
+    /// <summary>Rotate: each turning axis is drawn as a line like the Move arrows, with a small ring at its end (around that
+    /// axis); the ring is what you grab. RingAt = where the ring sits on the line, RingR = its radius (parts of the length).
+    /// (Three big rings around the middle crossed each other, and blue and green were hard to grab.)</summary>
+    const float RingAt = 1.45f, RingR = 0.38f;
 
     bool GizmoTool => _tool is Tool.Move or Tool.Rotate or Tool.Scale;
     bool GizmoDragging => _dragHandle >= 0;
@@ -122,6 +126,7 @@ public partial class EditorScreen
 
     PlacedObject GizmoPrimary => _objects.Selected.Count > 0 ? _objects.Selected.First() : null;
 
+    /// <summary>Where the gizmo sits: always the middle of the objects' boxes, for every tool, also while dragging.</summary>
     Vector3 GizmoCentre()
     {
         var sel = _objects.Selected;
@@ -130,6 +135,7 @@ public partial class EditorScreen
         return sum / sel.Count;
     }
 
+
     /// <summary>Axis directions (Unreal) for the current tool: the object's own axes for Move (world X/Y/Z when switched)
     /// and Scale, the ring axes (world Z for yaw, own Y for pitch, own X for roll) for Rotate.</summary>
     Vector3[] GizmoAxes(PlacedObject o)
@@ -137,11 +143,58 @@ public partial class EditorScreen
         var (ax, ay, az) = o.UnrealAxes();
         return _tool switch
         {
-            Tool.Move when _moveWorldAxes => new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) },
-            Tool.Move or Tool.Scale => new[] { ax, ay, az },
-            _ => new[] { new Vector3(0, 0, 1), ay, ax },   // yaw, pitch, roll
+            Tool.Move when _moveWorldAxes => ViewFrame(new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) }),
+            Tool.Scale => ViewFrame(new[] { ax, ay, az }),   // the object's own axes (they size its own sides), ends towards you
+            Tool.Move => MoveFrame(o.Yaw),
+            // yaw, pitch, roll: straight (from the turn only, not the tilt) and steady while a ring is dragged
+            _ => RotateFrame(new[] { new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(1, 0, 0) }),   // fixed: up, world Y, world X
         };
     }
+
+
+
+    /// <summary>One arrow per axis, in the same relation from every side (product owner's screenshots): red on the end that
+    /// points right on screen, green on the end that points towards the player (against the looking direction), blue up.
+    /// It depends on where you look, not where you stand: walking sideways past the object flips nothing, and from
+    /// behind it you still look into the inner corner of the three.</summary>
+    Vector3[] ViewFrame(Vector3[] axes)
+    {
+        var b = _camera.GlobalTransform.Basis;
+        var right = new Vector3(b.X.X, b.X.Z, b.X.Y);
+        var back = new Vector3(b.Z.X, b.Z.Z, b.Z.Y);   // Godot's camera looks along -Z: +Z points back at the player
+        return new[]
+        {
+            axes[0].Dot(right) >= 0 ? axes[0] : -axes[0],
+            axes[1].Dot(back) >= 0 ? axes[1] : -axes[1],
+            axes[2].Z >= 0 ? axes[2] : -axes[2],
+        };
+    }
+
+    /// <summary>Move's arrows from the turn only (a tilted object's own axes tilted them): red level along the length,
+    /// green level across, blue straight up; then the view rule picks their ends.</summary>
+    Vector3[] MoveFrame(float yawDeg)
+    {
+        var f = YawFrame(yawDeg);   // up, turned Y, turned X
+        return ViewFrame(new[] { f[2], f[1], f[0] });
+    }
+
+    /// <summary>Rotate's arms are yaw (blue, up), pitch (green, Y), roll (red, X): the same view rule, in that order.</summary>
+    Vector3[] RotateFrame(Vector3[] yawPitchRoll)
+    {
+        var f = ViewFrame(new[] { yawPitchRoll[2], yawPitchRoll[1], yawPitchRoll[0] });
+        return new[] { f[2], f[1], f[0] };
+    }
+
+    /// <summary>Scale's "all sides" arm: the diagonal between the red, green and blue handles.</summary>
+    static Vector3 AllSidesDir(Vector3[] axes) => (axes[0] + axes[1] + axes[2]).Normalized();
+
+    /// <summary>Rotate axes from the turn only: up (yaw), the turned Y (pitch), the turned X (roll), all level or upright.</summary>
+    static Vector3[] YawFrame(float yawDeg)
+    {
+        float y = Mathf.DegToRad(yawDeg);
+        return new[] { new Vector3(0, 0, 1), new Vector3(-Mathf.Sin(y), Mathf.Cos(y), 0), new Vector3(Mathf.Cos(y), Mathf.Sin(y), 0) };
+    }
+
 
     void UpdateGizmo()
     {
@@ -174,7 +227,8 @@ public partial class EditorScreen
             {
                 var (u, v) = Perp(axes[k]);
                 var pts = new Vector2[49];
-                for (int i = 0; i <= 48; i++) { float t = i * Mathf.Tau / 48; pts[i] = Screen(c + (u * Mathf.Cos(t) + v * Mathf.Sin(t)) * len * 0.85f); }
+                var rc = c + axes[k].Normalized() * len * RingAt;
+                for (int i = 0; i <= 48; i++) { float t = i * Mathf.Tau / 48; pts[i] = Screen(rc + (u * Mathf.Cos(t) + v * Mathf.Sin(t)) * len * RingR); }
                 _handles.Add(new Handle(k, pts, true));
             }
         else
@@ -182,7 +236,7 @@ public partial class EditorScreen
             // an arrow is picked on its outer part only: all three start at the object's middle, where a click grabs the
             // object itself (it took an arrow there, and the object slid along one axis instead of following the aim)
             for (int k = 0; k < 3; k++) _handles.Add(new Handle(k, new[] { Screen(c + axes[k] * len * 0.35f), Screen(c + axes[k] * len) }, false));
-            if (_tool == Tool.Scale) _handles.Add(new Handle(3, new[] { Screen(c) }, false));
+            if (_tool == Tool.Scale) { var ad = AllSidesDir(axes); _handles.Add(new Handle(3, new[] { Screen(c + ad * len * 0.35f), Screen(c + ad * len) }, false)); }
         }
         if (!GizmoDragging) _hotHandle = PickHandle(aim);
 
@@ -195,30 +249,37 @@ public partial class EditorScreen
             bool hot = idx == (GizmoDragging ? _dragHandle : _hotHandle);
             bool locked = _tool == Tool.Scale && _scaleAxis != 0 && _scaleAxis - 1 != k || _tool == Tool.Rotate && _rotateAxis != k;
             int ci = _tool == Tool.Rotate ? 2 - k : k;   // yaw turns around Z (blue), pitch around Y (green), roll around X (red)
-            var col = hot ? HotColor : AxisColors[ci] with { A = locked ? 0.3f : 0.95f };
+            var col = hot ? HotColor : AxisColors[ci] with { A = locked ? 0.55f : 1f };
             var dir = GDir(axes[k]).Normalized();
             if (_tool == Tool.Rotate)
             {
                 var (u, v) = Perp(axes[k]);
+                var rgc = gc + dir * len / 100 * RingAt;
+                OLine(gc, gc + dir * len / 100 * (RingAt - RingR), thick * 0.8f, col, camPos);   // the axis
                 Vector3 prev = default;
                 for (int i = 0; i <= 48; i++)
                 {
                     float t = i * Mathf.Tau / 48;
-                    var p = gc + GDir(u * Mathf.Cos(t) + v * Mathf.Sin(t)).Normalized() * len / 100 * 0.85f;
-                    if (i > 0) Line(prev, p, thick * (hot ? 1.6f : 1f), col, camPos);
+                    var p = rgc + GDir(u * Mathf.Cos(t) + v * Mathf.Sin(t)).Normalized() * len / 100 * RingR;
+                    if (i > 0) OLine(prev, p, thick * (hot ? 1.6f : 1f), col, camPos);
                     prev = p;
                 }
                 continue;
             }
             var tip = gc + dir * len / 100;
-            Line(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
-            if (_tool == Tool.Move) Cone(tip, dir, 9 * wpp, 22 * wpp, col);
-            else Cube(tip, 7 * wpp * (hot ? 1.4f : 1f), col);
+            OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
+            if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Shift: stretch arrows
+            else OCube(tip, 7 * wpp * (hot ? 1.4f : 1f), col, wpp);
         }
         if (_tool == Tool.Scale)
         {
             bool hot = (GizmoDragging ? _dragHandle : _hotHandle) == 3;
-            Cube(gc, 8 * wpp * (hot ? 1.4f : 1f), hot ? HotColor : AxisColors[3] with { A = _scaleAxis == 0 ? 0.95f : 0.4f });
+            // "all sides": a white arm between the three, with an arrow head, used like the others
+            var wcol = hot ? HotColor : AxisColors[3] with { A = _scaleAxis == 0 ? 1f : 0.55f };
+            var wdir = GDir(AllSidesDir(axes)).Normalized();
+            var wtip = gc + wdir * len / 100;
+            OLine(gc, wtip, thick * (hot ? 1.6f : 1f), wcol, camPos);
+            OCone(wtip, wdir, 11 * wpp * (hot ? 1.3f : 1f), 26 * wpp, wcol, wpp);
         }
         _gizmoMesh.SurfaceEnd();
     }
@@ -251,10 +312,33 @@ public partial class EditorScreen
         return p.DistanceTo(a + ab * t);
     }
 
+    /// <summary>A gizmo line with a dark outline under it (readable on bright and selected objects).</summary>
+    void OLine(Vector3 a, Vector3 b, float w, Color col, Vector3 cam)
+    {
+        Line(a, b, w * 1.9f, new Color(0.05f, 0.07f, 0.1f, col.A * 0.75f), cam);
+        Line(a, b, w, col, cam);
+    }
+
     void Line(Vector3 a, Vector3 b, float w, Color col, Vector3 cam)
     {
         var side = (b - a).Cross(cam - a).Normalized() * (w / 2);
         Tri(a - side, a + side, b + side, col); Tri(a - side, b + side, b - side, col);
+    }
+
+    static readonly Color OutlineColor = new(0.05f, 0.07f, 0.1f);
+
+    /// <summary>An arrow head with a dark outline (a slightly bigger dark cone behind it).</summary>
+    void OCone(Vector3 tip, Vector3 dir, float r, float h, Color col, float wpp)
+    {
+        Cone(tip + dir * 2.5f * wpp, dir, r + 2.5f * wpp, h + 5f * wpp, OutlineColor with { A = col.A * 0.75f });
+        Cone(tip, dir, r, h, col);
+    }
+
+    /// <summary>A handle cube with a dark outline.</summary>
+    void OCube(Vector3 c, float h, Color col, float wpp)
+    {
+        Cube(c, h + 2.5f * wpp, OutlineColor with { A = col.A * 0.75f });
+        Cube(c, h, col);
     }
 
     void Cone(Vector3 tip, Vector3 dir, float r, float h, Color col)
@@ -309,8 +393,9 @@ public partial class EditorScreen
             int bestI = 0; float bestD = float.MaxValue;
             for (int i = 0; i < h.Screen.Length; i++) { float d = aim.DistanceTo(h.Screen[i]); if (d < bestD) { bestD = d; bestI = i; } }
             var (u, v) = Perp(axes[h.Axis]);
-            float t = bestI * Mathf.Tau / 48, r = (h.Screen.Length > 0 ? 1 : 0) * 95 * WorldPerPixel(G(c)) * 100 * 0.85f;
-            var p = c + (u * Mathf.Cos(t) + v * Mathf.Sin(t)) * r;
+            float len = 95 * WorldPerPixel(G(c)) * 100;
+            float t = bestI * Mathf.Tau / 48, r = len * RingR;
+            var p = c + axes[h.Axis].Normalized() * len * RingAt + (u * Mathf.Cos(t) + v * Mathf.Sin(t)) * r;
             var test = o.Clone();
             Turn(test, h.Axis, 1);
             var (ax0, ay0, az0) = o.UnrealAxes();
@@ -319,21 +404,43 @@ public partial class EditorScreen
             var p1 = o.Position + ax1 * rel.Dot(ax0) + ay1 * rel.Dot(ay0) + az1 * rel.Dot(az0);
             _dragDir = Screen(p1) - Screen(p);   // pixels for +1 degree
         }
-        else if (h.Axis == 3) _dragDir = new Vector2(1, -1).Normalized();
+        else if (h.Axis == 3) _dragDir = (Screen(c + AllSidesDir(axes) * 100) - Screen(c)).Normalized();   // outward along the white arm grows
         else
         {
             _dragAxis = axes[h.Axis].Normalized();
             _dragDir = (Screen(c + _dragAxis * 100) - Screen(c)) / 100;   // pixels per uu along the axis
         }
+        _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Input.IsKeyPressed(Key.Shift);
         _camera.InputEnabled = false;
         return true;
     }
 
+    /// <summary>Scale with Shift held: the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
+    bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Shift);
+    bool _stretchDrag;
+
+    /// <summary>Turn around a fixed world direction: 0 = straight up (the turn), 1 = world Y, 2 = world X. The Rotate
+    /// gizmo's arms stay put (they did turn with the object), so its rings and the wheel turn around those directions:
+    /// the object's three axes are turned and its angles read back from them.</summary>
     static void Turn(PlacedObject o, int axis, float deg)
     {
-        if (axis == 0) o.Yaw = Wrap(o.Yaw + deg);
-        else if (axis == 1) o.Pitch = Wrap(o.Pitch + deg);
-        else o.Roll = Wrap(o.Roll + deg);
+        if (axis == 0) { o.Yaw = Wrap(o.Yaw + deg); return; }
+        var w = axis == 1 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+        float a = Mathf.DegToRad(deg), c = Mathf.Cos(a), s = Mathf.Sin(a);
+        Vector3 R(Vector3 v) => v * c + w.Cross(v) * s + w * w.Dot(v) * (1 - c);
+        var (ax, ay, az) = o.UnrealAxes();
+        SetAngles(o, R(ax), R(ay), R(az));
+    }
+
+    /// <summary>Yaw / pitch / roll (degrees) from an object's three axes (the inverse of `PlacedObject.UnrealAxes`).</summary>
+    static void SetAngles(PlacedObject o, Vector3 ax, Vector3 ay, Vector3 az)
+    {
+        float pitch = Mathf.Asin(Mathf.Clamp(ax.Z, -1, 1));
+        float cp = Mathf.Cos(pitch);
+        float yaw, roll;
+        if (cp > 1e-4f) { yaw = Mathf.Atan2(ax.Y, ax.X); roll = Mathf.Atan2(-ay.Z, az.Z); }
+        else { roll = 0; yaw = Mathf.Atan2(-ay.X, ay.Y); }   // straight up or down: the turn goes into the yaw
+        o.Pitch = Wrap(Mathf.RadToDeg(pitch)); o.Yaw = Wrap(Mathf.RadToDeg(yaw)); o.Roll = Wrap(Mathf.RadToDeg(roll));
     }
 
     void FeedGizmoDrag(Vector2 relative)
@@ -350,7 +457,15 @@ public partial class EditorScreen
                 case Tool.Move:
                     float m = _snap ? Mathf.Snapped(amount, OnWaterGridShape(o) ? WaterGrid : 50) : amount;
                     o.Position = s.Pos + _dragAxis * m;
-                    AlignToWaterGrid(o, size: false);
+                    if (_snap && !AlignToWaterGrid(o, size: false))
+                    {   // Snap: along a world-aligned arrow the object lands on the 0.5 m grid itself (not 0.5 m steps from
+                        // wherever it started)
+                        var q = o.Position;
+                        if (Mathf.Abs(_dragAxis.X) > 0.99f) q.X = Mathf.Snapped(q.X, 50);
+                        if (Mathf.Abs(_dragAxis.Y) > 0.99f) q.Y = Mathf.Snapped(q.Y, 50);
+                        if (Mathf.Abs(_dragAxis.Z) > 0.99f) q.Z = Mathf.Snapped(q.Z, 50);
+                        o.Position = q;
+                    }
                     break;
                 case Tool.Rotate:
                     o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll;
@@ -361,6 +476,14 @@ public partial class EditorScreen
                     {
                         float f = Mathf.Exp(_dragAcc.Dot(_dragDir) / 250f);
                         o.Size = (s.Size * f).Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
+                    }
+                    else if (_stretchDrag)
+                    {   // stretch: the dragged side follows, the opposite side stays (Snap rounds it on release)
+                        var sz = s.Size;
+                        float v = Mathf.Clamp(sz[h.Axis] + amount, 5, 20000);
+                        sz[h.Axis] = v;
+                        o.Size = sz;
+                        o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
                     }
                     else
                     {
@@ -386,6 +509,19 @@ public partial class EditorScreen
 
     void EndGizmoDrag()
     {
+        if (_stretchDrag && _snap && _gizmoStart != null && _handles.Count > _dragHandle && _dragHandle >= 0)
+        {
+            int axis = _handles[_dragHandle].Axis;
+            foreach (var (o, s) in _gizmoStart)
+            {
+                float step = OnWaterGridShape(o) && axis < 2 ? WaterGrid : 10;
+                float v = Mathf.Max(step, Mathf.Snapped(o.Size[axis], step));
+                var sz = o.Size; sz[axis] = v; o.Size = sz;
+                o.Position = s.Pos + _dragAxis * ((v - s.Size[axis]) / 2);
+                _objects.UpdateTransform(o);
+            }
+        }
+        _stretchDrag = false;
         _dragHandle = -1;
         _gizmoStart = null;
         _camera.InputEnabled = !ToolMenusOpen;
@@ -427,9 +563,29 @@ public partial class EditorScreen
         _waterHowTo.Visible = _tool == Tool.Water;
         _waterHowTo.Depth = _waterDepth;
         _waterHowTo.QueueRedraw();
-        _paintStrip.Visible = _tool == Tool.Paint;
+        _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob;
         if (!_paintStrip.Visible) return;
         foreach (var c in _paintStrip.GetChildren()) c.QueueFree();
+        if (_tool != Tool.Paint)
+        {   // dirt modes, like the paint gun's materials: the wheel switches
+            foreach (var mode in DirtModes)
+            {
+                bool on = mode == _tool;
+                var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                panel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Background with { A = 0.85f }, on ? UiTheme.Accent : UiTheme.Border, 8, on ? 3 : 1, 6, 6));
+                var box = Widgets.VBox(4);
+                panel.AddChild(box);
+                var pic = new DirtModeIcon { Kind = Array.IndexOf(DirtModes, mode), CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+                box.AddChild(pic);
+                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}" : "";
+                var l = Widgets.Lbl(DirtModeName(mode) + extra, on ? null : "Muted");
+                l.HorizontalAlignment = HorizontalAlignment.Center;
+                l.AddThemeFontSizeOverride("font_size", 14);
+                box.AddChild(l);
+                _paintStrip.AddChild(panel);
+            }
+            return;
+        }
         for (int i = 0; i < Prefabs.Materials.Length; i++)
         {
             var m = Prefabs.Materials[i];
@@ -891,5 +1047,32 @@ public partial class EditorScreen
         }
         double bottom = high + Formats.GameUnits.DirtLift * Formats.GameUnits.Voxel + 5;   // 5 cm over the game's dirt
         if (g.Position.Z < bottom) g.Position = g.Position with { Z = (float)bottom };
+    }
+}
+
+/// <summary>A small picture of a dirt mode for the strip: a flat slab, a ball, a row of columns.</summary>
+public partial class DirtModeIcon : Control
+{
+    public int Kind;   // 0 area, 1 ball, 2 columns
+    public override void _Draw()
+    {
+        var s = Size; var soil = new Color(0.55f, 0.4f, 0.28f); var dark = soil.Darkened(0.3f);
+        switch (Kind)
+        {
+            case 1:
+                DrawCircle(new Vector2(s.X / 2, s.Y * 0.55f), s.Y * 0.38f, soil);
+                break;
+            case 3:   // blob: a ball sitting on the ground line
+                DrawRect(new Rect2(s.X * 0.08f, s.Y * 0.8f, s.X * 0.84f, s.Y * 0.08f), dark);
+                DrawCircle(new Vector2(s.X / 2, s.Y * 0.5f), s.Y * 0.3f, soil);
+                break;
+            case 2:
+                for (int i = 0; i < 4; i++) DrawRect(new Rect2(s.X * (0.14f + i * 0.19f), s.Y * (0.2f + (i % 2) * 0.12f), s.X * 0.14f, s.Y * (0.7f - (i % 2) * 0.12f)), i % 2 == 0 ? soil : dark);
+                break;
+            default:
+                DrawRect(new Rect2(s.X * 0.08f, s.Y * 0.5f, s.X * 0.84f, s.Y * 0.35f), soil);
+                DrawRect(new Rect2(s.X * 0.08f, s.Y * 0.5f, s.X * 0.84f, s.Y * 0.08f), soil.Lightened(0.2f));
+                break;
+        }
     }
 }
