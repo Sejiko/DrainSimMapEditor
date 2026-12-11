@@ -1654,3 +1654,12 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   Compared with the game's own save (`tools_tags_ingame`): same tags, same outlet (also parked 100000 uu below, like the
   game's); only the root's collision differs (game: NoCollision / WorldStatic / no step-up; ours: QueryAndPhysics /
   GameTraceChannel1). Resolved (product owner): the current game has no cable for it; press E and it turns on.
+- **Town square lamp hangs on walls (product owner's screenshot):** `BP_StreetLight_Townsquare` is a wall-mounted arm; its
+  mount (the arm's foot and the brace rod's anchor) is the local +Y side (Y -9), the arm points along -Y.
+  New `Prefab.MountBackPlusY` (WallMount variant): yaw = wall normal + 90, the +Y face against the wall (a 1 cm inset was
+  tried and dropped: not needed), the box centred on the
+  aimed point in height (pivot 7.15 m under it). Move tool slides it along walls the same way. `open_models` row 3 slot 6:
+  a 9 m wall with the lamp's mount 7 m up, arm towards the player start; exported to SaveScenes and the test slot.
+  Import note in the picker: cut the chosen model's pole away at the mount line.
+- Town square lamp editor model: only the wall arm inside its measured box (mount plate, arm, flat head with lens, brace
+  rod); no pole and no guide line to the ground.

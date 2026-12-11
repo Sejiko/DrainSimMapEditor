@@ -134,10 +134,16 @@ public class PlacedObject
     public void MountAt(Vector3 point, Vector3 normal)
     {
         normal = new Vector3(normal.X, normal.Y, 0).Normalized();
-        Yaw = Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X)) - 90;
+        bool flip = Prefab?.MountBackPlusY == true;
+        Yaw = Mathf.RadToDeg(Mathf.Atan2(normal.Y, normal.X)) + (flip ? 90 : -90);
         Pitch = 0; Roll = 0;
-        var (ax, ay, _) = UnrealAxes();
+        var (ax, ay, az) = UnrealAxes();
         var off = ScaledOffset;
+        if (flip)
+        {   // the +Y face on the wall, the box centred on the aimed point in height and across
+            Position = point - ax * off.X - ay * (off.Y + Size.Y / 2) - az * off.Z;
+            return;
+        }
         Position = point - ax * off.X + ay * (Size.Y / 2 - off.Y);
     }
 

@@ -168,6 +168,14 @@ public partial class EditorScreen
                 var p = Prefabs.Get(ids[k]);
                 var off = PlacedObject.Create(p, Vector3.Zero).ScaledOffset;
                 y = -y0 + k * slotW;   // Unreal +Y is to the right of a player looking along +X
+                if (p.WallMount && p.MountBackPlusY)
+                {   // the town square lamp hangs on a 9 m wall (its mount 7 m up), the arm out towards the player
+                    double wx = x + depth;
+                    Piece("wall", wx, y - 150, wx, y + 150, 900, 30);
+                    var lamp = PutAt(ids[k], wx - 15, y, 0);
+                    lamp.MountAt(new Vector3((float)(wx - 15), (float)y, (float)GroundAt(wx, y) + 700), new Vector3(-1, 0, 0));
+                }
+                else
                 PutAt(ids[k], x + depth / 2 - off.X, y - off.Y, ids[k] == "fridge" ? 0 : 180);   // facing the player (the fridge's doors are on its -X side)
                 for (int n = 0; n <= k; n++)
                 {

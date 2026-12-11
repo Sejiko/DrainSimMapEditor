@@ -326,6 +326,22 @@ public partial class ObjectLayer
                 Part(Cyl(headR * 0.85f, 0.01f), new Vector3(0, headY - 0.1f - 0.005f, headZ), Mat(new Color(0.95f, 0.45f, 0.2f)));   // lens
                 return true;
             }
+            case "townsquare_light": // the wall arm only, inside its box (no pole or guide): mount plate on the +z side (Unreal +Y,
+            {                        // the wall), the arm rising out along -z to the flat cobra head, a brace rod above it
+                float back = W / 2, front = -W / 2;
+                Part(Box(0.12f, H * 0.7f, 0.03f), new Vector3(0, c0.Y, back - 0.015f), dark);                     // mount plate
+                var armStart = new Vector3(0, bottom + H * 0.15f, back - 0.03f);
+                var armEnd = new Vector3(0, top - H * 0.25f, front + W * 0.32f);
+                var d = armEnd - armStart;
+                Part(Box(0.06f, 0.06f, d.Length()), (armStart + armEnd) / 2, mat, new Vector3(Mathf.RadToDeg(Mathf.Atan2(d.Y, -d.Z)), 0, 0));   // arm
+                Part(Box(L * 0.9f, H * 0.22f, W * 0.3f), new Vector3(0, top - H * 0.2f, front + W * 0.16f), mat);    // head
+                Part(Box(L * 0.6f, 0.01f, W * 0.24f), new Vector3(0, top - H * 0.31f - 0.006f, front + W * 0.16f), glass);   // lens
+                var rodStart = new Vector3(0, top - H * 0.05f, back - 0.03f);
+                var rodEnd = new Vector3(0, top - H * 0.2f, (back + front) / 2);
+                var r = rodEnd - rodStart;
+                Part(Box(0.015f, 0.015f, r.Length()), (rodStart + rodEnd) / 2, steel, new Vector3(Mathf.RadToDeg(Mathf.Atan2(r.Y, -r.Z)), 0, 0));   // brace rod
+                return true;
+            }
             case "fridge":      // a tall box, freezer seam, handles; the game's doors are on its -X side, hinged at -Y
             {
                 float f = -L / 2;

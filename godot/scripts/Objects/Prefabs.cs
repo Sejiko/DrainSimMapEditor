@@ -30,6 +30,9 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public bool StandsOn { get; init; }
     /// <summary>Hangs on walls with its back against them (front = local +Y out of the wall, upright); on the ground it stands as usual.</summary>
     public bool WallMount { get; init; }
+    /// <summary>With WallMount: the back is the local +Y side instead (the front, local -Y, points out of the wall) and the
+    /// mount is centred on the aimed point in height.</summary>
+    public bool MountBackPlusY { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     /// <summary>Hidden from the prefab menu (kept so older levels still load and export it).</summary>
@@ -173,7 +176,7 @@ public static class Prefabs
         G("bush", "Bush", "Decoration", PrefabShape.Sphere, 150, 150, 100, Green),
         G("storage_pipe", "Storage pipe", "More props", PrefabShape.Pipe, 100, 100, 300, Steel),
         G("copper_pipe", "Copper pipe", "More props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
-        G("townsquare_light", "Town square lamp", "More lights", PrefabShape.Lamp, 35, 285, 125, Dark, "lamp arm only, hangs 6.5 m up"),
+        G("townsquare_light", "Town square lamp", "More lights", PrefabShape.Lamp, 35, 285, 125, Dark, "a street lamp arm; hangs on walls (its mount against the wall)") with { WallMount = true, MountBackPlusY = true },
         G("street_light", "City street light", "More lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
         G("fir_medium", "Fir, medium", "More props", PrefabShape.Fir, 350, 350, 900, new Color(0.20f, 0.35f, 0.22f)),
         G("fern", "Fern", "More props", PrefabShape.Sphere, 80, 80, 50, new Color(0.35f, 0.55f, 0.25f)),
