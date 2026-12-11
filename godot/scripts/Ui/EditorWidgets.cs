@@ -13,13 +13,13 @@ public partial class PrefabIcon : Control
     public Prefab Prefab;
     public PrefabIcon(Prefab p, float size = 44) { Prefab = p; CustomMinimumSize = new Vector2(size, size); MouseFilter = MouseFilterEnum.Ignore; }
 
-    public override void _Draw() => Draw(this, new Rect2(Vector2.Zero, Size), Prefab);
+    public override void _Draw() => DrawPrefab(this, new Rect2(Vector2.Zero, Size), Prefab);
 
-    /// <summary>Draw a prefab picture into a rectangle of any control.</summary>
     /// <summary>Material for new building pieces (prefab menu / paint tool): building-piece icons show its colour.</summary>
     public static string PlaceMaterial;
 
-    public static void Draw(CanvasItem ci, Rect2 r, Prefab p)
+    /// <summary>Draw a prefab picture into a rectangle of any control.</summary>
+    public static void DrawPrefab(CanvasItem ci, Rect2 r, Prefab p)
     {
         var bg = UiTheme.Box(new Color("#16364A"), UiTheme.Border, 7);
         ci.DrawStyleBox(bg, r);
@@ -293,7 +293,7 @@ public partial class ToolIcon : Control
     public override void _Draw()
     {
         var r = new Rect2(Vector2.Zero, Size);
-        if (_prefab != null) { PrefabIcon.Draw(this, r, _prefab); return; }
+        if (_prefab != null) { PrefabIcon.DrawPrefab(this, r, _prefab); return; }
         DrawStyleBox(UiTheme.Box(UiTheme.Accent, UiTheme.Accent, 8), r);
         if (_tool != null) ToolWheel.ToolGlyph(this, _tool, r.GetCenter(), Size.X * 0.3f, UiTheme.Background);
     }
@@ -361,7 +361,7 @@ public partial class HotbarSlot : Control
     {
         var r = new Rect2(Vector2.Zero, Size);
         DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.85f }, Active ? UiTheme.Accent : UiTheme.Border, 9, Active ? 3 : 1), r);
-        PrefabIcon.Draw(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab);
+        PrefabIcon.DrawPrefab(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab);
         var font = ThemeDB.FallbackFont;
         DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 14, Active ? UiTheme.Hover : UiTheme.Muted);
         string name = Prefab == null ? "" : Prefab.Name.Split(' ', ',')[0];
@@ -370,7 +370,7 @@ public partial class HotbarSlot : Control
     }
 }
 
-/// <summary>Tab menu (feedback round 1: bigger, a grid of tiles): groups on the left, the group's prefabs as tiles on the
+/// <summary>Tab menu (bigger, a grid of tiles): groups on the left, the group's prefabs as tiles on the
 /// right, search and material on top, the hovered prefab's description at the bottom. Click picks; pointing at a tile and
 /// pressing 1-9 puts it on the hotbar.</summary>
 public partial class PrefabMenu : Control
@@ -580,7 +580,7 @@ public partial class KeymapPanel : PanelContainer
     }
 }
 
-/// <summary>Water tool help above the hotbar (feedback round 2: text was not enough): three small pictures, click in a
+/// <summary>Water tool help above the hotbar (text was not enough): three small pictures, click in a
 /// room (fills to the walls), sweep (a rectangle), right click (removes), with the current depth.</summary>
 public partial class WaterHowTo : Control
 {

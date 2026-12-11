@@ -130,7 +130,7 @@ public class PlacedObject
     public float BottomLiftUu() => Size.Z / 2 - ScaledOffset.Z;
 
     /// <summary>Hang on a wall: upright, the front (local +Y) facing out of the wall, the back of the box touching it, centred
-    /// sideways on the aimed point (in-game check: the switch box's door is on its +Y side).</summary>
+    /// sideways on the aimed point (the switch box's door is on its +Y side).</summary>
     public void MountAt(Vector3 point, Vector3 normal)
     {
         normal = new Vector3(normal.X, normal.Y, 0).Normalized();

@@ -198,7 +198,7 @@ public partial class EditorScreen
             if (k == 1) Piece("dirt_blocker", mx - 175, my, mx + 175, my, 210, 350);
             if (k == 2) Plate(mx, my, g + 60, new Vector3(0, 0, 1), 180, 180);
             if (k == 3)
-            {   // round 8: the plates overlap at the corners and edges (round 7 left gaps for diagonal digs): each plate reaches
+            {   // the plates overlap at the corners and edges (round 7 left gaps for diagonal digs): each plate reaches
                 // 45 cm past the dirt edge, the side plates up into the top plate
                 Plate(mx, my, g + 60, new Vector3(0, 0, 1), 240, 240);
                 Plate(mx + 75, my, g + 40, new Vector3(1, 0, 0), 240, 110);
@@ -271,7 +271,7 @@ public partial class EditorScreen
 
     // ---------------------------------------------------------------- practice map (map creation test)
     /// <summary>
-    /// `--build-practice`: "Flooded workshop", the map the product owner rebuilds by hand in docs/map-creation-test.md.
+    /// `--build-practice`: "Flooded workshop", the map rebuilt by hand in docs/map-creation-test.md.
     /// Every placement here is one the guide walks through with the editor's own tools, so keep the two in step.
     /// A 10 x 12 m workshop (60 cm cement walls, 3 m, a 2 m doorway on the west with a lintel and a water blocker), 50 cm of
     /// standing water inside, a 3 x 3 x 1 m platform with a ramp and the generator on it, a leak on the east wall, a water
@@ -305,7 +305,7 @@ public partial class EditorScreen
         ramp.Material = "metal";
         var gen = PutAt("generator", 800, 400, 180);
         gen.Position = gen.Position with { Z = gen.Position.Z + 100 };
-        var pallets = PutAt("pallets", 200, -400, 90);
+        PutAt("pallets", 200, -400, 90);
 
         // the leak on the inside of the east wall, 1.5 m up; a water source over the room (starts after 30 s, runs 40 s)
         var leak = PlacedObject.Create(Prefabs.Get("broken_pipe"), Vector3.Zero);

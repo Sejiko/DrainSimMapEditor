@@ -84,18 +84,17 @@ public static class Prefabs
         Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
         Water = new(0.30f, 0.60f, 0.95f), Light = new(1.0f, 0.92f, 0.60f);
 
-    // Zones (helpers): invisible boxes centred on the actor. UnitSize = the game's box at scale 1 (read from the blueprints,
-    // 2026-12-10): blocker and hint boxes are Unreal's default box (extent 32 = 64 uu), the water blocker the 100 uu engine cube.
+    // Zones (helpers): invisible boxes centred on the actor. UnitSize = the game's box at scale 1 (read from the blueprints): blocker and hint boxes are Unreal's default box (extent 32 = 64 uu), the water blocker the 100 uu engine cube.
     static Prefab Z(string id, string name, string group, float l, float w, float h, float unit, Color c, string hint) =>
         new Prefab(id, name, group, PrefabKind.Game, PrefabShape.Zone, new Vector3(l, w, h), Hint: hint, Template: id, Color: c)
             { UnitSize = new Vector3(unit, unit, unit) };
 
     /// <summary>The catalogue. Menu order = this order. `Legacy` prefabs are hidden from the menu (older levels still load and
-    /// export them); the menu keeps what suits casual map making (product owner, 2026-12-10).</summary>
+    /// export them); the menu keeps what suits casual map making.</summary>
     public static readonly Prefab[] All = ApplyMeasured(new Prefab[]
     {
         // ---- Build: the level editor's basic shapes
-        // 60 cm: in game 30 cm walls let deep water through (feedback round 9, played: a 2.5 m deep house drained empty)
+        // 60 cm: in game 30 cm walls let deep water through (a 2.5 m deep house drained empty)
         new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), Hint: "4 m long, 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
         new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 399.36f, 20), Hint: "4 x 4 m slab"),
         new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
@@ -197,13 +196,6 @@ public static class Prefabs
         Z("climb_rungs", "Climb rungs", "Helpers", 65, 170, 490, 64, new Color(0.55f, 0.85f, 0.95f),
             "Makes a wall climbable: stick it onto the wall. In game it becomes dirt balls like the Ladder's (30 cm radius, sticking out as far as the helper is deep, 65 cm by default): the first at 1.3 m, then every 1.8 m, alternating left and right 1.1 m apart, the last one level with its top. Walk into the next ball and press Space. Make it as high as the wall; 1.7 m wide gives the 1.1 m spacing. A dirt blocker core in each ball keeps a foothold when the shovel digs it.")
             with { Template = "dirt_blocker", Sticks = true },
-        // dig test variants of the dirt blocker (hidden; blocker_test map, 2026-12-10)
-        Z("dirt_blocker_blockall", "Dirt blocker (BlockAll)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile BlockAll") with { Legacy = true },
-        Z("dirt_blocker_ui", "Dirt blocker (UI)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile UI") with { Legacy = true },
-        Z("dirt_blocker_ragdoll", "Dirt blocker (Ragdoll)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: collision profile Ragdoll") with { Legacy = true },
-        Z("dirt_blocker_notag", "Dirt blocker (BlockAll, no tag)", "Helpers", 300, 300, 200, 64, new Color(0.75f, 0.5f, 0.25f), "test: BlockAll without NoPlace") with { Legacy = true },
-        new("noplace_plate", "NoPlace plate", "Helpers", PrefabKind.Mesh, PrefabShape.Box, new Vector3(150, 150, 5), "metal", Hint: "test: a visible plate tagged NoPlace")
-            { ExtraTags = new[] { "NoPlace" }, Legacy = true },
         Z("hose_blocker", "Hose blocker", "Helpers", 300, 300, 200, 64, new Color(0.85f, 0.85f, 0.3f),
             "Pump hoses and power cables cannot be laid through this area; they route around it (tested in game). The player and water pass. Use it to force a longer route or keep hoses and cables off a road."),
         Z("nav_link", "Hose crossing", "Helpers", 50, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f),
@@ -237,7 +229,7 @@ public static class Prefabs
                 return p with { Size = (hi - lo).Max(new Vector3(1, 1, 1)), Offset = (lo + hi) / 2, Measured = true };
             }
             if (p.Id == "climb_rungs") return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // balls right against the wall
-            if (p.Sticks && p.Shape == PrefabShape.Zone) return p with { Offset = new Vector3(p.Size.X / 2 + 10, 0, 0) };   // no-dig plate: stands 10 uu off the surface (round 9: touching it let the shovel through)
+            if (p.Sticks && p.Shape == PrefabShape.Zone) return p with { Offset = new Vector3(p.Size.X / 2 + 10, 0, 0) };   // no-dig plate: stands 10 uu off the surface (touching it let the shovel through)
             if (p.Sticks) return p with { Offset = new Vector3(p.Size.X / 2, 0, 0) };   // plate lies on the surface, facing out along X
             return p.BasePivot ? p with { Offset = new Vector3(0, 0, p.Size.Z / 2) } : p;
         }).ToArray();
@@ -250,7 +242,7 @@ public static class Prefabs
         ["Edge"] = 10, ["Volume"] = 2, ["Mode"] = 0,
     };
 
-    /// <summary>Flood inflow: the water source in Mode 1 (Set) holds its round area at Intensity (tested in game 2026-12-10:
+    /// <summary>Flood inflow: the water source in Mode 1 (Set) holds its round area at Intensity (tested in game:
     /// 1 kept it dry, 150 flooded the surroundings).</summary>
     static System.Collections.Generic.Dictionary<string, double> InflowSettings(double level) => new()
     {
@@ -278,7 +270,7 @@ public static class Prefabs
     };
 
     /// <summary>Climb rungs: height between the ledges (the player climbs up to about 1.5 m) and a ledge's thickness (uu).</summary>
-    /// <summary>Ladder (round 10, climbed by the product owner): dirt balls r 30 cm sticking out 65 cm, 110 cm apart
+    /// <summary>Ladder: dirt balls r 30 cm sticking out 65 cm, 110 cm apart
     /// left/right, first top at 1.3 m, then every 1.8 m.</summary>
     public const float ClimbBallR = 30, ClimbOut = 65, ClimbHalf = 55, ClimbFirst = 130, ClimbStep = 180, ClimbCore = 70;
     /// <summary>Climb rungs helper: the same balls as the ladder (diameter, first top, step).</summary>

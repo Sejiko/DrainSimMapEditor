@@ -5,7 +5,7 @@ namespace DrainSimMapEditor.Objects;
 
 /// <summary>
 /// Lookalike models for game objects that would otherwise be plain boxes: a few primitives each, inside the measured box,
-/// enough to tell them apart (product owner: "a tiny bit closer to its counterpart"). Godot local axes inside the model:
+/// enough to tell them apart ("a tiny bit closer to its counterpart"). Godot local axes inside the model:
 /// x = length (Unreal X), y = up, z = width (Unreal Y); c0 = box centre (x = z = 0), bottom = lowest point.
 /// </summary>
 public partial class ObjectLayer
@@ -178,7 +178,7 @@ public partial class ObjectLayer
                     Part(Cyl(r * 0.8f, 0.01f), new Vector3(s * (L / 2 + 0.004f), bottom + r, 0), black, new Vector3(0, 0, 90));
                 return true;
             }
-            // ---------------- survey assets (2026-12-10)
+            // ---------------- survey assets
             case "shovel":      // upright: a handle with a grip, the blade at the bottom
                 Part(Cyl(0.018f, H * 0.75f), new Vector3(0, top - H * 0.375f, 0));
                 Part(Box(L * 0.9f, 0.025f, 0.025f), new Vector3(0, top - 0.01f, 0), dark);

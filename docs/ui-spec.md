@@ -65,7 +65,7 @@ Shortcuts follow the key labels (Ctrl+Z is the key printed "Z" on any layout); m
 All keys can be rebound. The old "hold right mouse to look" mode stays as an option.
 
 - **Toolbelt wheel:** select / multi-select, move (follows the crosshair on surfaces, wheel pushes/pulls,
-  X/Y/Z lock), rotate (wheel in 15° steps, Alt free), scale (wheel uniform, X/Y/Z per axis), duplicate, delete,
+  X/Y/Z lock), rotate (wheel in 5° steps with Snap, 1° without, Alt free), scale (wheel uniform, X/Y/Z per axis), duplicate, delete,
   snap (grid, angle, surface), align to ground, dirt (sphere/box brush add/remove, area, dirt wall),
   water (sources, fill a basin to a level), goal area (measure volume with a target level), measure tape.
 - **Prefab menu (Tab):** groups in a sidebar on the left, the group's prefabs on the right, search over all; point + 1-9 puts one

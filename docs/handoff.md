@@ -1100,3 +1100,144 @@ phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, ho
   puts a 70 cm dirt blocker cube (BlockAll) in the core of every ball (45 and 60 cm still climbed but left too much dirt to dig; at 70 the faces are 10 cm under the ball surface as the game builds it, r 30 + 15 dirt lift, the corners poke out); the bottom ball (reachable from the ground, its side was still diggable) gets a second core turned 45° (`SceneExporter.LadderCores`, `Prefabs.ClimbCore`):
   inside the dirt, so the surface stays climbable; a dug ball keeps its core as a foothold. (A box around all balls was
   the first idea; dropped because the round-6 blocker box was "solid, not climbable".) Not yet tested in game. Test slot: `wt/ladder`.
+
+### Build area legend and red border (2026-12-10)
+- A base world's landscape spans about 504 x 504 m (+-25200 uu), but dirt, digging and standing water only work in the
+  153.6 m square in the middle (voxel world 512 x 30 uu; water images 1024 x 15.36 uu). Same for every workshop map.
+- Create screen: a legend under "Base world" (red swatch + text). The base worlds' relief maps mark that square in red
+  (regenerated with `../DrainSimMapEditor-dev/python/make_preview_cards.py`, outline now red).
+- Editor: the map border (`DirtAreas.BoundsFrame`) is red (`UiTheme.Error`); the dirt/water messages say "red border".
+- Not fixed: at 1920 x 1080 with 125 % UI scale the Create screen's right column is wider than the window (cards and
+  weather row cut off on the right; also before this change).
+
+### Stacking, zoop, rotation steps (2026-12-11)
+- **Walls stack:** aimed at the top of an upright building piece, the held piece stands on it (`StackOnPiece`); same
+  footprint (also turned 90°): exactly on top with the same turn. Before, the 0.5 m grid snap read the height off the thin
+  top and the wall landed on the ground. Edge snapping still wins near the edges. `UpdateGhost` now aims with `AimPoint()`.
+- **Zoop:** ends as soon as the left button is up (`UpdateGhost`), not only on the release event: a release over a panel
+  left the editor in zoop mode, so nothing snapped. Not confirmed that this was the product owner's case; the self-test
+  "zoop then snap" passes (tests hold the button through `_testLeftHeld`).
+- **Rotation steps:** 5° with Snap (was 15°), 1° without (`AngleStep`), for the wheel and the rotate gizmo.
+
+### Drains high on a wall (2026-12-11, unfinished; product owner fixes the water himself)
+- Report: drains (`water_sink`) placed high on the bigDam wall empty the reservoir to the bottom. Cause: the game's water is a
+  height field; a source in Mode 0 (Add) with negative intensity removes the whole water column at its spot, whatever its Z.
+- Game tests (superflat, metal basins): Mode 1 (Set) Intensity 150 flooded the map to ~15 m over a floor at z -3100, so Set's
+  level is an **absolute capture height** (world z + 1741), not a depth. Set / Adjust with a negative level (drain height on that
+  low floor) emptied their basins, also half-full ones. Untested: Set/Adjust with a positive level at drain height (basins
+  lifted 18 m; test map generator `drain_map.py` in that session's scratchpad). Possible fix: export a drain as Mode 1 with
+  Intensity = Capture(drain z); risk: it may add water when the lake is lower than the drain.
+- Flood inflow's "Level" is therefore also an absolute height, not cm of depth (hint text is wrong).
+
+### Standing water on hills: box sweep (2026-12-11)
+- Report: a swept water rectangle did not work on hill terrain (base world 4): the water level was the lowest ground in the
+  rectangle + depth, so on a slope only the low corner got water.
+- Now (`EditorScreen.Tools.cs` `WaterReach` / `SweptWater`, `WaterLayer.MakeBody(.., top)` / `LowestGround`): while holding
+  left, the box's far corner follows the cursor at most **5 m in front of the camera** (the aimed surface when it is closer,
+  else the point in the air). The water rises to the box's higher corner (start point or cursor point), at least the wheel
+  depth over the lowest ground. A click (aimed column unchanged) still fills a room. The marker shows a cube at the corner.
+- Self-test round 2 "water sweep: corner 5 m ahead in the air, water up to it" passes; round 1 passes. Not tried by the
+  product owner on the hill map yet.
+- Follow-up (same day, screenshot: a swept box over the bigDam valley filled both sides of the dam and could not be fitted to
+  the dam at an angle): the box is now a **fill clipped to the box**. On release, `ComputeFill(start, .., clip: box)` spreads
+  from the pressed column at the box's level, stays inside the box (its edge limits, it is no leak) and stops at walls and
+  higher ground. A 60 x 60 m box took 2.6 s (5 rays per column); `BlockerTiles()` (4 m tiles near water-blocking pieces)
+  skips the rays elsewhere: 58 ms. Self-tests: wall across the box stops the water; 60 m box under 2 s. Placed water still
+  cannot be resized afterwards (right click removes it, then sweep again).
+
+### Standing water limit (2026-12-11, played by the product owner)
+- Test maps (superflat, metal basins with 0.61 m walls, wall top 1 m over the water; generators `both_map*.py`,
+  `one_map_wider.py` in that session's scratchpad): single walled basins of 4 to 100 m depth mostly started calm, but
+  spikes moved between basins from load to load (once the 48 m one, later the 16 / 32 m ones) and the basins lost water fast
+  (thin walls for that depth, likely). Then one basin: 200 m deep at 6.1 / 30.7 / 61.4 m width, lowered step by step.
+- **Limit found:** one basin 52.2 x 52.2 m (340 water-grid steps), 50 m deep = about **136,000 m³** started without spikes.
+- Editor: `WaterLayer.VolumeLimitM3` (136,000) and `VolumeM3()` (each 30 cm column once, highest body over its ground);
+  `WaterVolumeWarning()` is added to the status after a fill / box fill and to Finish level as a Warning. Self-test round 2
+  "water volume" passes.
+- Not tested: whether the limit is per connected water body or for the whole level (the warning counts the whole level),
+  the columns test (many touching bodies), and the split (cross-walled) basins (looked dry in the coarse run).
+
+### bigDam map check (2026-12-11)
+- The product owner's lake behind the dam was made with the box sweep: two sides were straight cut edges standing in open
+  terrain (nothing held them), so that water fell out at the start. Fixed on a copy, project `bigdam_breach_fixed`
+  ("(water refilled)"): one fill from inside the lake at the same level (-1372 uu), held by the hills and the dam only.
+  Export: 1903 m², 18.3 m deep, ~34,800 m³ (under the 136,000 m³ limit); in the test slot. Not played yet.
+- New dev flag `--refill-water "X,Y[,LEVEL]"` (`EditorScreen.DevWater.cs`): replaces the standing water with that fill,
+  prints cells / volume / cells at the build-area edge, saves, quits.
+- Left as is (design): the dam and 3 walls are turned (-25° / 65°), off the water grid, so some splash at the dam at the start
+  stays possible; 6 water drains stand outside the build area (x about -8800) where no water can reach; 54 water columns of
+  the fill touch the build-area edge at the west end of the wall.
+- Played the refill: huge water spikes. The fill reached the build-area edge at x -7600, y -990..630 (a saddle west of the
+  wall end). `bigdam_breach_fixed` now has a closing wall there (concrete, x -7557..-7496, y -1306..937, z -2600..-1200,
+  on the water grid) and the refill at -1372 has 0 cells at the edge (1883 m², ~34,400 m³ exported). Without the wall,
+  -1500 is the highest level that stays off the edge (900 m²). Suspected, not confirmed: water at the build-area / water-sim
+  edge makes the spikes.
+- **Exporter bug found (slopes):** `SceneExporter.WriteImages` started every pixel's ground at the flat base floor and only
+  raised dirt areas, so the base world's landscape (hills) was missing from the start images. On hills Velocity.B (water
+  depth) was measured from the flat floor (bigDam: 18.3 m max, ~34,400 m³ instead of 11.5 m, ~6,300 m³); the game builds the
+  start water from its own ground + B, which threw the huge spikes. Fixed: ground per pixel = landscape height
+  (`Dirt.Landscape.HeightAtUnreal`, superflat: the landscape itself, else max(landscape, default dirt)); landscape pixels get no
+  dirt lift. Superflat basin unchanged (50.0 m, 136,367 m³); rounds 1 and 2 pass. bigDam re-exported, not played yet.
+- Hard-walled variant (on request, not yet in a project): dev flag `--wall-water "MINDEPTH_CM"` keeps the standing water at
+  least that deep on a 61.44 uu grid and rings it with concrete wall columns (none where a piece already holds the water, so
+  the dam breach still works). bigDam at 2 m: 692 m², 106 wall pieces (scratchpad copy `dam3`).
+- Played with the slope fix: lake much calmer, but curtains of water fell from the top of the long -30° wall and spikes rose
+  at its west end. Cause (as round 10): the game draws turned walls on its own pixels, so water next to one partly lands on
+  its top. Export now leaves a **2-pixel (30 cm) dry strip along water-holding pieces that are not turned in 90° steps**
+  (`turned` mask from `RasterTop(.., mark)`, also where the piece hangs over lower ground); grid pieces keep no strip.
+  bigDam re-exported: 1799 m², 11.4 m, ~5,960 m³. Not played yet.
+- Played with the strip: spikes still rose along the turned wall face. On request the turned wall line was rebuilt straight:
+  project `bigdam_breach_straight` ("(straight walls)"), the 6 turned pieces (2 blocks -30°, dam -25°, 3 walls 65°) replaced
+  by 52 axis-aligned steps on the water grid, ~4 m each, overlapping (scratchpad `stairs.py`); the dam became 9 dam_wall steps
+  (all tagged BreachActor). Lake refilled at -1372: 1720 m², 11.5 m, ~5,620 m³; no piece turned off 90° steps. Not played yet.
+- Played straight walls: still water on top of the wall steps, pouring down and stirring up the lake. Cause: `RasterTop`
+  skips a piece where its bottom hangs >30 cm over the ground (water may pass below), and the bodies' 30 cm columns put water
+  in those pixels; the game has one water height per pixel and sees the piece's top there. Fix: `pieceTop` (highest piece
+  top per pixel, also where it hangs); no start water where a piece reaches over the surface. bigDam straight: 360 pixels
+  (8.5 m², ~65 m³) removed; 1712 m², ~5,560 m³. Grid/scaling ruled out (positions round-trip exactly, steps on the grid).
+- Played again: still water on the wall tops, the stir started on one side. On request: **dry margin of 3 pixels (46 cm)
+  next to every piece that reaches over the water surface** (`WallMargin`, `NearPiece` in `SceneExporter`), for all maps and
+  all pieces, grid-aligned too (this replaces the round 10 "no dry rim for grid pieces" choice). bigDam straight: 1615 m²,
+  ~5,140 m³, 11.2 m. Rounds 1 and 2 pass. Not played yet.
+- Recorded in game (straight walls, margin): spikes all over the map within the first second, not only at the lake. Cause:
+  since the landscape fix, dry pixels wrote our hill height as the start Height; where our hills are a little above the game's
+  terrain the game made a film of water on every slope. Fix: dry landscape pixels (and the dry side of the wall rule) start
+  `LandDrop` = 100 uu below our ground; dirt and flat ground unchanged. Re-exported bigDam straight; rounds 1 and 2 pass.
+  Not played yet.
+- Played (new export): same pattern every time: after load water lies on top of the dam wall, pours down, stirs the lake,
+  then spikes. Our start images put no water within 3 pixels of any wall (checked pixel by pixel), wall edges sit on pixel
+  borders and every size is whole pixels, so neither our images nor the user's scaling put it there; source still unknown.
+  On request: project `bigdam_breach_long` (dam line as 22 straight walls of ~12 m, `stairs2.py ... 1200`; lake 1392 m²,
+  10 m, ~4,270 m³) is in the test slot; fallback project `bigdam_breach_pool` (`--wall-water "200,300"`: flat concrete floor
+  3 m under the surface, ring walls; 366 m²) not exported yet. Neither played.
+- Isolation tests on flat ground (`tall_map.py`, `deep_map.py`): 3 m water by 20 m walls: tall walls stay dry on top, only
+  walls 50 cm over the water spill. 10 m water: 1 m freeboard spills (outside wet), a 4 m thick far wall sloshes more than a
+  thin one (no overspill), thin 20 m wall calm. So wall height / depth do not put water on wall tops.
+- Pool without the water source: no explosion (the source's flow down the hill pushed it over); still water running down the
+  dam face from its top. The dam and long walls float over the valley on 2179 m² (bottom above the landscape): the export
+  wrote them as "hanging" (lintel rule: landscape ground, water may pass below) while the game sees solid wall. Fix: a piece
+  only hangs when its bottom is above the highest standing water (`solidBelow` in `RasterTop`); the export prints the
+  hanging-pixel count. Pool (no source) exported with it; rounds 1 and 2 pass. Not played yet.
+- Stray: a diagnostic `--export-scene hangcheck` wrote 7 `hangcheck*` files into the game's SaveScenes (to remove on OK).
+- **Wall gap bisected (played, long-wall lake ~10 m deep, no water source):** 5 m and 2 m gaps calm, pillars dry; 1 m
+  exploded after a while, also with the pillars sunk into the ground (hanging was not the trigger). The export's dry margin
+  is now **a fifth of the deepest water of that surface level** (`MarginFor`, `deepest` per level), min 3 px (46 cm), max
+  3 m; env `DSME_WALL_MARGIN_M` sets a fixed gap for tests. bigDam long walls -> 2 m gap (1110 m², ~3,080 m³, same as the
+  played 2 m test). Rounds 1 and 2 pass.
+- Still open on bigDam: the water source on the hill makes thin flows down the slopes (spikes); the solid-hanging and
+  wall-gap fixes are in the exporter for all maps.
+- Gap rule changed on request (one number per lake would give a shallow pool corner of a big lake the deep lake's gap):
+  the gap is a fifth of the **deepest water within ~3 m** (`NearDeepPx` = 20 px, `MaxFilter`), min 46 cm, max 5 m (the
+  widest gap played). Long-wall lake: 1265 m² (between the played 2 m = 1110 and 1 m = 1286 m²): the shallower wall
+  stretches now get smaller gaps; not played yet.
+- 2x water on request: project `bigdam_breach_2x` (long walls, no water source, level -372 = twice the depth, closing wall
+  raised to -272 and lengthened to y -3702..906). Export: 3883 m², 18.6 m, ~26,400 m³; in the test slot. Not played yet.
+- bigDam 2x follow-ups (all played by the product owner unless noted): 5 m gap at 2x water still splashed into a starting
+  spike; pillars raised by 1/3 and then to 2x their height (tops +2228..+2367, spawn on top): no help; 45° water-blocker splash
+  guards on the pillar tops: helped slightly; pillars rebuilt as thin 61 cm walls: (result not reported). Last test (not played
+  yet): massive pillars back, plus a broken line of water blockers 2.5 m in front of the lake-side faces (3 m segments,
+  1 m gaps, from 6 m under to 2 m over the surface: gaps between and below) to break the first surge. Backups of the guard
+  and thin-wall versions in the session scratchpad.
+  Then on request: three such rows 1.5 / 3 / 4.5 m out, every other row shifted half a period (checkerboard), 223 segments;
+  in the test slot, not played yet.
+  Moved out to 6 / 8 / 10 m (in the water, past the 5 m gap); in the test slot, not played yet.

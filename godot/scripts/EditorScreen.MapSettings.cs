@@ -5,7 +5,7 @@ using static DrainSimMapEditor.Ui.Widgets;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Map settings (feedback round 1: split from the Esc menu): title, description, weather and ground (superflat). Opened by
+/// Map settings (split from the Esc menu): title, description, weather and ground (superflat). Opened by
 /// the "Map settings" button in the top panel (hold Alt and click it) or from the Esc menu; Esc closes it.
 /// </summary>
 public partial class EditorScreen

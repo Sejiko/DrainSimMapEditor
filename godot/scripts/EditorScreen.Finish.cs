@@ -323,14 +323,15 @@ public partial class EditorScreen
                 list.Add(new(Severity.Ok, $"Goal {i + 1}: drain from {start:0} cm down to {target:0} cm."));
         }
         if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
-        // thin walls next to standing water: in game deep water gets through walls under 60 cm (played 2026-12-10)
+        if (WaterVolumeWarning() is string tooMuch) list.Add(new(Severity.Warning, tooMuch));
+        // thin walls next to standing water: in game deep water gets through walls under 60 cm
         int thin = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && Mathf.Min(o.Size.X, o.Size.Y) < 55
             && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100
                                    && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100));
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
         if (thin > 0) list.Add(new(Severity.Warning, $"{thin} wall(s) next to standing water are thinner than 60 cm: in game the water can leak through. Make them at least 60 cm thick."));
         // walls and floors at standing water whose edges are off the game's 15.36 cm water grid, or turned: in game the water
-        // ran over them at the start (round 10, basin test)
+        // ran over them at the start
         int offGrid = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && !OnWaterGrid(o)
             && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
                                    && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2
@@ -474,7 +475,7 @@ public partial class EditorScreen
         _hud.Visible = false;
         _photo.Visible = true;
         _camera.InputEnabled = true;
-        // ready at once (feedback round 2): no button keeps the keyboard, the mouse looks without a click first
+        // ready at once: no button keeps the keyboard, the mouse looks without a click first
         GetViewport().GuiReleaseFocus();
         _focusLost = false;
         if (MouseLook) Input.MouseMode = Input.MouseModeEnum.Captured;

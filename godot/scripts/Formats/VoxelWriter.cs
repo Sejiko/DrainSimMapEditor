@@ -10,10 +10,10 @@ namespace DrainSimMapEditor.Formats;
 /// Writes a scene's diggable terrain (&lt;scene&gt;_voxel.sav): a GVAS save holding a zlib-compressed Voxel Plugin world.
 /// The GVAS wrapper comes from res://templates/voxel_template.sav: an empty world in the older save format (engine build
 /// and custom versions as in the prototype saves that work). The game's current default_voxel.sav announces a newer data
-/// layout; with that wrapper the game drops our data (tested in the in-game editor, 2026-12-09).
+/// layout; with that wrapper the game drops our data (tested in the in-game editor).
 /// The world is written in full, like the prototype saves that work in game: all 32768 chunk records in the game's
 /// Morton order, and every column of chunk layers -8 and 8 written explicitly (default ground where nothing is placed).
-/// Sparse saves (only changed chunks) are ignored by the game when we write them (tested in the editor, 2026-12-09).
+/// Sparse saves (only changed chunks) are ignored by the game when we write them (tested in the editor).
 /// See docs/handoff.md, "Voxel dirt in play mode".
 /// </summary>
 public class VoxelWriter

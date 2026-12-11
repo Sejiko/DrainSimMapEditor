@@ -25,7 +25,7 @@ public partial class CreateScreen : Control
         Fill(this);
         AddChild(Fill(new ColorRect { Color = UiTheme.Background }));
 
-        // two columns (feedback round 2: at 125% on a wide, low screen the single column needed scrolling): the form on the
+        // two columns (at 125% on a wide, low screen the single column needed scrolling): the form on the
         // left, the pictures on the right; the scroll stays only for small windows
         var scroll = Fill(new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled });
         AddChild(scroll);
@@ -77,6 +77,14 @@ public partial class CreateScreen : Control
 
         // right: base world and weather
         right.AddChild(Lbl("Base world", "HeaderSmall"));
+        // legend: the hills of a base world are about 500 m across, but dirt, digging and water only work in the
+        // 153.6 m square in its middle (the game's voxel world and water grid); the editor draws that square's edge in red
+        var legend = HBox(10);
+        legend.AddChild(new ColorRect { Color = UiTheme.Error, CustomMinimumSize = new Vector2(22, 22), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
+        var legendText = Lbl("Red square: the build area, 153.6 x 153.6 m in the middle of every world. Dirt, digging and standing water only work inside it; the hills around it (about 500 m) are scenery. In the editor its edge is a red border.", "Muted", wrap: true);
+        legendText.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        legend.AddChild(legendText);
+        right.AddChild(legend);
         var grid = new GridContainer { Columns = 4 };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 12);

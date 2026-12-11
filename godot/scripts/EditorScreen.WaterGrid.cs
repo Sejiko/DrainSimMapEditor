@@ -1,4 +1,3 @@
-using System;
 using DrainSimMapEditor.Formats;
 using DrainSimMapEditor.Objects;
 using Godot;
@@ -6,7 +5,7 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Water grid (feedback round 10): the game's water runs on a 15.36 cm pixel grid (pixel edges at multiples of 15.36 uu).
+/// Water grid: the game's water runs on a 15.36 cm pixel grid (pixel edges at multiples of 15.36 uu).
 /// Played in game: a basin whose wall faces lie on that grid starts calm; half a pixel off, water runs over the walls at
 /// the start; turned 45° it is worst. With Snap on, water-blocking building pieces turned in 90° steps get their edges on
 /// that grid and their width and length in whole grid steps. Turned pieces are left as they are (Finish level warns).

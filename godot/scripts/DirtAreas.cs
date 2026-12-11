@@ -14,7 +14,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class DirtAreas : Node3D
 {
-    /// <summary>Rectangle in voxel coordinates, inclusive (x0 <= x1, y0 <= y1); x = Unreal +X, y = Unreal +Y.
+    /// <summary>Rectangle in voxel coordinates, inclusive (x0 ≤ x1, y0 ≤ y1); x = Unreal +X, y = Unreal +Y.
     /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).</summary>
     public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false)
     {
@@ -87,7 +87,7 @@ public partial class DirtAreas : Node3D
         _slab.MaterialOverride = _superflat ? GridFloor() : _slabMat;
     }
 
-    /// <summary>The superflat floor: grey with a 1 m grid and stronger 5 m lines (feedback round 2: the plain grey gave no
+    /// <summary>The superflat floor: grey with a 1 m grid and stronger 5 m lines (the plain grey gave no
     /// sense of position or height).</summary>
     static ShaderMaterial GridFloor()
     {
@@ -118,8 +118,8 @@ void fragment() {
     public static bool Inside(Vector2I v) => v.X >= MinVoxel && v.X <= MaxVoxel && v.Y >= MinVoxel && v.Y <= MaxVoxel;
 
     /// <summary>
-    /// The map border: a blue wall around the dirt square, strong at the ground and fading out upwards, following the
-    /// ground of the landscape (null: flat).
+    /// The map border: a red wall around the build area (the dirt square), strong at the ground and fading out upwards,
+    /// following the ground of the landscape (null: flat). Outside it dirt, digging and water do not work (red).
     /// </summary>
     public static MeshInstance3D BoundsFrame(Landscape land, float height = 6f)
     {
@@ -127,8 +127,8 @@ void fragment() {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         const int n = 96;
-        var bottom = Ui.UiTheme.Accent with { A = 0.75f };
-        var top = Ui.UiTheme.Accent with { A = 0f };
+        var bottom = Ui.UiTheme.Error with { A = 0.8f };
+        var top = Ui.UiTheme.Error with { A = 0f };
         Vector3 P(double x, double y)
         {
             double z = Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);

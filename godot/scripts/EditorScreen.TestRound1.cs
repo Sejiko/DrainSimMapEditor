@@ -7,7 +7,7 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// `--test-round1 DIR` (on a temporary level, e.g. `--level 0 --test-round1 /tmp/shots`): checks the feedback round 1
+/// `--test-round1 DIR` (on a temporary level, e.g. `--level 0 --test-round1 /tmp/shots`): checks the round 1
 /// tools without a person: water fill (closed and open room), gizmo drags (move, rotate, scale), the axis toggle, ramp
 /// edge snapping and zoop, the paint tool, the goal's properties. Prints PASS / FAIL lines and saves screenshots to DIR.
 /// </summary>
@@ -29,6 +29,7 @@ public partial class EditorScreen
         var centre = GetViewport().GetVisibleRect().Size / 2;
         _aimOverride = centre;
         _focusLost = false;
+        _testLeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
 
         await Frames(5);
         _objects.Objects.Clear(); _water.Bodies.Clear();
@@ -68,7 +69,7 @@ public partial class EditorScreen
         StartGizmoDrag();
         FeedGizmoDrag(_dragDir.Normalized() * _dragDir.Length() * 200);   // 200 uu along X
         EndGizmoDrag();
-        // with Snap on, building pieces land on the game's 15.36 cm water grid (round 10)
+        // with Snap on, building pieces land on the game's 15.36 cm water grid
         Check("move: +2 m along X, on the water grid", Mathf.Abs(block.Position.X - p0.X - 200) < WaterGrid && Mathf.Abs(block.Position.Y - p0.Y) < WaterGrid
               && Mathf.Abs(Mathf.PosMod(block.Position.X - block.Size.X / 2 + 0.5f, WaterGrid) - 0.5f) < 0.01f, $"{p0} -> {block.Position}");
 

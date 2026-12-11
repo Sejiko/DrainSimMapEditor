@@ -286,7 +286,7 @@ public partial class EditorScreen : Node3D
         _status.Visible = false;
         box.AddChild(_status);
 
-        // Finish level and Test in game live in the Esc menu only (feedback round 3: one place each, no duplicates)
+        // Finish level and Test in game live in the Esc menu only (one place each, no duplicates)
 
 
         _resume = new Label { Text = "Click to continue editing", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -425,7 +425,7 @@ public partial class EditorScreen : Node3D
             if (mb.Pressed)
             {
                 if (v is Vector2I start && DirtAreas.Inside(start)) { _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
-                else ShowStatus("Dirt only fits inside the map border (the 153.6 m play area).");
+                else ShowStatus("Dirt only fits inside the red border (the 153.6 m build area).");
             }
             else if (_dragStart.HasValue)
             {
@@ -482,7 +482,7 @@ public partial class EditorScreen : Node3D
         var v = GroundVoxel(center);
         // (no X for water: sweeping works anywhere; the ring marker turns red where a click would run out)
         bool blocked = (DirtMode || _tool == Tool.DirtSphere) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
-        _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the map border");
+        _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the red border");
         if (_dragStart.HasValue && v is Vector2I cur) _dirt.ShowPreview(MakeDirt(_dragStart.Value, cur));
     }
 
@@ -518,7 +518,7 @@ public partial class EditorScreen : Node3D
     public override void _Notification(int what)
     {
         if (what == NotificationApplicationFocusOut && _camera != null)
-        {   // Alt+Tab: stop looking and moving; a click into the view resumes (feedback round 1)
+        {   // Alt+Tab: stop looking and moving; a click into the view resumes
             _focusLost = true;
             _camera.StopLooking();
             if (_wheel?.Visible == true) CloseWheel(apply: false);
@@ -961,7 +961,7 @@ public partial class Crosshair : Control
     public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
 
     string _blockedText = "";
-    public void SetBlocked(bool blocked, string text = "Dirt only fits inside the map border")
+    public void SetBlocked(bool blocked, string text = "Dirt only fits inside the red border")
     {
         if (blocked == _blocked && text == _blockedText) return;
         _blocked = blocked;

@@ -38,6 +38,27 @@ public partial class WaterLayer : Node3D
     }
 
     /// <summary>Water depth (uu) in a voxel column: the deepest of the bodies covering it; 0 when dry.</summary>
+    /// <summary>Played limit: one walled basin of 52.2 x 52.2 m with 50 m of standing
+    /// water (about 136,000 m³) was the most that started without spikes; above that the water glitches.</summary>
+    public const double VolumeLimitM3 = 136000;
+
+    /// <summary>All standing water in the level (m³): per 30 cm column the highest body over its ground, counted once.</summary>
+    public double VolumeM3()
+    {
+        var top = new Dictionary<(int, int), double>();
+        foreach (var b in Bodies)
+            for (int x = b.X0; x <= b.X1; x++)
+            for (int y = b.Y0; y <= b.Y1; y++)
+                if (!top.TryGetValue((x, y), out double t) || b.Level > t) top[(x, y)] = b.Level;
+        double cell = GameUnits.Voxel / 100 * GameUnits.Voxel / 100, sum = 0;
+        foreach (var ((x, y), level) in top)
+        {
+            double d = level - Dirt.SurfaceUu(x, y);
+            if (d > 0) sum += d / 100 * cell;
+        }
+        return sum;
+    }
+
     public double DepthAt(int vx, int vy)
     {
         double depth = 0;
@@ -58,15 +79,24 @@ public partial class WaterLayer : Node3D
     }
 
     /// <summary>A body over a rectangle: its surface `depth` above the lowest ground in it.</summary>
-    public Body MakeBody(Vector2I a, Vector2I b, double depth)
+    /// <summary>A body over the rectangle a-b: `depth` over its lowest ground, or up to `top` (uu) when that is higher
+    /// (the swept box's top corner: on a slope the water reaches the point the player aims at).</summary>
+    public Body MakeBody(Vector2I a, Vector2I b, double depth, double top = double.MinValue)
     {
         var r = DirtAreas.MakeArea(a, b);
+        var body = new Body(r.X0, r.Y0, r.X1, r.Y1, 0);
+        return body with { Level = Math.Max(LowestGround(body) + depth, top) };
+    }
+
+    /// <summary>The lowest ground (uu) in a body's rectangle (sampled on big ones).</summary>
+    public double LowestGround(Body r)
+    {
         double low = double.MaxValue;
         int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 64);
         for (int x = r.X0; x <= r.X1; x += step)
         for (int y = r.Y0; y <= r.Y1; y += step)
             low = Math.Min(low, Dirt.SurfaceUu(x, y));
-        return new Body(r.X0, r.Y0, r.X1, r.Y1, low + depth);
+        return low;
     }
 
     readonly List<MeshInstance3D> _previews = new();
@@ -133,7 +163,7 @@ public partial class WaterLayer : Node3D
             st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z0)); st.AddVertex(new Vector3(x1, y, z1));
             st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z1)); st.AddVertex(new Vector3(x0, y, z1));
             quads++;
-            // sides down to the ground where the water ends (feedback round 1: it read as a floating sheet)
+            // sides down to the ground where the water ends (it read as a floating sheet)
             float g = (float)(Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) / 100);
             void Side(Vector3 a, Vector3 c, Vector3 n)
             {

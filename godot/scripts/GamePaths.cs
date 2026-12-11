@@ -12,9 +12,9 @@ namespace DrainSimMapEditor;
 public class GamePaths
 {
     public const string AppId = "2963800";
-    /// <summary>The shared "test slot" workshop item (an empty map the product owner publishes; players subscribe once and the
-    /// editor overwrites its local copy to play a level with the truck and tools). Published 2026-12-10 (private for now),
-    /// scene "DrainSimMapEditor Test Slot".</summary>
+    /// <summary>The shared "test slot" workshop item (an empty map published on the workshop; players subscribe once and the
+    /// editor overwrites its local copy to play a level with the truck and tools). Its
+    /// scene is "DrainSimMapEditor Test Slot".</summary>
     public const string TestSlotItem = "3853867804";
 
     public string GameDir { get; }

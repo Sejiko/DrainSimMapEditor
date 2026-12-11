@@ -33,7 +33,7 @@ public partial class FlyCamera : Camera3D
     Vector3 _walkStart;
     bool _spaceHeld;
     // Unreal's default character (capsule radius 0.42 m, 1.92 m tall, eyes 1.6 m above the feet, gravity 9.8 m/s2).
-    // Jump measured in game (product owner, 2026-12-10): a 0.75 m block can be jumped onto, 1.0 m not -> 0.85 m.
+    // Jump measured in game: a 0.75 m block can be jumped onto, 1.0 m not -> 0.85 m.
     // Higher ledges (tested up to 1.5 m) are climbed: Space in front of a ledge up to ClimbMax pulls the player up.
     const float Radius = 0.42f, Height = 1.92f, EyeAboveCentre = 0.64f, WalkSpeed = 4.5f, RunSpeed = 7.5f, Gravity = 9.8f;
     const float JumpHeight = 0.85f, ClimbMax = 1.6f;
@@ -155,7 +155,7 @@ public partial class FlyCamera : Camera3D
         GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
     }
 
-    /// <summary>Flying into the ground lands instead of clipping through it (feedback round 2): when the move goes down,
+    /// <summary>Flying into the ground lands instead of clipping through it: when the move goes down,
     /// or would put the eye under the ground, the camera stands on the ground (dirt or landscape, layer 1) and walks.
     /// True when it landed.</summary>
     public bool TestLand(Vector3 target, Vector3 step) => LandOnGround(target, step);

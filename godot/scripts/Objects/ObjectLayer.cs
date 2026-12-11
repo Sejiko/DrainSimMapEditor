@@ -365,7 +365,7 @@ public partial class ObjectLayer : Node3D
     }
 
     /// <summary>
-    /// Climb rungs (feedback round 10): the ledges alternate between the left and the right edge of the helper, so the ledge
+    /// Climb rungs: the ledges alternate between the left and the right edge of the helper, so the ledge
     /// above the one the player stands on is beside the player's head, not over it (the player is 1.8 m tall and climbs at
     /// most about 1.6 m). Each ledge: top height, centre across the helper (uu along its Y), width.
     /// </summary>

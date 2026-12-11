@@ -16,7 +16,7 @@ public static class EditorKeys
 }
 
 /// <summary>
-/// Feedback round 1, direct handles:
+/// Direct handles:
 /// - Gizmo for Move (X/Y/Z arrows), Rotate (yaw / pitch / roll rings) and Scale (X/Y/Z handles with cubes, a white centre
 ///   cube for all sides) at the selection, a constant size on screen. Aim at a handle, hold left and drag.
 /// - Axis toggle: tap Ctrl in Scale (all / X / Y / Z) and Rotate (yaw / pitch / roll); the wheel and the handles follow it.
@@ -347,7 +347,7 @@ public partial class EditorScreen
                     break;
                 case Tool.Rotate:
                     o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll;
-                    Turn(o, h.Axis, _snap ? Mathf.Snapped(amount, 15) : amount);
+                    Turn(o, h.Axis, _snap ? Mathf.Snapped(amount, AngleStep) : amount);
                     break;
                 case Tool.Scale when o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal:
                     if (h.Axis == 3)
@@ -372,7 +372,7 @@ public partial class EditorScreen
         _crosshair.Hint = _tool switch
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",
-            Tool.Rotate => $"{(_snap ? Mathf.Snapped(amount, 15) : amount):+0;-0}°",
+            Tool.Rotate => $"{(_snap ? Mathf.Snapped(amount, AngleStep) : amount):+0;-0}°",
             _ => GizmoPrimary is PlacedObject p ? $"{p.Size.X / 100:0.00} x {p.Size.Y / 100:0.00} x {p.Size.Z / 100:0.00} m" : "",
         };
     }
@@ -499,7 +499,7 @@ public partial class EditorScreen
         if (!IsPiece(target)) return false;
         if (SnapToCorner(ghost, target, aimUu)) return true;
         // upright pieces: measure across the ground, so aiming anywhere up a wall's end works (only the top edge counted,
-        // so after a corner the next wall would not line up: feedback round 4)
+        // so after a corner the next wall would not line up)
         var (_, _, tz0) = target.UnrealAxes();
         var aimMeasure = tz0.Z > 0.995f ? aimUu with { Z = target.Position.Z + target.Size.Z / 2 } : aimUu;
         var edge = TopEdges(target).OrderBy(e => DistToEdge(aimMeasure, e)).First();
@@ -517,7 +517,7 @@ public partial class EditorScreen
     }
 
     /// <summary>
-    /// Corner snapping (feedback round 3: walls at 90° kept a small gap, and gaps let water out): the held piece is turned
+    /// Corner snapping (walls at 90° kept a small gap, and gaps let water out): the held piece is turned
     /// 90° to the target and the crosshair is near one of the target's ends (anywhere up its height). The held piece then
     /// butts against the target's side, on the side the crosshair is: its end touches that side face, its outer face is
     /// flush with the target's end face, the bottoms line up. No gap, no overlap. True when it snapped.
@@ -584,7 +584,7 @@ public partial class EditorScreen
         if (_zoopAxis == 0 && Mathf.Max(Mathf.Abs(px), Mathf.Abs(py)) >= 1.1f && !(s.Size.Y < s.Size.X * 0.6f || Mathf.Abs(s.Pitch) > 1 || Mathf.Abs(s.Roll) > 1))
             _zoopAxis = Mathf.Abs(px) >= Mathf.Abs(py) ? 1 : 2;
         // walls and other long pieces, and tilted ramps, only go along their length (pulling forward made a stack of
-        // thin wall copies: feedback round 4); square pieces (floors, blocks) go either way
+        // thin wall copies); square pieces (floors, blocks) go either way
         bool lengthOnly = s.Size.Y < s.Size.X * 0.6f || Mathf.Abs(s.Pitch) > 1 || Mathf.Abs(s.Roll) > 1;
         if (lengthOnly && _zoopAxis == 0 && Mathf.Abs(px) >= 1.1f) _zoopAxis = 1;
         if (lengthOnly && _zoopAxis == 2) _zoopAxis = 1;
@@ -619,7 +619,7 @@ public partial class EditorScreen
 }
 
 /// <summary>
-/// Goal areas (feedback round 4): a pillar in the middle of a selected goal and a plane at its target water depth; drag
+/// Goal areas: a pillar in the middle of a selected goal and a plane at its target water depth; drag
 /// the plane's handle up and down to set TargetHeight. Placed on dirt, a goal's bottom clears the highest dirt under it.
 /// </summary>
 public partial class EditorScreen
@@ -643,7 +643,7 @@ public partial class EditorScreen
         var g = GoalSelected;
         if (g == null || _tool is Tool.Place or Tool.Water || ToolMenusOpen || Behind(g.Position)) { _goalHot = false; return; }
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        // inside the goal box (feedback round 7: the plane showed below the box): measured from the box's bottom
+        // inside the goal box (the plane showed below the box): measured from the box's bottom
         var basePos = BoxBottom(g);
         float top = g.Size.Z;
         var level = basePos + new Vector3(0, 0, (float)Math.Min(TargetOf(g), g.Size.Z));
@@ -666,7 +666,7 @@ public partial class EditorScreen
         if (!_goalDrag) _goalHot = AimPoint().DistanceTo(_goalHandleScreen.Value) < 18;
     }
 
-    /// <summary>Water tool (feedback round 6): a marker where the water starts from: a ring on the aimed column and a
+    /// <summary>Water tool: a marker where the water starts from: a ring on the aimed column and a
     /// stick up to the water level; while sweeping, the start corner too.</summary>
     void DrawWaterAim()
     {
@@ -694,7 +694,13 @@ public partial class EditorScreen
         if (Behind(Spot(v))) return;   // (an empty surface is an error)
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
-        if (_waterStart is Vector2I s0) { Marker(s0, HotColor, 40); Marker(v, blue, 25); }
+        if (_waterStart is Vector2I s0)
+        {
+            Marker(s0, HotColor, 40);
+            var r = WaterReach(AimPoint());   // the box corner: the cursor, 5 m ahead
+            var rp = new Vector3(r.X * 100, r.Z * 100, r.Y * 100);
+            if (!Behind(rp)) Cube(G(rp), 8 * WorldPerPixel(G(rp)), blue);
+        }
         else Marker(v, _fillLeaks ? new Color(0.95f, 0.35f, 0.3f) : blue, 40);
         _gizmoMesh.SurfaceEnd();
     }
@@ -743,7 +749,7 @@ public partial class EditorScreen
     }
 
     /// <summary>A goal placed on dirt: its bottom goes above the highest dirt under its footprint, plus the dirt lift the
-    /// game adds (feedback round 4: on a mound the box sank into the dirt).</summary>
+    /// game adds (on a mound the box sank into the dirt).</summary>
     void LiftGoalOverDirt(PlacedObject g)
     {
         var (ax, ay, _) = g.UnrealAxes();
@@ -755,7 +761,7 @@ public partial class EditorScreen
             var p = g.Position + ax * (u * hx) + ay * (v * hy);
             high = Math.Max(high, _dirt.SurfaceUu((int)Math.Floor(p.X / Formats.GameUnits.Voxel), (int)Math.Floor(p.Y / Formats.GameUnits.Voxel)));
         }
-        double bottom = high + Formats.GameUnits.DirtLift * Formats.GameUnits.Voxel + 5;   // 5 cm over the game's dirt (feedback round 9)
+        double bottom = high + Formats.GameUnits.DirtLift * Formats.GameUnits.Voxel + 5;   // 5 cm over the game's dirt
         if (g.Position.Z < bottom) g.Position = g.Position with { Z = (float)bottom };
     }
 }

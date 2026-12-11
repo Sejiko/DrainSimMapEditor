@@ -34,6 +34,29 @@ public partial class EditorScreen
     double _columnHeight = 200;    // uu above what lies under it
     double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
+    double _waterStartZ;           // uu: height of the point where the sweep started
+    const float WaterReachM = 5;   // sweep: the box corner follows the cursor at most 5 m in front of the camera
+
+    /// <summary>Water sweep: where the box's far corner is: the aimed surface when it is closer than
+    /// 5 m, else the point 5 m in front of the camera along the cursor ray (Godot coordinates).</summary>
+    Vector3 WaterReach(Vector2 screen)
+    {
+        var from = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
+    }
+
+    /// <summary>The box being swept: from the start column to the cursor's reach point; the water fills it up to its higher
+    /// corner, and at least the wheel's depth over the lowest ground in it.</summary>
+    WaterLayer.Body? SweptWater(Vector2 screen)
+    {
+        if (_waterStart is not Vector2I s0) return null;
+        var end = WaterReach(screen);
+        var v = DirtAreas.VoxelAt(end);
+        return _water.MakeBody(s0, v, _waterDepth, Math.Max(_waterStartZ, end.Y * 100));
+    }
     // move drag
     bool _moving;
     PlacedObject _movePrimary;
@@ -51,7 +74,7 @@ public partial class EditorScreen
     /// <summary>Tools that drag a dirt rectangle (flat area or columns).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
     bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
-    float AngleStep => _snap ? 15f : 5f;
+    float AngleStep => _snap ? 5f : 1f;   // 5° steps (were 15°)
 
     // ---------------------------------------------------------------- setup
     void BuildTools()
@@ -114,7 +137,7 @@ public partial class EditorScreen
         "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
         "Duplicate" => "Copy the selection or\nthe aimed object (Ctrl+D)",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
-        "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 15° steps\nand edge snapping on / off",
+        "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 5° steps\nand edge snapping on / off",
         "Paint" => "Paint building pieces:\nwheel picks, click paints",
         _ => "",
     };
@@ -150,7 +173,7 @@ public partial class EditorScreen
             Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
             Tool.DirtSphere => "Left click places a ball of dirt; hold and sweep for a line of them. Scroll changes the size.",
             Tool.DirtColumn => "Hold left and sweep: quick-to-dig columns. Scroll sets the height.",
-            Tool.Water => "Click inside a room or basin to fill it, or hold left and sweep a rectangle. Scroll sets the depth. Right click removes water.",
+            Tool.Water => "Click inside a room or basin to fill it, or hold left and sweep a box: its corner follows the cursor, at most 5 m in front of you, and the water rises to the higher corner (on a hill: aim uphill). It spreads from where you pressed and stops at walls and higher ground, so a box over a dam fills only your side. Scroll sets the least depth. Right click removes water.",
             Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
             _ => "",
         };
@@ -306,7 +329,7 @@ public partial class EditorScreen
         if (e is InputEventKey { Echo: false } k)
         {
             // letters belong to a text field (Q/G opened the toolbelt while typing); but Tab and Esc still close the prefab
-            // menu, whose search box has the keyboard (feedback round 8: the menu got stuck)
+            // menu, whose search box has the keyboard (the menu got stuck)
             if (TypingInField() && !_menu.Visible) return;
             if (k.Keycode == Key.Tab && k.Pressed && !k.AltPressed && !Input.IsKeyPressed(Key.Alt)) { if (_menu.Visible) CloseMenu(); else OpenMenu(); GetViewport().SetInputAsHandled(); return; }
             if (_menu.Visible)
@@ -350,7 +373,7 @@ public partial class EditorScreen
             case "Dirt": SetTool(Tool.Dirt); break;
             case "Duplicate": Duplicate(); break;
             case "Delete": SetTool(Tool.Delete); break;
-            case "Snap": _snap = !_snap; ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 15° steps" : "off")}"); UpdateKeymap(); break;
+            case "Snap": _snap = !_snap; ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 5° steps" : "off")}"); UpdateKeymap(); break;
         }
     }
 
@@ -377,7 +400,7 @@ public partial class EditorScreen
             if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !Input.IsKeyPressed(Key.Alt))
             {
                 int wd = mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
-                // Ctrl + wheel scrolls the hotbar (only that: feedback round 4); the plain wheel belongs to the tool
+                // Ctrl + wheel scrolls the hotbar (only that); the plain wheel belongs to the tool
                 if (mb.CtrlPressed) ScrollHotbar(-wd);
                 else if (WheelUsedByTool()) OnWheel(wd);
                 return true;
@@ -389,18 +412,32 @@ public partial class EditorScreen
                 var wv = GroundVoxel(at);
                 if (mb.Pressed)
                 {
-                    if (wv is Vector2I w0 && DirtAreas.Inside(w0)) _waterStart = w0;
-                    else ShowStatus("Water only fits inside the map border.");
+                    if (wv is Vector2I w0 && DirtAreas.Inside(w0))
+                    {
+                        _waterStart = w0;
+                        var sh = Ray(at, uint.MaxValue);
+                        _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _dirt.SurfaceUu(w0.X, w0.Y);
+                    }
+                    else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
                 }
                 else if (_waterStart.HasValue)
                 {
                     var end = wv ?? _waterStart.Value;
                     var d = (end - _waterStart.Value).Abs();
-                    if (d.X <= 1 && d.Y <= 1) FillWater(_waterStart.Value);   // a click: fill the room or basin
+                    if (d.X <= 1 && d.Y <= 1) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
                     else
                     {
-                        Remember();
-                        _water.Bodies.Add(_water.MakeBody(_waterStart.Value, end, _waterDepth));
+                        // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
+                        var box = SweptWater(at).Value;
+                        var (rects, cells, _) = ComputeFill(_waterStart.Value, int.MaxValue, rays: 5, clip: box);
+                        if (cells == 0) ShowStatus("No water here: the start is above the box's water surface or inside a wall.");
+                        else
+                        {
+                            Remember();
+                            _water.Bodies.AddRange(rects);
+                            ShowStatus($"Filled {cells * 0.09:0.0} m² inside the box; walls and higher ground stop the water." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                        }
+                        _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
                     }
                     _waterStart = null;
                     _water.ShowPreview(null);
@@ -546,8 +583,6 @@ public partial class EditorScreen
         return new Vector3(p.X * 100, p.Z * 100, p.Y * 100);
     }
 
-    /// <summary>Snap to the 0.5 m grid and read the surface height again at the snapped spot (on slopes and edges the
-    /// height under the crosshair is not the height under the snapped point).</summary>
     /// <summary>Surface point and its normal (both Unreal) under the crosshair.</summary>
     (Vector3 Point, Vector3 Normal)? SurfaceHitAt(Vector2 screen, Rid[] exclude = null)
     {
@@ -557,6 +592,8 @@ public partial class EditorScreen
         return (new Vector3(p.X * 100, p.Z * 100, p.Y * 100), new Vector3(n.X, n.Z, n.Y));
     }
 
+    /// <summary>Snap to the 0.5 m grid and read the surface height again at the snapped spot (on slopes and edges the
+    /// height under the crosshair is not the height under the snapped point).</summary>
     Vector3 Snapped(Vector3 uu, Rid[] exclude = null)
     {
         if (!_snap) return uu;
@@ -573,7 +610,7 @@ public partial class EditorScreen
     {
         var o = PickObject(screen);
         if (same && o != null)
-        {   // every object of the same kind: same prefab, size and material (feedback round 6)
+        {   // every object of the same kind: same prefab, size and material
             var all = _objects.Objects.Where(x => x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
             _objects.SetSelection(all);
             ShowStatus($"Selected {all.Count} × {o.Prefab?.Name ?? o.PrefabId} (same size and material).");
@@ -591,10 +628,12 @@ public partial class EditorScreen
 
     void UpdateGhost()
     {
+        // a zoop ends on the left button's release; when that release went to a panel instead, the editor stayed
+        // in zoop mode and nothing snapped any more. The button's state decides now.
+        if (_zoopStart != null && !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left))) EndZoop();
         if (_zoopStart != null && _tool == Tool.Place) { UpdateZoop(); return; }
         if (_tool != Tool.Place || _template == null || ToolMenusOpen) { _snapEdge = null; if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
-        var center = GetViewport().GetVisibleRect().Size / 2;
-        var at = Input.MouseMode == Input.MouseModeEnum.Captured ? center : GetViewport().GetMousePosition();
+        var at = AimPoint();   // the crosshair (or the mouse when it is free; tests set it)
         if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
         _snapEdge = null;
         _ghost = _template.Clone();
@@ -621,13 +660,39 @@ public partial class EditorScreen
         var pos = Snapped(hit);
         pos.Z += _ghost.HalfHeightUu();
         _ghost.Position = pos;
-        AlignToWaterGrid(_ghost, size: true);   // round 10: edges on the game's water grid
+        AlignToWaterGrid(_ghost, size: true);   // edges on the game's water grid
+        StackOnPiece(_ghost, hit, at);
         if (_ghost.Prefab?.Kind == PrefabKind.Goal) LiftGoalOverDirt(_ghost);
         bool snapped = SnapToPiece(_ghost, hit);
         if (_zoopStart != null) { UpdateZoop(); return; }
         _objects.ShowGhost(_ghost, true);
         _placeHint = snapped ? "Snapped (yellow: where they meet)   ·   aim at the middle to stack instead"
             : CanZoop ? "Click to place   ·   hold and pull for a row" : null;
+    }
+
+    /// <summary>
+    /// Stacking (a wall aimed at the middle of a wall's top landed on the ground next to it, because the grid
+    /// snap read the height at the snapped spot, off the thin top): aimed at the top face of an upright building piece,
+    /// the held piece stands on that top. Same footprint: exactly on it, with the same turn. Edge snapping still wins near
+    /// the edges (it runs after this).
+    /// </summary>
+    void StackOnPiece(PlacedObject ghost, Vector3 hit, Vector2 at)
+    {
+        if (!IsPiece(ghost) || PickObject(at) is not PlacedObject under || !IsPiece(under)) return;
+        var (_, _, uz) = under.UnrealAxes();
+        if (uz.Z < 0.995f) return;   // only level tops
+        var c = under.Position + under.TurnedOffset();
+        float top = c.Z + under.Size.Z / 2;
+        if (hit.Z < top - 2) return;   // aimed at a side, not the top
+        bool same = (Mathf.Abs(ghost.Size.X - under.Size.X) < 1 && Mathf.Abs(ghost.Size.Y - under.Size.Y) < 1)
+                    || (Mathf.Abs(ghost.Size.X - under.Size.Y) < 1 && Mathf.Abs(ghost.Size.Y - under.Size.X) < 1);
+        if (_snap && same && Mathf.Abs(ghost.Pitch) < 0.01f && Mathf.Abs(ghost.Roll) < 0.01f)
+        {
+            if (Mathf.Abs(ghost.Size.X - under.Size.X) < 1) ghost.Yaw = under.Yaw; else ghost.Yaw = under.Yaw + 90;
+            ghost.Position = new Vector3(c.X, c.Y, top + ghost.HalfHeightUu()) - ghost.TurnedOffset() with { Z = 0 };
+            return;
+        }
+        ghost.Position = ghost.Position with { Z = top + ghost.HalfHeightUu() };
     }
 
     void PlaceHeld()
@@ -652,16 +717,16 @@ public partial class EditorScreen
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }
 
-    // drag stroke: hold left and sweep to lay spheres in a line (feedback round 2)
+    // drag stroke: hold left and sweep to lay spheres in a line
     bool _sphereStroke;
-    bool? _testLeftHeld;
-    ulong _lastSphereMs;   // test runs: the left button "held"
+    bool? _testLeftHeld;   // test runs: the left button "held"
+    ulong _lastSphereMs;
     Vector3 _lastSphere;
     double _strokeLift;   // the stroke's height above the ground (voxels), so a stroke does not climb its own spheres
 
     void PlaceDirtSphere()
     {
-        if (DirtSphereAt() is not Vector3 c) { ShowStatus("Dirt only fits inside the map border."); return; }
+        if (DirtSphereAt() is not Vector3 c) { ShowStatus("Dirt only fits inside the red border (the 153.6 m build area)."); return; }
         var sp = new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius);
         _sphereStroke = true;
         _lastSphere = c;
@@ -679,7 +744,7 @@ public partial class EditorScreen
         if (_tool != Tool.DirtSphere || !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left))) { _sphereStroke = false; return; }
         if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return;
         var c = new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)(Formats.GameUnits.WorldZToVoxel(_dirt.GroundUu(v.X, v.Y)) + _strokeLift));
-        // one ball per 1.2 radii and at most one per 0.1 s (3/4 radius felt too fast: feedback round 5)
+        // one ball per 1.2 radii and at most one per 0.1 s (3/4 radius felt too fast)
         if (new Vector2(c.X - _lastSphere.X, c.Y - _lastSphere.Y).Length() < _sphereRadius * 1.2) return;
         if (Time.GetTicksMsec() - _lastSphereMs < 100) return;
         _lastSphereMs = Time.GetTicksMsec();
@@ -696,7 +761,7 @@ public partial class EditorScreen
     /// would run out of the map or spread too far (no walls around).</summary>
     void FillWater(Vector2I start)
     {
-        if (!DirtAreas.Inside(start)) { ShowStatus("Water only fits inside the map border."); return; }
+        if (!DirtAreas.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         var (rects, cells, leaks) = ComputeFill(start, 40000, rays: 5);
         if (leaks) { ShowStatus("The water would run away here (no walls all around). Close the gaps, or sweep a rectangle instead."); return; }
         if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
@@ -704,17 +769,55 @@ public partial class EditorScreen
         _water.Bodies.AddRange(rects);
         _water.Rebuild();
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.09:0.0} m² with {_waterDepth:0} cm of water. Right click removes it.");
+        ShowStatus($"Filled {cells * 0.09:0.0} m² with {_waterDepth:0} cm of water. Right click removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+    }
+
+    /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>
+    string WaterVolumeWarning()
+    {
+        double v = _water.VolumeM3();
+        return v > WaterLayer.VolumeLimitM3
+            ? $"Too much standing water: {v:#,0} m³ (the game starts about {WaterLayer.VolumeLimitM3:#,0} m³ without spikes, e.g. 52 x 52 m, 50 m deep). Above that the water can glitch at the start."
+            : null;
     }
 
     /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
     /// (`_waterDepth` above the start's ground) and that no water-blocking piece stands in, as merged rectangles. Leaks
     /// when it reaches the map edge or more than maxCells columns.</summary>
-    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays)
+    /// With `clip` (the swept box): the water surface is the box's level and the fill stays inside the box; its
+    /// edge only limits the water (no leak), so a valley closed by a dam fills on the dam's side only.
+    HashSet<Vector2I> _fillBlockerTiles;
+    const float BlockerTileUu = 400;
+    static Vector2I BlockerTile(Vector2I c) => new(Mathf.FloorToInt(c.X * (float)Formats.GameUnits.Voxel / BlockerTileUu),
+                                                  Mathf.FloorToInt(c.Y * (float)Formats.GameUnits.Voxel / BlockerTileUu));
+
+    /// <summary>4 m tiles that a water-blocking piece may reach into (its centre +- half its diagonal, plus a tile).</summary>
+    HashSet<Vector2I> BlockerTiles()
+    {
+        var set = new HashSet<Vector2I>();
+        foreach (var o in _objects.Objects)
+        {
+            if (!(o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")) continue;
+            float r = o.Size.Length() / 2 + (o.ScaledOffset.Length());
+            int x0 = Mathf.FloorToInt((o.Position.X - r) / BlockerTileUu) - 1, x1 = Mathf.FloorToInt((o.Position.X + r) / BlockerTileUu) + 1;
+            int y0 = Mathf.FloorToInt((o.Position.Y - r) / BlockerTileUu) - 1, y1 = Mathf.FloorToInt((o.Position.Y + r) / BlockerTileUu) + 1;
+            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) set.Add(new Vector2I(x, y));
+        }
+        return set;
+    }
+
+    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null)
+    {
+        _fillBlockerTiles = BlockerTiles();
+        try { return ComputeFillInner(start, maxCells, rays, clip); }
+        finally { _fillBlockerTiles = null; }
+    }
+
+    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip)
     {
         _lastFillSeen = null; _lastFillWet = null;
         var rects = new List<WaterLayer.Body>();
-        double level = WaterStartGround(start) + _waterDepth;
+        double level = clip?.Level ?? WaterStartGround(start) + _waterDepth;
         var seen = new HashSet<Vector2I> { start };
         var queue = new Queue<Vector2I>();
         queue.Enqueue(start);
@@ -722,12 +825,13 @@ public partial class EditorScreen
         while (queue.Count > 0)
         {
             var c = queue.Dequeue();
+            if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1 || !DirtAreas.Inside(c))) continue;
             if (!DirtAreas.Inside(c) || wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }
             if (_dirt.SurfaceUu(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
             if (blocked == rays) continue;
             wet.Add(c);
-            if (blocked > 0) continue;   // a wall stands in part of it (feedback round 3: a dry strip along walls off the 30 cm grid):
+            if (blocked > 0) continue;   // a wall stands in part of it (a dry strip along walls off the 30 cm grid):
                                          // wet up to the wall, but the water does not spread on from here (thin walls still hold)
             foreach (var n in new[] { c + Vector2I.Left, c + Vector2I.Right, c + Vector2I.Up, c + Vector2I.Down })
                 if (seen.Add(n)) queue.Enqueue(n);
@@ -758,7 +862,7 @@ public partial class EditorScreen
     HashSet<Vector2I> _lastFillSeen, _lastFillWet, _lastFillSeenLeak, _lastFillWetKeep;
     double _lastFillLevel = double.NaN;
 
-    // live preview of a click (feedback round 2: the text alone did not explain the tool)
+    // live preview of a click (the text alone did not explain the tool)
     Vector2I? _fillPreviewAt;
     ulong _fillPreviewMs;
     bool _fillLeaks;
@@ -786,7 +890,7 @@ public partial class EditorScreen
     int _fillCells;
 
     /// <summary>The ground a fill started at this column measures its depth from: the surface under the crosshair when it
-    /// aims into this column (a floor piece, round 10), else the dirt.</summary>
+    /// aims into this column (a floor piece), else the dirt.</summary>
     double WaterStartGround(Vector2I c)
     {
         double dirt = _dirt.SurfaceUu(c.X, c.Y);
@@ -800,6 +904,8 @@ public partial class EditorScreen
     /// <summary>How many of the column's rays (centre, then corners) hit a water-blocking piece below the water level.</summary>
     int WaterBlockedRays(Vector2I c, double level, int rays = 5)
     {
+        // big fills: no water-blocking piece anywhere near this column -> no rays (they made a 60 m box take 2.6 s)
+        if (_fillBlockerTiles != null && !_fillBlockerTiles.Contains(BlockerTile(c))) return 0;
         int hits = 0;
         double ground = _dirt.SurfaceUu(c.X, c.Y);
         float v = (float)Formats.GameUnits.Voxel;
@@ -818,7 +924,7 @@ public partial class EditorScreen
                 var rid = hit["rid"].AsRid();
                 if (_objects.ObjectOf(rid) is PlacedObject o && (o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker"))
                 {
-                    // round 10: only a piece that reaches up through the water surface (a wall) blocks; one whose top lies
+                    // only a piece that reaches up through the water surface (a wall) blocks; one whose top lies
                     // below it (a floor) is the ground the water stands on
                     if (hit["position"].AsVector3().DistanceTo(from) < 0.03f) hits++;
                     break;
@@ -958,7 +1064,7 @@ public partial class EditorScreen
         ObjectsChanged();
     }
 
-    // ---------------------------------------------------------------- removing dirt and water (feedback round 5)
+    // ---------------------------------------------------------------- removing dirt and water
     enum Terrain { None, Water, Ball, Area }
 
     /// <summary>The dirt or water under the crosshair: water when the aimed column holds some, else the dirt ball the
@@ -1098,7 +1204,7 @@ public partial class EditorScreen
         }
         if (sel.All(x => x.Prefab?.Kind == PrefabKind.Mesh))
         {
-            // the material is set with the Paint tool now (feedback round 1); the panel only shows it
+            // the material is set with the Paint tool now; the panel only shows it
             var names = sel.Select(x => Prefabs.Material(x.Material).Name).Distinct().ToList();
             var row = HBox(8); var l = Lbl("Material"); l.CustomMinimumSize = new Vector2(120, 0); row.AddChild(l);
             row.AddChild(Lbl(names.Count == 1 ? names[0] : "mixed"));
@@ -1182,15 +1288,15 @@ public partial class EditorScreen
                 Tool.Place => _placeHint ?? "",
                 Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
                 Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
-                Tool.Water when _waterStart.HasValue && GroundVoxel(AimPoint()) is Vector2I wc =>
-                    $"{(Math.Abs(wc.X - _waterStart.Value.X) + 1) * 0.3:0.0} x {(Math.Abs(wc.Y - _waterStart.Value.Y) + 1) * 0.3:0.0} m, {_waterDepth:0} cm deep",
+                Tool.Water when SweptWater(AimPoint()) is WaterLayer.Body wb =>
+                    $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor, 5 m ahead",
                 Tool.Water when _fillLeaks => "No walls all around here: a click would run out   ·   sweep a rectangle instead",
                 Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
                 Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",
                 _ => "",
             };
-        if (_tool == Tool.Water && _waterStart.HasValue && GroundVoxel(AimPoint()) is Vector2I wcur)
-            _water.ShowPreview(_water.MakeBody(_waterStart.Value, wcur, _waterDepth));
+        if (_tool == Tool.Water && SweptWater(AimPoint()) is WaterLayer.Body wcur)
+            _water.ShowPreview(wcur);
         if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
             _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));
         else _dirt.ShowSpherePreview(null);

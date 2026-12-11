@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
 using DrainSimMapEditor.Ui;
@@ -8,7 +7,7 @@ using static DrainSimMapEditor.Ui.Widgets;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// The three things every level needs (feedback round 2: they must not be missed): player start, truck spawn and goal
+/// The three things every level needs (they must not be missed): player start, truck spawn and goal
 /// area. A "Level needs" bar at the top centre shows each one with its icon, ticked when placed. Clicking (hold Alt) a
 /// missing one takes it in hand, a placed one flies the camera there. Placed ones get a tall light beam in the 3D view.
 /// </summary>

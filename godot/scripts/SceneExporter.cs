@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public class SceneExporter
 {
-    // A level without a measuring area over water hangs on "Loading Meshes..." (found 2026-12-09). The scene gets a small
+    // A level without a measuring area over water hangs on "Loading Meshes...". The scene gets a small
     // water pit in the far corner with a measuring area whose goal can never be met (TargetHeight below zero depth).
     const int PitX0 = -246, PitX1 = -238, PitY0 = -246, PitY1 = -238;
     const double PitFloor = -4.0, PitDepth = 90.0, ScanUu = 151.7;
@@ -130,8 +130,23 @@ public class SceneExporter
         double pb0 = GameUnits.WorldToPixel(PitX1 * GameUnits.Voxel), pb1 = GameUnits.WorldToPixel(PitY1 * GameUnits.Voxel);
 
         // dirt tops per pixel (pixels are 15.36 uu, voxels 30 uu)
+        // the ground per pixel: the base world's landscape where there is one (with the flat
+        // base floor everywhere, on hills Velocity.B said ~17 m of water where 1 m stood and the game threw spikes)
         var top = new double[n];
-        Array.Fill(top, flat);
+        var land = new bool[n];   // ground from the landscape, not dirt: gets no dirt lift
+        var landscape = Dirt.Landscape;
+        for (int py = 0; py < s; py++)
+        for (int px = 0; px < s; px++)
+        {
+            int i = py * s + px;
+            top[i] = flat;
+            if (landscape?.HeightAtUnreal(GameUnits.PixelToWorld(px), GameUnits.PixelToWorld(py)) is double h)
+            {
+                double g = Superflat ? h : Math.Max(h, GameUnits.DefaultSurfaceZ);
+                if (Superflat || h > GameUnits.DefaultSurfaceZ) { top[i] = GameUnits.Capture(g); land[i] = true; }
+            }
+        }
+        double dirtAt(int i, double z) { if (z > top[i] + 0.01) land[i] = false; return Math.Max(top[i], z); }
         foreach (var a in Dirt.Areas)
         {
             int px0 = (int)Math.Ceiling(GameUnits.WorldToPixel(a.X0 * GameUnits.Voxel));
@@ -144,7 +159,7 @@ public class SceneExporter
                 int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel);
                 int vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
                 vx = Math.Clamp(vx, a.X0, a.X1); vy = Math.Clamp(vy, a.Y0, a.Y1);
-                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(Dirt.SurfaceUu(vx, vy)));
+                top[py * s + px] = dirtAt(py * s + px, GameUnits.Capture(Dirt.SurfaceUu(vx, vy)));
             }
         }
         foreach (var sp in AllSpheres())
@@ -160,25 +175,51 @@ public class SceneExporter
                 double h2 = sp.R * sp.R - hx * hx - hy * hy;
                 if (h2 <= 0) continue;
                 double tz = GameUnits.VoxelToWorldZ(sp.Z + Math.Sqrt(h2));
-                top[py * s + px] = Math.Max(top[py * s + px], GameUnits.Capture(tz));
+                top[py * s + px] = dirtAt(py * s + px, GameUnits.Capture(tz));
             }
         }
 
-        // the true ground at the start (feedback round 6: the water sloshed when the level started, because these images
+        // the true ground at the start (the water sloshed when the level started, because these images
         // knew neither the walls nor the dirt lift): dirt where the game builds it (DirtLift higher than the editor draws it),
         // and the tops of water-blocking building pieces that stand on the ground (hanging ones, a lintel, stay open below)
         double lift = GameUnits.DirtLift * GameUnits.Voxel;
-        for (int k = 0; k < n; k++) if (!Superflat || top[k] > flat + 0.01) top[k] += lift;
+        for (int k = 0; k < n; k++) if (!land[k] && (!Superflat || top[k] > flat + 0.01)) top[k] += lift;
         var under = (double[])top.Clone();   // the ground without building pieces
+        // a piece only "hangs" (water passes below,
+        // a lintel) when its bottom is above the highest standing water; one reaching down into the water is solid ground to
+        // its top, as the game sees it
+        double highestWater = Water != null && Water.Bodies.Count > 0 ? Water.Bodies.Max(b => b.Level) : double.MinValue;
+        var turned = new bool[n];            // pixels of water-holding pieces that are not turned in 90° steps
+        var pieceTop = new double[n];        // highest top of a water-holding piece over each pixel, also where it hangs
+        Array.Fill(pieceTop, double.MinValue);
         if (Objects != null)
             foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
-                RasterTop(o, top, s);   // bottom first: a wall on a floor stands on that floor, it does not hang
-        // water blockers keep water out per image pixel (round 10: the per-voxel check left a dry 15 cm strip in front of
+                RasterTop(o, top, s, mark: Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f ? turned : null, pieceTop: pieceTop, solidBelow: highestWater);   // bottom first: a wall on a floor stands on that floor, it does not hang
+        // water blockers keep water out per image pixel (a per-voxel check left a dry 15 cm strip in front of
         // walls whose face cut through a voxel)
         var blockTop = (double[])top.Clone();
         if (Objects != null)
             foreach (var o in Objects.Where(o => o.PrefabId == "water_blocker"))
                 RasterTop(o, blockTop, s, hanging: true);
+
+        // the deepest water within NearDeepPx of each pixel (before the margins): the dry margin at a wall follows the water
+        // near that wall, so a wall in a shallow pool or a shallow corner of a big lake keeps a small gap
+        var near = new double[n];
+        if (Water != null && Water.Bodies.Count > 0)
+        {
+            var d0 = new double[n];
+            for (int py = 0; py < s; py++)
+            for (int px = 0; px < s; px++)
+            {
+                int i = py * s + px;
+                int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
+                double level = Water.LevelAt(vx, vy);
+                if (double.IsNaN(level)) continue;
+                double d = GameUnits.Capture(level) - top[i];
+                if (d > 0 && blockTop[i] < GameUnits.Capture(level) && pieceTop[i] < GameUnits.Capture(level)) d0[i] = d;
+            }
+            near = MaxFilter(d0, s, NearDeepPx);
+        }
 
         for (int py = 0; py < s; py++)
         for (int px = 0; px < s; px++)
@@ -193,12 +234,25 @@ public class SceneExporter
                 double level = Water.LevelAt(vx, vy);
                 depth = double.IsNaN(level) ? 0 : Math.Max(0, GameUnits.Capture(level) - g);   // to the same surface, over the true ground
                 if (depth > 0 && blockTop[i] >= GameUnits.Capture(level)) depth = 0;   // inside a water blocker
+                // the game draws turned walls on its own pixels, so water we put next
+                // to one partly lands on its top (here up to 11 m) and pours down as curtains. A dry strip of 2 pixels (30 cm)
+                // along turned pieces only; the water fills it at the start. Pieces in 90° steps keep no strip.
+                if (depth > 0 && NearTurned(turned, px, py, s, 2)) depth = 0;
+                // no water under or inside a piece that reaches over the
+                // surface. The export counted such a piece as hanging (water below it), but the game's water has one height
+                // per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
+                if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
+                // a dry margin (MarginFor) next to every piece that reaches over the surface; the water fills it at the start.
+                if (depth > 0 && NearPiece(pieceTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
             }
             ground[i] = (float)(GameUnits.GroundBase - g);
-            height[i] = (float)(depth > 0 ? g + depth + 9 : g);
+            // dry: the start surface is the ground, except on the landscape: there it starts 1 m below it (where
+            // our hill height was a little above the game's own terrain, the game made a thin film of water on every
+            // slope and it spiked all over the map; the old flat floor was always below the hills)
+            height[i] = (float)(depth > 0 ? g + depth + 9 : land[i] && top[i] <= under[i] + 1 ? g - LandDrop : g);
             vr[i] = 0.5f; vg[i] = 0.5f; vb[i] = (float)Math.Max(depth, 0);
         }
-        // Feedback round 10: the game rasterizes walls a little differently (its own pixel grid). Wherever we wrote a wall top
+        // the game rasterizes walls a little differently (its own pixel grid). Wherever we wrote a wall top
         // as the start Height but the game sees floor, it spawned a column of water as high as the wall: water outside the
         // house and splashes along the inner wall faces. So a pixel under a piece starts at the surface of the water next to
         // it (or at the bare ground when it touches no water): whether the game sees wall or floor there, nothing spills.
@@ -221,7 +275,7 @@ public class SceneExporter
                 if (vb[q] > 0) { wetDist = Math.Min(wetDist, d); if (!(start[q] <= surface)) surface = start[q]; }   // also water on a floor piece
                 else if (top[q] <= under[q] + 1 || top[q] < top[i] - 30) dryDist = Math.Min(dryDist, d);              // open ground, or a lower floor
             }
-            height[i] = (float)(double.IsNaN(surface) || wetDist > dryDist ? under[i] : Math.Min(surface, top[i]));
+            height[i] = (float)(double.IsNaN(surface) || wetDist > dryDist ? under[i] - (land[i] ? LandDrop : 0) : Math.Min(surface, top[i]));
         }
         ExrWriter.Write(prefix + "_Ground.exr", ground, ground, ground, zero);
         ExrWriter.Write(prefix + "_Height.exr", height, height, height, zero);
@@ -258,16 +312,16 @@ public class SceneExporter
         int cvx = (int)Math.Floor(sx / GameUnits.Voxel), cvy = (int)Math.Floor(sy / GameUnits.Voxel);
         double groundTop = placedStart?.Position.Z ?? Dirt.SurfaceUu(cvx, cvy);   // placed feet, or the ground / (stacked) dirt top
         // The player spawns before the voxel terrain is built: on bare voxels it falls into the dirt and stands inside it
-        // (found 2026-12-09). A small mesh pad at the dirt top exists at once and holds the player.
+        // A small mesh pad at the dirt top exists at once and holds the player.
         double padTop = groundTop + 5;
-        // on dirt the game builds the dirt DirtLift higher than the editor draws it: the pad z-fought with it (feedback round 9)
+        // on dirt the game builds the dirt DirtLift higher than the editor draws it: the pad z-fought with it
         double dirtHere = Dirt.SurfaceUu(cvx, cvy);
         bool onDirt = Math.Abs(groundTop - dirtHere) < 5 && (!Superflat || dirtHere > GameUnits.BaseFloorZ + 1);
         if (onDirt) padTop += GameUnits.DirtLift * GameUnits.Voxel;
         actors.Add(Cube("Editor_SpawnPad", sx, sy, padTop - SpawnPadThick / 2, SpawnPadSize, SpawnPadSize, SpawnPadThick,
                         "/Game/TownShops/Materials/Tileable/SideWalk/MI_ConcreteStreet.MI_ConcreteStreet"));
         ps["Transform"]!["translation"] = Vec(sx, sy, padTop + 95);
-        if (placedStart != null)   // round 10: the facing was never exported, the player always looked along +X
+        if (placedStart != null)   // the facing was never exported, the player always looked along +X
         {
             var pq = placedStart.UnrealQuat();
             ps["Transform"]!["rotation"] = new JsonObject { ["x"] = pq.x, ["y"] = pq.y, ["z"] = pq.z, ["w"] = pq.w };
@@ -317,8 +371,8 @@ public class SceneExporter
     }
 
     /// <summary>
-    /// The rungs of a Climb rungs helper as dirt balls (voxel units), like the Ladder's (round 10, climbed by the product owner:
-    /// only dirt worked; balls of 30 cm radius sticking out 65 cm, 1.1 m apart left/right, first top 1.3 m, then every 1.8 m). Tops at ObjectLayer.RungHeights above the helper's bottom; the
+    /// The rungs of a Climb rungs helper as dirt balls (voxel units), like the Ladder's (only dirt
+    /// can be climbed; balls of 30 cm radius sticking out 65 cm, 1.1 m apart left/right, first top 1.3 m, then every 1.8 m). Tops at ObjectLayer.RungHeights above the helper's bottom; the
     /// outer side of each ball at the helper's front (its depth = how far the balls stick out).
     /// </summary>
     public static System.Collections.Generic.IEnumerable<DirtAreas.Sphere> RungSpheres(DrainSimMapEditor.Objects.PlacedObject o)
@@ -349,7 +403,7 @@ public class SceneExporter
     }
 
     /// <summary>Ladder: a dirt blocker cube (70 cm, corners poke out) in the core of each ball (inside the dirt, so the surface stays climbable;
-    /// the shovel stops at the core, which stays as a foothold). The product owner's choice over one box around the balls.</summary>
+    /// the shovel stops at the core, which stays as a foothold).</summary>
     public static System.Collections.Generic.IEnumerable<DrainSimMapEditor.Objects.PlacedObject> LadderCores(DrainSimMapEditor.Objects.PlacedObject o) =>
         BallCores(o.PrefabId == "ladder" ? LadderSpheres(o) : RungSpheres(o), o);
 
@@ -406,8 +460,8 @@ public class SceneExporter
     JsonNode GoalArea(JsonNode m, Objects.PlacedObject g, int number)
     {
         double hx = g.Size.X / 2, hy = g.Size.Y / 2, hz = g.Size.Z / 2;
-        var (ax, ay, az) = g.UnrealAxes();
-        double raise = g.Settings != null && g.Settings.TryGetValue("Raise", out var r) ? r : 30;   // product owner 2026-12-10: sit higher (10, 20, then 30 cm: corner draining left too thin a film)
+        var (_, _, az) = g.UnrealAxes();
+        double raise = g.Settings != null && g.Settings.TryGetValue("Raise", out var r) ? r : 30;   // 30 cm: lower goals left too thin a film to pump in the corners
         var c = g.Position + az * (float)(hz + raise);
         m["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = $"Editor_Goal_{number}" };
         var q = g.UnrealQuat();
@@ -435,7 +489,63 @@ public class SceneExporter
         return o.Position.Z - Math.Abs(az.Z) * o.Size.Z / 2 - Math.Abs(ax.Z) * o.Size.X / 2 - Math.Abs(ay.Z) * o.Size.Y / 2;
     }
 
-    static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false)
+    // Dry margin next to pieces (pixels), played with ~10 m of water at a dam: 0.46 / 1 m gaps ->
+    // water climbed onto the walls and spiked (also with the pillars sunk into the ground), 2 m and 5 m calm. Flat basins
+    // with 3 m of water were calm with 0.46 m. So the gap is a fifth of the deepest water within about 3 m (NearDeepPx), at
+    // least 3 pixels (46 cm), at most 5 m (the widest gap played).
+    const int NearDeepPx = 20;   // about 3 m: how far around a pixel the water depth counts for its wall gap
+
+    /// <summary>Square max filter (radius r), separable.</summary>
+    static double[] MaxFilter(double[] a, int s, int r)
+    {
+        var t = new double[a.Length]; var o = new double[a.Length];
+        for (int y = 0; y < s; y++)
+        for (int x = 0; x < s; x++)
+        {
+            double m = 0;
+            for (int k = Math.Max(0, x - r); k <= Math.Min(s - 1, x + r); k++) m = Math.Max(m, a[y * s + k]);
+            t[y * s + x] = m;
+        }
+        for (int y = 0; y < s; y++)
+        for (int x = 0; x < s; x++)
+        {
+            double m = 0;
+            for (int k = Math.Max(0, y - r); k <= Math.Min(s - 1, y + r); k++) m = Math.Max(m, t[k * s + x]);
+            o[y * s + x] = m;
+        }
+        return o;
+    }
+
+    static int MarginFor(double depthUu)
+    {
+        double metres = Math.Min(5.0, depthUu / 100 / 5);
+        return Math.Max(3, (int)Math.Ceiling(metres * 100 / GameUnits.CapturePixel));
+    }
+    const double LandDrop = 100;   // uu: dry landscape pixels start this far below our hill height
+
+    static bool NearPiece(double[] pieceTop, int px, int py, int s, int r, double surface)
+    {
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            int x = px + dx, y = py + dy;
+            if (x >= 0 && y >= 0 && x < s && y < s && pieceTop[y * s + x] >= surface) return true;
+        }
+        return false;
+    }
+
+    static bool NearTurned(bool[] turned, int px, int py, int s, int r)
+    {
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            int x = px + dx, y = py + dy;
+            if (x >= 0 && y >= 0 && x < s && y < s && turned[y * s + x]) return true;
+        }
+        return false;
+    }
+
+    static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, bool[] mark = null, double[] pieceTop = null, double solidBelow = double.MinValue)
     {
         var (ax, ay, az) = o.UnrealAxes();
         float hx = o.Size.X / 2, hy = o.Size.Y / 2, hz = o.Size.Z / 2;
@@ -454,8 +564,10 @@ public class SceneExporter
             if (Math.Abs(lx) > hx || Math.Abs(ly) > hy) continue;
             int i = py * s + px;
             double groundZ = top[i] - GameUnits.Capture(0);
-            if (!hanging && bottom > groundZ + 30) continue;   // hangs above the ground here: water passes below
+            if (mark != null) mark[i] = true;   // also where it hangs: the game still sees the wall there
             double z = c.Z + ax.Z * lx + ay.Z * ly + az.Z * hz;
+            if (pieceTop != null) pieceTop[i] = Math.Max(pieceTop[i], GameUnits.Capture(z));
+            if (!hanging && bottom > groundZ + 30 && bottom > solidBelow) continue;   // hangs above the ground and the water: water passes below
             top[i] = Math.Max(top[i], GameUnits.Capture(z));
         }
     }
@@ -481,11 +593,10 @@ public class SceneExporter
     }
 
     const double SpawnPadSize = 240, SpawnPadThick = 30;
-    /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game 2026-12-10: 15 m along the
+    /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game: 15 m along the
     /// loader's X, where the van points, and 6 m across).</summary>
-    /// Edges in the loader's own axes (uu), fitted to in-game screenshots with a 1 m ruler (2026-12-10), then widened as asked by the
-    /// product owner (more margin is better): +0.75 m at both ends, +0.25 m on both sides.
-    /// Then moved 0.25 m forward (+X) for an even margin at front and back (2026-12-10).
+    /// Edges in the loader's own axes (uu), fitted to in-game screenshots with a 1 m ruler, then widened for more margin: +0.75 m at both ends, +0.25 m on both sides.
+    /// Then moved 0.25 m forward (+X) for an even margin at front and back.
     public const double VehicleAreaMinX = -780, VehicleAreaMaxX = 680, VehicleAreaMinY = -315, VehicleAreaMaxY = 215;
     public const double VehicleAreaX = VehicleAreaMaxX - VehicleAreaMinX, VehicleAreaY = VehicleAreaMaxY - VehicleAreaMinY;
 
