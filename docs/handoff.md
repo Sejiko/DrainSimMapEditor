@@ -1241,3 +1241,36 @@ phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, ho
   Then on request: three such rows 1.5 / 3 / 4.5 m out, every other row shifted half a period (checkerboard), 223 segments;
   in the test slot, not played yet.
   Moved out to 6 / 8 / 10 m (in the water, past the 5 m gap); in the test slot, not played yet.
+- bigDam work stopped here (product owner: out of ideas). The dev flags `--refill-water` / `--wall-water`, the
+  `DSME_WALL_MARGIN_M` knob and the hanging-pixel print are removed from the code; copies of `EditorScreen.DevWater.cs`,
+  the map generators, the gd helper scripts and the backups are in `~/Documents/DrainSimMapEditor/water-tests/`.
+
+### Cleanup, review, building tools, prefabs (2026-12-11)
+- **Cleanup** (commit fbe07a8): history notes (rounds, dates, "product owner") dropped from comments, keeping the reasons;
+  analyzer warnings fixed (unused usings and assignments, `PrefabIcon.Draw` -> `DrawPrefab`, bad XML); hidden dirt blocker
+  test variants and their templates removed (levels that still have them get a Finish warning: not exported).
+- **Senior C# review** (subagent) of that commit, fixed:
+  - a water sweep released while aiming at the sky was taken for a click (room fill); click vs sweep now uses the same
+    corner as the preview;
+  - doc comments sitting on the wrong members;
+  - export speed: one per-pixel water level array (`WaterLayer.LevelGrid`), Chebyshev distance maps instead of square scans
+    for the wall margin and the turned-wall strip (bigDam export 18 s -> 14 s, Height and Velocity byte-identical);
+  - a piece "hangs" unless standing water within ~3 m reaches its bottom (was: the highest water anywhere on the map);
+  - small ones: the swept box computed once per frame, no array per BFS cell, `LowestGround` samples the last row/column.
+- **Building tools** (all checked by the new `--test-build DIR`; rounds 1 and 2 still pass):
+  - Toolbelt: Q opens it, a **click** picks; letting go of Q, right click or Esc pick nothing; a quick tap keeps it open.
+    G is no longer a toolbelt key.
+  - Move by grab point: the point you grabbed follows the aimed surface (no jump to the centre; grabbed high up, the object
+    sinks into the ground). The wheel still raises / lowers while dragging.
+  - Move arrows follow the object's own axes (a turned wall moves along its length); tap Ctrl for world axes.
+  - Zoop on any axis (length, width, up); the axis follows the cursor (nearest axis line on screen, 16 px hysteresis), no
+    lock-in. Lying axes use where the cursor meets the ground plane, the upright one the closest point on its line.
+  - Face snapping: a piece of another size aimed at a side or the bottom of an upright box piece sits flush at the aimed
+    spot (0.5 m steps from the target's edge, whole pieces for equal sizes), turned like the target in 90° steps of its own
+    turn. Same pieces still snap edge to edge (rows) and corners as before.
+  - Key list: the tool's keys first, then four lines; the earlier "Ctrl / Alt + wheel", "Alt", "Esc" rows merged.
+- **Prefabs:** "Clogged drain" (Water) = the game's mud drain `BP_FluxNiagaraActorMud` (leaves/mud the player clears,
+  then it drains; template from the prototype scene). New casual group **Farm**: Barn 1-6, Barn 6 roof, windmill, water tank
+  1-3 (templates from `zz_assets_00_ingame`; barn sizes estimated at 16 x 11 x 10 m, the meshes could not be measured).
+  "Vehicles & buildings" is now the Advanced group "Vehicles". None of these checked in game yet.
+- **UX list:** `docs/ux-issues.md` (26 items, the fixed ones marked).

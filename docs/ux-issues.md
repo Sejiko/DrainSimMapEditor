@@ -1,0 +1,61 @@
+# Clunky tools: UX problem list
+
+What makes building a map hard today, from the feedback rounds, the map creation test and the bigDam work.
+Sorted by how much it gets in the way. **Fixed** items were done on 2026-12-11 and are covered by `--test-build`;
+they have not been tried by hand yet.
+
+## Building (placing, moving, snapping)
+
+| # | Problem | Status |
+|---|---|---|
+| 1 | Grabbing an object moved it by its centre: it jumped under the crosshair, so you could not drag it from the spot you grabbed. | **Fixed:** the grabbed point follows the crosshair. |
+| 2 | A grabbed object always landed on top of the surface, so a pillar could not be sunk into the ground by dragging. | **Fixed:** the grabbed point follows the surface, so an object grabbed high up sinks in. The wheel still raises and lowers it while dragging. |
+| 3 | The Move arrows were always world X/Y/Z, so a turned wall could not be moved along its own length. | **Fixed:** the arrows follow the object's turn. Tap Ctrl to switch to world axes. |
+| 4 | Zoop picked its axis on the first copy and never changed it. Walls only went along their length, and nothing went upwards. | **Fixed:** the axis follows the cursor (X, Y or Z, with a little hysteresis). Rows can go up. |
+| 5 | Snapping only knew top edges and wall corners. A block aimed at the side of a wall jumped to the wall's middle, at the top. Blocks did not line up with turned pieces. | **Fixed:** face snapping. Aim at any side or the bottom of a box piece and the new piece sits flush at the aimed spot (0.5 m steps, or whole pieces when the sizes match), turned like the target. |
+| 6 | The water grid silently resizes walls, floors and blocks to multiples of 15.36 cm (a 1 m block becomes 1.075 m) and nudges positions by a few cm. It is needed for calm water, but surprising. | Open: show it, for example "sized to the water grid" next to the size in the panel. |
+| 7 | There is no box select, no group, lock or hide, and no align or distribute. Selecting many pieces means Shift-clicking each one. | Open |
+| 8 | Rotate and Scale have hidden modes: tap Ctrl cycles the axis. Ctrl is also "fly faster" and Ctrl+click "same kind", so taps get lost or fire by accident. | Open: a visible axis switch in the panel, or X/Y/Z held like in Move. |
+| 9 | Scaling with the wheel goes in 10% steps on all sides. Exact sizes only go through the properties panel, which needs Alt to use. | Open |
+| 10 | Duplicate (Ctrl+D) puts the copy 1 m off diagonally instead of "in hand" to place. | Open: duplicate into the hand, like middle click. |
+
+## Tool switching and keys
+
+| # | Problem | Status |
+|---|---|---|
+| 11 | The toolbelt (Q) ran the hovered item when Q was released. A slightly moved mouse switched tools, duplicated or toggled Snap by accident. | **Fixed:** a click picks. Letting go of Q, right click or Esc cancel, and a quick tap keeps the ring open. |
+| 12 | G was a second toolbelt key, and the key list had 15+ lines that covered the top right. | **Fixed:** G removed. The list shows the tool's keys first, then four lines for the rest. |
+| 13 | Right click means "select" in some tools and "stop placing" or "remove dirt or water" in others. Middle click means "take prefab", "copy material" or "take water depth". | Open: one meaning per button. |
+| 14 | The mouse is captured for flying, so every panel (properties, map settings, needs bar) needs Alt held to click. | Open: free the mouse while a panel is hovered, or show a cursor toggle on screen. |
+| 15 | The key list and the properties panel overlap the NEEDS bar at the top on 1600 px wide windows. | Open |
+
+## Dirt
+
+| # | Problem | Status |
+|---|---|---|
+| 16 | Three dirt tools (area, sphere, column) hide under Tab > Dirt, and the wheel means something different in each. | Open |
+| 17 | Dirt and water only work inside the red border. You find out on the click (status text), not while aiming. | Open: tint the crosshair outside the border. |
+| 18 | The game removes all dirt above a dug spot. Overhangs and tall shapes behave unlike the editor's view, and nothing warns about it. | Open |
+
+## Water
+
+| # | Problem | Status |
+|---|---|---|
+| 19 | Standing water has two gestures on one button: a click fills a room, a sweep makes a box. The box corner "5 m ahead" is hard to predict on hills. | Open |
+| 20 | The game throws water spikes for reasons the editor cannot show. The causes are deep water next to walls, water landing on pieces, terrain differences and sources pouring down a hill. The editor only warns above the volume limit, and the dry margin at walls is invisible. | Open: draw the dry margin in the preview and warn about deep water within 2 m of walls. |
+| 21 | Water source settings are raw game numbers: Mode 0/1/2, an Intensity that changes meaning with the mode, and a Volume nobody understands. | Open: presets ("pour", "hold level", "drain") instead of the raw numbers. |
+| 22 | Drains (sink, grate) take water from the whole column, not only at their height. Nothing says so. | Open |
+
+## Testing a map
+
+| # | Problem | Status |
+|---|---|---|
+| 23 | Testing in game means the shared test slot, a game restart and a long load. The loop from a change to seeing the water is several minutes. | Open |
+| 24 | Finish level is a multi-step dialog, and its warnings (thin walls, water volume, unknown objects) only show there. | Open: show the warnings live in the needs bar. |
+| 25 | Many game assets have estimated sizes (barns, box pile, fridge and more), so they may not line up with walls in game. | Open: measure in game. |
+
+## Prefabs
+
+| # | Problem | Status |
+|---|---|---|
+| 26 | Clogged drains and barns were missing. | **Fixed:** "Clogged drain" (the game's mud drain) is in Water. A new Farm group has Barn 1 to 6, the Barn 6 roof, the windmill and three water tanks. Vehicles are their own Advanced group. Not checked in game yet. |

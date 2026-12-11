@@ -20,6 +20,8 @@ public static class EditorKeys
 /// - Gizmo for Move (X/Y/Z arrows), Rotate (yaw / pitch / roll rings) and Scale (X/Y/Z handles with cubes, a white centre
 ///   cube for all sides) at the selection, a constant size on screen. Aim at a handle, hold left and drag.
 /// - Axis toggle: tap Ctrl in Scale (all / X / Y / Z) and Rotate (yaw / pitch / roll); the wheel and the handles follow it.
+///   In Move it switches the arrows between the object's own axes (default: a turned wall moves along its length) and
+///   the world axes.
 /// - Paint tool: the wheel picks a material, left click paints the aimed building piece (or the selection), middle click
 ///   copies an object's material.
 /// - Edge snapping of building pieces (ramp to ramp, ramp to a platform edge, wall to wall, floor to floor) and zoop
@@ -30,6 +32,7 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- axis toggle
     int _scaleAxis;    // 0 all, 1 X, 2 Y, 3 Z
     int _rotateAxis;   // 0 yaw, 1 pitch, 2 roll
+    bool _moveWorldAxes;   // Move arrows along world X/Y/Z instead of the object's own axes
     ulong _axisKeyDownMs;
     bool _axisKeyClean;
     static readonly string[] ScaleAxisNames = { "all sides", "X (length)", "Y (width)", "Z (height)" };
@@ -55,6 +58,7 @@ public partial class EditorScreen
     {
         if (_tool == Tool.Scale) { _scaleAxis = (_scaleAxis + 1) % 4; ShowStatus($"Scale axis: {ScaleAxisNames[_scaleAxis]}  ({EditorKeys.AxisToggleName} changes it)"); }
         else if (_tool == Tool.Rotate) { _rotateAxis = (_rotateAxis + 1) % 3; ShowStatus($"Rotate axis: {RotateAxisNames[_rotateAxis]}  ({EditorKeys.AxisToggleName} changes it)"); }
+        else if (_tool == Tool.Move) { _moveWorldAxes = !_moveWorldAxes; ShowStatus($"Move arrows: {(_moveWorldAxes ? "world X / Y / Z" : "the object's own axes")}  ({EditorKeys.AxisToggleName} changes it)"); }
         else return;
         UpdateToolLabel();
         UpdateKeymap();
@@ -65,6 +69,7 @@ public partial class EditorScreen
     {
         if (_tool == Tool.Scale) _toolLabel.Text = $"Tool: Scale   ·   {ScaleAxisNames[_scaleAxis]}";
         else if (_tool == Tool.Rotate) _toolLabel.Text = $"Tool: Rotate   ·   {RotateAxisNames[_rotateAxis]}";
+        else if (_tool == Tool.Move) _toolLabel.Text = $"Tool: Move   ·   {(_moveWorldAxes ? "world axes" : "own axes")}";
     }
 
     // ---------------------------------------------------------------- gizmo
@@ -125,15 +130,15 @@ public partial class EditorScreen
         return sum / sel.Count;
     }
 
-    /// <summary>Axis directions (Unreal) for the current tool: world X/Y/Z for Move, the object's own axes for Scale,
-    /// the ring axes (world Z for yaw, own Y for pitch, own X for roll) for Rotate.</summary>
+    /// <summary>Axis directions (Unreal) for the current tool: the object's own axes for Move (world X/Y/Z when switched)
+    /// and Scale, the ring axes (world Z for yaw, own Y for pitch, own X for roll) for Rotate.</summary>
     Vector3[] GizmoAxes(PlacedObject o)
     {
         var (ax, ay, az) = o.UnrealAxes();
         return _tool switch
         {
-            Tool.Move => new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) },
-            Tool.Scale => new[] { ax, ay, az },
+            Tool.Move when _moveWorldAxes => new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) },
+            Tool.Move or Tool.Scale => new[] { ax, ay, az },
             _ => new[] { new Vector3(0, 0, 1), ay, ax },   // yaw, pitch, roll
         };
     }
@@ -498,6 +503,9 @@ public partial class EditorScreen
         var target = PickObject(AimPoint());
         if (!IsPiece(target)) return false;
         if (SnapToCorner(ghost, target, aimUu)) return true;
+        // pieces of another size sit flush at the aimed spot; the same piece lines up edge to edge (rows of walls, floors)
+        bool sameShape = target.PrefabId == ghost.PrefabId && (target.Size - ghost.Size).Length() < 1;
+        if (!sameShape && SurfaceHitAt(AimPoint()) is var (hp, hn) && SnapToFace(ghost, target, hp, hn)) return true;
         // upright pieces: measure across the ground, so aiming anywhere up a wall's end works (only the top edge counted,
         // so after a corner the next wall would not line up)
         var (_, _, tz0) = target.UnrealAxes();
@@ -541,6 +549,51 @@ public partial class EditorScreen
         return true;
     }
 
+    /// <summary>
+    /// Face snapping: aimed at a side or the bottom of an upright box piece, the held piece (upright too) sits flush
+    /// against that face, turned like the target (in 90° steps of its own turn; the same prefab takes the same turn).
+    /// Along the face it follows the aimed point in 0.5 m steps from the target's edge, or in whole pieces where both
+    /// have the same size, so blocks line up with blocks at any height and along any wall. True when it snapped.
+    /// </summary>
+    bool SnapToFace(PlacedObject ghost, PlacedObject target, Vector3 hit, Vector3 normal)
+    {
+        static bool Upright(PlacedObject o) => Mathf.Abs(o.Pitch) < 0.01f && Mathf.Abs(o.Roll) < 0.01f;
+        if (!Upright(target) || !Upright(ghost)) return false;
+        var (tx, ty, tz) = target.UnrealAxes();
+        var axes = new[] { tx, ty, tz };
+        int k = 0;
+        for (int j = 1; j < 3; j++) if (Mathf.Abs(normal.Dot(axes[j])) > Mathf.Abs(normal.Dot(axes[k]))) k = j;
+        float sg = Mathf.Sign(normal.Dot(axes[k]));
+        if (k == 2 && sg > 0) return false;   // the top: stacking and edge snapping handle it
+        int quarter = target.PrefabId == ghost.PrefabId ? 0 : Mathf.RoundToInt(Wrap(ghost.Yaw - target.Yaw) / 90f);
+        ghost.Yaw = Wrap(target.Yaw + quarter * 90);
+        if (!OnWaterGridShape(ghost) && _template != null) ghost.Size = _template.Size;   // the water grid sizes only pieces in 90° steps
+        bool swap = Mathf.PosMod(quarter, 2) == 1;
+        var gh = (swap ? new Vector3(ghost.Size.Y, ghost.Size.X, ghost.Size.Z) : ghost.Size) / 2;   // in the target's axes
+        var th = target.Size / 2;
+        var c = target.Position + target.TurnedOffset();
+        var rel = hit - c;
+        var local = new Vector3(rel.Dot(tx), rel.Dot(ty), rel.Dot(tz));
+        var centre = Vector3.Zero;
+        for (int j = 0; j < 3; j++)
+        {
+            if (j == k) { centre[j] = sg * (th[j] + gh[j]); continue; }
+            float min = local[j] - gh[j];
+            if (_snap)
+            {
+                float step = Mathf.Abs(gh[j] - th[j]) < 0.5f ? 2 * th[j] : 50;
+                min = -th[j] + Mathf.Round((min + th[j]) / step) * step;
+            }
+            centre[j] = min + gh[j];
+        }
+        var world = c + tx * centre.X + ty * centre.Y + tz * centre.Z;
+        ghost.Position = world - ghost.TurnedOffset();
+        var contact = c + axes[k] * (sg * th[k]) + (world - c - axes[k] * centre[k]);
+        int a1 = k == 2 ? 0 : 2;   // a line along the contact face: upright on sides, along X under the target
+        _snapEdge = (contact - axes[a1] * gh[a1], contact + axes[a1] * gh[a1]);
+        return true;
+    }
+
     static float DistToEdge(Vector3 p, (Vector3 At, Vector3 Out, float Half) e)
     {
         var along = e.Out.Cross(new Vector3(0, 0, 1));
@@ -556,7 +609,8 @@ public partial class EditorScreen
     // zoop: hold left while placing a building piece and pull
     PlacedObject _zoopStart;
     List<PlacedObject> _zoopRow;
-    int _zoopAxis;   // 0 not yet, 1 along X, 2 along Y
+    int _zoopAxis = -1;   // -1 none yet, 0 along the piece's X (length), 1 Y (width), 2 Z (height)
+    const float ZoopSwitchPx = 16;   // another axis takes over when its line passes this much closer to the cursor
 
     bool CanZoop => _template != null && IsPiece(_template);
 
@@ -564,44 +618,80 @@ public partial class EditorScreen
     {
         if (_ghost == null) { ShowStatus("Aim at the ground to place it."); return; }
         _zoopStart = _ghost.Clone();
-        _zoopAxis = 0;
+        _zoopAxis = -1;
         _zoopRow = new List<PlacedObject> { _zoopStart.Clone() };
     }
 
-    /// <summary>The row from the press point towards the crosshair: along the piece's length (X) or width (Y), whichever
-    /// the pull follows more; each copy one piece further (ramps climb).</summary>
+    /// <summary>
+    /// The row from the press point towards the cursor, along the piece's length, width or height (ramps climb), in pieces:
+    /// for the lying axes where the cursor meets the ground plane under the first piece, for the upright one the point of
+    /// its line closest to the cursor ray. The axis whose line passes
+    /// nearest the cursor on screen wins, among those pulled at least 60% into the next piece. It is not locked: another
+    /// axis takes over once its line is clearly closer, so a wrong first pull never sticks.
+    /// </summary>
     void UpdateZoop()
     {
         if (_zoopStart == null) return;
         var s = _zoopStart;
-        if (SurfaceAt(AimPoint()) is not Vector3 hit) return;
-        var (ax, ay, _) = s.UnrealAxes();
-        var pull = hit - s.Position; pull.Z = 0;
-        Vector3 Flat(Vector3 v) => new Vector3(v.X, v.Y, 0);
-        float px = Flat(ax).Length() > 0.1f ? pull.Dot(Flat(ax).Normalized()) / (s.Size.X * Flat(ax).Length()) : 0;
-        float py = Flat(ay).Length() > 0.1f ? pull.Dot(Flat(ay).Normalized()) / (s.Size.Y * Flat(ay).Length()) : 0;
-        // a copy only once the pull reaches 60% of the next piece; the direction locks with the first copy
-        if (_zoopAxis == 0 && Mathf.Max(Mathf.Abs(px), Mathf.Abs(py)) >= 1.1f && !(s.Size.Y < s.Size.X * 0.6f || Mathf.Abs(s.Pitch) > 1 || Mathf.Abs(s.Roll) > 1))
-            _zoopAxis = Mathf.Abs(px) >= Mathf.Abs(py) ? 1 : 2;
-        // walls and other long pieces, and tilted ramps, only go along their length (pulling forward made a stack of
-        // thin wall copies); square pieces (floors, blocks) go either way
-        bool lengthOnly = s.Size.Y < s.Size.X * 0.6f || Mathf.Abs(s.Pitch) > 1 || Mathf.Abs(s.Roll) > 1;
-        if (lengthOnly && _zoopAxis == 0 && Mathf.Abs(px) >= 1.1f) _zoopAxis = 1;
-        if (lengthOnly && _zoopAxis == 2) _zoopAxis = 1;
-        bool alongX = _zoopAxis != 2;
-        float pv = alongX ? px : py;
-        int n = Mathf.Clamp((int)(Mathf.Sign(pv) * Mathf.Max(0, Mathf.Floor(Mathf.Abs(pv) - 0.1f))), -19, 19);   // copy i spans i-0.5..i+0.5: added at i+0.1
-        if (_zoopAxis == 0) n = 0;
-        var step = alongX ? ax * s.Size.X : ay * s.Size.Y;
+        var (ax, ay, az) = s.UnrealAxes();
+        var steps = new[] { ax * s.Size.X, ay * s.Size.Y, az * s.Size.Z };
+        var at = AimPoint();
+        var o = _camera.ProjectRayOrigin(at); var r = _camera.ProjectRayNormal(at);
+        var rayFrom = new Vector3(o.X * 100, o.Z * 100, o.Y * 100);
+        var rayDir = new Vector3(r.X, r.Z, r.Y);
+        var pieces = new float[3]; var px = new float[3];
+        float bottom = s.Position.Z - s.Size.Z / 2;
+        Vector3? onPlane = rayDir.Z < -1e-4f ? rayFrom + rayDir * ((bottom - rayFrom.Z) / rayDir.Z) : null;
+        for (int k = 0; k < 3; k++)
+        {
+            pieces[k] = 0; px[k] = float.MaxValue;
+            var flat = steps[k] with { Z = 0 };
+            Vector3 p;
+            if (flat.Length() > 0.7f * steps[k].Length())
+            {   // lying axis: the pull over the ground
+                if (onPlane is not Vector3 hitP) continue;
+                float t = (hitP - s.Position).Dot(flat) / flat.LengthSquared();
+                pieces[k] = t;
+                p = s.Position with { Z = bottom } + flat * t;
+            }
+            else
+            {
+                if (RayLineParam(rayFrom, rayDir, s.Position, steps[k]) is not float t) continue;
+                pieces[k] = t;
+                p = s.Position + steps[k] * t;
+            }
+            if (Behind(p)) { pieces[k] = 0; continue; }
+            px[k] = Screen(p).DistanceTo(at);
+        }
+        int best = -1;
+        for (int k = 0; k < 3; k++)
+            if (Mathf.Abs(pieces[k]) >= 1.1f && (best < 0 || px[k] < px[best])) best = k;
+        if (_zoopAxis >= 0 && Mathf.Abs(pieces[_zoopAxis]) >= 1.1f && (best < 0 || px[_zoopAxis] <= px[best] + ZoopSwitchPx)) best = _zoopAxis;
+        _zoopAxis = best;
+        int n = best < 0 ? 0 : Mathf.Clamp((int)(Mathf.Sign(pieces[best]) * Mathf.Floor(Mathf.Abs(pieces[best]) - 0.1f)), -19, 19);
         _zoopRow = new List<PlacedObject>();
         for (int i = 0; i <= Mathf.Abs(n); i++)
         {
             var c = s.Clone();
-            c.Position = s.Position + step * (n < 0 ? -i : i);
+            c.Position = s.Position + steps[Math.Max(best, 0)] * (n < 0 ? -i : i);
             _zoopRow.Add(c);
         }
         _objects.ShowGhosts(_zoopRow, true);
-        _placeHint = _zoopRow.Count > 1 ? $"Zoop: {_zoopRow.Count} pieces, let go to place" : "Pull further for a row, or let go for one";
+        string dir = best switch { 0 => "along its length", 1 => "across", 2 => "upwards", _ => "" };
+        _placeHint = _zoopRow.Count > 1 ? $"Zoop: {_zoopRow.Count} pieces {dir}, let go to place" : "Pull along the length, the width or up for a row, or let go for one";
+    }
+
+    /// <summary>Where along the line p + t·u (t in units of u) the ray from + s·dir passes closest, for s &gt; 0;
+    /// null when the two are nearly parallel or the closest point lies behind the ray's start.</summary>
+    static float? RayLineParam(Vector3 from, Vector3 dir, Vector3 p, Vector3 u)
+    {
+        var w0 = from - p;
+        float a = dir.Dot(dir), b = dir.Dot(u), c = u.Dot(u), d = dir.Dot(w0), e = u.Dot(w0);
+        float denom = a * c - b * b;
+        if (c < 1e-3f || denom < 1e-4f * a * c) return null;
+        float sRay = (b * e - c * d) / denom;
+        if (sRay <= 0) return null;
+        return (a * e - b * d) / denom;
     }
 
     void EndZoop()

@@ -94,7 +94,7 @@ public partial class EditorScreen
         await Frames(); await Shot("corner_snap");
         _objects.Objects.Clear(); _objects.Rebuild();
 
-        // zoop of a wall: pulling sideways (across its thickness) adds nothing, along its length it does
+        // zoop of a wall: any axis; sideways (across its thickness) gives thin copies, then along its length a row
         Hold(Prefabs.Get("wall"));
         _template.Yaw = 0;
         Look(0, -6000, G0 + 600, 0, -89); await Frames(); UpdateGhost();
@@ -103,7 +103,7 @@ public partial class EditorScreen
         Look(wz.X, wz.Y + 300, G0 + 600, 0, -89); await Frames(); UpdateZoop();
         int sideways = _zoopRow.Count;
         Look(wz.X + 2.2f * _zoopStart.Size.X, wz.Y + 300, G0 + 600, 0, -89); await Frames(); UpdateZoop();
-        Check("zoop: wall only along its length", sideways == 1 && _zoopRow.Count == 3 && _zoopRow.All(r => Mathf.Abs(r.Position.Y - wz.Y) < 1), $"sideways {sideways}, along {_zoopRow.Count}");
+        Check("zoop: a wall goes sideways too, then along its length", sideways > 1 && _zoopRow.Count == 3 && _zoopRow.All(r => Mathf.Abs(r.Position.Y - wz.Y) < 1), $"sideways {sideways}, along {_zoopRow.Count}");
         _zoopStart = null; _zoopRow = null; SetTool(Tool.Select);
 
         // zoop: half a piece pull -> still one; 1.7 pieces -> two

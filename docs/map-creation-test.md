@@ -130,15 +130,15 @@ Ramp, Pillar, Stairs, Dirt, Player start and Truck.
 | Key | Does |
 |---|---|
 | Left click | place it |
-| Wheel | turn it (5° steps, 15° with Snap) |
+| Wheel | turn it (1° steps, 5° with Snap) |
 | Ramp only: wheel / Z + wheel | tilt / turn |
 | Right click | stop placing (back to Select) |
 | Middle click on an object | hold a copy of that object (same size, material and settings) |
 
-**Toolbelt (hold Q or G).** A ring of tools appears. Move the mouse toward one and release the key to pick it. It has
+**Toolbelt (Q).** A ring of tools appears. Move the mouse toward one and click it (releasing Q alone picks nothing). It has
 Select, Move, Rotate, Scale, **Paint**, Dirt, Duplicate, Delete and **Snap**. Snap lines building pieces up with the edges
 of other pieces, puts objects on a 0.5 m grid and turns them in
-15° steps.
+5° steps.
 
 **Do:** check Snap in the key list (top right, "SNAP ON"). Turn it off and on again with the toolbelt and
 leave it on. From Gameplay, place the **Player start** at (-25, 0) and the **Truck spawn**
@@ -177,7 +177,7 @@ building pieces take the painted material too.
 ## Step 5: Move, Scale, Duplicate: the lintel
 
 **Handles.** With Move, Rotate or Scale, the selected object shows handles: red = X, green = Y, blue = Z. Aim at
-one (it turns yellow), **hold left and drag**. With Snap on, moves go in 0.5 m steps and turns in 15° steps.
+one (it turns yellow), **hold left and drag**. With Snap on, moves go in 0.5 m steps and turns in 5° steps.
 
 **Tool: Move.** Drag an **arrow** to move along it. Or aim at an object, **hold left** and look where it should go.
 

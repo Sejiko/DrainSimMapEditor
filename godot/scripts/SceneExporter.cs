@@ -185,16 +185,24 @@ public class SceneExporter
         double lift = GameUnits.DirtLift * GameUnits.Voxel;
         for (int k = 0; k < n; k++) if (!land[k] && (!Superflat || top[k] > flat + 0.01)) top[k] += lift;
         var under = (double[])top.Clone();   // the ground without building pieces
-        // a piece only "hangs" (water passes below,
-        // a lintel) when its bottom is above the highest standing water; one reaching down into the water is solid ground to
-        // its top, as the game sees it
-        double highestWater = Water != null && Water.Bodies.Count > 0 ? Water.Bodies.Max(b => b.Level) : double.MinValue;
+        // the standing water's surface (uu) over each pixel, NaN where dry
+        double[] levelPx = null;
+        if (Water != null && Water.Bodies.Count > 0)
+        {
+            var grid = Water.LevelGrid();
+            levelPx = new double[n];
+            for (int py = 0; py < s; py++)
+            for (int px = 0; px < s; px++)
+                levelPx[py * s + px] = WaterLayer.LevelIn(grid, (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel));
+        }
+        // a piece only "hangs" (water passes below, a lintel) when its bottom is above the standing water around it; one
+        // reaching down into that water is solid ground to its top, as the game sees it
         var turned = new bool[n];            // pixels of water-holding pieces that are not turned in 90° steps
         var pieceTop = new double[n];        // highest top of a water-holding piece over each pixel, also where it hangs
         Array.Fill(pieceTop, double.MinValue);
         if (Objects != null)
             foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
-                RasterTop(o, top, s, mark: Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f ? turned : null, pieceTop: pieceTop, solidBelow: highestWater);   // bottom first: a wall on a floor stands on that floor, it does not hang
+                RasterTop(o, top, s, mark: Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f ? turned : null, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
         // water blockers keep water out per image pixel (a per-voxel check left a dry 15 cm strip in front of
         // walls whose face cut through a voxel)
         var blockTop = (double[])top.Clone();
@@ -204,21 +212,21 @@ public class SceneExporter
 
         // the deepest water within NearDeepPx of each pixel (before the margins): the dry margin at a wall follows the water
         // near that wall, so a wall in a shallow pool or a shallow corner of a big lake keeps a small gap
-        var near = new double[n];
-        if (Water != null && Water.Bodies.Count > 0)
+        double[] near = null;
+        int[] pieceDist = null, turnedDist = null;
+        if (levelPx != null)
         {
             var d0 = new double[n];
-            for (int py = 0; py < s; py++)
-            for (int px = 0; px < s; px++)
+            for (int i = 0; i < n; i++)
             {
-                int i = py * s + px;
-                int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
-                double level = Water.LevelAt(vx, vy);
+                double level = levelPx[i];
                 if (double.IsNaN(level)) continue;
                 double d = GameUnits.Capture(level) - top[i];
                 if (d > 0 && blockTop[i] < GameUnits.Capture(level) && pieceTop[i] < GameUnits.Capture(level)) d0[i] = d;
             }
             near = MaxFilter(d0, s, NearDeepPx);
+            pieceDist = ChebyshevDistance(s, i => pieceTop[i] > double.MinValue);
+            turnedDist = ChebyshevDistance(s, i => turned[i]);
         }
 
         for (int py = 0; py < s; py++)
@@ -228,22 +236,21 @@ public class SceneExporter
             bool wet = UsePit && px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
             double g = wet ? floor : top[i];
             double depth = wet ? PitDepth : 0;
-            if (!wet && Water != null && Water.Bodies.Count > 0)   // standing water (format confirmed in game: Height = ground + depth + 9, Velocity.B = depth)
+            if (!wet && levelPx != null)   // standing water (format confirmed in game: Height = ground + depth + 9, Velocity.B = depth)
             {
-                int vx = (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), vy = (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel);
-                double level = Water.LevelAt(vx, vy);
+                double level = levelPx[i];
                 depth = double.IsNaN(level) ? 0 : Math.Max(0, GameUnits.Capture(level) - g);   // to the same surface, over the true ground
                 if (depth > 0 && blockTop[i] >= GameUnits.Capture(level)) depth = 0;   // inside a water blocker
                 // the game draws turned walls on its own pixels, so water we put next
                 // to one partly lands on its top (here up to 11 m) and pours down as curtains. A dry strip of 2 pixels (30 cm)
                 // along turned pieces only; the water fills it at the start. Pieces in 90° steps keep no strip.
-                if (depth > 0 && NearTurned(turned, px, py, s, 2)) depth = 0;
+                if (depth > 0 && turnedDist[i] <= 2) depth = 0;
                 // no water under or inside a piece that reaches over the
                 // surface. The export counted such a piece as hanging (water below it), but the game's water has one height
                 // per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
                 if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
                 // a dry margin (MarginFor) next to every piece that reaches over the surface; the water fills it at the start.
-                if (depth > 0 && NearPiece(pieceTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
+                if (depth > 0 && pieceDist[i] <= MarginFor(near[i]) && NearPiece(pieceTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
             }
             ground[i] = (float)(GameUnits.GroundBase - g);
             // dry: the start surface is the ground, except on the landscape: there it starts 1 m below it (where
@@ -534,18 +541,42 @@ public class SceneExporter
         return false;
     }
 
-    static bool NearTurned(bool[] turned, int px, int py, int s, int r)
+    /// <summary>Chessboard distance (pixels) to the nearest pixel where `set` holds (two passes; large where none is).</summary>
+    static int[] ChebyshevDistance(int s, Func<int, bool> set)
     {
-        for (int dy = -r; dy <= r; dy++)
-        for (int dx = -r; dx <= r; dx++)
+        const int Far = int.MaxValue / 2;
+        var d = new int[s * s];
+        for (int i = 0; i < d.Length; i++) d[i] = set(i) ? 0 : Far;
+        for (int y = 0; y < s; y++)
+        for (int x = 0; x < s; x++)
         {
-            int x = px + dx, y = py + dy;
-            if (x >= 0 && y >= 0 && x < s && y < s && turned[y * s + x]) return true;
+            int i = y * s + x, v = d[i];
+            if (x > 0) v = Math.Min(v, d[i - 1] + 1);
+            if (y > 0)
+            {
+                v = Math.Min(v, d[i - s] + 1);
+                if (x > 0) v = Math.Min(v, d[i - s - 1] + 1);
+                if (x < s - 1) v = Math.Min(v, d[i - s + 1] + 1);
+            }
+            d[i] = v;
         }
-        return false;
+        for (int y = s - 1; y >= 0; y--)
+        for (int x = s - 1; x >= 0; x--)
+        {
+            int i = y * s + x, v = d[i];
+            if (x < s - 1) v = Math.Min(v, d[i + 1] + 1);
+            if (y < s - 1)
+            {
+                v = Math.Min(v, d[i + s] + 1);
+                if (x < s - 1) v = Math.Min(v, d[i + s + 1] + 1);
+                if (x > 0) v = Math.Min(v, d[i + s - 1] + 1);
+            }
+            d[i] = v;
+        }
+        return d;
     }
 
-    static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, bool[] mark = null, double[] pieceTop = null, double solidBelow = double.MinValue)
+    static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, bool[] mark = null, double[] pieceTop = null, double[] levelPx = null)
     {
         var (ax, ay, az) = o.UnrealAxes();
         float hx = o.Size.X / 2, hy = o.Size.Y / 2, hz = o.Size.Z / 2;
@@ -556,6 +587,11 @@ public class SceneExporter
         double r = Math.Sqrt(hx * hx + hy * hy) + hz;
         int p0x = Math.Max(0, (int)Math.Floor(GameUnits.WorldToPixel(c.X - r))), p1x = Math.Min(s - 1, (int)Math.Ceiling(GameUnits.WorldToPixel(c.X + r)));
         int p0y = Math.Max(0, (int)Math.Floor(GameUnits.WorldToPixel(c.Y - r))), p1y = Math.Min(s - 1, (int)Math.Ceiling(GameUnits.WorldToPixel(c.Y + r)));
+        double solidBelow = double.MinValue;   // the highest standing water around the piece (its own pixels are often dry)
+        if (levelPx != null)
+            for (int py = Math.Max(0, p0y - NearDeepPx); py <= Math.Min(s - 1, p1y + NearDeepPx); py++)
+            for (int px = Math.Max(0, p0x - NearDeepPx); px <= Math.Min(s - 1, p1x + NearDeepPx); px++)
+                if (levelPx[py * s + px] > solidBelow) solidBelow = levelPx[py * s + px];
         for (int py = p0y; py <= p1y; py++)
         for (int px = p0x; px <= p1x; px++)
         {

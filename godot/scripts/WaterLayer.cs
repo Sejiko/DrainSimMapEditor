@@ -37,7 +37,6 @@ public partial class WaterLayer : Node3D
         AddChild(_preview);
     }
 
-    /// <summary>Water depth (uu) in a voxel column: the deepest of the bodies covering it; 0 when dry.</summary>
     /// <summary>Played limit: one walled basin of 52.2 x 52.2 m with 50 m of standing
     /// water (about 136,000 m³) was the most that started without spikes; above that the water glitches.</summary>
     public const double VolumeLimitM3 = 136000;
@@ -45,20 +44,41 @@ public partial class WaterLayer : Node3D
     /// <summary>All standing water in the level (m³): per 30 cm column the highest body over its ground, counted once.</summary>
     public double VolumeM3()
     {
-        var top = new Dictionary<(int, int), double>();
-        foreach (var b in Bodies)
-            for (int x = b.X0; x <= b.X1; x++)
-            for (int y = b.Y0; y <= b.Y1; y++)
-                if (!top.TryGetValue((x, y), out double t) || b.Level > t) top[(x, y)] = b.Level;
+        var grid = LevelGrid();
+        int min = DirtAreas.MinVoxel, w = GridWidth;
         double cell = GameUnits.Voxel / 100 * GameUnits.Voxel / 100, sum = 0;
-        foreach (var ((x, y), level) in top)
-        {
-            double d = level - Dirt.SurfaceUu(x, y);
-            if (d > 0) sum += d / 100 * cell;
-        }
+        for (int i = 0; i < grid.Length; i++)
+            if (!double.IsNaN(grid[i])) sum += (grid[i] - Dirt.SurfaceUu(min + i % w, min + i / w)) / 100 * cell;
         return sum;
     }
 
+    static int GridWidth => DirtAreas.MaxVoxel - DirtAreas.MinVoxel + 1;
+
+    /// <summary>LevelAt for every column of the build area at once (row-major from MinVoxel; NaN where dry).</summary>
+    public double[] LevelGrid()
+    {
+        int min = DirtAreas.MinVoxel, w = GridWidth;
+        var grid = new double[w * w];
+        Array.Fill(grid, double.NaN);
+        foreach (var b in Bodies)
+            for (int y = Math.Max(b.Y0, min); y <= Math.Min(b.Y1, DirtAreas.MaxVoxel); y++)
+            for (int x = Math.Max(b.X0, min); x <= Math.Min(b.X1, DirtAreas.MaxVoxel); x++)
+            {
+                int i = (y - min) * w + x - min;
+                if (b.Level > Dirt.SurfaceUu(x, y) && !(grid[i] >= b.Level)) grid[i] = b.Level;
+            }
+        return grid;
+    }
+
+    /// <summary>A column's level from a LevelGrid (NaN when dry or outside the build area).</summary>
+    public static double LevelIn(double[] grid, int vx, int vy)
+    {
+        int min = DirtAreas.MinVoxel, w = GridWidth;
+        if (vx < min || vy < min || vx > DirtAreas.MaxVoxel || vy > DirtAreas.MaxVoxel) return double.NaN;
+        return grid[(vy - min) * w + vx - min];
+    }
+
+    /// <summary>Water depth (uu) in a voxel column: the deepest of the bodies covering it; 0 when dry.</summary>
     public double DepthAt(int vx, int vy)
     {
         double depth = 0;
@@ -78,7 +98,6 @@ public partial class WaterLayer : Node3D
         return level;
     }
 
-    /// <summary>A body over a rectangle: its surface `depth` above the lowest ground in it.</summary>
     /// <summary>A body over the rectangle a-b: `depth` over its lowest ground, or up to `top` (uu) when that is higher
     /// (the swept box's top corner: on a slope the water reaches the point the player aims at).</summary>
     public Body MakeBody(Vector2I a, Vector2I b, double depth, double top = double.MinValue)
@@ -93,9 +112,15 @@ public partial class WaterLayer : Node3D
     {
         double low = double.MaxValue;
         int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 64);
-        for (int x = r.X0; x <= r.X1; x += step)
-        for (int y = r.Y0; y <= r.Y1; y += step)
-            low = Math.Min(low, Dirt.SurfaceUu(x, y));
+        for (int x = r.X0; ; x = Math.Min(x + step, r.X1))
+        {
+            for (int y = r.Y0; ; y = Math.Min(y + step, r.Y1))
+            {
+                low = Math.Min(low, Dirt.SurfaceUu(x, y));
+                if (y == r.Y1) break;
+            }
+            if (x == r.X1) break;
+        }
         return low;
     }
 

@@ -80,6 +80,11 @@ public static class Prefabs
     static Prefab G(string id, string name, string group, PrefabShape shape, float l, float w, float h, Color c, string hint = "", float lift = 0) =>
         new(id, name, group, PrefabKind.Game, shape, new Vector3(l, w, h), Hint: hint, Template: id, Color: c, Lift: lift);
 
+    /// <summary>The game's barns (BarnyardStructures): one blueprint each, assembled from many meshes in game, so the
+    /// editor shows a box of an estimated size.</summary>
+    static Prefab Barn(string id, string name, string what) =>
+        G(id, name, "Farm", PrefabShape.Box, 1600, 1100, 1000, new Color(0.62f, 0.20f, 0.15f), what + "; size estimated, check it in game");
+
     static readonly Color Orange = new(0.95f, 0.50f, 0.12f), Yellow = new(0.95f, 0.78f, 0.20f), Red = new(0.80f, 0.15f, 0.12f),
         Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
         Water = new(0.30f, 0.60f, 0.95f), Light = new(1.0f, 0.92f, 0.60f);
@@ -121,6 +126,8 @@ public static class Prefabs
         G("water_sink", "Water drain", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water around it by itself (negative intensity), no player needed", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a street drain: water that reaches it runs away (the game's openable grate with a sink under it, intensity -40)"),
+        G("clogged_drain", "Clogged drain", "Water", PrefabShape.Box, 80, 80, 25, new Color(0.40f, 0.30f, 0.18f),
+            "a drain blocked with leaves and mud (the game's mud drain): the player clears it, then it drains the water around it. Size estimated; not yet checked in game from this editor"),
         G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it with the wrench; sticks to walls, pipes and the ground") with { Sticks = true },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
         new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), "soil",
@@ -173,10 +180,19 @@ public static class Prefabs
         G("pump_mk3", "Pump MK3", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.75f, 0.55f, 0.15f), "stronger again"),
         G("pump_mk4", "Pump MK4", "More tools", PrefabShape.Box, 80, 60, 60, new Color(0.60f, 0.40f, 0.10f), "the strongest pump"),
         G("generator_small", "Small generator", "More tools", PrefabShape.Box, 73, 102, 66, new Color(0.85f, 0.30f, 0.15f), "the old generator, 2 outlets"),
-        G("passenger_van", "Passenger van", "Vehicles & buildings", PrefabShape.Box, 599, 210, 274, Steel, "a parked van (decoration, not the player's truck)"),
-        G("bulldozer", "Bulldozer", "Vehicles & buildings", PrefabShape.Box, 788, 271, 343, Yellow),
-        G("windmill", "Windmill", "Vehicles & buildings", PrefabShape.Box, 892, 861, 2076, Wood, "a farm windmill, 21 m"),
-        G("water_depot", "Water tank", "Vehicles & buildings", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
+        G("passenger_van", "Passenger van", "Vehicles", PrefabShape.Box, 599, 210, 274, Steel, "a parked van (decoration, not the player's truck)"),
+        G("bulldozer", "Bulldozer", "Vehicles", PrefabShape.Box, 788, 271, 343, Yellow),
+        Barn("barn_1", "Barn 1", "open timber frame"),
+        Barn("barn_2", "Barn 2", "closed, one piece"),
+        Barn("barn_3", "Barn 3", "closed, with a front facade"),
+        Barn("barn_4", "Barn 4", "with a side door"),
+        Barn("barn_5", "Barn 5", "long, with plank walls"),
+        Barn("barn_6", "Barn 6", "walls and windows, no roof"),
+        Barn("barn_6_roof", "Barn 6 roof", "the roof for Barn 6 (probably placed at the same spot)"),
+        G("windmill", "Windmill", "Farm", PrefabShape.Box, 892, 861, 2076, Wood, "a farm windmill, 21 m"),
+        G("water_depot", "Water tank", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
+        G("water_depot_2", "Water tank 2", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank (size estimated)"),
+        G("water_depot_3", "Water tank 3", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank (size estimated)"),
         G("fridge", "Fridge", "More props", PrefabShape.Box, 80, 75, 180, new Color(0.92f, 0.92f, 0.90f), "size estimated"),
         G("tv", "TV", "More props", PrefabShape.Box, 32, 160, 96, Dark),
         G("radio", "Radio", "More props", PrefabShape.Box, 30, 15, 20, Dark, "plays music; size estimated"),
@@ -269,16 +285,15 @@ public static class Prefabs
         _ => "",
     };
 
-    /// <summary>Climb rungs: height between the ledges (the player climbs up to about 1.5 m) and a ledge's thickness (uu).</summary>
     /// <summary>Ladder: dirt balls r 30 cm sticking out 65 cm, 110 cm apart
     /// left/right, first top at 1.3 m, then every 1.8 m.</summary>
     public const float ClimbBallR = 30, ClimbOut = 65, ClimbHalf = 55, ClimbFirst = 130, ClimbStep = 180, ClimbCore = 70;
     /// <summary>Climb rungs helper: the same balls as the ladder (diameter, first top, step).</summary>
     public const float RungStep = ClimbStep, RungFirst = ClimbFirst, RungWidth = 2 * ClimbBallR;
 
-    public static readonly string[] Groups = { "Build", "Dirt", "Water", "Gameplay", "Decoration", "Helpers" };
+    public static readonly string[] Groups = { "Build", "Dirt", "Water", "Gameplay", "Decoration", "Farm", "Helpers" };
     /// <summary>Extra groups the prefab menu shows with its Advanced switch on.</summary>
-    public static readonly string[] AdvancedGroups = { "More building", "More tools", "Vehicles & buildings", "More props", "More lights" };
+    public static readonly string[] AdvancedGroups = { "More building", "More tools", "Vehicles", "More props", "More lights" };
 
     /// <summary>What the prefab menu offers: the casual groups, plus the advanced ones when asked (never legacy prefabs).</summary>
     public static System.Collections.Generic.IEnumerable<Prefab> Menu(bool advanced) =>

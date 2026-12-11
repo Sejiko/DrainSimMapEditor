@@ -7179,5 +7179,826 @@
    "AttachedActors": []
   },
   "attached": []
+ },
+ "barn_1": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "D41FA106777D47D993ACC9F262EE1D81",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_1.BP_Barn_1_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_RoofTop.SM_RoofTop'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_BarnStructure.MI_BarnStructure'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_2": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "627F5CEDBB3D4C5E986F6C67E71D9B9F",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_2.BP_Barn_2_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_Barn_2.SM_Barn_2'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_WindowFrame.MI_WindowFrame'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Glass.MI_Glass'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_BarnStructure.MI_BarnStructure'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Roof_4.MI_Roof_4'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Roof_2.MI_Roof_2'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_InteriorStructure_1.MI_InteriorStructure_1'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_FrontFacade_2.MI_FrontFacade_2'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_9_8m.MI_Wall_9_8m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_2_4m.MI_Wall_2_4m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_1_8m.MI_Wall_1_8m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_8_8m.MI_Wall_8_8m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Door_Facade_1.MI_Door_Facade_1'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_3": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "8092C3FAA69841E090DBBC7B0E5572C8",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_3.BP_Barn_3_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_Barn_3.SM_Barn_3'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_BarnStructure.MI_BarnStructure'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Roof_1.MI_Roof_1'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_FrontFacade_1.MI_FrontFacade_1'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_InteriorStructure_2.MI_InteriorStructure_2'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_1_8m.MI_Wall_1_8m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Roof_4.MI_Roof_4'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_2_4m.MI_Wall_2_4m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_9_8m.MI_Wall_9_8m'"
+     },
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Wall_6_8m.MI_Wall_6_8m'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_4": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "7619D0CD1F85467CB5E2FAEB7A3FEE19",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_4.BP_Barn_4_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_Door_1.SM_Door_1'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Door_Facade_1.MI_Door_Facade_1'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_5": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "9C1CA8D1D35C4B89B72E444853553D29",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_5.BP_Barn_5_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_RoofTop.SM_RoofTop'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_BarnStructure.MI_BarnStructure'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_6_roof": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "8225AEA9C100441793B4010E2BD1DBE9",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_6_Roof.BP_Barn_6_Roof_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/BarnMeshes/SM_Door_1.SM_Door_1'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnMaterials/MI_Door_Facade_1.MI_Door_Facade_1'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "barn_6": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "C3E0224BDDC94849BBB229648246861C",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_6.BP_Barn_6_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {},
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "water_depot_2": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "EA7026949F214DD2B4359F0C9E31D869",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Water_Depot_2_Blueprint.BP_Water_Depot_2_Blueprint_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/Props/SM_Water_Depot.SM_Water_Depot'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnyardPropsMaterials/MI_Water_Depot.MI_Water_Depot'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "water_depot_3": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "AD28854F73CA436F9ACBB2D0170563DA",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Water_Depot_3_Blueprint.BP_Water_Depot_3_Blueprint_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [],
+   "Hidden": false,
+   "Socket": "None",
+   "ComponentsTree": {
+    "Mobility": "Movable",
+    "GenerateOverlapEvents": false,
+    "CanCharacterStepUpOn": "ECB_Yes",
+    "CollisionProfileName": "BlockAll",
+    "MultiBodyOverlap": false,
+    "TraceComplexOnMove": false,
+    "ReturnMaterialOnMove": false,
+    "IgnoreRadialImpulse": false,
+    "IgnoreRadialForce": false,
+    "ApplyImpulseOnDamage": true,
+    "ReplicatePhysics": true,
+    "LinearDamping": 0.009999999776482582,
+    "AngularDamping": 0,
+    "Gravity": true,
+    "ShouldUpdatePhysicsVolume": false,
+    "MassScale": 1,
+    "CastShadow": true,
+    "EmissiveLightSource": false,
+    "ContactShadow": true,
+    "DynamicInsetShadow": false,
+    "HiddenShadow": false,
+    "LightAttachmentAsGroup": false,
+    "ExcludeFromLightAttachmentGroup": false,
+    "LightingChannels": {
+     "bChannel0": true,
+     "bChannel1": false,
+     "bChannel2": false
+    },
+    "Visible": true,
+    "HiddenInGame": false,
+    "VisibleInRaytracing": true,
+    "RenderInMainPass": true,
+    "RenderInDepthPass": true,
+    "ReceivesDecals": true,
+    "OwnerNoSee": false,
+    "OnlyOwnerSee": false,
+    "RenderCustomDepthPass": false,
+    "VisibleInSceneCaptureOnly": false,
+    "HiddenInSceneCapture": false,
+    "UseAttachParentBound": false,
+    "StaticMesh": "/Script/Engine.StaticMesh'/Game/BarnyardStructures/Meshes/Props/SM_Water_Depot.SM_Water_Depot'",
+    "Materials": [
+     {
+      "Class": "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+      "Material": "/Script/Engine.MaterialInstanceConstant'/Game/BarnyardStructures/Materials/BarnyardPropsMaterials/MI_Water_Depot.MI_Water_Depot'"
+     }
+    ],
+    "ReverseCulling": false
+   },
+   "AttachedActors": []
+  },
+  "attached": []
+ },
+ "clogged_drain": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "91E2E7BA4400BBDBC15D55A9B23A5C67",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_FluxNiagaraActorMud.BP_FluxNiagaraActorMud_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "FluxHide",
+    "Interact",
+    "MudActor"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "MudCount": 100,
+   "Scale": {
+    "x": 0.46,
+    "y": 0.4,
+    "z": 0.6
+   },
+   "SpawnTransform": {
+    "x": 0.08,
+    "y": 0.12,
+    "z": 0.7
+   },
+   "FluxMultiplier": 4,
+   "CounterMultiplier": 30,
+   "ScaleOnLow": {
+    "x": 0.05,
+    "y": 0.06,
+    "z": 0.6
+   },
+   "SourceAdjustOnLow": 2,
+   "GrowTime": 10,
+   "AttachedActors": []
+  },
+  "attached": []
  }
 }

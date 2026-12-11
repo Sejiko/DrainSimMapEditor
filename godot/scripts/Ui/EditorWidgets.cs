@@ -208,7 +208,7 @@ public partial class ToolWheel : Control
             var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 16);
             DrawString(font, p + new Vector2(-sz.X / 2, 28), name, HorizontalAlignment.Left, -1, 16, ink);
         }
-        string mid = Hovered >= 0 ? Items[Hovered].Hint : "Move the mouse towards a tool,\nthen let go of Q / G";
+        string mid = Hovered >= 0 ? Items[Hovered].Hint : "Move the mouse towards a tool\nand click it (right click: cancel)";
         var lines = mid.Split('\n');
         for (int l = 0; l < lines.Length; l++)
         {

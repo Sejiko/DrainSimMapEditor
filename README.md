@@ -54,7 +54,7 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
    editor also saves automatically. Prefer the old "hold right mouse to
    look"? It is under *Settings > Controls*.
    Building: *Tab* opens the prefabs (or keys 1-9 for the hotbar); the piece follows the crosshair, left click places it.
-   Right click selects, hold *Q* or *G* for the toolbelt (move, rotate, scale, duplicate, delete, snap), the mouse wheel turns or
+   Right click selects, *Q* and a click for the toolbelt (move, rotate, scale, duplicate, delete, snap), the mouse wheel turns or
    resizes. Double-tap *Space* to walk with gravity. The keys for the current tool are listed at the top right (*H* hides them).
 6. Press *Finish level* (top right): add a description and a preview picture, check the list, and export. In DrainSim,
    open the level editor, load the scene with your level's name and publish it from there.

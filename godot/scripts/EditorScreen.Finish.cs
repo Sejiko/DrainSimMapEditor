@@ -324,6 +324,9 @@ public partial class EditorScreen
         }
         if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
         if (WaterVolumeWarning() is string tooMuch) list.Add(new(Severity.Warning, tooMuch));
+        var unknown = _objects.Objects.Where(o => o.Prefab == null).Select(o => o.PrefabId).Distinct().ToList();
+        if (unknown.Count > 0)
+            list.Add(new(Severity.Warning, $"{_objects.Objects.Count(o => o.Prefab == null)} object(s) of a kind this editor no longer has ({string.Join(", ", unknown)}): they are not exported."));
         // thin walls next to standing water: in game deep water gets through walls under 60 cm
         int thin = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && Mathf.Min(o.Size.X, o.Size.Y) < 55
             && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100

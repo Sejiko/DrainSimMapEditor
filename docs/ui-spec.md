@@ -49,7 +49,7 @@ becomes one baked layer.
 | Right click | select object |
 | Middle click | pick the prefab under the crosshair |
 | Wheel | change the tool's value (brush size, rotation step, distance) |
-| Q or G (hold) | toolbelt wheel: point at a tool, release to pick |
+| Q | toolbelt wheel: point at a tool and click it (Q held and let go without a click, right click or Esc: nothing) |
 | Tab | prefab menu |
 | 1-9 | hotbar |
 | X / Y / Z | lock to one axis while moving or scaling |

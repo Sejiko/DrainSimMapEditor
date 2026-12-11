@@ -10,7 +10,7 @@ namespace DrainSimMapEditor;
 
 /// <summary>
 /// Phase 2 tools (docs/ui-spec.md): prefabs in hand (Tab menu, hotbar 1-9, middle click), placing with a ghost at the
-/// crosshair, selecting (right click, Ctrl adds), the toolbelt wheel (hold Q or G: select, move, rotate, scale, dirt,
+/// crosshair, selecting (right click, Shift adds), the toolbelt wheel (Q, then click: select, move, rotate, scale, dirt,
 /// duplicate, delete, snap), the properties panel, the keymap and one undo history for dirt and objects.
 /// </summary>
 public partial class EditorScreen
@@ -61,6 +61,7 @@ public partial class EditorScreen
     bool _moving;
     PlacedObject _movePrimary;
     Dictionary<PlacedObject, Vector3> _moveStart;
+    Vector3 _moveGrab;   // uu: the grabbed point relative to the primary object's position
     float _moveLift;
     // history
     record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water);
@@ -74,7 +75,7 @@ public partial class EditorScreen
     /// <summary>Tools that drag a dirt rectangle (flat area or columns).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
     bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
-    float AngleStep => _snap ? 5f : 1f;   // 5° steps (were 15°)
+    float AngleStep => _snap ? 5f : 1f;
 
     // ---------------------------------------------------------------- setup
     void BuildTools()
@@ -131,7 +132,7 @@ public partial class EditorScreen
     static string WheelHint(string t) => t switch
     {
         "Select" => "Click objects to select them",
-        "Move" => "Drag the arrows, or hold\nleft on an object and look",
+        "Move" => "Drag the arrows, or hold\nleft where you grab it and look",
         "Rotate" => "Drag a ring, or aim\nand scroll the wheel",
         "Scale" => "Drag a handle, or aim\nand scroll the wheel",
         "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
@@ -165,7 +166,7 @@ public partial class EditorScreen
         _toolHint.Text = t switch
         {
             Tool.Select => "Click selects an object. Shift+click adds more, Ctrl+click selects all of the same kind.",
-            Tool.Move => "Drag an arrow of the selection, or aim at an object, hold left and look where it should go.",
+            Tool.Move => $"Drag an arrow (they follow the object's turn; tap {EditorKeys.AxisToggleName} for world axes), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
             Tool.Rotate => $"Drag a ring, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
             Tool.Scale => $"Drag a handle, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
             Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt ball or water. Ctrl+Z brings it back. Del removes the selection.",
@@ -227,24 +228,21 @@ public partial class EditorScreen
     {
         if (_keymap == null) return;
         _keymap.Visible = !_keymapHidden && !(_props?.Visible ?? false);
-        var keys = new List<(string, string)>
-        {
-            ("Mouse", "look"), ("W A S D", "move"),
-            _camera?.Walking == true ? ("Space", "jump") : ("Space / Shift", "up / down  (or E / C)"),
-            _camera?.Walking == true ? ("Shift", "run") : ("Ctrl", "faster"),
-            ("F", _camera?.Walking == true ? "back to flying" : "walk (gravity)"),
-            ("Q or G (hold)", "toolbelt"), ("Tab", "prefabs"), ("1 - 9", "hotbar"),
-        };
+        // the tool's own keys first, then a few lines for everything else (the list must fit a 768 px high screen)
+        var keys = new List<(string, string)>();
         switch (_tool)
         {
             case Tool.Place:
-                keys.Add(("Left click", "place"));
-                if (CanZoop) keys.Add(("Left (hold, pull)", "zoop: a row"));
+                keys.Add(("Left click", CanZoop ? "place  (hold and pull: a row)" : "place"));
                 if (_template?.PrefabId == "ramp") { keys.Add(("Wheel", "tilt 5°")); keys.Add(("Z + wheel", $"turn {AngleStep:0}°")); }
                 else keys.Add(("Wheel", $"turn {AngleStep:0}°"));
                 keys.Add(("Right click", "stop placing"));
                 break;
-            case Tool.Move: keys.Add(("Left (drag arrow)", "move along it")); keys.Add(("Left (hold)", "drag")); keys.Add(("Wheel (drag)", "raise / lower")); keys.Add(("X / Y (hold)", "only along X / Y")); keys.Add(("Z (hold)", "only up / down")); break;
+            case Tool.Move:
+                keys.Add(("Left (drag arrow)", "move along it")); keys.Add(("Left (hold)", "drag where you grabbed it"));
+                keys.Add(("Wheel (while dragging)", "raise / lower")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
+                keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"arrows: {(_moveWorldAxes ? "world" : "the object's own")}"));
+                break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {RotateAxisNames[_rotateAxis]}")); break;
             case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
@@ -253,16 +251,15 @@ public partial class EditorScreen
             case Tool.DirtSphere: keys.Add(("Right click", "remove that dirt")); keys.Add(("Left click", "place ball")); keys.Add(("Left (hold, sweep)", "a line of balls")); keys.Add(("Wheel", $"size {_sphereRadius * 0.3:0.0} m")); break;
             case Tool.DirtColumn: keys.Add(("Right click", "remove that dirt")); keys.Add(("Left (hold)", "sweep columns")); keys.Add(("Wheel", $"height {_columnHeight / 100:0.0} m")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
-            default: keys.Add(("Left click", "select")); keys.Add(("Shift + click", "add to selection")); keys.Add(("Ctrl + click", "all of the same kind")); break;
+            default: keys.Add(("Left click", "select  (Shift adds, Ctrl: same kind)")); break;
         }
-        // rows the water and paint tools give another meaning are left out (the list must fit a 768 px high screen)
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
-        keys.Add(("Ctrl / Alt + wheel", "hotbar / fly speed"));
-        keys.Add(("Ctrl+D / Del", "duplicate / delete"));
-        keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
-        keys.Add(("Alt (hold)", "mouse for panels"));
-        keys.Add(("Esc", "menu"));
+        keys.Add(("", ""));
+        keys.Add(("Q / Tab / 1-9", "toolbelt / prefabs / hotbar"));
+        keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly, up / down   (F: walk)"));
+        keys.Add(("Ctrl+Z / Y, Ctrl+D, Del", "undo / redo, copy, delete"));
+        keys.Add(("Alt (hold) / Esc", "free mouse / menu"));
         _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys);
     }
 
@@ -337,19 +334,33 @@ public partial class EditorScreen
                 if (k.Pressed && k.Keycode == Key.Escape) { CloseMenu(); GetViewport().SetInputAsHandled(); }
                 return;   // typing in the search box
             }
-            if (k.Keycode is Key.Q or Key.G && !k.CtrlPressed)
+            if (k.Keycode == Key.Q && !k.CtrlPressed)
             {
-                if (k.Pressed && !_wheel.Visible) { _wheel.Open(); _camera.InputEnabled = false; }
-                else if (!k.Pressed && _wheel.Visible) CloseWheel(apply: true);
+                // nothing runs by itself: a click picks the tool. Held and let go without a click closes the wheel;
+                // a quick tap leaves it open until a click (or Q / right click / Esc)
+                ulong now = Time.GetTicksMsec();
+                if (k.Pressed && !_wheel.Visible) { _wheel.Open(); _wheelOpenedMs = now; _camera.InputEnabled = false; }
+                else if (k.Pressed && _wheel.Visible) CloseWheel(apply: false);
+                else if (!k.Pressed && _wheel.Visible && now - _wheelOpenedMs > WheelTapMs) CloseWheel(apply: false);
                 GetViewport().SetInputAsHandled();
             }
+            else if (k.Pressed && k.Keycode == Key.Escape && _wheel.Visible) { CloseWheel(apply: false); GetViewport().SetInputAsHandled(); }
         }
         else if (e is InputEventMouseMotion mm && _wheel.Visible)
         {
             _wheel.Feed(mm.Relative);
             GetViewport().SetInputAsHandled();
         }
+        else if (e is InputEventMouseButton { Pressed: true } wb && _wheel.Visible)
+        {
+            if (wb.ButtonIndex == MouseButton.Left) CloseWheel(apply: true);
+            else if (wb.ButtonIndex == MouseButton.Right) CloseWheel(apply: false);
+            GetViewport().SetInputAsHandled();
+        }
     }
+
+    ulong _wheelOpenedMs;
+    const ulong WheelTapMs = 300;   // a shorter press of Q is a tap: the wheel stays open
 
     /// <summary>A text or number field has the keyboard: no tool keys, no flying.</summary>
     bool TypingInField() => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox;
@@ -422,8 +433,8 @@ public partial class EditorScreen
                 }
                 else if (_waterStart.HasValue)
                 {
-                    var end = wv ?? _waterStart.Value;
-                    var d = (end - _waterStart.Value).Abs();
+                    // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
+                    var d = (DirtAreas.VoxelAt(WaterReach(at)) - _waterStart.Value).Abs();
                     if (d.X <= 1 && d.Y <= 1) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
                     else
                     {
@@ -781,12 +792,8 @@ public partial class EditorScreen
             : null;
     }
 
-    /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
-    /// (`_waterDepth` above the start's ground) and that no water-blocking piece stands in, as merged rectangles. Leaks
-    /// when it reaches the map edge or more than maxCells columns.</summary>
-    /// With `clip` (the swept box): the water surface is the box's level and the fill stays inside the box; its
-    /// edge only limits the water (no leak), so a valley closed by a dam fills on the dam's side only.
-    HashSet<Vector2I> _fillBlockerTiles;
+    static readonly Vector2I[] Neighbours = { Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down };
+    HashSet<Vector2I> _fillBlockerTiles;   // during a fill: the tiles near water-blocking pieces (else every tile counts)
     const float BlockerTileUu = 400;
     static Vector2I BlockerTile(Vector2I c) => new(Mathf.FloorToInt(c.X * (float)Formats.GameUnits.Voxel / BlockerTileUu),
                                                   Mathf.FloorToInt(c.Y * (float)Formats.GameUnits.Voxel / BlockerTileUu));
@@ -806,6 +813,11 @@ public partial class EditorScreen
         return set;
     }
 
+    /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
+    /// (`_waterDepth` above the start's ground) and that no water-blocking piece stands in, as merged rectangles. Leaks
+    /// when it reaches the map edge or more than maxCells columns. With `clip` (the swept box): the water surface is the
+    /// box's level and the fill stays inside the box; its edge only limits the water (no leak), so a valley closed by a
+    /// dam fills on the dam's side only.</summary>
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null)
     {
         _fillBlockerTiles = BlockerTiles();
@@ -825,7 +837,7 @@ public partial class EditorScreen
         while (queue.Count > 0)
         {
             var c = queue.Dequeue();
-            if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1 || !DirtAreas.Inside(c))) continue;
+            if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
             if (!DirtAreas.Inside(c) || wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }
             if (_dirt.SurfaceUu(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
@@ -833,8 +845,8 @@ public partial class EditorScreen
             wet.Add(c);
             if (blocked > 0) continue;   // a wall stands in part of it (a dry strip along walls off the 30 cm grid):
                                          // wet up to the wall, but the water does not spread on from here (thin walls still hold)
-            foreach (var n in new[] { c + Vector2I.Left, c + Vector2I.Right, c + Vector2I.Up, c + Vector2I.Down })
-                if (seen.Add(n)) queue.Enqueue(n);
+            foreach (var step in Neighbours)
+                if (seen.Add(c + step)) queue.Enqueue(c + step);
         }
         _lastFillWet = new HashSet<Vector2I>(wet);
         if (wet.Count == 0) return (rects, 0, false);
@@ -967,21 +979,24 @@ public partial class EditorScreen
         _movePrimary = o ?? _objects.Selected.First();
         _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position);
         _moveLift = 0;
+        // the point under the crosshair is the handle: it follows the aimed surface, so the object keeps where it was
+        // grabbed (no jump to its centre) and sinks into the ground when grabbed above its bottom
+        var grab = SurfaceAt(screen) ?? _movePrimary.Position;
+        _moveGrab = grab - _movePrimary.Position;
         UpdateProps();
     }
 
     void UpdateMove()
     {
         if (!_moving) return;
-        var center = GetViewport().GetVisibleRect().Size / 2;
-        var at = Input.MouseMode == Input.MouseModeEnum.Captured ? center : GetViewport().GetMousePosition();
+        var at = AimPoint();
         var start = _moveStart[_movePrimary];
         var target = start;
         bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
         if (!az && SurfaceAt(at, _objects.BodiesOf(_objects.Selected)) is Vector3 hit)
         {
-            target = Snapped(hit, _objects.BodiesOf(_objects.Selected));
-            target.Z += _movePrimary.HalfHeightUu();
+            target = hit - _moveGrab;
+            if (_snap) target = new Vector3(Mathf.Snapped(target.X, 50), Mathf.Snapped(target.Y, 50), target.Z);
         }
         if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !az
             && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (wp2, wn2) && Mathf.Abs(wn2.Z) < 0.5f)
@@ -1274,6 +1289,7 @@ public partial class EditorScreen
             };
             return;
         }
+        var swept = _tool == Tool.Water ? SweptWater(AimPoint()) : null;   // once per frame: hint and preview
         _crosshair.Hint = _moving ? "Let go to drop it"
             : _tool switch
             {
@@ -1288,14 +1304,14 @@ public partial class EditorScreen
                 Tool.Place => _placeHint ?? "",
                 Tool.DirtSphere => $"Click: dirt ball, {_sphereRadius * 0.6:0.0} m wide",
                 Tool.DirtColumn => $"Sweep: columns {_columnHeight / 100:0.0} m high",
-                Tool.Water when SweptWater(AimPoint()) is WaterLayer.Body wb =>
+                Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor, 5 m ahead",
                 Tool.Water when _fillLeaks => "No walls all around here: a click would run out   ·   sweep a rectangle instead",
                 Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
                 Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",
                 _ => "",
             };
-        if (_tool == Tool.Water && SweptWater(AimPoint()) is WaterLayer.Body wcur)
+        if (swept is WaterLayer.Body wcur)
             _water.ShowPreview(wcur);
         if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
             _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));

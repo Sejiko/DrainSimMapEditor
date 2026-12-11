@@ -151,6 +151,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-tools")) TestToolsAndQuit();
         if (App.Arg(args, "--test-round1") is string r1) TestRound1AndQuit(r1);
         if (App.Arg(args, "--test-round2") is string r2) TestRound2AndQuit(r2);
+        if (App.Arg(args, "--test-build") is string tb) TestBuildAndQuit(tb);
         if (args.Contains("--test-walk")) TestWalkAndQuit();
         if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
