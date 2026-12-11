@@ -373,6 +373,13 @@ public class SceneExporter
                 continue;
             }
             if (GameActor(o, $"Editor_{o.PrefabId}_{n++}") is JsonObject ga) actors.Add(ga);
+            if (o.PrefabId == "clogged_drain" && DrainSimMapEditor.Objects.Prefabs.Get("grate_cover") is { } gc)
+            {   // the game's mud drain is only the mud effect: a grate under it so it looks like a drain
+                var cover = DrainSimMapEditor.Objects.PlacedObject.Create(gc, Vector3.Zero);
+                cover.Yaw = o.Yaw;
+                cover.Position = new Vector3(o.Position.X, o.Position.Y, o.Position.Z - o.HalfHeightUu() + cover.HalfHeightUu());
+                if (GameActor(cover, $"Editor_clogged_drain_grate_{n++}") is JsonObject gca) actors.Add(gca);
+            }
         }
         File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
     }
@@ -704,7 +711,8 @@ public class SceneExporter
         var p = o.Prefab;
         if (p?.Template == null || _templates[p.Template] is not JsonObject t) return null;
         var a = t["actor"]!.DeepClone().AsObject();
-        a["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = name };
+        // the hint area keeps the game editor's empty name: the only difference to a game-saved hint whose text shows
+        a["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = p.TextKey == "Volume" ? "" : name };
         var q = o.UnrealQuat();
         var at = o.Position;
         if (p.Shape == DrainSimMapEditor.Objects.PrefabShape.Zone)   // the game's boxes are centred on the actor: put the actor at the drawn box centre

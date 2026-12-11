@@ -1,5 +1,5 @@
 {
- "note": "Box of each game mesh in uu (Unreal X, Y, Z) at the template's scale, measured from the game's vertex data by python/measure_prefabs.py in the dev folder. Numbers only. Entries for the survey assets (sandbag ... hanging_light, pump_mk2-4) were added by hand from bp_meshes.py output (2026-12-10).",
+ "note": "Box of each game mesh in uu (Unreal X, Y, Z) at the template's scale, measured from the game's vertex data by python/measure_prefabs.py in the dev folder. Numbers only. Entries for the survey assets (sandbag ... hanging_light, pump_mk2-4) were added by hand from bp_meshes.py output (2026-12-10). Barns, windmill and water tanks: the box of all their blueprint parts (bp_bounds, 2026-12-11).",
  "prefabs": {
   "stairs": {
    "min": [
@@ -531,24 +531,24 @@
     -2
    ],
    "max": [
-    289,
-    288,
-    2074
+    356,
+    367,
+    2349
    ],
-   "mesh": "SM_Windmill_Small_Structure"
+   "mesh": "blueprint (all parts)"
   },
   "water_depot": {
    "min": [
-    -157,
-    -100,
-    0
+    -124,
+    -76,
+    -79
    ],
    "max": [
-    150,
-    100,
-    227
+    123,
+    74,
+    204
    ],
-   "mesh": "SM_Water_Depot"
+   "mesh": "blueprint (all parts)"
   },
   "hanging_light": {
    "min": [
@@ -601,6 +601,110 @@
     0.8
    ],
    "mesh": "sm_pump"
+  },
+  "barn_1": {
+   "min": [
+    -1324,
+    -2117,
+    -187
+   ],
+   "max": [
+    1452,
+    1793,
+    563
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+  },
+  "barn_2": {
+   "min": [
+    -798,
+    -1625,
+    -184
+   ],
+   "max": [
+    1689,
+    1681,
+    1126
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+  },
+  "barn_3": {
+   "min": [
+    -1386,
+    -1450,
+    -256
+   ],
+   "max": [
+    1172,
+    1563,
+    732
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+  },
+  "barn_4": {
+   "min": [
+    -1222,
+    -1328,
+    -69
+   ],
+   "max": [
+    1320,
+    1286,
+    933
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+  },
+  "barn_5": {
+   "min": [
+    -1709,
+    -1389,
+    -351
+   ],
+   "max": [
+    2098,
+    1318,
+    824
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+  },
+  "barn_6_roof": {
+   "min": [
+    -679,
+    -2165,
+    -4
+   ],
+   "max": [
+    698,
+    1054,
+    992
+   ],
+   "mesh": "blueprint (all parts); floor = bottom of its walls (an invisible light blocker reaches -522)"
+  },
+  "water_depot_2": {
+   "min": [
+    -165,
+    -156,
+    -302
+   ],
+   "max": [
+    161,
+    157,
+    282
+   ],
+   "mesh": "blueprint (all parts)"
+  },
+  "water_depot_3": {
+   "min": [
+    -152,
+    -108,
+    -126
+   ],
+   "max": [
+    155,
+    109,
+    307
+   ],
+   "mesh": "blueprint (all parts)"
   }
  }
 }

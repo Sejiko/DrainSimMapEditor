@@ -138,6 +138,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
+        if (args.Contains("--build-model-reference")) BuildModelReferenceAndQuit();
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--build-practice")) BuildPracticeAndQuit();
         if (args.Contains("--finish")) OpenFinish();
@@ -152,9 +153,12 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--test-round1") is string r1) TestRound1AndQuit(r1);
         if (App.Arg(args, "--test-round2") is string r2) TestRound2AndQuit(r2);
         if (App.Arg(args, "--test-build") is string tb) TestBuildAndQuit(tb);
+        if (args.Contains("--test-water-lag")) TestWaterLagAndQuit();
+        if (args.Contains("--test-delete")) TestDeleteAndQuit();
+        if (args.Contains("--test-wheel")) TestWheelAndQuit();
         if (args.Contains("--test-walk")) TestWalkAndQuit();
         if (args.Contains("--test-climb")) TestClimbAndQuit();
-        if (args.Contains("--wheel")) { _wheel.Open(); _wheel.Feed(new Vector2(60, -60)); }
+        if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0]), float.Parse(xy[1]))); } else _wheel.Feed(new Vector2(60, -60)); }
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(Tool.Rotate); }
@@ -305,7 +309,10 @@ public partial class EditorScreen : Node3D
         _hud.AddChild(_crosshair);
     }
 
-    void ShowStatus(string text)
+/// <summary>A message on the status line (for the app: F11 while embedded in the Godot editor).</summary>
+    public void Notify(string text) => ShowStatus(text);
+
+        void ShowStatus(string text)
     {
         _status.Text = text;
         _status.Visible = text.Length > 0;
@@ -506,6 +513,7 @@ public partial class EditorScreen : Node3D
         if (_fall != null) _fall.GlobalPosition = _camera.GlobalPosition + Vector3.Up * 6;
         UpdateMouseMode();
         UpdateCrosshair();
+        WatchWheelRelease();
         ProcessTools();
         _labelTick -= delta;
         if (_labelTick <= 0) { _labelTick = 5; UpdateSavedLabel(); }
@@ -945,7 +953,7 @@ public partial class EditorScreen : Node3D
             var wh = size.Split('x').Select(int.Parse).ToArray();
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
-        _ui.Visible = false;
+        _ui.Visible = _args.Contains("--shot-ui");   // --shot-ui: keep the interface in the picture
         for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"saved {path}");

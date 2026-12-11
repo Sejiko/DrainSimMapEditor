@@ -7748,39 +7748,6 @@
   },
   "attached": []
  },
- "barn_6": {
-  "actor": {
-   "QuietComponent": {
-    "Guid": "C3E0224BDDC94849BBB229648246861C",
-    "Name": ""
-   },
-   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/BarnyardStructures/Blueprints/BP_Barn_6.BP_Barn_6_C'",
-   "Transform": {
-    "rotation": {
-     "x": 0,
-     "y": 0,
-     "z": 0,
-     "w": 1
-    },
-    "translation": {
-     "x": 0,
-     "y": 0,
-     "z": 0
-    },
-    "scale3D": {
-     "x": 1,
-     "y": 1,
-     "z": 1
-    }
-   },
-   "Tags": [],
-   "Hidden": false,
-   "Socket": "None",
-   "ComponentsTree": {},
-   "AttachedActors": []
-  },
-  "attached": []
- },
  "water_depot_2": {
   "actor": {
    "QuietComponent": {

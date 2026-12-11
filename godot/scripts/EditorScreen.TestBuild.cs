@@ -32,17 +32,24 @@ public partial class EditorScreen
         double G0 = GroundAt(0, 0);
         void Key(Key k, bool down) => _Input(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
 
-        // toolbelt: held and let go without a click picks nothing; a tap keeps it open, a click picks
+        // toolbelt: held, a slip near the middle and letting go picks nothing; a quick tap picks nothing either; pointing at a
+        // tool and letting go picks it; a click picks it too
         SetTool(Tool.Select);
-        Key(Godot.Key.Q, true); _wheel.Feed(new Vector2(0, -100)); await Wait(0.4); Key(Godot.Key.Q, false);
-        Check("toolbelt: letting go of Q runs nothing", !_wheel.Visible && _tool == Tool.Select, $"open {_wheel.Visible}, tool {_tool}");
-        Key(Godot.Key.Q, true); Key(Godot.Key.Q, false);
+        _testLeftHeld = false;   // no button held: Q opens the ring
+        Key(Godot.Key.Q, true); _wheel.Feed(new Vector2(0, -20)); await Wait(0.4); Key(Godot.Key.Q, false); await Wait(0.15);
+        Check("toolbelt: letting go of Q in the middle circle runs nothing", !_wheel.Visible && _tool == Tool.Select, $"open {_wheel.Visible}, tool {_tool}");
+        Key(Godot.Key.Q, true); Key(Godot.Key.Q, false); await Wait(0.15);
+        Check("toolbelt: a quick tap opens and closes it, nothing changes", !_wheel.Visible && _tool == Tool.Select, $"open {_wheel.Visible}, tool {_tool}");
         int moveIdx = Array.IndexOf(WheelTools, "Move");
         float ang = -Mathf.Pi / 2 + moveIdx * Mathf.Tau / WheelTools.Length;
-        _wheel.Feed(new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 100);
-        Check("toolbelt: a tap leaves it open", _wheel.Visible, "");
+        Key(Godot.Key.Q, true); _wheel.Feed(new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 80); Key(Godot.Key.Q, false); await Wait(0.15);
+        Check("toolbelt: pointing at Move and letting go picks it", !_wheel.Visible && _tool == Tool.Move, $"tool {_tool}");
+        SetTool(Tool.Select);
+        Key(Godot.Key.Q, true); _wheel.Feed(new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 100);
         _Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
         Check("toolbelt: a click picks the hovered tool", !_wheel.Visible && _tool == Tool.Move, $"tool {_tool}, hovered {_wheel.Hovered}");
+        Key(Godot.Key.Q, false);
+        _testLeftHeld = true;
 
         // grab-point move: grabbed on the top, the top follows the aimed ground (the block sinks into it); no jump at the start
         var blk = PutAt("block", 1000, 0); blk.Position = new Vector3(1000, 0, blk.Position.Z);
@@ -59,6 +66,27 @@ public partial class EditorScreen
         Check("move: the grabbed top follows the ground, the block sinks into it", Mathf.Abs(blkTop - groundPt.Z) < 3 && Mathf.Abs(blk.Position.X - 1500) < 8 && Mathf.Abs(blk.Position.Y - 200) < 8,
               $"top {blkTop - G0:0.0} over ground {groundPt.Z - G0:0.0}, at {blk.Position.X:0},{blk.Position.Y:0}");
         EndMove();
+
+        // Move on a selected object aimed at its middle: the click grabs the object, not an arrow (they all start there)
+        {
+            _objects.Objects.Clear();
+            var mb = PutAt("block", 600, 900); _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { mb }); SetTool(Tool.Move);
+            Look(600, 500, G0 + 300, 90, -25); await Frames();
+            _aimOverride = Screen(mb.Position + mb.TurnedOffset()); UpdateGizmo();
+            _Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+            bool grabbedObject = _moving && !GizmoDragging;
+            if (_moving) EndMove(); if (GizmoDragging) EndGizmoDrag();
+            Check("move: a click on the middle of a selected object grabs the object, not an arrow", grabbedObject, $"moving {_moving}, arrow {_dragHandle}");
+            // rotate with the wheel: the aimed object turns, even while another one is selected
+            var other = PutAt("block", 1200, 900); _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { mb }); SetTool(Tool.Rotate);
+            _aimOverride = Screen(other.Position + other.TurnedOffset()); await Frames(1);
+            float y0 = other.Yaw, s0y = mb.Yaw;
+            OnWheel(1);
+            Check("rotate: the wheel turns the aimed object, not the other selected one", Mathf.Abs(Wrap(other.Yaw - y0)) > 1 && Mathf.Abs(Wrap(mb.Yaw - s0y)) < 0.01f, $"aimed {other.Yaw}, selected {mb.Yaw}");
+        }
 
         // Move arrows on a turned piece: along its own X
         _objects.Objects.Clear();
@@ -92,7 +120,26 @@ public partial class EditorScreen
         await Shot("zoop_up");
         Check("zoop: a row along the length", alongX, "");
         Check("zoop: then pulled up, it stacks upwards (axis not locked)", up, string.Join(" ", _zoopRow.Select(o => $"{o.Position}")));
-        EndZoop();
+        _zoopStart = null; _zoopRow = null; _objects.ShowGhosts(null, true);
+
+        // zoop steadiness: a row along the length keeps its axis and length while the aim wobbles (up, sideways, along)
+        _aimOverride = Screen(zs); UpdateGhost();
+        StartZoop();
+        s0 = _zoopStart;
+        Vector3 Along(float t, float side = 0, float lift = 0) => s0.Position + new Vector3(t * s0.Size.X, side, -s0.Size.Z / 2 + lift);
+        _aimOverride = Screen(Along(3.4f)); UpdateZoop();
+        int row = _zoopRow.Count, wobbles = 0;
+        foreach (var (t, side, lift) in new[] { (3.45f, 0f, 80f), (3.35f, 40f, 0f), (3.5f, -40f, 160f), (3.4f, 0f, 250f), (3.3f, 25f, 120f) })
+        {
+            _aimOverride = Screen(Along(t, side, lift)); UpdateZoop();
+            if (_zoopAxis != 0 || _zoopRow.Count != row) wobbles++;
+        }
+        Check("zoop: small wobbles of the aim keep the row (axis and length)", row == 4 && wobbles == 0, $"row {row}, changed {wobbles} times, axis {_zoopAxis}");
+        _aimOverride = Screen(Along(4.15f));  UpdateZoop(); int e1 = _zoopRow.Count;   // just past the step to 5
+        _aimOverride = Screen(Along(4.5f));  UpdateZoop(); int e2 = _zoopRow.Count;    // clearly past it
+        _aimOverride = Screen(Along(4.0f));  UpdateZoop(); int e3 = _zoopRow.Count;    // just back under it
+        Check("zoop: the row grows or shrinks only clearly past a step (no flicker)", e1 == 4 && e2 == 5 && e3 == 5, $"{e1} {e2} {e3}");
+        _zoopStart = null; _zoopRow = null; _objects.ShowGhosts(null, true);
 
         // face snapping: a block aimed at the side of a turned block sits flush against it, turned the same
         _objects.Objects.Clear();

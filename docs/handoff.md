@@ -1274,3 +1274,188 @@ phase 2 (captured-mouse flying, prefab menu, placement, toolbelt wheel, undo, ho
   1-3 (templates from `zz_assets_00_ingame`; barn sizes estimated at 16 x 11 x 10 m, the meshes could not be measured).
   "Vehicles & buildings" is now the Advanced group "Vehicles". None of these checked in game yet.
 - **UX list:** `docs/ux-issues.md` (26 items, the fixed ones marked).
+
+### Water tool lag, prefab icons (2026-12-11)
+- **Water tool lag** reproduced with the new `--test-water-lag` (on an opened level: holds the tool, sweeps the aim for 240
+  frames, times each part). The click preview searched the room again for every new aimed spot with physics raycasts
+  (5 rays x up to 4 queries per column): 100-150 ms stalls, 9 per 4 s of aiming on `bigdam_breach_2x`. Taking the tool and
+  sweeping a box were fine (~4 ms frames). Fix: `WaterBlockedRays` tests the five sample points against the water-blocking
+  pieces' boxes (the colliders are those same boxes) from a 4 m tile index (`BlockerIndex`) instead of raycasting. Same
+  answers (rounds 1 and 2 pass, incl. the thin-wall and dam-across-the-box fills); preview search time on that run
+  863 -> 81 ms, worst frame 147 -> 29 ms, no frame over 33 ms; the 60 x 60 m box fill 58 -> 33 ms. Unused `WaterBlocked`
+  removed.
+- **Prefab icons:** `Ui/PrefabPictures.cs` draws real pictures for the game objects that were plain boxes or identical
+  glows: water source (tap), flood inflow (rising waves), water drain (swirl), grate, clogged drain, leak, hydrant, dam wall,
+  pump, generator, wrench, rake, shovel, squeegee, bucket, sandbag, vacuum, inflatable barrier, site light, road sign,
+  pallets, box pile, wheelbarrow, cars, van, bulldozer, fountain, switch box, fridge, TV, radio, safe, lights, windmill,
+  water tanks and the six barns (each a little different). Others keep the shape drawing. Hotbar labels use the full name
+  when it fits, else a short name ("Sign", "Cone", "Leak") instead of the first word ("Road", "Traffic").
+- Free model sources (question from the product owner, not used yet): CC0 = Poly Haven, Kenney, Quaternius (no credit,
+  can be committed); Poly Pizza / Sketchfab are per model (CC-BY needs a credits file; skip NC/ND). Never game assets.
+
+### Placeholder models: candidates to choose from (2026-12-11)
+- The product owner wants real models instead of the drawn placeholders, from **Sketchfab and Polyfork**, looking like the
+  game's own assets (realistic, textured). Cinevva (app.cinevva.com) is only a search over other libraries and grants no
+  licence; each model's own licence counts.
+- Licences: Sketchfab results filtered to downloadable **CC0 or CC Attribution** only. Polyfork low-poly GLBs are free,
+  **CC BY 4.0 with its credit line** (the .mjs source and HD editions are not redistributable; don't commit those).
+  Every committed CC-BY model needs a line in a `CREDITS.md` (name, author, link, licence).
+- 52 prefab slots (barns 3-5 share Barn 2, pumps MK2-4 the Pump, the small generator the Generator, medium fir the Fir),
+  3 candidates each, chosen from about 16 search results per slot by looking at the thumbnails. Picker page:
+  https://claude.ai/artifact/KA7QQXbQo1ZtetV8gyTjSJ (picks are stored in its database, collection `picks`, doc per prefab id:
+  `choice` 0-2, -1 = none fit, `note`). The candidate list (`models.json`) is published with the page.
+- Not done yet: downloading the chosen models (Sketchfab downloads need a free account / API token; Polyfork GLBs need
+  none), scaling them to the prefab sizes, and loading them in the editor instead of the shape drawings.
+
+### Delete, water removal, zoop steadiness (2026-12-11)
+- New `--test-delete` (on an opened level, here a copy of the product owner's "test" map): every object deleted with the
+  Delete tool and with Del through the viewport's full input path (GUI included), Del after typing in the properties panel,
+  water removed by aiming at its surface from steep and shallow angles with the delete tool, the water tool (right click)
+  and Del, and a pool (water over a floor slab).
+- **Water removal (reproduced, fixed):** water has no collider, so the ground ray went through it; at a low angle it landed
+  past the water's edge and "Aim at water" came back (3 of 5 aims failed). `AimedWater` intersects the view ray with each
+  body's surface over wet columns (unless something solid is nearer). The delete tool, Del and the delete hint take water in
+  front of the aimed object first (`WaterBeforeObject`); the water tool's right click / Del / middle click use it too.
+- **"Delete works 1 in 10 times" (not reproduced):** all 21 objects of that map went with 21 clicks and 21 Del presses. The
+  map has a twin wall beside the last wall of the row and one stacked on it (from zoop/face snap), which makes a deleted
+  piece look like it is still there. Defensive change: while the mouse is captured, `_Input` hands mouse buttons straight to
+  the tool handler, so no panel under the hidden pointer can take a click. Needs a try by hand.
+- **Zoop:** lying axes blend the ground point (looking along the row or steeply down) with the row's foot line nearest the
+  aim ray (looking across it at a low angle), so aiming a little higher no longer adds pieces; the upright axis is skipped
+  when looking nearly along it; switching axis needs a 1.6-piece pull and 48 px; stacking starts at 1.4 pieces; the count
+  keeps 0.25 pieces of hysteresis. New `--test-build` checks (wobble, no flicker at a step) fail on the old code, pass now.
+  Rounds 1, 2, build and delete all pass.
+
+### Model picks so far, reference scene (2026-12-11)
+- Picker results (artifact database `picks`): chosen for barn_2 (also 3-5), barn_6, beech_tree, bucket, bulldozer, bush,
+  concrete_pipe, cone, construction_light, copper_pipe, fern, fir_large, hydrant, pallets, rake, road_closed, safe, shovel,
+  site_light, squeegee, storage_pipe, truck_spawn, water_depot, windmill, wrench (and player_start, "normal standing pose").
+  Notes from the product owner: broken_pipe keep a simple shape (in game it is only the water effect); stairs keep the
+  current block model (closer to the game's); generator: "Portable Generator" + the low-poly one, MK1 yellow, MK2 red;
+  pump: the game's pumps stand, with a bigger base; inflatable barrier: three rubber tubes stacked; water vacuum: a
+  backpack vacuum; grate: "old drain grate" is good but the game has several versions. The rest wait for a look at the
+  game's own objects.
+- `--build-model-reference` (TestMaps) builds "Model reference" (projects/model_reference, Blank world): the game's
+  objects for the undecided prefabs in six rows (drains and stairs; pumps, generators, sandbag, barrier, vacuum; box pile,
+  wheelbarrow, flood lights, switch box, fridge, TV, radio; the three cars; the lamps and the fountain; barns 1-6 and the
+  roof), each with a hint area in front showing its name. Exported to SaveScenes as `model_reference`.
+
+### F11 when run inside the Godot editor; candidates matched to the game (2026-12-11)
+- F11 works in a normal run (`--test-delete` now also toggles it). The product owner runs the app in the Godot editor's
+  Game tab, where Godot refuses fullscreen ("Embedded window only supports Windowed mode" in the log) and every F11 press
+  still saved `fullscreen: true`. Now, when `Engine.IsEmbeddedInEditor()`: F11 says how to get fullscreen (Game tab menu:
+  turn off "Embed Game on Next Play" or use "Make Game Workspace Floating") and saves nothing; the start skips placing the
+  window and the window memory on close. Not tried inside the Godot editor (needs the editor's Game tab).
+  Their settings.json still has `fullscreen: true` from those presses: a normal run starts fullscreen until F11.
+- From the product owner's screenshots of `model_reference` in DrainSim, new candidates (marked "matches the game") were
+  appended to the picker for 17 slots, after the old options so the earlier picks keep their index; a Barn 5 (long
+  corrugated shed) slot was added. Nothing free matched the light-tower trailer, a backpack vacuum or three stacked rubber
+  tubes: suggested drawn stand-ins.
+
+### Reference map round 2, hint text, clogged drain look (2026-12-11)
+- **Hint areas showed "example hint" in game.** The exporter wrote the text only to `Volume`, the one property the game's
+  saves carry for BP_OverlapHint, but that name is not in the blueprint; the text it shows is its `Hint` (FText, default
+  "example hint", from the extracted BP_OverlapHint name table). The exporter now writes `Hint` too. Not yet seen in game.
+- **Clogged drain:** the game's mud drain is only the mud effect, so it looked like a mud heap without a drain. The
+  exporter now also places the grate cover mesh (no sink, so it stays clogged) on the ground under it.
+- **Reference map** (projects/model_reference, now superflat, scene `model_reference`): the leak (it sprayed water) and the
+  stairs are out; drains and pumps stand in two walled pools of 30 cm water; small items packed with 150-250 uu gaps; the
+  barns in their own row 15 m apart.
+- **Picker notes acted on:** new candidates for an 80s radio, a more crumpled sandbag, a lamp head for the town square
+  lamp, a fridge with its door open (two from the first search); "Light Tower by krambulini" added to the flood light
+  trailer and set as its pick (also the construction light's pick). Notes to apply when importing: car lighter grey,
+  hanging lamp red, Barn 2 model flipped, Barn 6 option 1.
+
+### Barn sizes, Move/Rotate aiming, hint text still open (2026-12-11)
+- **Barns:** the game's barns are blueprints of many parts, most of them below the actor origin (floors 1.9 to 3.6 m
+  under it), so placed at the ground they sank and the editor's 16 x 11 x 10 m guess was far off (real: up to 38 x 39 m,
+  7.4 to 13.2 m high). `python/bp_bounds2.py` in the dev folder reads a cooked blueprint's component templates (export
+  table ranges, relative location / rotation / scale, mesh import) and boxes all parts; results for barns 1-6, the Barn 6
+  roof, the windmill and the three water tanks are in data/prefab_sizes.json (Barn 3/4 parts attached to the root
+  assumed). The editor now draws those boxes and the export raises each origin so the barn stands on the ground.
+- **Move:** the three arrows all started at the object's middle, so a click there on a selected object grabbed an arrow
+  (the object slid along one axis) instead of the object. Arrows are now picked on their outer 65 %. **Rotate/Scale wheel:**
+  the selection won over the aimed object; now the aimed object wins unless it is part of the selection. Both reproduced in
+  `--test-build` first.
+- **Hint text "example hint":** the extra `Hint` key is removed again; the export is back to `Volume` only, exactly like the
+  door map (`blocker_test`), whose hint showed its text in real play. DrainSim's own level editor never shows our hint text
+  (it also drops `Volume` when it saves, see "Round-trip differences"), so check hints in play through the test slot, not
+  in the level editor. `model_reference` was put into the test slot (3853867804) for that.
+  **Still "example hint" in play (product owner, test slot).** Findings: our project and export carry the text (`Volume`,
+  same format as the door map). The blueprint's name table has no `Volume`; on walk-in it calls `ShowHintPlayer` with its
+  `Hint` FText (default "example hint"); its `Json`/`Command` events have no field-name strings. Writing `Hint` as well did
+  not help either. The game's own editor saves `"Volume": ""` for a hint. Likely the game itself cannot set hint text from a
+  save (only the default shows). The product owner then saved a hint from DrainSim's own editor (`hint_sejiko`): text under
+  `Volume`, same as ours; the only differences are `QuietComponent.Name` "" (ours `Editor_hint_area_N`) and scale 1. The
+  exporter now writes an empty name for hint areas; `model_reference` re-exported and put into the test slot. To check in play.
+- **Hint text confirmed unsupported by DrainSim** (product owner, in game and in its own editor: always "example hint").
+  The hint area stays in the editor; `Prefab.NotInGame` crosses its icon out with a red X and shows the note in its panel.
+  New flag `--shot-ui` keeps the interface in a `--shot` picture.
+- SaveScenes cleaned (product owner's choice): everything except `model_reference` and `hint_sejiko` moved to the system
+  trash (2.6 GB). The test maps can be rebuilt from their projects or the `--build-*` flags.
+- Picker: game sizes per item, a "Keep the editor shape" choice (set for stairs and the leak, from the notes), a summary.
+
+### Barn model review, one barn at a time (2026-12-11)
+Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; to import later, scaled to the game size):
+- **Barn 1** (game 27.8 x 39.1 x 7.6 m, a long steel barn with a side lean-to): "Large Metal Barn" by rhcreations (CC-BY,
+  222 tris, uid 2f8e8dcb15db4cc78a86a78336856dba) is closest; the game's is much longer: stretch to the game size.
+  The game's Barn 1 also has an open horse stable hut beside it: "Horse Stable Animal" by 00amza (CC-BY, 298 tris, uid bfb8a392534b412b9be2743529b93288),
+  placed beside the barn.
+- **Barn 2** (game 24.9 x 33.1 x 13.2 m): "a mix between" Barn by patrakeevasveta (wooden barn with a lower side wing) and
+  Wooden Storage Hangar by Everex. Pick: "Horse Barn" by rhcreations (CC-BY, 6921 tris, uid 72fb1d4d684348f2855284859e52fa36).
+- **Barn 3** (game 25.6 x 30.1 x 10.0 m): "Red Barn" by volvor (CC-BY, 22830 tris, uid 906b74a1b8d7443eb66545dcc8a1b1c7) is closest; the game's has side
+  wings like "Big Red Barn" by Maggatron: two "Open-Sided Machine Shed" (Polyfork, CC-BY, 12 x 8 x 4.61 m, glb
+  polyfork.dev/cdn/open-sided-machine-shed-ca6577.glb) placed against its sides.
+- **Barn 4** (game 25.4 x 26.1 x 12.4 m): "Big Red Barn" by Maggatron (CC-BY, 1318 tris, uid 6390f74a24fd4e14868cb6938dfe9563) is very close.
+- **Barn 4 floated** in game: its walls reach 3.03 m under its origin but its doors start at -0.69 m (the game buries the
+  rest). The floor of each barn is now the bottom of its doors (`prefab_sizes.json` min Z: barn_1 -187, barn_2 -184,
+  barn_3 -256, barn_4 -69, barn_5 -351; barn_6 has no door, unchanged). Only barn 4 moved noticeably (2.37 m lower).
+- `model_reference`: the barns did not fit the 153.6 m build area in one row. Barns 1-4 are a row (6 m gaps), barns 5, 6 and
+  the roof a second row beside the small rows. Re-exported and put into the test slot.
+- **Barn 5** (game 38.1 x 27.1 m): one blueprint of three gabled bays side by side (each ~12 m wide, 20 m deep, shared walls,
+  ridges parallel), the middle bay taller (walls 7.9 m vs 6.1 m), doors on both long fronts of each bay. Pick: three copies
+  of the Barn 3 "Red Barn" (volvor; wood walls, metal roof, open doors) side by side, the middle one taller. Not the
+  Gabled Field Barn: closed and all wood, while the game's is wood and metal.
+- **Barn 6 / Barn 6 roof** are two different buildings: `BP_Barn_6` = walls with 8 windows on 21 concrete pillars (2.5 m),
+  no roof; `BP_Barn_6_Roof` = a complete closed gabled barn (front walls, 4 doors, interior frame, roof, 9.9 m high).
+  The roof one floated ~5 m: an invisible light blocker 5.2 m under it counted as its lowest part; its floor is now its
+  wall bottom (-4). Prefab renamed "Barn 6 with roof". Re-exported, test slot updated.
+- Product owner in game: Barn 6 "looks broken" (walls with 8 windows on pillars, no roof); "Barn 7" (= Barn 6 with roof)
+  stands on the ground now and looks like an open barn, closest to the Red Barn (volvor) -> **pick: Red Barn (volvor)**.
+  They are two buildings, not one stacked barn. Barn 6's 2.5 m pillars are now buried like Barn 4's lower walls (floor =
+  wall bottom, -4). Re-exported, test slot updated. Barn 6's model still open.
+- **Barn 6 removed** (product owner): the roofless shell (`BP_Barn_6`) is gone from the prefab list, sizes, templates and the
+  reference map (old levels warn "a kind this editor no longer has"). `barn_6_roof` is now shown as "Barn 6": an open-sided
+  gabled barn (gable ends with doors, no long side walls); icon drawn with open sides. Its pick so far: Red Barn (volvor),
+  but the game's has open sides; open-sided candidates offered.
+- **Open-sided Red Barn (for the open "Barn 6"):** the Polyfork Red Barn (CC-BY, polyfork.dev/cdn/red-barn-d41683.glb,
+  548 tris, one body mesh + 2 door leaves) with its long side walls cut out: triangles on |x| >= 2.3 m below 5.35 m,
+  except the gable ends (|z| >= 3.25), sloped roof faces and the eave beam (164 removed); material set double-sided so the
+  roof underside and inner walls show. Script and result in the session scratchpad (`openbarn.py`, `red-barn-open.glb`);
+  to be redone at import time.
+- `--test-wheel`: Q toolbelt through the full input path before/after zooping a wall row, also with the mouse captured.
+  The product owner's case was: hold Q, move onto Delete, let go -> nothing picked, the wall stayed held and the next
+  click placed a wall. **Toolbelt reworked (product owner's spec, 2026-12-11):** open only while Q is held (no tap mode);
+  an arrow cursor moves inside the ring from the middle (mouse px x 200/120); a no-choice circle (35 px, Warning colour,
+  "No change") in the middle; letting go of Q or a click picks the slot the cursor points at (any slot, Snap and Duplicate
+  too); right click / Esc cancel; Q is ignored while a mouse button is held; the status line confirms the tool.
+  `--wheel --wheel-at x,y` previews it pointed at a spot.
+  Round 2 (product owner: letting go still picked nothing in the Game tab): suspected X11 key repeat, which sends release +
+  press pairs while Q is held, so the ring closed early and reopened empty. A release now counts only if no press follows
+  within 60 ms (`WatchWheelRelease`); `--test-wheel` checks repeat pairs. Q events are logged as `[wheel] Q down/up ...`
+  and `[wheel] let go: picks ...` in the app log, to read if it still fails. The arrow cursor was removed (the highlight
+  is enough); the no-choice circle is 30 px (50 px drawn) with "No change" inside, the hint text below it.
+  Round 3: the pointing line is back (from the circle's edge towards the slot; yellow inside the circle, blue on a slot).
+  `--test-wheel` also checks pick Delete -> turn the camera -> click -> a wall is deleted (captured mouse).
+  Round 4 (product owner's rule): letting go of Q or clicking a highlighted slot only selects; nothing acts until a click
+  in the world on what you look at. **Duplicate is now a tool** (`Tool.Duplicate`): a left click copies the aimed object
+  into your hand (like a middle click; then Place). Ctrl+D still copies the selection at once. Snap still toggles (it has
+  nothing to aim at). The no-choice circle is bigger (45 mouse px, 75 px drawn), no border, blue (#24506E, #2E6A92 when
+  the pointer is in it), "No change" in white; the line is blue.
+  Round 5: a bigger circle with the text inside and a gradient was tried and rejected (the gradient looked blocky); back to
+  the round 4 circle (45 mouse px, flat blue, text below it), without the "No change" label.
+  Round 6: the circle is smaller (30 mouse px, 50 px drawn) with a dark border (#122A3C, 3 px); the line has a fixed length
+  (45 px from the circle's edge).
+  Round 7: the no-choice zone is no longer drawn (it still works: 30 mouse px); the line starts in the middle, fixed
+  length 95 px (dimmer while inside the zone).
+  `--test-wheel`, rounds 1-2, build and delete tests pass.

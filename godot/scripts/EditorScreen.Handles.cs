@@ -179,7 +179,9 @@ public partial class EditorScreen
             }
         else
         {
-            for (int k = 0; k < 3; k++) _handles.Add(new Handle(k, new[] { Screen(c), Screen(c + axes[k] * len) }, false));
+            // an arrow is picked on its outer part only: all three start at the object's middle, where a click grabs the
+            // object itself (it took an arrow there, and the object slid along one axis instead of following the aim)
+            for (int k = 0; k < 3; k++) _handles.Add(new Handle(k, new[] { Screen(c + axes[k] * len * 0.35f), Screen(c + axes[k] * len) }, false));
             if (_tool == Tool.Scale) _handles.Add(new Handle(3, new[] { Screen(c) }, false));
         }
         if (!GizmoDragging) _hotHandle = PickHandle(aim);
@@ -610,7 +612,12 @@ public partial class EditorScreen
     PlacedObject _zoopStart;
     List<PlacedObject> _zoopRow;
     int _zoopAxis = -1;   // -1 none yet, 0 along the piece's X (length), 1 Y (width), 2 Z (height)
-    const float ZoopSwitchPx = 16;   // another axis takes over when its line passes this much closer to the cursor
+    int _zoopCount;       // pieces added after the first (signed), kept until the pull clearly passes the next step
+    const float ZoopSwitchPx = 48;      // another axis takes over only when its line passes this much closer to the cursor
+    const float ZoopStart = 1.1f;       // pull (in pieces from the first one's middle) that adds the first copy on a lying axis
+    const float ZoopStartUp = 1.4f;     // the same upwards: stacking needs a clear pull, not a slightly raised aim
+    const float ZoopSwitchPull = 1.6f;  // an axis that takes over from another must be pulled this far
+    const float ZoopStepKeep = 0.25f;   // the row grows or shrinks only this far past a step (no flicker at the edge)
 
     bool CanZoop => _template != null && IsPiece(_template);
 
@@ -618,7 +625,7 @@ public partial class EditorScreen
     {
         if (_ghost == null) { ShowStatus("Aim at the ground to place it."); return; }
         _zoopStart = _ghost.Clone();
-        _zoopAxis = -1;
+        _zoopAxis = -1; _zoopCount = 0;
         _zoopRow = new List<PlacedObject> { _zoopStart.Clone() };
     }
 
@@ -648,14 +655,22 @@ public partial class EditorScreen
             var flat = steps[k] with { Z = 0 };
             Vector3 p;
             if (flat.Length() > 0.7f * steps[k].Length())
-            {   // lying axis: the pull over the ground
-                if (onPlane is not Vector3 hitP) continue;
-                float t = (hitP - s.Position).Dot(flat) / flat.LengthSquared();
+            {   // lying axis: looking along the row, where the cursor meets the ground; looking across it, the point of the
+                // row's line nearest the cursor ray (there an aim a little higher or lower moves the ground point by
+                // metres, which made the row jump); in between a blend of the two
+                float? tPlane = onPlane is Vector3 hitP ? (hitP - s.Position).Dot(flat) / flat.LengthSquared() : null;
+                float? tLine = RayLineParam(rayFrom, rayDir, s.Position with { Z = bottom }, flat);   // the row's foot, like the ground point
+                var viewFlat = rayDir with { Z = 0 };
+                float across = viewFlat.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((viewFlat.Normalized().Cross(flat.Normalized()).Length() - 0.35f) / 0.3f, 0, 1);
+                across *= Mathf.Clamp((0.85f - Mathf.Abs(rayDir.Normalized().Z)) / 0.35f, 0, 1);   // steep views: the ground is steady
+                if (tPlane is not float tp && tLine is not float) continue;
+                float t = tPlane is not float a ? tLine.Value : tLine is not float b ? a : Mathf.Lerp(a, b, across);
                 pieces[k] = t;
                 p = s.Position with { Z = bottom } + flat * t;
             }
             else
-            {
+            {   // upright axis: not while looking nearly along it (straight down), where its nearest point runs off to infinity
+                if (Mathf.Abs(rayDir.Normalized().Dot(steps[k].Normalized())) > 0.9f) continue;
                 if (RayLineParam(rayFrom, rayDir, s.Position, steps[k]) is not float t) continue;
                 pieces[k] = t;
                 p = s.Position + steps[k] * t;
@@ -663,12 +678,35 @@ public partial class EditorScreen
             if (Behind(p)) { pieces[k] = 0; continue; }
             px[k] = Screen(p).DistanceTo(at);
         }
+        // an axis counts once pulled past its start (more for upwards); while one is active, another must be pulled
+        // further and pass clearly closer to the cursor to take over, so small hand movements keep the row as it is
+        float Start(int k) => steps[k].Normalized().Z is var up && Mathf.Abs(up) > 0.7f ? ZoopStartUp : ZoopStart;
+        bool active = _zoopAxis >= 0 && Mathf.Abs(pieces[_zoopAxis]) >= Start(_zoopAxis) - ZoopStepKeep;
         int best = -1;
         for (int k = 0; k < 3; k++)
-            if (Mathf.Abs(pieces[k]) >= 1.1f && (best < 0 || px[k] < px[best])) best = k;
-        if (_zoopAxis >= 0 && Mathf.Abs(pieces[_zoopAxis]) >= 1.1f && (best < 0 || px[_zoopAxis] <= px[best] + ZoopSwitchPx)) best = _zoopAxis;
+        {
+            if (Mathf.Abs(pieces[k]) < (active && k != _zoopAxis ? Mathf.Max(ZoopSwitchPull, Start(k)) : Start(k))) continue;
+            if (best < 0 || px[k] < px[best]) best = k;
+        }
+        if (active && (best < 0 || px[_zoopAxis] <= px[best] + ZoopSwitchPx)) best = _zoopAxis;
+        if (best != _zoopAxis) _zoopCount = 0;
         _zoopAxis = best;
-        int n = best < 0 ? 0 : Mathf.Clamp((int)(Mathf.Sign(pieces[best]) * Mathf.Floor(Mathf.Abs(pieces[best]) - 0.1f)), -19, 19);
+        int n = 0;
+        if (best >= 0)
+        {
+            float pull = Mathf.Abs(pieces[best]);
+            // the first copy at the axis's start pull, then one more each time the pull is 10% into the next piece
+            int raw = pull < Start(best) ? 0 : Mathf.Max(1, (int)Mathf.Floor(pull - 0.1f));
+            int keep = Mathf.Abs(_zoopCount);
+            // hold the current count until the pull is clearly past the next (or previous) step
+            if (Mathf.Sign(pieces[best]) == Mathf.Sign(_zoopCount) && keep > 0 && Mathf.Abs(raw - keep) == 1)
+            {
+                float edge = raw > keep ? keep + 1.1f : keep == 1 ? Start(best) : keep + 0.1f;   // the pull where raw changed
+                if (Mathf.Abs(pull - edge) < ZoopStepKeep) raw = keep;
+            }
+            n = Mathf.Clamp((int)Mathf.Sign(pieces[best]) * Mathf.Max(raw, 0), -19, 19);
+        }
+        _zoopCount = n;
         _zoopRow = new List<PlacedObject>();
         for (int i = 0; i <= Mathf.Abs(n); i++)
         {

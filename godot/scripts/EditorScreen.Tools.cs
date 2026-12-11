@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Water, Place, Paint, Delete }
+    enum Tool { Select, Move, Rotate, Scale, Dirt, DirtSphere, DirtColumn, Water, Place, Paint, Delete, Duplicate }
 
     ObjectLayer _objects;
     Tool _tool = Tool.Select;
@@ -136,7 +136,7 @@ public partial class EditorScreen
         "Rotate" => "Drag a ring, or aim\nand scroll the wheel",
         "Scale" => "Drag a handle, or aim\nand scroll the wheel",
         "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
-        "Duplicate" => "Copy the selection or\nthe aimed object (Ctrl+D)",
+        "Duplicate" => "Click an object to copy it\ninto your hand",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
         "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 5° steps\nand edge snapping on / off",
         "Paint" => "Paint building pieces:\nwheel picks, click paints",
@@ -160,6 +160,7 @@ public partial class EditorScreen
             Tool.Water => "Tool: Standing water",
             Tool.Paint => "Tool: Paint",
             Tool.Delete => "Tool: Delete",
+            Tool.Duplicate => "Tool: Duplicate",
             Tool.Dirt => "Tool: Dirt area",
             _ => $"Tool: {t}",
         };
@@ -170,6 +171,7 @@ public partial class EditorScreen
             Tool.Rotate => $"Drag a ring, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
             Tool.Scale => $"Drag a handle, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
             Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt ball or water. Ctrl+Z brings it back. Del removes the selection.",
+            Tool.Duplicate => "Left click copies the object you aim at into your hand: place the copy with another click. Ctrl+D copies the selection at once.",
             Tool.Paint => "Wheel picks the material, left click paints the aimed piece (or the selection), middle click copies a material.",
             Tool.Dirt => "Hold left and sweep the crosshair over the ground.",
             Tool.DirtSphere => "Left click places a ball of dirt; hold and sweep for a line of them. Scroll changes the size.",
@@ -246,6 +248,7 @@ public partial class EditorScreen
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {RotateAxisNames[_rotateAxis]}")); break;
             case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
+            case Tool.Duplicate: keys.Add(("Left click", "copy what you aim at into your hand")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
             case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt")); keys.Add(("Right click", "remove that dirt")); break;
             case Tool.DirtSphere: keys.Add(("Right click", "remove that dirt")); keys.Add(("Left click", "place ball")); keys.Add(("Left (hold, sweep)", "a line of balls")); keys.Add(("Wheel", $"size {_sphereRadius * 0.3:0.0} m")); break;
@@ -336,12 +339,14 @@ public partial class EditorScreen
             }
             if (k.Keycode == Key.Q && !k.CtrlPressed)
             {
-                // nothing runs by itself: a click picks the tool. Held and let go without a click closes the wheel;
-                // a quick tap leaves it open until a click (or Q / right click / Esc)
-                ulong now = Time.GetTicksMsec();
-                if (k.Pressed && !_wheel.Visible) { _wheel.Open(); _wheelOpenedMs = now; _camera.InputEnabled = false; }
-                else if (k.Pressed && _wheel.Visible) CloseWheel(apply: false);
-                else if (!k.Pressed && _wheel.Visible && now - _wheelOpenedMs > WheelTapMs) CloseWheel(apply: false);
+                // the ring is open while Q is held; letting go picks the slot the cursor points at (none in the middle
+                // circle). A click picks too. While a mouse button is held (zoop, move, a water box) Q waits.
+                // X11 (also Godot's Game tab) can send a release and a new press while a held key repeats: a release only
+                // counts when no press follows within WheelReleaseMs (checked in WatchWheelRelease)
+                GD.Print($"[wheel] Q {(k.Pressed ? "down" : "up")} open={_wheel.Visible} hovered={_wheel.Hovered} t={Time.GetTicksMsec()}");
+                if (k.Pressed && _wheel.Visible) _wheelReleaseMs = null;   // a repeat pair: still held
+                else if (k.Pressed && !AnyMouseButtonHeld()) { _wheel.Open(); _wheelReleaseMs = null; _camera.InputEnabled = false; }
+                else if (!k.Pressed && _wheel.Visible) _wheelReleaseMs = Time.GetTicksMsec();
                 GetViewport().SetInputAsHandled();
             }
             else if (k.Pressed && k.Keycode == Key.Escape && _wheel.Visible) { CloseWheel(apply: false); GetViewport().SetInputAsHandled(); }
@@ -357,10 +362,30 @@ public partial class EditorScreen
             else if (wb.ButtonIndex == MouseButton.Right) CloseWheel(apply: false);
             GetViewport().SetInputAsHandled();
         }
+        // while the mouse is captured for looking, its clicks belong to the view: the tools get them before any panel can.
+        // The hidden pointer keeps a screen position of its own, and a panel under it would otherwise take the click.
+        else if (e is InputEventMouseButton && MouseLook && Input.MouseMode == Input.MouseModeEnum.Captured)
+        {
+            _UnhandledInput(e);
+            GetViewport().SetInputAsHandled();
+        }
     }
 
-    ulong _wheelOpenedMs;
-    const ulong WheelTapMs = 300;   // a shorter press of Q is a tap: the wheel stays open
+    ulong? _wheelReleaseMs;
+    const ulong WheelReleaseMs = 60;
+
+    /// <summary>Each frame: Q was let go (and not pressed again right after) -> pick what is highlighted.</summary>
+    void WatchWheelRelease()
+    {
+        if (_wheelReleaseMs is not ulong at || !_wheel.Visible) { _wheelReleaseMs = null; return; }
+        if (Time.GetTicksMsec() - at < WheelReleaseMs) return;
+        _wheelReleaseMs = null;
+        GD.Print($"[wheel] let go: picks {(_wheel.Hovered >= 0 ? WheelTools[_wheel.Hovered] : "nothing")}");
+        CloseWheel(apply: true);
+    }
+
+    bool AnyMouseButtonHeld() => _testLeftHeld ?? (Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
+                                                   || Input.IsMouseButtonPressed(MouseButton.Middle));
 
     /// <summary>A text or number field has the keyboard: no tool keys, no flying.</summary>
     bool TypingInField() => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox;
@@ -371,6 +396,7 @@ public partial class EditorScreen
     void CloseWheel(bool apply)
     {
         int pick = _wheel.Hovered;
+        _wheelReleaseMs = null;
         _wheel.Visible = false;
         _camera.InputEnabled = true;
         if (!apply || pick < 0) return;
@@ -382,10 +408,11 @@ public partial class EditorScreen
             case "Scale": SetTool(Tool.Scale); break;
             case "Paint": SetTool(Tool.Paint); break;
             case "Dirt": SetTool(Tool.Dirt); break;
-            case "Duplicate": Duplicate(); break;
+            case "Duplicate": SetTool(Tool.Duplicate); break;
             case "Delete": SetTool(Tool.Delete); break;
             case "Snap": _snap = !_snap; ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 5° steps" : "off")}"); UpdateKeymap(); break;
         }
+        if (WheelTools[pick] != "Snap") ShowStatus($"{WheelTools[pick]} tool");
     }
 
     /// <summary>Tool keys and clicks (called from _UnhandledInput). True when handled.</summary>
@@ -474,8 +501,8 @@ public partial class EditorScreen
                     if (_tool == Tool.Paint) { PickPaint(at); return true; }
                     if (_tool == Tool.Water)
                     {
-                        if (GroundVoxel(at) is Vector2I mv && _water.BodiesAt(mv.X, mv.Y) is { Count: > 0 } wb)
-                        { _waterDepth = Math.Clamp(Math.Round((wb[0].Level - _dirt.SurfaceUu(mv.X, mv.Y)) / 10) * 10, 10, 500); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
+                        if (AimedWater(at) is { } wb)
+                        { _waterDepth = Math.Clamp(Math.Round((wb.Body.Level - _water.LowestGround(wb.Body)) / 10) * 10, 10, 500); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
                         return true;
                     }
                     if (PickObject(at) is PlacedObject src && src.Prefab != null) Hold(src.Prefab, src);
@@ -489,6 +516,14 @@ public partial class EditorScreen
                         case Tool.Place: PlaceHeld(); return true;
                         case Tool.Paint: PaintAt(at); return true;
                         case Tool.Delete: DeleteAt(at); return true;
+                        case Tool.Duplicate:
+                            if (PickObject(at) is PlacedObject dsrc && dsrc.Prefab != null)
+                            {
+                                if (dsrc.Prefab.Unique) ShowStatus("The player start and the truck spawn exist only once.");
+                                else { Hold(dsrc.Prefab, dsrc); ShowStatus($"A copy of the {dsrc.Prefab.Name} is in your hand: click to place it."); }
+                            }
+                            else ShowStatus("Aim at an object to copy it.");
+                            return true;
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.Move: StartMove(at); return true;
                         case Tool.Select: case Tool.Rotate: case Tool.Scale: SelectAt(at, mb.ShiftPressed, mb.CtrlPressed); return true;
@@ -534,7 +569,9 @@ public partial class EditorScreen
         if (_tool == Tool.DirtSphere) { _sphereRadius = Math.Clamp(_sphereRadius + dir, 2, 30); UpdateKeymap(); return; }
         if (_tool == Tool.DirtColumn) { _columnHeight = Math.Clamp(_columnHeight + dir * 50, 50, 1500); UpdateKeymap(); return; }
         if (_tool == Tool.Water) { _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip(); return; }
-        var targets = Targets();
+        // the aimed object wins over a selection it is not part of (scrolling at one object turned another, selected one)
+        var aimedObj = PickObject(AimPoint());
+        var targets = aimedObj != null && !_objects.Selected.Contains(aimedObj) ? new List<PlacedObject> { aimedObj } : Targets();
         if (targets.Count == 0) { ShowStatus("Aim at an object (or select some) first."); return; }
         Remember(_tool == Tool.Rotate ? "rotate" : "scale");
         foreach (var o in targets)
@@ -793,24 +830,34 @@ public partial class EditorScreen
     }
 
     static readonly Vector2I[] Neighbours = { Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down };
-    HashSet<Vector2I> _fillBlockerTiles;   // during a fill: the tiles near water-blocking pieces (else every tile counts)
+    /// <summary>A water-blocking piece's collision box (Unreal: centre, unit axes, half sizes).</summary>
+    readonly record struct BlockerBox(Vector3 C, Vector3 X, Vector3 Y, Vector3 Z, Vector3 Half);
+    Dictionary<Vector2I, List<BlockerBox>> _blockerIndex;   // during a fill: the boxes by 4 m tile
     const float BlockerTileUu = 400;
-    static Vector2I BlockerTile(Vector2I c) => new(Mathf.FloorToInt(c.X * (float)Formats.GameUnits.Voxel / BlockerTileUu),
-                                                  Mathf.FloorToInt(c.Y * (float)Formats.GameUnits.Voxel / BlockerTileUu));
+    static Vector2I BlockerTile(float x, float y) => new(Mathf.FloorToInt(x / BlockerTileUu), Mathf.FloorToInt(y / BlockerTileUu));
 
-    /// <summary>4 m tiles that a water-blocking piece may reach into (its centre +- half its diagonal, plus a tile).</summary>
-    HashSet<Vector2I> BlockerTiles()
+    /// <summary>The collision boxes of the water-blocking pieces (building pieces that hold water, water blockers) in
+    /// every 4 m tile they may reach into.</summary>
+    Dictionary<Vector2I, List<BlockerBox>> BlockerIndex()
     {
-        var set = new HashSet<Vector2I>();
+        var index = new Dictionary<Vector2I, List<BlockerBox>>();
         foreach (var o in _objects.Objects)
         {
             if (!(o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")) continue;
-            float r = o.Size.Length() / 2 + (o.ScaledOffset.Length());
-            int x0 = Mathf.FloorToInt((o.Position.X - r) / BlockerTileUu) - 1, x1 = Mathf.FloorToInt((o.Position.X + r) / BlockerTileUu) + 1;
-            int y0 = Mathf.FloorToInt((o.Position.Y - r) / BlockerTileUu) - 1, y1 = Mathf.FloorToInt((o.Position.Y + r) / BlockerTileUu) + 1;
-            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) set.Add(new Vector2I(x, y));
+            var (ax, ay, az) = o.UnrealAxes();
+            var half = o.Size.Max(new Vector3(20, 20, 20)) / 2;   // the colliders are at least 20 cm
+            var box = new BlockerBox(o.Position + o.TurnedOffset(), ax, ay, az, half);
+            float r = half.Length() + 1;
+            var t0 = BlockerTile(box.C.X - r, box.C.Y - r); var t1 = BlockerTile(box.C.X + r, box.C.Y + r);
+            for (int x = t0.X; x <= t1.X; x++)
+            for (int y = t0.Y; y <= t1.Y; y++)
+            {
+                var key = new Vector2I(x, y);
+                if (!index.TryGetValue(key, out var list)) index[key] = list = new List<BlockerBox>();
+                list.Add(box);
+            }
         }
-        return set;
+        return index;
     }
 
     /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
@@ -820,9 +867,9 @@ public partial class EditorScreen
     /// dam fills on the dam's side only.</summary>
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null)
     {
-        _fillBlockerTiles = BlockerTiles();
+        _blockerIndex = BlockerIndex();
         try { return ComputeFillInner(start, maxCells, rays, clip); }
-        finally { _fillBlockerTiles = null; }
+        finally { _blockerIndex = null; }
     }
 
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip)
@@ -891,12 +938,15 @@ public partial class EditorScreen
         if (_fillPreviewAt != null && sameLevel && (_fillLeaks ? _lastFillSeenLeak?.Contains(v) == true : _lastFillWetKeep?.Contains(v) == true)) { _fillPreviewAt = v; return; }
         if (now - _fillPreviewMs < 200) return;
         _fillPreviewAt = v; _fillPreviewMs = now;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var (rects, cells, leaks) = ComputeFill(v, 2500, rays: 5);   // the same five rays as the fill: one ray slipped past walls on the grid lines
+        Prof("preview: fill search", sw); sw.Restart();
         _lastFillLevel = level;
         _lastFillWetKeep = leaks ? null : _lastFillWet;
         _lastFillSeenLeak = leaks ? _lastFillSeen : null;
         _fillLeaks = leaks;
         _water.ShowPreviewMany(leaks ? null : rects);
+        Prof("preview: meshes", sw);
         _fillCells = cells;
     }
     int _fillCells;
@@ -910,49 +960,74 @@ public partial class EditorScreen
         return dirt;
     }
 
-    /// <summary>A water-blocking piece stands in this column below the water level (five rays down through the column).</summary>
-    bool WaterBlocked(Vector2I c, double level, int rays = 5) => WaterBlockedRays(c, level, rays) > 0;
+    static readonly (float X, float Y)[] ColumnSamples = { (0.5f, 0.5f), (0.1f, 0.1f), (0.9f, 0.1f), (0.1f, 0.9f), (0.9f, 0.9f) };
 
-    /// <summary>How many of the column's rays (centre, then corners) hit a water-blocking piece below the water level.</summary>
+    /// <summary>How many of the column's sample points (centre, then corners) lie in a water-blocking piece just under the
+    /// water level: only a piece that reaches up through the surface (a wall) blocks; one whose top lies below it (a
+    /// floor) is the ground the water stands on. The same answer as rays down from the surface hitting a piece at once,
+    /// without the physics queries (the click preview took 100-150 ms per search with them).</summary>
     int WaterBlockedRays(Vector2I c, double level, int rays = 5)
     {
-        // big fills: no water-blocking piece anywhere near this column -> no rays (they made a 60 m box take 2.6 s)
-        if (_fillBlockerTiles != null && !_fillBlockerTiles.Contains(BlockerTile(c))) return 0;
+        var index = _blockerIndex ?? BlockerIndex();
+        float v = (float)Formats.GameUnits.Voxel, z = (float)level - 1;
         int hits = 0;
-        double ground = _dirt.SurfaceUu(c.X, c.Y);
-        float v = (float)Formats.GameUnits.Voxel;
-        foreach (var (dx, dy) in new[] { (0.5f, 0.5f), (0.1f, 0.1f), (0.9f, 0.1f), (0.1f, 0.9f), (0.9f, 0.9f) }.Take(rays))
+        for (int k = 0; k < rays; k++)
         {
-            var from = WorldCoords.FromUnreal((c.X + dx) * v, (c.Y + dy) * v, level - 1);
-            var to = WorldCoords.FromUnreal((c.X + dx) * v, (c.Y + dy) * v, ground + 1);
-            var exclude = new Godot.Collections.Array<Rid>();
-            for (int i = 0; i < 4; i++)
+            var p = new Vector3((c.X + ColumnSamples[k].X) * v, (c.Y + ColumnSamples[k].Y) * v, z);
+            if (!index.TryGetValue(BlockerTile(p.X, p.Y), out var boxes)) continue;
+            foreach (var b in boxes)
             {
-                var q = PhysicsRayQueryParameters3D.Create(from, to, ObjectLayer.PickLayer);
-                q.HitFromInside = true;   // the ray starts inside walls taller than the water
-                q.Exclude = exclude;
-                var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-                if (hit.Count == 0) break;
-                var rid = hit["rid"].AsRid();
-                if (_objects.ObjectOf(rid) is PlacedObject o && (o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker"))
-                {
-                    // only a piece that reaches up through the water surface (a wall) blocks; one whose top lies
-                    // below it (a floor) is the ground the water stands on
-                    if (hit["position"].AsVector3().DistanceTo(from) < 0.03f) hits++;
-                    break;
-                }
-                exclude.Add(rid);
+                var d = p - b.C;
+                float lx = d.Dot(b.X), ly = d.Dot(b.Y), lz = d.Dot(b.Z);
+                if (Mathf.Abs(lx) <= b.Half.X && Mathf.Abs(ly) <= b.Half.Y && lz >= -b.Half.Z && lz <= b.Half.Z + 3) { hits++; break; }
             }
         }
         return hits;
     }
 
+    /// <summary>The water under the crosshair and how far away its surface is (uu): where the view ray crosses a body's
+    /// surface over a wet column, unless ground or an object is in front of it. Water has no collider, so the ground ray
+    /// passes through it; at a low angle that ray lands beyond the water's edge, which is why water could not be removed.
+    /// Falls back to the water standing in the column the ground ray hits (the camera inside the water, looking down).</summary>
+    (WaterLayer.Body Body, float Dist)? AimedWater(Vector2 screen)
+    {
+        var o = _camera.ProjectRayOrigin(screen); var r = _camera.ProjectRayNormal(screen);
+        var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100); var dir = new Vector3(r.X, r.Z, r.Y);
+        var solid = Ray(screen, uint.MaxValue);
+        float solidDist = solid.Count > 0 ? solid["position"].AsVector3().DistanceTo(o) * 100 : float.MaxValue;
+        double v = Formats.GameUnits.Voxel;
+        WaterLayer.Body? best = null; float bestT = float.MaxValue;
+        if (dir.Z < -1e-4f)
+            foreach (var b in _water.Bodies)
+            {
+                float t = ((float)b.Level - from.Z) / dir.Z;
+                if (t <= 0 || t >= bestT || t > solidDist + 1) continue;
+                var p = from + dir * t;
+                int cx = (int)Math.Floor(p.X / v), cy = (int)Math.Floor(p.Y / v);
+                if (cx < b.X0 || cx > b.X1 || cy < b.Y0 || cy > b.Y1 || b.Level <= _dirt.SurfaceUu(cx, cy)) continue;
+                best = b; bestT = t;
+            }
+        if (best is WaterLayer.Body hit) return (hit, bestT);
+        if (GroundVoxel(screen) is Vector2I gv && _water.BodiesAt(gv.X, gv.Y) is { Count: > 0 } under) return (under[0], solidDist);
+        return null;
+    }
+
+    /// <summary>How far away the object under the crosshair is (uu), MaxValue when none.</summary>
+    float ObjectDist(Vector2 screen)
+    {
+        var hit = Ray(screen, ObjectLayer.PickLayer);
+        return hit.Count > 0 ? hit["position"].AsVector3().DistanceTo(_camera.ProjectRayOrigin(screen)) * 100 : float.MaxValue;
+    }
+
+    /// <summary>Water in front of the aimed object (or no object aimed): the delete tool and Del take the water.</summary>
+    bool WaterBeforeObject(Vector2 screen) => AimedWater(screen) is { } w && w.Dist < ObjectDist(screen);
+
     void RemoveWaterAt(Vector2 screen)
     {
-        if (GroundVoxel(screen) is not Vector2I v || _water.BodiesAt(v.X, v.Y) is not { Count: > 0 } hit) { ShowStatus("Aim at water to remove it."); return; }
+        if (AimedWater(screen) is not { } aimed) { ShowStatus("Aim at water to remove it."); return; }
         // a filled room is several rectangles of one level that touch: remove them together
-        var level = hit[0].Level;
-        var group = new List<WaterLayer.Body> { hit[0] };
+        var level = aimed.Body.Level;
+        var group = new List<WaterLayer.Body> { aimed.Body };
         bool grew = true;
         while (grew)
         {
@@ -1066,6 +1141,7 @@ public partial class EditorScreen
     /// <summary>Delete tool: remove only the object under the crosshair (never the selection), on a left click.</summary>
     void DeleteAt(Vector2 screen)
     {
+        if (WaterBeforeObject(screen)) { RemoveWaterAt(screen); return; }
         if (PickObject(screen) is not PlacedObject o)
         {
             if (!RemoveAimedTerrain(screen)) ShowStatus("Aim at an object, dirt or water to delete it.");
@@ -1086,7 +1162,7 @@ public partial class EditorScreen
     /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
     (Terrain Kind, int Index) AimedTerrain(Vector2 screen)
     {
-        if (GroundVoxel(screen) is Vector2I v && _water.BodiesAt(v.X, v.Y).Count > 0) return (Terrain.Water, 0);
+        if (AimedWater(screen) != null) return (Terrain.Water, 0);
         var hit = Ray(screen, 1u);
         if (hit.Count == 0) return (Terrain.None, -1);
         var g = hit["position"].AsVector3();
@@ -1131,6 +1207,7 @@ public partial class EditorScreen
 
     void DeleteSelection()
     {
+        if (_objects.Selected.Count == 0 && WaterBeforeObject(AimPoint())) { RemoveWaterAt(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
         if (_objects.Selected.Count == 0 && RemoveAimedTerrain(AimPoint())) return;
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object, dirt or water (or select objects) to delete it."); return; }
@@ -1189,6 +1266,11 @@ public partial class EditorScreen
             text.TextChanged += t => { Remember("set:text"); o.Text = t; _dirty = true; UpdateSavedLabel(); };
             row.AddChild(text);
             box.AddChild(row);
+        }
+        if (sel.Count == 1 && o.Prefab?.NotInGame != null)
+        {
+            var w = Lbl(o.Prefab.NotInGame, "Muted"); w.AddThemeColorOverride("font_color", UiTheme.Warning); w.AutowrapMode = TextServer.AutowrapMode.WordSmart; w.CustomMinimumSize = new Vector2(400, 0);
+            box.AddChild(w);
         }
         if (sel.Count == 1 && o.Prefab?.Kind == PrefabKind.Game && o.Prefab.Hint.Length > 60)
         {   // helpers: the full description, since they are invisible in game
@@ -1272,8 +1354,9 @@ public partial class EditorScreen
     /// <summary>Glow on the object a tool would act on, and a short hint under the crosshair.</summary>
     void UpdateHoverAndHint()
     {
-        bool objectTool = _tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete;
+        bool objectTool = _tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete or Tool.Duplicate;
         var aimed = objectTool && !_moving && !ToolMenusOpen ? PickObject(AimPoint()) : null;
+        if (_tool == Tool.Delete && aimed != null && WaterBeforeObject(AimPoint())) aimed = null;   // the water in front goes first
         _objects.SetHover(aimed);
         string name = aimed?.Prefab?.Name;
         if (GizmoDragging || _goalDrag) return;
@@ -1297,6 +1380,7 @@ public partial class EditorScreen
                 Tool.Scale => name != null ? $"Scroll to resize the {name}" : _objects.Selected.Count > 0 ? "Scroll to resize the selection" : "Aim at an object",
                 Tool.Move => name != null ? $"Hold left to move the {name}" : "Aim at an object",
                 Tool.Select => name != null ? $"Click to select the {name}" : "",
+                Tool.Duplicate => name != null ? $"Click to copy the {name}" : "Aim at an object",
                 Tool.Delete => name != null ? $"Click to delete the {name}"
                     : AimedTerrain(AimPoint()).Kind is var tk and not Terrain.None ? $"Click to delete this {TerrainName(tk)}" : "Aim at an object, dirt or water",
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
@@ -1312,7 +1396,11 @@ public partial class EditorScreen
                 _ => "",
             };
         if (swept is WaterLayer.Body wcur)
+        {
+            var psw = System.Diagnostics.Stopwatch.StartNew();
             _water.ShowPreview(wcur);
+            Prof("sweep: box mesh", psw);
+        }
         if (_tool == Tool.DirtSphere && !ToolMenusOpen && DirtSphereAt() is Vector3 sc)
             _dirt.ShowSpherePreview(new DirtAreas.Sphere(sc.X, sc.Y, sc.Z, _sphereRadius));
         else _dirt.ShowSpherePreview(null);
@@ -1322,12 +1410,13 @@ public partial class EditorScreen
     void ProcessTools()
     {
         _camera.WheelChangesSpeed = !WheelUsedByTool();
-        UpdateGhost();
-        UpdateHoverAndHint();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        UpdateGhost(); Prof("ghost", sw); sw.Restart();
+        UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
         UpdateMove();
         UpdateSphereStroke();
-        UpdateFillPreview();
-        UpdateGizmo();
+        UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
+        UpdateGizmo(); Prof("gizmo", sw);
         SyncPropsNumbers();
     }
 }

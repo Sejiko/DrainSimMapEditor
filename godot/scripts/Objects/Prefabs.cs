@@ -40,6 +40,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     /// <summary>A text setting written onto the game actor under this property name (the hint area's text: "Volume").</summary>
     public string TextKey { get; init; }
     public string DefaultText { get; init; } = "";
+    /// <summary>Something the game does not support for this prefab: its icon is crossed out and this shows in its panel.</summary>
+    public string NotInGame { get; init; }
     /// <summary>Extra actor tags on export (the dam wall: "BreachActor", found by the dam breach).</summary>
     public string[] ExtraTags { get; init; }
     /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
@@ -81,9 +83,9 @@ public static class Prefabs
         new(id, name, group, PrefabKind.Game, shape, new Vector3(l, w, h), Hint: hint, Template: id, Color: c, Lift: lift);
 
     /// <summary>The game's barns (BarnyardStructures): one blueprint each, assembled from many meshes in game, so the
-    /// editor shows a box of an estimated size.</summary>
+    /// editor shows a box of all its parts (data/prefab_sizes.json; the game's barns stand up to 3.6 m below their origin).</summary>
     static Prefab Barn(string id, string name, string what) =>
-        G(id, name, "Farm", PrefabShape.Box, 1600, 1100, 1000, new Color(0.62f, 0.20f, 0.15f), what + "; size estimated, check it in game");
+        G(id, name, "Farm", PrefabShape.Box, 1600, 1100, 1000, new Color(0.62f, 0.20f, 0.15f), what + "; size from all its game parts");
 
     static readonly Color Orange = new(0.95f, 0.50f, 0.12f), Yellow = new(0.95f, 0.78f, 0.20f), Red = new(0.80f, 0.15f, 0.12f),
         Steel = new(0.55f, 0.58f, 0.62f), Dark = new(0.20f, 0.21f, 0.22f), Green = new(0.30f, 0.45f, 0.22f), Wood = new(0.62f, 0.47f, 0.30f),
@@ -187,12 +189,11 @@ public static class Prefabs
         Barn("barn_3", "Barn 3", "closed, with a front facade"),
         Barn("barn_4", "Barn 4", "with a side door"),
         Barn("barn_5", "Barn 5", "long, with plank walls"),
-        Barn("barn_6", "Barn 6", "walls and windows, no roof"),
-        Barn("barn_6_roof", "Barn 6 roof", "the roof for Barn 6 (probably placed at the same spot)"),
+        Barn("barn_6_roof", "Barn 6", "an open-sided gabled barn with doors in its gable ends (the game calls it Barn 6 Roof)"),
         G("windmill", "Windmill", "Farm", PrefabShape.Box, 892, 861, 2076, Wood, "a farm windmill, 21 m"),
         G("water_depot", "Water tank", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
-        G("water_depot_2", "Water tank 2", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank (size estimated)"),
-        G("water_depot_3", "Water tank 3", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank (size estimated)"),
+        G("water_depot_2", "Water tank 2", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
+        G("water_depot_3", "Water tank 3", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
         G("fridge", "Fridge", "More props", PrefabShape.Box, 80, 75, 180, new Color(0.92f, 0.92f, 0.90f), "size estimated"),
         G("tv", "TV", "More props", PrefabShape.Box, 32, 160, 96, Dark),
         G("radio", "Radio", "More props", PrefabShape.Box, 30, 15, 20, Dark, "plays music; size estimated"),
@@ -217,8 +218,9 @@ public static class Prefabs
         Z("nav_link", "Hose crossing", "Helpers", 50, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f),
             "Lets pump hoses cross an obstacle (a wall, a ditch) from this box to its target 1 m away, where they would otherwise go around."),
         Z("hint_area", "Hint area", "Helpers", 300, 300, 250, 64, new Color(0.95f, 0.9f, 0.4f),
-            "Shows a text on screen when the player walks in. Write the text under 'Hint text' in the properties panel. Good for tips like 'Pump the basement dry first'.")
-            with { TextKey = "Volume", DefaultText = "example hint" },
+            "Shows a text on screen when the player walks in. Not supported by DrainSim yet: the game always shows \"example hint\", in its own level editor too, whatever text you write (checked in game).")
+            with { TextKey = "Volume", DefaultText = "example hint",
+                   NotInGame = "DrainSim does not support custom hint text yet: the game always shows \"example hint\" (checked in game)." },
         Z("flood_zone", "Flood zone", "Helpers", 1000, 1000, 100, 100, new Color(0.25f, 0.55f, 1f),
             "Marks the flooded area on the player's tablet map (a blue patch). It adds no water: use Water source or Flood inflow for that. Scale it over the area that floods."),
         Z("dam_breach", "Dam breach", "Helpers", 200, 200, 200, 100, new Color(0.95f, 0.35f, 0.3f),

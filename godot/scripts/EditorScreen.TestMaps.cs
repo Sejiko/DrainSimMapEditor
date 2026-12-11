@@ -10,6 +10,7 @@ namespace DrainSimMapEditor;
 ///   --build-blocker-test  six doorways in a long wall, one helper in each (see BuildBlockerTestAndQuit)
 ///   --build-dam-breach    a reservoir behind a dam of Dam walls, a walled yard below it, a Dam breach on the dam
 ///   --build-practice      "Flooded workshop": the reference map of the map creation test (docs/map-creation-test.md)
+///   --build-model-reference  the game's objects for the prefabs whose stand-in model is not chosen yet
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
 public partial class EditorScreen
@@ -77,6 +78,63 @@ public partial class EditorScreen
             y += Math.Max(rowW, 400) + 700;
         }
         await FinishTestMap("Gallery", -7000, -7500, GroundAt(0, 0) + 1200, 45, -20);
+    }
+
+    // ---------------------------------------------------------------- model reference
+    /// <summary>`--build-model-reference` (best on a superflat level): the game's own objects for the prefabs whose stand-in
+    /// model is not chosen yet, one row per kind, each with a hint area in front of it that shows its name when the player
+    /// walks in. The drains and the pumps stand in walled pools of standing water so they can be tried; the barns get a
+    /// row of their own with wide gaps. For comparing with the model candidates in DrainSim (2026-12-11).</summary>
+    async void BuildModelReferenceAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        // (ids, gap between neighbours, pool of water around the row)
+        (string[] Ids, double Gap, bool Pool)[] rows =
+        {
+            (new[] { "grate", "grate_cover", "clogged_drain" }, 250, true),
+            (new[] { "pump", "pump_mk2", "pump_mk3", "pump_mk4" }, 250, true),
+            (new[] { "generator", "generator_small", "sandbag", "inflatable_barrier", "water_vacuum", "utility_box", "fridge", "tv", "radio" }, 150, false),
+            (new[] { "crate_pile", "wheelbarrow", "flood_lights" }, 250, false),
+            (new[] { "car", "police_car", "passenger_van" }, 400, false),
+            (new[] { "lamp_post", "drainsim_street_light", "street_light", "townsquare_light", "hanging_light", "fountain" }, 400, false),
+            (new[] { "barn_1", "barn_2", "barn_3", "barn_4" }, 600, false),   // two rows: one row is wider than the build area
+            (new[] { "barn_5", "barn_6_roof" }, 600, false),
+        };
+        PutAt("player_start", -6600, -6600);
+        double y = -6000;
+        foreach (var (ids, gap, pool) in rows)
+        {
+            if (ids[0] == "barn_1") y += 600;   // the barns: apart from the rest
+            double x = ids[0].StartsWith("barn") ? -7000 : -6000, rowW = 0, yBack = y;
+            if (ids[0] == "barn_5") { x = -1500; y = -6400; }   // beside the small rows (they end at x -25 m): inside the build area
+            foreach (var id in ids) rowW = Math.Max(rowW, Prefabs.Get(id).Size.Y);
+            double x0 = x;
+            foreach (var id in ids)
+            {
+                var p = Prefabs.Get(id);
+                double slot = Math.Max(p.Size.X, 120);
+                var off = PlacedObject.Create(p, Vector3.Zero).ScaledOffset;
+                PutAt(id, x + slot / 2 - off.X, y + rowW / 2 - off.Y);
+                var hint = PutAt("hint_area", x + slot / 2, y - 200);   // walk in: the name shows
+                hint.Text = $"{p.Name} ({p.Id})";
+                hint.Size = new Vector3((float)slot, 150, 250);
+                x += slot + gap;
+            }
+            if (pool)
+            {   // low walls around the row and its hint areas, 30 cm of water inside
+                double px0 = x0 - 300, px1 = x - gap + 300, py0 = y - 450, py1 = y + rowW + 300;
+                Piece("wall", px0, py0, px1, py0, 60, 61.44);
+                Piece("wall", px0, py1, px1, py1, 60, 61.44);
+                Piece("wall", px0, py0, px0, py1, 60, 61.44);
+                Piece("wall", px1, py0, px1, py1, 60, 61.44);
+                _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(px0) + 2, VoxOf(py0) + 2), new Vector2I(VoxOf(px1) - 2, VoxOf(py1) - 2), 30));
+            }
+            y = ids[0] == "barn_5" ? yBack : y + rowW + (pool ? 1100 : 800);
+        }
+        await FinishTestMap("Model reference", -7500, -7500, GroundAt(0, 0) + 900, 45, -15);
     }
 
     // ---------------------------------------------------------------- base floor probe

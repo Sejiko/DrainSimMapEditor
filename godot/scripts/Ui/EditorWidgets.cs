@@ -21,6 +21,18 @@ public partial class PrefabIcon : Control
     /// <summary>Draw a prefab picture into a rectangle of any control.</summary>
     public static void DrawPrefab(CanvasItem ci, Rect2 r, Prefab p)
     {
+        DrawPicture(ci, r, p);
+        if (p?.NotInGame != null)
+        {   // not supported by the game: a red X over the picture
+            float k = Mathf.Min(r.Size.X, r.Size.Y) * 0.22f, w = Mathf.Max(2f, k * 0.28f);
+            var c = r.GetCenter(); var red = new Color(0.9f, 0.2f, 0.2f, 0.95f);
+            ci.DrawLine(c + new Vector2(-k, -k), c + new Vector2(k, k), red, w, true);
+            ci.DrawLine(c + new Vector2(-k, k), c + new Vector2(k, -k), red, w, true);
+        }
+    }
+
+    static void DrawPicture(CanvasItem ci, Rect2 r, Prefab p)
+    {
         var bg = UiTheme.Box(new Color("#16364A"), UiTheme.Border, 7);
         ci.DrawStyleBox(bg, r);
         if (p == null) return;
@@ -33,6 +45,7 @@ public partial class PrefabIcon : Control
 
         // a little ground shadow under everything
         DrawEllipse(ci, m + new Vector2(0, u * 0.95f), u * 1.1f, u * 0.22f, new Color(0, 0, 0, 0.25f));
+        if (PrefabPictures.Draw(ci, p, m, u, c)) return;
 
         void Cube(Vector2 at, float w, float h, float d)   // simple cabinet projection: front, top, side
         {
@@ -159,25 +172,28 @@ public partial class PrefabIcon : Control
     }
 }
 
-/// <summary>Radial toolbelt: shown while Q/G is held; the (captured) mouse movement points at a slot, releasing picks it.</summary>
+/// <summary>Radial toolbelt: shown while Q is held. Mouse movement points from the middle; the slot it points at lights up, and letting go of Q (or a click) picks it. The circle in the middle is "no choice".</summary>
 public partial class ToolWheel : Control
 {
     public readonly List<(string Name, string Hint)> Items = new();
     public int Hovered = -1;
     public Func<string, bool> IsOn;   // for toggles (snap)
-    Vector2 _dir;
-    const float Radius = 200, Slot = 50;
+    Vector2 _dir;   // the cursor, in mouse pixels from the middle (at most Reach)
+    const float Radius = 200, Slot = 50, Reach = 120, DeadZone = 30;   // DeadZone: the no-choice circle, in mouse pixels
+    const float Scale = Radius / Reach;   // mouse pixels to ring pixels: the cursor reaches the slot centres
 
     public ToolWheel() { MouseFilter = MouseFilterEnum.Ignore; Visible = false; }
 
     public void Open() { _dir = Vector2.Zero; Hovered = -1; Visible = true; QueueRedraw(); }
 
+
+
     public void Feed(Vector2 relative)
     {
         _dir += relative;
-        if (_dir.Length() > 120) _dir = _dir.Normalized() * 120;
+        if (_dir.Length() > Reach) _dir = _dir.Normalized() * Reach;
         int n = Items.Count;
-        if (_dir.Length() < 25) Hovered = -1;
+        if (_dir.Length() < DeadZone) Hovered = -1;
         else
         {
             float a = Mathf.PosMod(Mathf.Atan2(_dir.Y, _dir.X) + Mathf.Pi / 2 + Mathf.Pi / n, Mathf.Tau);
@@ -193,7 +209,9 @@ public partial class ToolWheel : Control
         DrawArc(c, Radius + 62, 0, Mathf.Tau, 96, UiTheme.Border, 2, true);
         var font = ThemeDB.FallbackFont;
         int n = Items.Count;
-        if (_dir.Length() > 25) DrawLine(c, c + _dir.Normalized() * (Radius - Slot - 6), UiTheme.Accent with { A = 0.6f }, 3, true);
+        // the no-choice circle: letting go here changes nothing
+        bool inside = Hovered < 0;
+        float rIn = DeadZone * Scale;
         for (int i = 0; i < n; i++)
         {
             float a = -Mathf.Pi / 2 + i * Mathf.Tau / n;
@@ -208,12 +226,19 @@ public partial class ToolWheel : Control
             var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 16);
             DrawString(font, p + new Vector2(-sz.X / 2, 28), name, HorizontalAlignment.Left, -1, 16, ink);
         }
-        string mid = Hovered >= 0 ? Items[Hovered].Hint : "Move the mouse towards a tool\nand click it (right click: cancel)";
+        // the pointing line: from the middle towards the slot pointed at (the no-choice zone is not drawn)
+        if (_dir.Length() > 4)
+        {
+            var d = _dir.Normalized();
+            DrawLine(c, c + d * (DeadZone * Scale + 45), UiTheme.Accent with { A = inside ? 0.5f : 0.85f }, 4, true);   // from the middle, fixed length
+        }
+        // the tool's hint (or the help) below the circle
+        string mid = Hovered >= 0 ? Items[Hovered].Hint : "Point at a tool, then let go of Q\nor click (right click: cancel)";
         var lines = mid.Split('\n');
         for (int l = 0; l < lines.Length; l++)
         {
-            var ms = font.GetStringSize(lines[l], HorizontalAlignment.Left, -1, 17);
-            DrawString(font, c + new Vector2(-ms.X / 2, 5 + (l - (lines.Length - 1) / 2f) * 20), lines[l], HorizontalAlignment.Left, -1, 17, UiTheme.Muted);
+            var ms = font.GetStringSize(lines[l], HorizontalAlignment.Left, -1, 16);
+            DrawString(font, c + new Vector2(-ms.X / 2, rIn - 14 + l * 19), lines[l], HorizontalAlignment.Left, -1, 16, UiTheme.Muted);
         }
     }
 
@@ -364,9 +389,26 @@ public partial class HotbarSlot : Control
         PrefabIcon.DrawPrefab(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab);
         var font = ThemeDB.FallbackFont;
         DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 14, Active ? UiTheme.Hover : UiTheme.Muted);
-        string name = Prefab == null ? "" : Prefab.Name.Split(' ', ',')[0];
+        string name = ShortName(font, Prefab, Size.X - 8);
         var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 13);
         DrawString(font, new Vector2((Size.X - sz.X) / 2, Size.Y - 7), name, HorizontalAlignment.Left, -1, 13, Active ? UiTheme.Text : UiTheme.Muted);
+    }
+
+    static readonly Dictionary<string, string> Shorts = new()
+    {
+        ["cone"] = "Cone", ["road_closed"] = "Sign", ["standing_water"] = "Water", ["player_start"] = "Player", ["truck_spawn"] = "Truck",
+        ["drainsim_street_light"] = "Street light", ["construction_light"] = "Mast light", ["inflatable_barrier"] = "Barrier",
+        ["water_vacuum"] = "Vacuum", ["clogged_drain"] = "Clogged", ["broken_pipe"] = "Leak", ["flood_inflow"] = "Inflow",
+    };
+
+    /// <summary>The prefab's name when it fits the slot, else a known short name, else its first word.</summary>
+    static string ShortName(Font font, Prefab p, float width)
+    {
+        if (p == null) return "";
+        bool Fits(string t) => font.GetStringSize(t, HorizontalAlignment.Left, -1, 13).X <= width;
+        if (Fits(p.Name)) return p.Name;
+        if (Shorts.TryGetValue(p.Id, out var s) && Fits(s)) return s;
+        return p.Name.Split(' ', ',')[0];
     }
 }
 

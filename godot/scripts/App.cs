@@ -40,7 +40,7 @@ public partial class App : Node
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
 
-        if (Arg(args, "--shot") == null && Arg(args, "--size") == null) PlaceWindow();
+        if (Arg(args, "--shot") == null && Arg(args, "--size") == null && !Engine.IsEmbeddedInEditor()) PlaceWindow();   // the Game tab places it
         if (args.Contains("--list-screens"))
             for (int i = 0; i < DisplayServer.GetScreenCount(); i++)
                 GD.Print($"screen {i}: {DisplayServer.ScreenGetSize(i)} at {DisplayServer.ScreenGetPosition(i)}{(i == DisplayServer.GetPrimaryScreen() ? " primary" : "")}");
@@ -92,20 +92,29 @@ public partial class App : Node
         if (Settings.Fullscreen) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
     }
 
-    /// <summary>F11 anywhere: fullscreen on / off (remembered for the next start).</summary>
+    /// <summary>F11 anywhere: fullscreen on / off (remembered for the next start). Run inside the Godot editor's Game tab
+    /// the window cannot go fullscreen (Godot refuses it for embedded games), so F11 says how instead of doing nothing.</summary>
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) return;
+        GetViewport().SetInputAsHandled();
+        if (Engine.IsEmbeddedInEditor())
+        {
+            const string how = "Fullscreen is not possible while this runs inside Godot's Game tab. In the Game tab's menu turn off " +
+                               "\"Embed Game on Next Play\" (or pick \"Make Game Workspace Floating\") and run again; then F11 works.";
+            if (_editor != null) _editor.Notify(how); else Widgets.Info(this, "Fullscreen", how);
+            return;
+        }
         bool full = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
         DisplayServer.WindowSetMode(full ? (Settings.Maximized ? DisplayServer.WindowMode.Maximized : DisplayServer.WindowMode.Windowed) : DisplayServer.WindowMode.Fullscreen);
         Settings.Fullscreen = !full;
         if (Settings.ProjectsDirRunOverride == null) Settings.Save();
-        GetViewport().SetInputAsHandled();
     }
 
     /// <summary>Remember the window's screen and state for the next start.</summary>
     public void RememberWindow()
     {
+        if (Engine.IsEmbeddedInEditor()) return;   // the Game tab's window says nothing about the user's own window
         Settings.LastScreen = DisplayServer.WindowGetCurrentScreen();
         var mode = DisplayServer.WindowGetMode();
         if (mode != DisplayServer.WindowMode.Fullscreen) Settings.Maximized = mode == DisplayServer.WindowMode.Maximized;

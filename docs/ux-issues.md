@@ -54,8 +54,17 @@ they have not been tried by hand yet.
 | 24 | Finish level is a multi-step dialog, and its warnings (thin walls, water volume, unknown objects) only show there. | Open: show the warnings live in the needs bar. |
 | 25 | Many game assets have estimated sizes (barns, box pile, fridge and more), so they may not line up with walls in game. | Open: measure in game. |
 
-## Prefabs
+## Prefabs and speed
 
 | # | Problem | Status |
 |---|---|---|
 | 26 | Clogged drains and barns were missing. | **Fixed:** "Clogged drain" (the game's mud drain) is in Water. A new Farm group has Barn 1 to 6, the Barn 6 roof, the windmill and three water tanks. Vehicles are their own Advanced group. Not checked in game yet. |
+| 27 | The standing water tool stalled 100-150 ms whenever the aim moved to a new spot (the click preview raycast every column). | **Fixed:** box test instead of raycasts; no frame over 33 ms on bigDam 2x. |
+| 28 | Prefab icons were plain boxes for most game objects (tools, vehicles, barns), and the three water sources looked the same. | **Fixed:** drawn pictures per object; clearer hotbar labels. |
+| 29 | Water could not be removed: aimed at from a low angle, the editor looked for water where the aim hit the ground behind it (past the water's edge). The delete tool also took the pool floor under the water instead of the water. | **Fixed:** the aim finds the water where it crosses the surface; water in front of an object goes first. `--test-delete` |
+| 30 | Delete "worked 1 in 10 times". Not reproduced: in the test every click and every Del press deletes one object. Likely part of it: zoop left a twin wall beside the last one and a wall stacked on it, so a deleted piece had a look-alike behind it. | **Changed:** while the mouse is captured, clicks go to the tools before any panel can take them. Zoop below. Not tried by hand yet. |
+| 31 | Zoop was jumpy: the row length came from where the aim met the ground, which moves metres for a slightly higher aim at low angles; another axis (often upwards) took over on a 16 px difference. | **Fixed:** across the view the length follows the row's line; an axis switch needs a 1.6-piece pull and 48 px; stacking upwards starts at 1.4 pieces; the length changes only 0.25 pieces past a step. |
+| 32 | With Move, a click on the middle of a selected object grabbed a Move arrow, so the object slid along one axis. With Rotate and Scale, the wheel turned the selected object, not the one aimed at. | **Fixed:** arrows are picked on their outer part; the aimed object wins over the selection. |
+| 33 | Barns were boxes of a guessed size and sank 2-3.6 m into the ground in game. | **Fixed:** sizes and pivots measured from all parts of the game's barns. |
+| 34 | Hint areas show "example hint" in game. | **Game limit:** DrainSim does not load custom hint text (checked in game). Icon crossed out, note in the panel. |
+| 35 | Holding Q, moving onto a tool and letting go did nothing, so the held wall stayed and the next click placed a wall instead of deleting (since item 11, only a click picked). | **Fixed:** the ring is open while Q is held; a cursor points, letting go of Q (or a click) picks what it points at; a no-choice circle in the middle (letting go there changes nothing); Q waits while a mouse button is held; no tap mode. |
