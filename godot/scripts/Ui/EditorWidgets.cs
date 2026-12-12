@@ -473,7 +473,11 @@ public partial class PrefabMenu : Control
         head.AddChild(Lbl("Prefabs", "HeaderMedium"));
         head.AddChild(Spacer());
         _search = new LineEdit { PlaceholderText = "Search all prefabs...", CustomMinimumSize = new Vector2(340, 0) };
-        _search.TextChanged += _ => Build();
+        // rebuilt 150 ms after the last key (every key rebuilt the whole grid)
+        var searchDelay = new Timer { OneShot = true, WaitTime = 0.15 };
+        AddChild(searchDelay);
+        searchDelay.Timeout += Build;
+        _search.TextChanged += _ => searchDelay.Start();
         head.AddChild(_search);
         // material for new building pieces (the paint tool uses the same one)
         _material = new OptionButton { TooltipText = "Material for new building pieces (the Paint tool uses it too)", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 0) };
@@ -509,7 +513,11 @@ public partial class PrefabMenu : Control
         col.AddChild(body);
         var left = VBox(8);
         left.CustomMinimumSize = new Vector2(250, 0);
-        body.AddChild(left);
+        // the group list scrolls too: its height pushed the menu past the bottom of a 900 px window
+        var leftScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill,
+                                               CustomMinimumSize = new Vector2(262, 0) };
+        leftScroll.AddChild(left);
+        body.AddChild(leftScroll);
         _groups = VBox(4);
         left.AddChild(_groups);
         left.AddChild(Spacer(false));
@@ -635,7 +643,7 @@ public partial class KeymapPanel : PanelContainer
         AddChild(_box);
     }
 
-    public void Show(string title, IEnumerable<(string Key, string What)> keys)
+    public void Show(string title, IEnumerable<(string Key, string What)> keys, string footer = "H hides this")
     {
         foreach (var c in _box.GetChildren()) c.QueueFree();
         _box.AddChild(Lbl(title.ToUpperInvariant(), "HeaderSmall"));
@@ -650,7 +658,7 @@ public partial class KeymapPanel : PanelContainer
             row.AddChild(Lbl(what, "Muted"));
             _box.AddChild(row);
         }
-        _box.AddChild(Lbl("H hides this", "Muted"));
+        _box.AddChild(Lbl(footer, "Muted"));
     }
 }
 
@@ -702,5 +710,44 @@ public partial class WaterHowTo : Control
         DrawString(font, new Vector2(cx + 66, 66), $"{Depth:0} cm", HorizontalAlignment.Left, -1, 14, Colors.White);
         DrawString(font, new Vector2(cx - 50, 34), "Wheel: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
         Caption(2, "Right click on water", "removes it");
+    }
+}
+
+/// <summary>Flat symbols for the needs chips (the prefab renders were too small at chip size): a person (player start),
+/// a van (truck spawn), a flag (goal), a drop (water).</summary>
+public partial class NeedGlyph : Control
+{
+    readonly string _id; readonly Color _ink;
+    public NeedGlyph(string id, Color ink) { _id = id; _ink = ink; MouseFilter = MouseFilterEnum.Ignore; }
+
+    public override void _Draw()
+    {
+        var c = Size / 2; float s = Mathf.Min(Size.X, Size.Y) / 2 - 1;
+        Vector2 P(float x, float y) => c + new Vector2(x, y) * s;
+        switch (_id)
+        {
+            case "player_start":
+                DrawCircle(P(0, -0.62f), s * 0.3f, _ink);
+                DrawColoredPolygon(new[] { P(-0.55f, 0.95f), P(-0.45f, -0.15f), P(0.45f, -0.15f), P(0.55f, 0.95f) }, _ink);
+                break;
+            case "truck_spawn":
+                DrawRect(new Rect2(P(-1f, -0.55f), new Vector2(1.25f, 0.95f) * s), _ink);
+                DrawColoredPolygon(new[] { P(0.3f, -0.25f), P(0.7f, -0.25f), P(1f, 0.1f), P(1f, 0.4f), P(0.3f, 0.4f) }, _ink);
+                DrawCircle(P(-0.55f, 0.6f), s * 0.22f, _ink); DrawCircle(P(0.6f, 0.6f), s * 0.22f, _ink);
+                break;
+            case "goal_area":
+                DrawLine(P(-0.6f, -0.95f), P(-0.6f, 0.95f), _ink, Mathf.Max(2, s * 0.16f), true);
+                DrawColoredPolygon(new[] { P(-0.55f, -0.95f), P(0.85f, -0.6f), P(-0.55f, -0.2f) }, _ink);
+                break;
+            default:   // water
+                var pts = new System.Collections.Generic.List<Vector2> { P(0, -1f) };
+                for (int i = 0; i <= 16; i++)
+                {
+                    float a = Mathf.Pi * (-0.15f + 1.3f * i / 16f);
+                    pts.Add(P(Mathf.Cos(a) * 0.62f, 0.3f + Mathf.Sin(a) * 0.62f));
+                }
+                DrawColoredPolygon(pts.ToArray(), _ink);
+                break;
+        }
     }
 }

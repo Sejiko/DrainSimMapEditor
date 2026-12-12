@@ -18,6 +18,8 @@ public class AppSettings
     /// <summary>Minutes between autosaves; 0 = off.</summary>
     public int AutosaveMinutes = 2;
     public int BackupsToKeep = 5;
+    /// <summary>The first-start tour was shown (or skipped).</summary>
+    public bool TourSeen;
     public float MouseSensitivity = 1f;   // 1 = default speed
     public bool InvertY;
     /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
@@ -76,6 +78,7 @@ public class AppSettings
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
                 s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
+                s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool();
                 s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
                 s.FlySpeedMax = Mathf.Max(s.FlySpeedMin, (float)Num("fly_speed_max", s.FlySpeedMax));
                 s.Fov = (float)Num("fov", s.Game.GameFov() ?? s.Fov);
@@ -108,6 +111,7 @@ public class AppSettings
             ["invert_y"] = InvertY,
             ["fullscreen"] = Fullscreen,
             ["fly_along_view"] = FlyAlongView,
+            ["tour_seen"] = TourSeen,
             ["fly_speed_min"] = FlySpeedMin,
             ["fly_speed_max"] = FlySpeedMax,
             ["fov"] = Fov,

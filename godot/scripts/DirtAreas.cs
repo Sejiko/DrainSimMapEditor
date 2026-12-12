@@ -322,9 +322,14 @@ void fragment() {
 
     // ---------------------------------------------------------------- drawing
     /// <summary>Outline of the area being dragged, on top of everything already there.</summary>
+    Area? _previewShown;
+
+    /// <summary>Outline of the area being dragged; rebuilt only when the area changes (not every frame).</summary>
     public void ShowPreview(Area? a)
     {
         _preview.Visible = a.HasValue;
+        if (a == _previewShown && a.HasValue) return;
+        _previewShown = a;
         if (a.HasValue) _preview.Mesh = BuildMesh(a.Value, (x, y) => NewTopUu(a.Value, x, y), 0.15f);
     }
 

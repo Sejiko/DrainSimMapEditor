@@ -25,7 +25,7 @@ public partial class EditorScreen
     ToolWheel _wheel;
     /// <summary>E: one-off actions (the HUD buttons needed the mouse; the cursor stays captured now).</summary>
     ToolWheel _actions;
-    static readonly string[] ActionItems = { "Map settings", "Clear dirt", "Test in game", "Finish level" };
+    static readonly string[] ActionItems = { "Map settings", "Clear dirt", "Test in game", "Finish level", "Hide selection", "Show all", "Lock selection", "Unlock all" };
     /// <summary>The ring that is open (Q tools or E actions), else null.</summary>
     ToolWheel OpenRing => _wheel?.Visible == true ? _wheel : _actions?.Visible == true ? _actions : null;
     PrefabMenu _menu;
@@ -33,7 +33,7 @@ public partial class EditorScreen
     KeymapPanel _keymap;
     PanelContainer _props;
     Label _toolLabel, _toolHint;
-    bool _keymapHidden;
+    bool _keymapHidden, _keymapFull;
     double _sphereRadius = 6;      // voxels (0.3 m)
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
     double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
@@ -69,7 +69,8 @@ public partial class EditorScreen
     float _moveHold;
     float _moveBottom;   // uu: the moved object's lowest point relative to its position   // uu: horizontal distance from the camera at which the grabbed point is held (wheel: push / pull)
     // history
-    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water);
+    /// <summary>Selected: indexes into Objects (undo selects them again).</summary>
+    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water, int[] Selected);
     readonly List<Snapshot> _undo = new(), _redo = new();
     string _lastOp;
     ulong _lastOpMs;
@@ -100,6 +101,10 @@ public partial class EditorScreen
         _actions.Items.Add(("Clear dirt", "Remove all dirt (asks first; Ctrl+Z brings it back)"));
         _actions.Items.Add(("Test in game", "Play this level in DrainSim (the test slot map)"));
         _actions.Items.Add(("Finish level", "Checks, picture and export to the game's level editor"));
+        _actions.Items.Add(("Hide selection", "Hide the selected objects in the editor (they still go into the game)"));
+        _actions.Items.Add(("Show all", "Show every hidden object again"));
+        _actions.Items.Add(("Lock selection", "Clicks and box select pass through the selected objects"));
+        _actions.Items.Add(("Unlock all", "Every locked object can be picked again"));
         _hud.AddChild(Fill(_actions));
 
         _hotbar = new Hotbar();
@@ -179,12 +184,12 @@ public partial class EditorScreen
         };
         _toolHint.Text = t switch
         {
-            Tool.Select => "Click selects an object. Shift+click adds more, Ctrl+click selects all of the same kind.",
+            Tool.Select => "Click selects an object, hold left and sweep a box to select all inside it, Ctrl+click selects all of the same kind.",
             Tool.Move => "Drag an arrow (they follow the object's turn), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
             Tool.Rotate => "Drag a ring, or aim at an object (or select some) and scroll to turn it.",
             Tool.Scale => "Drag a handle, or aim at an object (or select some) and scroll to resize it.",
             Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt sphere or water. Ctrl+Z brings it back. Del removes the selection.",
-            Tool.Duplicate => "Hold left on an object: a copy appears on it and follows the crosshair like with Move; let go to drop it. Ctrl+D copies the selection at once.",
+            Tool.Duplicate => "Hold left on an object: a copy appears on it and follows the crosshair like with Move; let go to drop it.",
             Tool.Paint => "Wheel picks the material, left click paints the aimed piece (or the selection), middle click copies a material.",
             Tool.Dirt => "Hold left where the dirt starts and sweep: the corner follows the cursor, at most 5 m in front of you (like the water box).",
             Tool.DirtSphere => "Hold left to paint dirt where you aim; holding still builds it up. + / - change the size, the wheel switches the dirt mode.",
@@ -272,6 +277,8 @@ public partial class EditorScreen
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
+        // short by default (the tool's own keys): it covered the needs bar and half a 1280 px screen. F1: everything.
+        if (!_keymapFull) { _keymap.Show(_toolLabel.Text.Replace("Tool: ", ""), keys, "F1: all keys"); return; }
         keys.Add(("", ""));
         keys.Add(("Q (hold)", "tools"));
         keys.Add(("E (hold)", "map settings, clear dirt, test, finish"));
@@ -279,10 +286,10 @@ public partial class EditorScreen
         keys.Add(("G", $"snap {(_snap ? "off" : "on")}"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
-        keys.Add(("Ctrl+D / Del", "duplicate / delete"));
+        keys.Add(("Del", "delete the selection"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
-        _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys);
+        _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
 
     // ---------------------------------------------------------------- history (dirt and objects)
@@ -297,7 +304,8 @@ public partial class EditorScreen
         _redo.Clear();
     }
 
-    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray());
+    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray(),
+        _objects.Objects.Select((o, i) => (o, i)).Where(t => _objects.Selected.Contains(t.o)).Select(t => t.i).ToArray());
 
     bool UndoRedo(bool redo)
     {
@@ -310,8 +318,9 @@ public partial class EditorScreen
         _lastOp = null;
         _objects.Objects.Clear();
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
-        _objects.SetSelection(Array.Empty<PlacedObject>());
         _objects.Rebuild();
+        _objects.SetSelection(s.Selected.Where(i => i < _objects.Objects.Count).Select(i => _objects.Objects[i]));   // the selection comes back too
+        UpdateProps();
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         _dirt.SetState(s.Areas, s.Spheres);
         _water.Rebuild();
@@ -472,6 +481,29 @@ public partial class EditorScreen
                 case "Clear dirt": Confirm(_ui, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()); break;
                 case "Test in game": TestInGame(); break;
                 case "Finish level": OpenFinish(); break;
+                case "Hide selection": case "Lock selection":
+                {
+                    var sel = _objects.Selected.ToList();
+                    if (sel.Count == 0) { ShowStatus("Select objects first."); break; }
+                    bool hide = ActionItems[pick] == "Hide selection";
+                    Remember();
+                    foreach (var o in sel) { if (hide) o.Hidden = true; else o.Locked = true; }
+                    _objects.SetSelection(Array.Empty<PlacedObject>());
+                    _objects.Rebuild(); UpdateProps(); ObjectsChanged();
+                    ShowStatus($"{(hide ? "Hid" : "Locked")} {sel.Count} object{(sel.Count == 1 ? "" : "s")}.   (E: {(hide ? "Show all" : "Unlock all")})");
+                    break;
+                }
+                case "Show all": case "Unlock all":
+                {
+                    bool show = ActionItems[pick] == "Show all";
+                    var hit = _objects.Objects.Where(o => show ? o.Hidden : o.Locked).ToList();
+                    if (hit.Count == 0) { ShowStatus(show ? "Nothing is hidden." : "Nothing is locked."); break; }
+                    Remember();
+                    foreach (var o in hit) { if (show) o.Hidden = false; else o.Locked = false; }
+                    _objects.Rebuild(); ObjectsChanged();
+                    ShowStatus($"{(show ? "Showing" : "Unlocked")} {hit.Count} object{(hit.Count == 1 ? "" : "s")} again.");
+                    break;
+                }
             }
             return;
         }
@@ -509,6 +541,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
+            if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
             if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
             {
                 _blobSunk = !_blobSunk;
@@ -524,7 +557,6 @@ public partial class EditorScreen
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
-            if (k.Keycode == Key.D && k.CtrlPressed) { Duplicate(); return true; }
             if (k.Keycode == Key.Delete && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
             if (k.Keycode == Key.Delete) { DeleteSelection(); return true; }
         }
@@ -782,7 +814,7 @@ public partial class EditorScreen
         var o = PickObject(screen);
         if (same && o != null)
         {   // every object of the same kind: same prefab, size and material
-            var all = _objects.Objects.Where(x => x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
+            var all = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
             _objects.SetSelection(all);
             ShowStatus($"Selected {all.Count} × {o.Prefab?.Name ?? o.PrefabId} (same size and material).");
             UpdateProps();
@@ -1499,7 +1531,7 @@ public partial class EditorScreen
             int no = _objects.Objects.Where(x => x.Prefab?.Kind == PrefabKind.Goal).ToList().IndexOf(o) + 1;
             var name = new LineEdit { Text = o.Text ?? "", PlaceholderText = $"Goal {no}", CustomMinimumSize = new Vector2(260, 0), MaxLength = 40,
                                       TooltipText = "shown in game as the goal's name" };
-            name.TextChanged += t => { Remember("set:text"); o.Text = t; _dirty = true; UpdateSavedLabel(); };
+            name.TextChanged += t => { Remember("set:text"); o.Text = t; _objects.Refresh(o); _dirty = true; UpdateSavedLabel(); };
             row.AddChild(name);
             box.AddChild(row);
         }
@@ -1510,7 +1542,7 @@ public partial class EditorScreen
             row.AddChild(l);
             var text = new LineEdit { Text = o.Text ?? "", PlaceholderText = o.Prefab.DefaultText, CustomMinimumSize = new Vector2(260, 0),
                                       TooltipText = "shown on screen when the player walks in" };
-            text.TextChanged += t => { Remember("set:text"); o.Text = t; _dirty = true; UpdateSavedLabel(); };
+            text.TextChanged += t => { Remember("set:text"); o.Text = t; _objects.Refresh(o); _dirty = true; UpdateSavedLabel(); };
             row.AddChild(text);
             box.AddChild(row);
         }

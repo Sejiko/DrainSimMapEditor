@@ -140,22 +140,45 @@ public partial class WaterLayer : Node3D
             }
     }
 
+    Body? _previewShown;
+
+    /// <summary>The swept box's water; rebuilt only when the box changes (it was rebuilt every frame while sweeping).</summary>
     public void ShowPreview(Body? b)
     {
         _preview.Visible = b.HasValue;
+        if (b == _previewShown && b.HasValue) return;
+        _previewShown = b;
         if (b.HasValue) _preview.Mesh = (Mesh)BuildMesh(b.Value, 0.05f) ?? new PlaneMesh { Size = Vector2.One * 0.01f };
     }
+
+    /// <summary>Meshes by body, the other bodies and the ground under it: a dirt edit rebuilds only the water it touched.</summary>
+    Dictionary<(Body, int, int), MeshInstance3D> _built = new();
 
     public void Rebuild()
     {
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();
+        int all = 0;
+        foreach (var b in Bodies) all = HashCode.Combine(all, b);
+        var next = new Dictionary<(Body, int, int), MeshInstance3D>();
         foreach (var b in Bodies)
+        {
+            int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 100);
+            var h = new HashCode();
+            for (int x = b.X0 - 1; x <= b.X1 + 1; x += step)   // the ground the mesh reads (cells and their sides)
+            for (int y = b.Y0 - 1; y <= b.Y1 + 1; y += step)
+                h.Add(Dirt.SurfaceUu(x, y));
+            var key = (b, all, h.ToHashCode());
+            if (_built.Remove(key, out var kept) && !next.ContainsKey(key)) { next[key] = kept; continue; }
             if (BuildMesh(b, 0) is ArrayMesh mesh)
             {
                 var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                AddChild(mi); _meshes.Add(mi);
+                AddChild(mi);
+                if (next.ContainsKey(key)) _meshes.Add(mi); else next[key] = mi;
             }
+        }
+        foreach (var mi in _built.Values) mi.QueueFree();
+        _built = next;
     }
 
     /// <summary>A column is under water at this level: inside the given body or any placed body, and its ground lower.</summary>

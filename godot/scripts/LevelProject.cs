@@ -33,7 +33,16 @@ public class LevelProject
     /// <summary>Scene name of the last export (null in projects saved before it was recorded).</summary>
     public string ExportedScene;
     /// <summary>True when the scene `name` in the game was written by this project (old projects: any exported one counts).</summary>
-    public bool WroteScene(string name) => LastExported != null && (ExportedScene == null || ExportedScene == name);
+    /// <summary>A stable id of this project (written next to exported scenes as their owner mark).</summary>
+    public string Id = Guid.NewGuid().ToString("N");
+    /// <summary>True when the scene `name` in `dir` was written by this project: its owner mark is this project's id. Scenes
+    /// from before the marks count as this project's only when it last exported under exactly this name.</summary>
+    public bool WroteScene(string dir, string name)
+    {
+        var owner = SceneExporter.OwnerOf(dir, name);
+        if (owner != null) return owner == Id;
+        return LastExported != null && ExportedScene == name;
+    }
     /// <summary>Entries the editor could not read (e.g. an unknown prefab); written back unchanged so a save never deletes them.</summary>
     readonly List<JsonNode> _unreadObjects = new(), _unreadAreas = new(), _unreadSpheres = new(), _unreadWater = new();
     public int UnreadCount => _unreadObjects.Count + _unreadAreas.Count + _unreadSpheres.Count + _unreadWater.Count;
@@ -109,6 +118,9 @@ public class LevelProject
     public static LevelProject Load(string folder)
     {
         var root = JsonNode.Parse(File.ReadAllText(System.IO.Path.Combine(folder, LevelFile))).AsObject();
+        // a newer editor's file: opening and saving it here would drop what this version does not know
+        if ((int?)root["format"] is int fmt && fmt > FormatVersion)
+            throw new InvalidDataException($"made with a newer version of the editor (format {fmt}); update the editor to open it");
         var p = new LevelProject
         {
             Folder = System.IO.Path.GetFullPath(folder),
@@ -121,6 +133,7 @@ public class LevelProject
             Modified = ParseDate((string)root["modified"]) ?? File.GetLastWriteTime(System.IO.Path.Combine(folder, LevelFile)),
             LastExported = ParseDate((string)root["last_exported"]),
             ExportedScene = (string)root["exported_scene"],
+            Id = (string)root["id"] ?? Guid.NewGuid().ToString("N"),
             Badge = (bool?)root["badge"] ?? true,
         };
         if (root["camera"] is JsonArray cam && cam.Count == 5) p.Camera = cam.Select(v => (float)v).ToArray();
@@ -177,6 +190,7 @@ public class LevelProject
         var root = new JsonObject
         {
             ["format"] = FormatVersion,
+            ["id"] = Id,
             ["title"] = Title,
             ["description"] = Description,
             ["base_world"] = BaseWorld,
@@ -217,6 +231,7 @@ public class LevelProject
         copy.Created = DateTime.Now;
         copy.LastExported = null;
         copy.ExportedScene = null;
+        copy.Id = Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(copy.Folder);
         if (File.Exists(ThumbnailPath)) File.Copy(ThumbnailPath, copy.ThumbnailPath);
         if (HasPreview) File.Copy(PreviewPath, copy.PreviewPath);

@@ -21,6 +21,8 @@ public class PlacedObject
     public System.Collections.Generic.Dictionary<string, double> Settings;
     /// <summary>A text setting (the hint area's text); null = the prefab's default.</summary>
     public string Text;
+    /// <summary>Editor only (still exported): hidden objects are not drawn; hidden or locked ones can't be picked or box-selected.</summary>
+    public bool Hidden, Locked;
 
     public Prefab Prefab => Prefabs.Get(PrefabId);
 
@@ -166,6 +168,8 @@ public class PlacedObject
         ["material"] = Material,
         ["blocks_water"] = BlocksWater,
         ["text"] = Text,
+        ["hidden"] = Hidden ? true : null,
+        ["locked"] = Locked ? true : null,
         ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new System.Collections.Generic.KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
     };
 
@@ -185,6 +189,8 @@ public class PlacedObject
             Material = (string)n["material"] ?? "concrete",
             BlocksWater = (bool?)n["blocks_water"] ?? true,
             Text = (string)n["text"],
+            Hidden = (bool?)n["hidden"] ?? false,
+            Locked = (bool?)n["locked"] ?? false,
             Settings = n["settings"] is JsonObject s ? s.ToDictionary(kv => kv.Key, kv => (double)kv.Value) : Prefabs.Get((string)n["prefab"])?.Settings is { } d ? new(d) : null,
         };
     }

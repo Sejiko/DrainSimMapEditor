@@ -13,13 +13,13 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 - [x] **Performance:** every place, move, duplicate or undo rebuilds all objects and their models (ObjectLayer.cs:27, Tools.cs:840/1332/1346). This is the likely remaining cause of the street-lamp slowdown. S
 - [x] **Controls:** with "hold right to look" on, a right click both looks and selects, and in Place it drops the held prefab (FlyCamera.cs:83, Tools.cs:558). S
 - [x] **UI:** HUD buttons (Undo, Redo, Map settings, needs chips) only react while Alt is held, and nothing on screen says so (EditorScreen.cs:273, :497). C
-- [ ] **UI:** the key list overlaps the needs bar. At 1100x680 the help panel also covers Map settings, and the paint strip covers the "Saved" line. C (screenshots)
-- [ ] **UI:** at 900 px window height the prefab menu is cut off, and its footer hint (how to fill the hotbar) can't be seen (EditorWidgets.cs:542). C
-- [ ] **UI:** there is no first-run help, tour or F1 key list. Q, Tab, Alt, and the Esc menu holding Test and Finish are never explained. C
+- [x] **UI:** the key list overlaps the needs bar. At 1100x680 the help panel also covers Map settings, and the paint strip covers the "Saved" line. C (screenshots)
+- [x] **UI:** at 900 px window height the prefab menu is cut off, and its footer hint (how to fill the hotbar) can't be seen (EditorWidgets.cs:542). C
+- [x] **UI:** there is no first-run help, tour or F1 key list. Q, Tab, Alt, and the Esc menu holding Test and Finish are never explained. C
 - [ ] **Workflow:** (box select done) no Select all; no copy/paste; undo clears the selection (Tools.cs:296, 743). C
-- [ ] **Workflow:** Ctrl+D always offsets the copy by 1 m and switches to Move (Tools.cs:1344). C
+- [x] **Workflow:** Ctrl+D always offsets the copy by 1 m and switches to Move (Tools.cs:1344). C
 - [ ] **Visual:** red and amber needs chips differ by color only, which fails for color-blind users (Required.cs:171). C
-- [ ] **Icons:**
+- [x] **Icons:**
   - storage_pipe has an opaque background.
   - drainsim_street_light, hanging_light and radio are too dark to see on the UI. C
 
@@ -31,7 +31,7 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 - [ ] **Export:** not all-or-nothing; a failure part-way leaves a mix of old and new files (SceneExporter). C
 - [x] **Export:** the Finish UI can get stuck on "Exporting…" if the preview or badge step throws (EditorScreen.cs:761). S
 - [ ] **Export:** the test slot skips the "goal needs standing water" check, so the level may hang while loading. C
-- [ ] **Export:** scene names are checked against Linux rules only; names with `: * ? " < > |` would break under Windows/Proton (EditorScreen.cs:666). C
+- [x] **Export:** scene names are checked against Linux rules only; names with `: * ? " < > |` would break under Windows/Proton (EditorScreen.cs:666). C
 - [x] **Performance:**
   - Hover and selection re-instantiate the glb (ObjectLayer.cs:64, 113).
   - A new material is made for every object (PaintMaterials.cs:75).
@@ -125,22 +125,22 @@ The same seven roles checked the fixes for regressions and looked for new issues
 
 ## High
 - [x] **Controls:** with "hold right to look" on, a right click also aims at the **screen centre**, because the mouse is captured first. Starting to look can select, or remove water or dirt, at the centre of the screen (FlyCamera.cs:83-87, Tools.cs:552-560). C
-- [ ] **UI:** at 1280x720 the left panel and the key list cover about 55% of the width, and hover tooltips are cut off under the key list. C (screenshot)
+- [x] **UI:** at 1280x720 the left panel and the key list cover about 55% of the width, and hover tooltips are cut off under the key list. C (screenshot)
 - [ ] **Visual:** a selected object that is off-screen has no cue, such as an edge arrow or a "frame selection" key. C
 
 ## Medium
 - [ ] **Performance:** stretching with the gizmo and Ctrl+wheel scaling rebuild the model on every frame or tick, because Size is part of LookKey (Handles.cs:500, Tools.cs:670). Fix: scale the node while dragging and rebuild on release. C
-- [ ] **Performance:** every dirt change still rebuilds all water, and costs grow with the number of water bodies squared (EditorScreen.cs:117, WaterLayer.cs:149). C
+- [x] **Performance:** every dirt change still rebuilds all water, and costs grow with the number of water bodies squared (EditorScreen.cs:117, WaterLayer.cs:149). C
 - [ ] **Performance:** the colliders of brush-stroke spheres are rebuilt on each dirt edit; the cell hash covers every area each time (DirtAreas.cs:399-428). S
-- [ ] **Performance:** the sweep box mesh is rebuilt every frame while dragging, about 3.7 ms per frame (measured). C
+- [x] **Performance:** the sweep box mesh is rebuilt every frame while dragging, about 3.7 ms per frame (measured). C
 - [ ] **Dirt cache:** the key misses the ground height, so a changed base world, superflat or landscape can keep old dirt meshes. Fix: add a ground/level version to the key. S
 - [ ] **Export backups:** they share one pool of 30 for all scenes, so exporting scene A 30 times deletes B's only backup. Test-slot exports fill the pool. There is no size cap. S
 - [ ] **Export backups:** if cleaning up old backups fails, the whole export aborts. Fix: try/catch around the cleanup only. C
-- [ ] **Replace warning:**
+- [x] **Replace warning:**
   - Old projects (no stored scene name) still count every scene name as their own.
   - Once another project overwrites the scene, the old project still counts it as its own.
   - Fix: write a project marker into the exported .json and compare against it. C/S
-- [ ] **Visual:** the additive glow is weak on light and light-blue objects, and hover vs selected differ only in strength. Fix: a rim or outline. S
+- [x] **Visual:** the additive glow is weak on light and light-blue objects, and hover vs selected differ only in strength. Fix: a rim or outline. S
 - [ ] **Visual:** the glow overlay also lights the see-through editor parts (zone volume, beam, vehicle area). Fix: skip transparent or editor-only geometry. S
 - [ ] **UI:** an unmet chip (Water) has no ✗ mark, only red colour. C
 - [ ] **UI:** a HUD label ("…P ON") shows through behind the needs bar at 1600x900. C
@@ -152,10 +152,10 @@ The same seven roles checked the fixes for regressions and looked for new issues
 
 ## Low
 - [ ] **Undo:** wheel rotate/scale steps on different objects within 0.9 s merge into one undo step (Tools.cs:278, 663). C
-- [ ] **Text fields:** editing goal or hint text doesn't refresh the object's look (Tools.cs:1466, 1477). S
-- [ ] **Prefab search:** rebuilds the grid on every keystroke (EditorWidgets.cs:474). S
+- [x] **Text fields:** editing goal or hint text doesn't refresh the object's look (Tools.cs:1466, 1477). S
+- [x] **Prefab search:** rebuilds the grid on every keystroke (EditorWidgets.cs:474). S
 - [ ] **LookKey:** misses global inputs (a model file appearing, the look data, the material colour table). Fix: a look-version number in the key. S
-- [ ] **Save-failed dialog on close:** can stack if the window close is clicked again. S
+- [x] **Save-failed dialog on close:** can stack if the window close is clicked again. S
 - [ ] **Controls:**
   - Numpad 1-9 doesn't pick hotbar slots.
   - The quick Ctrl tap that changes the axis also fires after a fast-fly nudge.
@@ -168,7 +168,7 @@ The same seven roles checked the fixes for regressions and looked for new issues
   - LookKey is built twice per object per rebuild.
   - `Objects.Contains` in Refresh is a linear search.
   - Undo clones everything (200 steps). S
-- [ ] **Export:** if saving fails after an export that worked, the export is reported as failed (EditorScreen.cs:782). C
+- [x] **Export:** if saving fails after an export that worked, the export is reported as failed (EditorScreen.cs:782). C
 - [ ] **Self-test:** `--test-tools` doesn't finish (it reads `Objects[0]` when nothing was placed). It was already broken before (handoff: "Already broken before this round"). C
 
 **Problems while testing:** no crashes. Each run exits with Godot "leaked at exit" messages from the static caches; they don't affect the user.

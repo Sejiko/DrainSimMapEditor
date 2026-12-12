@@ -37,6 +37,18 @@ public class SceneExporter
     /// <summary>Top-down picture for the game's minimap (written as _minimap.jpg; without it the game shows an old one).</summary>
     public Image Minimap;
 
+    /// <summary>The project writing this scene: stored in &lt;name&gt;.dsme next to it (the game ignores that file), so the
+    /// editor knows later whether a scene with this name is its own.</summary>
+    public string Owner;
+    public const string OwnerSuffix = ".dsme";
+
+    /// <summary>Who wrote this scene: the project id in its .dsme file, or null (not written by the editor, or before marks).</summary>
+    public static string OwnerOf(string dir, string name)
+    {
+        try { var p = Path.Combine(dir, name + OwnerSuffix); return File.Exists(p) ? File.ReadAllText(p).Trim() : null; }
+        catch (Exception) { return null; }
+    }
+
     public string Export(string dir, string name)
     {
         Directory.CreateDirectory(dir);
@@ -45,6 +57,7 @@ public class SceneExporter
         int columns = WriteVoxels(prefix + "_voxel.sav");
         WriteImages(prefix);
         WriteJson(prefix + ".json");
+        if (Owner != null) File.WriteAllText(prefix + OwnerSuffix, Owner);
         if (Thumbnail != null)
         {
             var t = (Image)Thumbnail.Duplicate();
@@ -59,7 +72,7 @@ public class SceneExporter
     }
 
     /// <summary>Files one export writes (after the scene name).</summary>
-    static readonly string[] Suffixes = { ".json", "_voxel.sav", "_Ground.exr", "_Height.exr", "_Velocity.exr", "_Thumbnail.jpg", "_minimap.jpg" };
+    static readonly string[] Suffixes = { ".json", "_voxel.sav", "_Ground.exr", "_Height.exr", "_Velocity.exr", "_Thumbnail.jpg", "_minimap.jpg", OwnerSuffix };
     const int BackupsToKeep = 30;
 
     /// <summary>Copy the scene's existing files to user://export_backups/&lt;name&gt;_&lt;time&gt;/ (outside the game folder) before
@@ -353,7 +366,8 @@ public class SceneExporter
         ps["Transform"]!["translation"] = Vec(sx, sy, padTop + 95);
         if (placedStart != null)   // the facing was never exported, the player always looked along +X
         {
-            var pq = placedStart.UnrealQuat();
+            var upright = placedStart.Clone(); upright.Pitch = upright.Roll = 0;   // only the turn: a tilted start spawned the player tilted
+            var pq = upright.UnrealQuat();
             ps["Transform"]!["rotation"] = new JsonObject { ["x"] = pq.x, ["y"] = pq.y, ["z"] = pq.z, ["w"] = pq.w };
         }
 
@@ -363,7 +377,8 @@ public class SceneExporter
         var placedTruck = Objects.FirstOrDefault(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.TruckSpawn);
         if (vl != null && placedTruck != null)
         {
-            var q = placedTruck.UnrealQuat();
+            var uprightTruck = placedTruck.Clone(); uprightTruck.Pitch = uprightTruck.Roll = 0;
+            var q = uprightTruck.UnrealQuat();
             vl["Transform"]!["translation"] = Vec(placedTruck.Position.X, placedTruck.Position.Y, placedTruck.Position.Z + 20);
             vl["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
         }

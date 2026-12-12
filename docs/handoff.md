@@ -1835,3 +1835,16 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
 - Removed: the Ctrl axis tap (the wheel turns yaw / scales all sides; hold X/Y/Z for one axis; Move arrows follow the object's axes), double-Space walk toggle (F only), Backspace delete (Del only), Shift+click add to selection.
 - Added: box select in the Select tool (`EditorScreen.SelectBox.cs`, like the water box: hold left and sweep, corner at most 5 m ahead, selects every object whose position is inside the ground rectangle); numpad 1-9 picks hotbar slots; Enter / Esc leave a text field.
 - Tests: new `--test-controls`; `--test-fly` prints the ramp. `--test-controls`, `--test-fly`, `--test-wheel`, `--test-build`, `--test-round1` pass.
+
+### Open points round (2026-12-12, product owner's choices)
+- Key list: only the current tool's keys; F1 toggles the full list (H still hides it). Needs chips live inside the top-left panel under the title (`HFlowContainer`, flat `NeedGlyph` symbols, bigger text; no longer buttons).
+- Prefab menu: the group list scrolls, so the menu fits a 900 px window.
+- First-start tour (`EditorScreen.Tour.cs`, 4 cards; `TourSeen` setting; Esc menu "Show the tour"); not shown in command-line runs.
+- Ctrl+D removed (Duplicate is in the Q ring). Undo/redo restore the selection (`Snapshot.Selected`).
+- Selection / hover: green outline (grown back-face shell as `MaterialOverlay`), hover thinner.
+- E ring also has Hide selection / Show all / Lock selection / Unlock all (`PlacedObject.Hidden/Locked`, saved in level.json, still exported; hidden or locked objects can't be picked or box-selected).
+- Export: owner mark `<scene>.dsme` (project `Id`) decides whether "Replace scene?" asks; scene names checked against Windows rules; player start and truck spawn export only their turn.
+- Water meshes cached by (body, all bodies, ground under it); sweep previews (water box, dirt area) rebuilt only when they change.
+- Save: newer `format` refused on load; one save-failed dialog on close; export reported ok when only the later save failed. Text edits refresh the object; prefab search waits 150 ms.
+- Icons touched up by `DrainSimMapEditor-dev/icon_touchup.py` (storage pipe cut out, light rims on dark icons, thicker thin lamps, glow behind the two lights, green/red dot on the tanks). **A new `--render-icons` run overwrites them**: run the script again afterwards (input = the rendered PNGs).
+- Tests passing: `--test-controls`, `--test-wheel`, `--test-build`, `--test-round1`, `--test-round2`, `--test-delete` (on a copy of the "test" map).

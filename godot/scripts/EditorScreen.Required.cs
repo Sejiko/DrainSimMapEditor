@@ -133,51 +133,43 @@ public partial class EditorScreen
     }
 
     bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
-    HBoxContainer _needsBar;
-    PanelContainer _needsPanel;
+    HFlowContainer _needsBar;
     Node3D _beacons;
 
     void BuildRequired()
     {
-        var panel = new PanelContainer { ThemeTypeVariation = "Overlay" };
-        _needsPanel = panel;
-        // right of the top-left panel (centred, it overlapped that panel on 125% screens)
-        void Place() => panel.Position = new Vector2(_topLeft.Position.X + _topLeft.Size.X + 14, 14);
-        _topLeft.Resized += Place;
-        Place();
-        _hud.AddChild(panel);
-        _needsBar = HBox(8);
-        panel.AddChild(_needsBar);
+        // inside the top-left panel, under the level's name (it floated on its own under the panel)
+        var box = (VBoxContainer)_topLeft.GetChild(0);
+        _needsBar = new HFlowContainer();
+        _needsBar.AddThemeConstantOverride("h_separation", 6);
+        _needsBar.AddThemeConstantOverride("v_separation", 6);
+        box.AddChild(_needsBar);
+        box.MoveChild(_needsBar, 1);
         _beacons = new Node3D { Name = "Beacons" };
         AddChild(_beacons);
         UpdateRequired();
     }
 
-    /// <summary>The "Needs" bar, compact: a small chip per need (icon, short name, tick when done). A done chip flies the
-    /// camera there, a missing one takes it in hand; the full text is in the tooltip.</summary>
+    /// <summary>The needs chips: a flat symbol and a short name each, ticked when done; red = the level does not load
+    /// without it, yellow = optional. The full text is in the tooltip.</summary>
     void UpdateRequired()
     {
         if (_needsBar == null) return;
         foreach (var c in _needsBar.GetChildren()) { _needsBar.RemoveChild(c); c.QueueFree(); }
-        var title = Lbl("NEEDS", "HeaderSmall");
-        title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        title.AddThemeFontSizeOverride("font_size", 13);
-        _needsBar.AddChild(title);
         void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed, bool required = false)
         {
-            var b = new Button { FocusMode = Control.FocusModeEnum.None, Text = (done ? "✓ " : "") + shortName, TooltipText = tip,
-                                 Icon = null, Flat = false };
-            b.AddThemeFontSizeOverride("font_size", 14);
-            var col = done ? UiTheme.Ok : required ? UiTheme.Error : UiTheme.Warning;   // red: the level does not load without it
-            b.AddThemeColorOverride("font_color", col);
-            b.AddThemeColorOverride("font_hover_color", col.Lightened(0.3f));
-            b.AddThemeStyleboxOverride("normal", UiTheme.Box(col with { A = done ? 0.08f : 0.15f }, col with { A = 0.6f }, 5, 1, 6, 2));
-            b.AddThemeStyleboxOverride("hover", UiTheme.Box(col with { A = 0.22f }, col, 5, 1, 6, 2));
-            var row = HBox(2);
-            row.AddChild(new PrefabIcon(p, 20) { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
-            row.AddChild(b);
-            b.Pressed += pressed;
-            _needsBar.AddChild(row);
+            var col = done ? UiTheme.Ok : required ? UiTheme.Error : UiTheme.Warning;
+            var chip = new PanelContainer { TooltipText = tip, MouseFilter = Control.MouseFilterEnum.Pass };
+            chip.AddThemeStyleboxOverride("panel", UiTheme.Box(col with { A = done ? 0.10f : 0.18f }, col with { A = 0.7f }, 6, 1, 8, 4));
+            var row = HBox(6);
+            row.AddChild(new NeedGlyph(p?.Id ?? "", col) { CustomMinimumSize = new Vector2(24, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            var l = Lbl((done ? "✓ " : "") + shortName);
+            l.AddThemeFontSizeOverride("font_size", 17);
+            l.AddThemeColorOverride("font_color", col);
+            l.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            row.AddChild(l);
+            chip.AddChild(row);
+            _needsBar.AddChild(chip);
         }
         foreach (var (id, name) in Required)
         {
@@ -202,7 +194,6 @@ public partial class EditorScreen
         }
         UpdateBeacons();
         // a hand-placed container keeps its widest size: shrink it to its content again (it grew over the key list)
-        Callable.From(() => { if (IsInstanceValid(_needsPanel)) _needsPanel.Size = Vector2.Zero; }).CallDeferred();
     }
 
     void FlyTo(PlacedObject o)

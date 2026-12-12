@@ -12,18 +12,21 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     Vector3? _selStart;   // Godot: where the sweep started
+    Vector2 _selStartScreen; Transform3D _selStartCam;   // a click: neither the aim nor the view moved
     MeshInstance3D _selBox;
 
     void StartSelectBox(Vector2 at)
     {
-        var hit = Ray(at, uint.MaxValue);
-        _selStart = hit.Count > 0 ? hit["position"].AsVector3() : WaterReach(at);
+        _selStart = WaterReach(at);   // the same reach rule as the corner it is compared with
+        _selStartScreen = at; _selStartCam = _camera.GlobalTransform;
     }
+
+    bool SelectIsClick(Vector2 at) => at.DistanceTo(_selStartScreen) < 6 && _camera.GlobalTransform.IsEqualApprox(_selStartCam);
 
     /// <summary>The swept ground rectangle (Godot x/z) and its height range, or null when it is only a click.</summary>
     (Vector3 Min, Vector3 Max)? SelectRect(Vector2 at)
     {
-        if (_selStart is not Vector3 a) return null;
+        if (_selStart is not Vector3 a || SelectIsClick(at)) return null;
         var b = WaterReach(at);
         var min = new Vector3(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y), Mathf.Min(a.Z, b.Z));
         var max = new Vector3(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y), Mathf.Max(a.Z, b.Z));
@@ -37,7 +40,7 @@ public partial class EditorScreen
         _selStart = null;
         if (_selBox != null) _selBox.Visible = false;
         if (rect is not var (min, max)) { SelectAt(at, false, same); return; }
-        var inside = _objects.Objects.Where(o =>
+        var inside = _objects.Objects.Where(o => !o.Hidden && !o.Locked).Where(o =>
         {
             float x = o.Position.X / 100, z = o.Position.Y / 100;   // Unreal x/y -> Godot x/z
             return x >= min.X && x <= max.X && z >= min.Z && z <= max.Z;

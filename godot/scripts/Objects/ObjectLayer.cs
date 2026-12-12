@@ -58,7 +58,15 @@ public partial class ObjectLayer : Node3D
             else Add(o);
         }
         foreach (var st in spare.Values) foreach (var e in st) e.Node.QueueFree();
-        foreach (var o in Objects) ApplyGlow(o);
+        foreach (var o in Objects) { ApplyGlow(o); ApplyHidden(o); }
+    }
+
+    /// <summary>Hidden objects: not drawn, and their colliders off (picking and the ground ray pass through).</summary>
+    void ApplyHidden(PlacedObject o)
+    {
+        if (!_nodes.TryGetValue(o, out var e) || e.Node.Visible == !o.Hidden) return;
+        e.Node.Visible = !o.Hidden;
+        foreach (var b in e.Node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>()) b.CollisionLayer = o.Hidden ? 0 : PickLayer;
     }
 
     /// <summary>Refresh one object after it moved or changed (rebuilt only when its look changed).</summary>
@@ -66,12 +74,12 @@ public partial class ObjectLayer : Node3D
     {
         if (_nodes.TryGetValue(o, out var e))
         {
-            if (Objects.Contains(o) && e.Key == LookKey(o)) { e.Node.Transform = o.GodotTransform(); ApplyGlow(o); return; }
+            if (Objects.Contains(o) && e.Key == LookKey(o)) { e.Node.Transform = o.GodotTransform(); ApplyGlow(o); ApplyHidden(o); return; }
             _nodes.Remove(o);
             foreach (var r in e.Bodies) _byBody.Remove(r);
             e.Node.QueueFree();
         }
-        if (Objects.Contains(o)) { Add(o); ApplyGlow(o); }
+        if (Objects.Contains(o)) { Add(o); ApplyGlow(o); ApplyHidden(o); }
     }
 
     void Add(PlacedObject o)
@@ -94,7 +102,7 @@ public partial class ObjectLayer : Node3D
         if (_nodes.TryGetValue(o, out var e)) e.Node.Transform = o.GodotTransform();
     }
 
-    public PlacedObject ObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) ? o : null;
+    public PlacedObject ObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) && !o.Hidden && !o.Locked ? o : null;
 
     public Rid[] BodiesOf(IEnumerable<PlacedObject> objects) =>
         objects.Where(_nodes.ContainsKey).SelectMany(o => _nodes[o].Bodies).ToArray();
@@ -107,12 +115,13 @@ public partial class ObjectLayer : Node3D
         foreach (var o in before.Concat(Selected).Distinct().ToList()) ApplyGlow(o);
     }
 
-    /// <summary>Selection / hover glow: an added accent layer over the object's own materials (no rebuild).</summary>
-    static readonly StandardMaterial3D[] GlowOverlays = { null, GlowOverlay(0.12f), GlowOverlay(0.25f) };   // softer: the gizmo's colours stay readable on it
-    static StandardMaterial3D GlowOverlay(float k) => new()
+    /// <summary>Selection / hover: a glowing green outline around the object (a grown back-face shell drawn over its own
+    /// materials, no rebuild). Hover: thinner and dimmer. A tint over the whole object was hard to see on light pieces.</summary>
+    static readonly StandardMaterial3D[] GlowOverlays = { null, Outline(0.018f, new Color(0.35f, 0.85f, 0.45f)), Outline(0.035f, new Color(0.45f, 1.6f, 0.55f)) };
+    static StandardMaterial3D Outline(float width, Color c) => new()
     {
-        AlbedoColor = new Color(Ui.UiTheme.Accent.R * k, Ui.UiTheme.Accent.G * k, Ui.UiTheme.Accent.B * k),
-        BlendMode = BaseMaterial3D.BlendModeEnum.Add, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Front,
+        Grow = true, GrowAmount = width,   // above 1 in green: the editor's glow picks it up
     };
 
     void ApplyGlow(PlacedObject o)

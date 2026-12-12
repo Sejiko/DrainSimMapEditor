@@ -478,7 +478,7 @@ public partial class EditorScreen
         await Frames(); await Shot("test_tutorial");
         Check("test in game: steps dialog", DialogOpen(), "");
         await Frames();
-        Check("needs bar: no wider than its content", _needsPanel.Size.X < _needsBar.GetCombinedMinimumSize().X + 60, $"{_needsPanel.Size.X:0} px");
+        Check("needs bar: inside the top-left panel", _needsBar.GetParent()?.GetParent() == _topLeft, "");
 
         GD.Print(fails == 0 ? "ROUND2 ALL PASS" : $"ROUND2 {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);

@@ -42,7 +42,7 @@ public partial class EditorScreen : Node3D
     Crosshair _crosshair;
     /// <summary>The mouse always looks (captured) while editing.</summary>
     const bool MouseLook = true;
-    bool _dirty, _busy;
+    bool _dirty, _busy, _closeAsking;
     /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
     bool _focusLost;
     Label _resume;
@@ -174,6 +174,8 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
+        // the first time: the short tour (not in command-line runs: tests and screenshots)
+        if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(() => ShowTour()).CallDeferred();
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
         if (args.Contains("--probe-dirt")) ProbeDirtAndQuit();
     }
@@ -321,6 +323,12 @@ public partial class EditorScreen : Node3D
 
     string SceneName => _project.IsTemporary ? "editor_map" : _project.Name;
 
+    /// <summary>A file name that also works on Windows (DrainSim runs under Proton there): Linux only forbids '/'.</summary>
+    static bool SafeSceneName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && name.IndexOfAny("\\/:*?\"<>|".ToCharArray()) < 0 && !name.Any(char.IsControl)
+        && !name.EndsWith('.') && !name.EndsWith(' ')
+        && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     void UpdateDirtLabel() => _dirtLabel.Text = _dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0
         ? "No dirt yet. Dirt fits inside the default dirt square (153.6 m)."
         : $"{_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)." + (_objects?.Objects.Any(o => o.PrefabId == "player_start") == true ? "" : " The player starts on the first area.");
@@ -366,6 +374,7 @@ public partial class EditorScreen : Node3D
         fin.TooltipText = "Description, picture, checks, export and how to publish";
         box.AddChild(fin);
         box.AddChild(Btn("Map settings", OpenMapSettings));
+        box.AddChild(Btn("Show the tour", () => { ToggleEscMenu(false); ShowTour(); }));
         box.AddChild(Gap(4));
         box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
         if (!_project.IsTemporary)
@@ -539,15 +548,20 @@ public partial class EditorScreen : Node3D
             _camera.StopLooking();
             if (OpenRing != null) CloseWheel(apply: false);
         }
-        if (what == NotificationWMCloseRequest && !_project.IsTemporary)
+        if (what == NotificationWMCloseRequest && !_project.IsTemporary && !_closeAsking)
         {
             try { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
             catch (Exception err)
             {   // keep the window open: quitting now would lose the work
                 GD.PrintErr("Save on close failed: " + err.Message);
                 Fail("Saving failed: " + err.Message, false);
-                Confirm(_ui, "Saving failed", $"The level could not be saved:\n{err.Message}\n\nClose anyway and lose the changes since the last save?", "Close without saving",
-                    () => GetTree().Quit());
+                _closeAsking = true;   // one dialog, however often the window's close button is clicked
+                var d = new ConfirmationDialog { Title = "Saving failed", DialogText = $"The level could not be saved:\n{err.Message}\n\nClose anyway and lose the changes since the last save?",
+                                                 OkButtonText = "Close without saving", DialogAutowrap = true, MinSize = new Vector2I(460, 0) };
+                d.Confirmed += () => GetTree().Quit();
+                d.Canceled += () => { _closeAsking = false; d.QueueFree(); };
+                _ui.AddChild(d);
+                d.PopupCentered();
                 return;
             }
             GetTree().Quit();
@@ -648,15 +662,15 @@ public partial class EditorScreen : Node3D
             done?.Invoke(false);
             return;
         }
-        if (string.IsNullOrEmpty(name) || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+        if (!SafeSceneName(name))
         {
-            Fail("Choose a scene name without special characters.", quit);
+            Fail("Choose a scene name without special characters (no \\ / : * ? \" < > |, not ending in a dot or space).", quit);
             done?.Invoke(false);
             return;
         }
         string hint = $"In DrainSim: Level editor > Load > \"{name}\".";
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
-        if (!quit && done == null && exists && !_project.WroteScene(name))   // "Finish level" lists this in its checks instead
+        if (!quit && done == null && exists && !_project.WroteScene(dir, name))   // "Finish level" lists this in its checks instead
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
                 () => _ = Export(dir, name, hint, quit, markExported: true, done));
         else _ = Export(dir, name, hint, quit, markExported: true, done);
@@ -750,7 +764,7 @@ public partial class EditorScreen : Node3D
             if (thumb == null || thumb.IsEmpty()) thumb = await Capture(new Vector2I(1920, 1080));
             if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
             var minimap = await CaptureMinimap();
-            var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
@@ -759,6 +773,7 @@ public partial class EditorScreen : Node3D
             {
                 _project.LastExported = DateTime.Now;
                 _project.ExportedScene = name;
+                ok = true;   // the game's files are written: a failing save after it is reported on its own (SaveProject)
                 await SaveProject();
             }
             ok = true;

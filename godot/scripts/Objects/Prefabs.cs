@@ -151,7 +151,7 @@ public static class Prefabs
             Hint: "a wall that a Dam breach (Helpers) opens when its countdown ends; build the dam from these") { ExtraTags = new[] { "BreachActor" } },
         G("grate_cover", "Grate cover", "More props", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
         // ---- Gameplay
-        new("player_start", "Player start", "Gameplay", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears (always facing +X in game)"),
+        new("player_start", "Player start", "Gameplay", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears, facing the way it is turned"),
         new("truck_spawn", "Truck spawn", "Gameplay", PrefabKind.TruckSpawn, PrefabShape.Truck, new Vector3(530, 230, 240), Unique: true, Hint: "the van with the player's tools; keep the marked square free"),
         new("goal_area", "Goal area", "Gameplay", PrefabKind.Goal, PrefabShape.Zone, new Vector3(600, 600, 200),
             Hint: "the level's goal: drain the water in this box down to the target depth", Color: new Color(0.3f, 0.95f, 0.5f))

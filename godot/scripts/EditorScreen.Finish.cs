@@ -351,7 +351,7 @@ public partial class EditorScreen
             ? new(Severity.Ok, "Preview picture chosen.")
             : new(Severity.Warning, "No preview picture: the current editor view is used."));
 
-        if (!string.IsNullOrEmpty(scenes) && File.Exists(Path.Combine(scenes, SceneName + ".json")) && !_project.WroteScene(SceneName))
+        if (!string.IsNullOrEmpty(scenes) && File.Exists(Path.Combine(scenes, SceneName + ".json")) && !_project.WroteScene(scenes, SceneName))
             list.Add(new(Severity.Warning, $"DrainSim's level editor already has a scene \"{SceneName}\" this level did not write; it will be replaced."));
         return list;
     }
