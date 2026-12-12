@@ -106,25 +106,34 @@ public partial class EditorScreen
         _hotbar.Refresh();
         _hud.AddChild(_hotbar);
 
-        // top right: the position bubble (tool, where you aim, the selection), and under it the key bubble
-        _posBubble = new PanelContainer { ThemeTypeVariation = "Overlay", MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(300, 0) };
-        _posBubble.AnchorLeft = _posBubble.AnchorRight = 1;
-        _posBubble.GrowHorizontal = Control.GrowDirection.Begin;
-        _posBubble.OffsetRight = -14; _posBubble.OffsetTop = 14;
+        // top right: the key bubble, and under it the position bubble (tool, where you aim, the selection); one column, so
+        // both are the same width
+        var right = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        right.AddThemeConstantOverride("separation", 8);
+        right.AnchorLeft = right.AnchorRight = 1;
+        right.GrowHorizontal = Control.GrowDirection.Begin;
+        right.OffsetRight = -14; right.OffsetTop = 14;
+        _hud.AddChild(right);
+        _keymap = new KeymapPanel();
+        right.AddChild(_keymap);
+        _posBubble = new PanelContainer { ThemeTypeVariation = "Overlay", MouseFilter = Control.MouseFilterEnum.Ignore };
         var pb = VBox(2);
         _posTool = Lbl("", "HeaderSmall");
         _posAim = Lbl("", "Muted");
         _posSel = Lbl("", "Muted");
         pb.AddChild(_posTool); pb.AddChild(_posAim); pb.AddChild(_posSel);
         _posBubble.AddChild(pb);
-        _hud.AddChild(_posBubble);
-        _keymap = new KeymapPanel();
-        _keymap.AnchorLeft = _keymap.AnchorRight = 1;
-        _keymap.GrowHorizontal = Control.GrowDirection.Begin;
-        _keymap.OffsetRight = -14; _keymap.OffsetTop = 14;
-        _hud.AddChild(_keymap);
-        void Stack() => _keymap.OffsetTop = _posBubble.OffsetTop + _posBubble.Size.Y + 8;
-        _posBubble.Resized += Stack; Stack();
+        right.AddChild(_posBubble);
+        // the column shrinks back when the key list gets shorter (a VBox only grows by itself)
+        void Fit()
+        {   // pinned 14 px from the right edge, as wide as its widest bubble
+            float w = right.GetCombinedMinimumSize().X;
+            right.OffsetRight = -14; right.OffsetLeft = -14 - w;
+            right.OffsetBottom = right.OffsetTop + right.GetCombinedMinimumSize().Y;
+        }
+        _keymap.MinimumSizeChanged += () => Callable.From(Fit).CallDeferred();
+        _posBubble.MinimumSizeChanged += () => Callable.From(Fit).CallDeferred();
+        Callable.From(Fit).CallDeferred();
 
         _props = new PanelContainer { Visible = false, CustomMinimumSize = new Vector2(430, 0) };
         _props.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
