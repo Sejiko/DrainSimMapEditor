@@ -87,12 +87,12 @@ public partial class EditorScreen
 
     PlacedObject GizmoPrimary => _objects.Selected.Count > 0 ? _objects.Selected.First() : null;
 
-    /// <summary>Where the gizmo sits: where the object was clicked (it stays there, also while dragging and after, until the
+    /// <summary>Where the gizmo sits: Rotate always in the middle (it turns around it); else where the object was clicked (it stays there, also while dragging and after, until the
     /// object is clicked again); else the middle of the objects' boxes.</summary>
     Vector3 GizmoCentre()
     {
         var sel = _objects.Selected;
-        if (_gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains)) return a;
+        if (_tool != Tool.Rotate && _gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains)) return a;
         var sum = Vector3.Zero;
         foreach (var o in sel) sum += o.Position + o.TurnedOffset();
         return sum / sel.Count;
