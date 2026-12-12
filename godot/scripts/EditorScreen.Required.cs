@@ -74,7 +74,8 @@ public partial class EditorScreen
         UpdateProps();
     }
 
-    /// <summary>A tall see-through light beam over each placed required object, so they are easy to find.</summary>
+    /// <summary>Over each placed required object: a thin beam fading upwards (seen from far away), a floating diamond
+    /// that bobs and turns just above it, and a soft ring on the ground around it. Editor only.</summary>
     void UpdateBeacons()
     {
         foreach (var c in _beacons.GetChildren()) c.QueueFree();
@@ -82,18 +83,61 @@ public partial class EditorScreen
             foreach (var o in _objects.Objects.Where(x => x.PrefabId == id))
             {
                 var col = id switch { "player_start" => new Color(0.30f, 0.65f, 0.95f), "truck_spawn" => new Color(0.95f, 0.62f, 0.20f), _ => new Color(0.3f, 0.95f, 0.5f) };
-                var beam = new MeshInstance3D
+                float radius = Mathf.Max(o.Size.X, o.Size.Y) / 200 * 0.75f;
+                var ground = WorldCoords.FromUnreal(o.Position.X, o.Position.Y, o.Position.Z - o.HalfHeightUu());   // the pivot may be centre or feet
+                var top = ground + Vector3.Up * (o.Size.Z / 100 + 0.6f);
+                var marker = new Node3D();
+                _beacons.AddChild(marker);
+                marker.GlobalPosition = top;
+                MeshInstance3D Add(Mesh mesh, Shader shader, Vector3 at)
                 {
-                    Mesh = new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.35f, Height = 40, RadialSegments = 12 },
-                    Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = new StandardMaterial3D
-                    {
-                        AlbedoColor = col with { A = 0.35f }, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                        Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DisableFog = true,
-                    },
-                };
-                _beacons.AddChild(beam);
-                beam.GlobalPosition = WorldCoords.FromUnreal(o.Position.X, o.Position.Y, o.Position.Z) + Vector3.Up * 20;
+                    var mat = new ShaderMaterial { Shader = shader };
+                    mat.SetShaderParameter("col", col);
+                    var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = at,
+                        Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    marker.AddChild(mi);
+                    return mi;
+                }
+                Add(new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.07f, Height = 30, RadialSegments = 10, CapTop = false, CapBottom = false },
+                    BeamShader, Vector3.Up * 15.6f);
+                Add(new SphereMesh { Radius = 0.22f, Height = 0.6f, RadialSegments = 4, Rings = 2 }, DiamondShader, Vector3.Up * 0.3f);
+                Add(new PlaneMesh { Size = new Vector2(radius * 2 + 1, radius * 2 + 1) }, RingShader, ground - top + Vector3.Up * 0.09f)
+                    .SetInstanceShaderParameter("ring", radius / (radius + 0.5f));
             }
     }
+
+    static Shader _beam, _diamond, _ring;
+    static Shader BeamShader => _beam ??= new Shader { Code = @"shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 col : source_color;
+void fragment() {
+    float h = UV.y;                                            // 0 top, 1 bottom
+    float edge = pow(abs(dot(NORMAL, VIEW)), 1.5);              // soft sides
+    ALBEDO = col.rgb * 1.3;
+    ALPHA = edge * pow(h, 1.6) * 0.75;
+}" };
+    static Shader DiamondShader => _diamond ??= new Shader { Code = @"shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+uniform vec4 col : source_color;
+void vertex() {
+    float a = TIME * 1.2;
+    VERTEX.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.xz;
+    VERTEX.y += sin(TIME * 2.0) * 0.08;
+}
+void fragment() {
+    float rim = 1.0 - abs(dot(NORMAL, VIEW));
+    ALBEDO = mix(col.rgb, vec3(1.0), 0.25 + rim * 0.5);
+}" };
+    static Shader RingShader => _ring ??= new Shader { Code = @"shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 col : source_color;
+instance uniform float ring = 0.8;
+void fragment() {
+    float r = length(UV - 0.5) * 2.0;
+    float band = smoothstep(ring - 0.08, ring, r) * (1.0 - smoothstep(ring, ring + 0.06, r));
+    float pulse = 0.75 + 0.25 * sin(TIME * 2.5);
+    float glow = smoothstep(ring, 0.0, r) * 0.12;
+    ALBEDO = col.rgb;
+    ALPHA = (band * 0.9 * pulse + glow) * step(r, 1.0);
+}" };
 }
