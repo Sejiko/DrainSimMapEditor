@@ -1,13 +1,15 @@
 # Editor test findings (2026-12-12)
 
-Seven tester roles checked the editor. Most of it was done by reading code; only the first-time user and visual testers took screenshots. **C** = confirmed or seen, **S** = suspected from code. Tick each box when the item is done.
+Seven tester roles checked the editor. Most of it was done by reading code; only the first-time user and visual testers took screenshots. **C** = confirmed or seen, **S** = suspected from code. Tick each box when the item is done. Boxes ticked in commit `79a4bce` are fixed but not yet tested in the editor.
+
+Partly fixed in the same commit: two saves in the same second no longer overwrite each other's backup (Low → Saving).
 
 The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8b2c74c5-b257-4696-94df-f1f57ffb5235/scratchpad/` (`usability/`, `visual/`).
 **Problems while testing:** no crashes. Both Godot runs exited cleanly, and the build has 0 warnings.
 
 ## High
-- [ ] **Export:** an already-exported project renamed to the name of another scene overwrites it without a warning (EditorScreen.cs:673, Finish.cs:354). C
-- [ ] **Export:** game files are overwritten with no backup (SceneExporter.cs:38-56). C
+- [x] **Export:** an already-exported project renamed to the name of another scene overwrites it without a warning (EditorScreen.cs:673, Finish.cs:354). C
+- [x] **Export:** game files are overwritten with no backup (SceneExporter.cs:38-56). C
 - [ ] **Performance:** every place, move, duplicate or undo rebuilds all objects and their models (ObjectLayer.cs:27, Tools.cs:840/1332/1346). This is the likely remaining cause of the street-lamp slowdown. S
 - [ ] **Controls:** with "hold right to look" on, a right click both looks and selects, and in Place it drops the held prefab (FlyCamera.cs:83, Tools.cs:558). S
 - [ ] **UI:** HUD buttons (Undo, Redo, Map settings, needs chips) only react while Alt is held, and nothing on screen says so (EditorScreen.cs:273, :497). C
@@ -22,12 +24,12 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
   - drainsim_street_light, hanging_light and radio are too dark to see on the UI. C
 
 ## Medium
-- [ ] **Save:** if saving fails while the window closes, the editor quits anyway and the work is lost (EditorScreen.cs:565). S
-- [ ] **Load:**
+- [x] **Save:** if saving fails while the window closes, the editor quits anyway and the work is lost (EditorScreen.cs:565). S
+- [x] **Load:**
   - Objects that can't be read are dropped and then deleted by the next save (LevelProject.cs:132).
   - One bad dirt or water entry stops the whole project from loading (:119-129). S
 - [ ] **Export:** not all-or-nothing; a failure part-way leaves a mix of old and new files (SceneExporter). C
-- [ ] **Export:** the Finish UI can get stuck on "Exporting…" if the preview or badge step throws (EditorScreen.cs:761). S
+- [x] **Export:** the Finish UI can get stuck on "Exporting…" if the preview or badge step throws (EditorScreen.cs:761). S
 - [ ] **Export:** the test slot skips the "goal needs standing water" check, so the level may hang while loading. C
 - [ ] **Export:** scene names are checked against Linux rules only; names with `: * ? " < > |` would break under Windows/Proton (EditorScreen.cs:666). C
 - [ ] **Performance:**
