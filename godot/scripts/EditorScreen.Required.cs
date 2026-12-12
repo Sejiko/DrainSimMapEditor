@@ -14,6 +14,10 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     static readonly (string Id, string Name)[] Required = { ("player_start", "Player start"), ("truck_spawn", "Truck spawn"), ("goal_area", "Goal area") };
+    /// <summary>What counts as water for the level: standing water, a water source or a flood inflow (the broken pipe /
+    /// faucet does not pour in game).</summary>
+    static readonly string[] WaterIds = { "water_source", "flood_inflow" };
+    bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
     HBoxContainer _needsBar;
     PanelContainer _needsPanel;
     Node3D _beacons;
@@ -27,38 +31,53 @@ public partial class EditorScreen
         _topLeft.Resized += Place;
         Place();
         _hud.AddChild(panel);
-        _needsBar = HBox(6);
+        _needsBar = HBox(8);
         panel.AddChild(_needsBar);
         _beacons = new Node3D { Name = "Beacons" };
         AddChild(_beacons);
         UpdateRequired();
     }
 
+    /// <summary>The "Needs" bar, compact: a small chip per need (icon, short name, tick when done). A done chip flies the
+    /// camera there, a missing one takes it in hand; the full text is in the tooltip.</summary>
     void UpdateRequired()
     {
         if (_needsBar == null) return;
         foreach (var c in _needsBar.GetChildren()) { _needsBar.RemoveChild(c); c.QueueFree(); }
         var title = Lbl("NEEDS", "HeaderSmall");
         title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        title.AddThemeFontSizeOverride("font_size", 13);
         _needsBar.AddChild(title);
+        void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed)
+        {
+            var b = new Button { FocusMode = Control.FocusModeEnum.None, Text = (done ? "✓ " : "") + shortName, TooltipText = tip,
+                                 Icon = null, Flat = false };
+            b.AddThemeFontSizeOverride("font_size", 14);
+            b.AddThemeColorOverride("font_color", done ? UiTheme.Ok : UiTheme.Warning);
+            b.AddThemeColorOverride("font_hover_color", (done ? UiTheme.Ok : UiTheme.Warning).Lightened(0.3f));
+            var col = done ? UiTheme.Ok : UiTheme.Warning;
+            b.AddThemeStyleboxOverride("normal", UiTheme.Box(col with { A = done ? 0.08f : 0.15f }, col with { A = 0.6f }, 5, 1, 6, 2));
+            b.AddThemeStyleboxOverride("hover", UiTheme.Box(col with { A = 0.22f }, col, 5, 1, 6, 2));
+            var row = HBox(2);
+            row.AddChild(new PrefabIcon(p, 20) { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            row.AddChild(b);
+            b.Pressed += pressed;
+            _needsBar.AddChild(row);
+        }
         foreach (var (id, name) in Required)
         {
             var p = Prefabs.Get(id);
             var placed = _objects.Objects.FirstOrDefault(o => o.PrefabId == id);
-            var b = new Button { FocusMode = Control.FocusModeEnum.None, Flat = false, Text = (placed != null ? "✓  " : "") + name,
-                                 TooltipText = placed != null ? $"{name} placed: click (hold Alt) to fly there" : $"Missing: click (hold Alt) to take a {name} in hand",
-                                 IconAlignment = HorizontalAlignment.Left, ExpandIcon = false };
-            b.AddThemeColorOverride("font_color", placed != null ? UiTheme.Ok : UiTheme.Warning);
-            b.AddThemeColorOverride("font_hover_color", placed != null ? UiTheme.Ok.Lightened(0.3f) : UiTheme.Warning.Lightened(0.3f));
-            if (placed == null)
-                b.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.Warning with { A = 0.15f }, UiTheme.Warning, 6, 2, 12, 6));
-            var icon = new PrefabIcon(p, 26) { MouseFilter = Control.MouseFilterEnum.Ignore };
-            var row = HBox(6);
-            row.AddChild(icon);
-            row.AddChild(b);
-            if (placed != null) b.Pressed += () => FlyTo(placed);
-            else b.Pressed += () => Hold(p);
-            _needsBar.AddChild(row);
+            Chip(p, name.Split(' ')[0], placed != null ? $"{name} placed: click (hold Alt) to fly there" : $"Missing: click (hold Alt) to take a {name} in hand",
+                 placed != null, placed != null ? () => FlyTo(placed) : () => Hold(p));
+        }
+        {   // water: standing water, a water source or a flood inflow
+            var src = _objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId));
+            bool done = HasWater();
+            var p = Prefabs.Get("water_source");
+            Chip(p, "Water", done ? "Water placed (standing water, a water source or a flood inflow)" + (src != null ? ": click to fly to the source" : "")
+                                  : "Missing water: add standing water, a water source or a flood inflow (the broken pipe does not pour in game). Click to take a water source in hand",
+                 done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p));
         }
         UpdateBeacons();
         // a hand-placed container keeps its widest size: shrink it to its content again (it grew over the key list)
