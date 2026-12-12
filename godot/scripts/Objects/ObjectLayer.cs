@@ -77,15 +77,26 @@ public partial class ObjectLayer : Node3D
     public void ShowGhost(PlacedObject o, bool ok) => ShowGhosts(o == null ? null : new[] { o }, ok);
 
     /// <summary>Several see-through copies at once (zoop: a row of building pieces).</summary>
+    /// <summary>Rebuilt only when its look changes (prefab, size, material, settings, placeable); otherwise only moved.
+    /// Rebuilding on every mouse move loaded a whole model per frame (slow with the street lamps).</summary>
     public void ShowGhosts(IReadOnlyList<PlacedObject> list, bool ok)
     {
+        string key = list == null || list.Count == 0 ? null
+            : ok + "|" + string.Join(";", list.Select(o => $"{o.PrefabId},{o.Size},{o.Material},{(o.Settings == null ? "" : string.Join(",", o.Settings.Select(kv => kv.Key + "=" + kv.Value)))}"));
+        if (key != null && key == _ghostKey && IsInstanceValid(_ghost) && _ghost.GetChildCount() == list.Count)
+        {
+            for (int i = 0; i < list.Count; i++) ((Node3D)_ghost.GetChild(i)).Transform = list[i].GodotTransform();
+            return;
+        }
         _ghost?.QueueFree();
         _ghost = null;
-        if (list == null || list.Count == 0) return;
+        _ghostKey = key;
+        if (key == null) return;
         _ghost = new Node3D { Name = "Ghosts" };
         foreach (var o in list) _ghost.AddChild(Build(o, ghost: true, false, ok));
         AddChild(_ghost);
     }
+    string _ghostKey;
 
     // ---------------------------------------------------------------- hover
     PlacedObject _hover;
