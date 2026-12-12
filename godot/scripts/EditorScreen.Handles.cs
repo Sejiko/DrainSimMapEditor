@@ -597,12 +597,20 @@ public partial class EditorScreen
             var sw = new ColorRect { Color = m.Color, CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
             box.AddChild(sw);
             if (m.Hint != null)
-            {   // a note above the name, in white (the light blue paint shines in game)
+            {   // a note floating above the tile: white letters with a black outline (the light blue paint shines in game)
+                var anchor = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };   // zero height, full width: the label hangs above it
+                box.AddChild(anchor);
+                box.MoveChild(anchor, 0);
                 var h = Widgets.Lbl(m.Hint);
                 h.HorizontalAlignment = HorizontalAlignment.Center;
-                h.AddThemeFontSizeOverride("font_size", 12);
+                h.MouseFilter = Control.MouseFilterEnum.Ignore;
+                h.AddThemeFontSizeOverride("font_size", 14);
                 h.AddThemeColorOverride("font_color", Colors.White);
-                box.AddChild(h);
+                h.AddThemeColorOverride("font_outline_color", Colors.Black);
+                h.AddThemeConstantOverride("outline_size", 6);
+                h.AnchorLeft = 0; h.AnchorRight = 1; h.AnchorTop = 0; h.AnchorBottom = 0;
+                h.OffsetLeft = -30; h.OffsetRight = 30; h.OffsetTop = -38; h.OffsetBottom = -16;
+                anchor.AddChild(h);
             }
             var l = Widgets.Lbl(m.Name, on ? null : "Muted");
             l.HorizontalAlignment = HorizontalAlignment.Center;
