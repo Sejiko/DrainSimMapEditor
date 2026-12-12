@@ -177,8 +177,13 @@ public partial class ObjectLayer : Node3D
             Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
         }
         bool asset = false;
-        if (!ghost && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
-        {   // a downloaded stand-in model (assets/models) instead of the drawn shape
+        if ((!ghost || ok) && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        {   // a downloaded stand-in model (assets/models) instead of the drawn shape; in hand (ghost) half see-through
+            if (ghost)
+                foreach (var g in model.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>())
+                {
+                    g.Transparency = 0.45f; g.Layers = DirtAreas.EditorOnlyLayer; g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                }
             target.AddChild(model); asset = true;
             if (p.Kind == PrefabKind.PlayerStart) SpawnPad();
         }

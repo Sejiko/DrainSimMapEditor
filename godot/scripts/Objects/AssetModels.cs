@@ -72,7 +72,8 @@ public static class AssetModels
         ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 180),   // faced backwards
         // the town square lamp: the game's is the street light's arm with its head, hung on a wall; the file is a whole street
         // light, so its pole is cut off below the arm's clamp (triangles under 12.25 m in the file's units)
-        ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225),
+        ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225, Turn: 180),   // faced the wrong way on placement
+        ["street_light"] = new(Turn: 180),   // the city street light faced the wrong way too
         // the farm tanks: one of the two tanks of "Elevated Water Tank" each (left: tank 2, right: tank 3), the upright drum
         // laid flat on its stand and made longer, the stands coloured like the game's (green wood, red steel)
         // (the drum replaced by a plain low-poly tank like the game's, grey with a hatch on top; the stand's ladder is cut off)
@@ -296,7 +297,7 @@ public static class AssetModels
                 var laid = new Aabb(to(box.Position, box), Vector3.Zero);
                 for (int i = 0; i < 8; i++)
                     laid = laid.Expand(to(box.Position + new Vector3((i & 1) != 0 ? box.Size.X : 0, (i & 2) != 0 ? box.Size.Y : 0, (i & 4) != 0 ? box.Size.Z : 0), box));
-                float r = Mathf.Min(laid.Size.Y, laid.Size.Z) / 2 * 1.1f, len = laid.Size.X * 1.4f / 1.8f;   // shorter: fits its platform
+                float r = Mathf.Min(laid.Size.Y, laid.Size.Z) / 2 * 1.1f, len = laid.Size.X * 1.4f / 1.8f + 0.016f;   // shorter: fits its platform (+ about 2 cm at each end in game)
                 var grey = (Material)PaintMaterials.Make("concrete", new Color(0.70f, 0.71f, 0.70f)) ?? new StandardMaterial3D { AlbedoColor = new Color(0.70f, 0.71f, 0.70f), Roughness = 0.9f };   // the concrete paint's texture
                 mi.Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r, Height = len, RadialSegments = 24, Rings = 1, Material = grey };
                 for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++) mi.SetSurfaceOverrideMaterial(i, null);
