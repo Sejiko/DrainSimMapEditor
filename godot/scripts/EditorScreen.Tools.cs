@@ -845,7 +845,7 @@ public partial class EditorScreen
         if (!IsPiece(_ghost) && SurfaceHitAt(at) is var (fp, fn) && Mathf.Abs(fn.Z) < 0.5f)
         {   // aimed at the side of a wall or object: centred on the aimed spot at its height (a pipe goes through the
             // wall). The grid snap moved the point into the wall and then found the wall's top: the piece landed up there.
-            _ghost.Position = fp;
+            _ghost.Position = fp - _ghost.TurnedOffset();   // the visual centre on the spot (game objects pivot at their base)
             _objects.ShowGhost(_ghost, true);
             _placeHint = "On the side: centred on the aimed spot   ·   move it with the Move tool";
             return;

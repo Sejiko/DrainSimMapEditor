@@ -40,6 +40,17 @@ public partial class EditorScreen
         bool ok = _ghost != null && Mathf.Abs(_ghost.Position.X - h0.Value.X) < 1 && Mathf.Abs(_ghost.Position.Z - h0.Value.Z) < 1;
         var keep = _ghost.Clone(); _objects.Objects.Add(keep); _objects.Rebuild();
         Look(-400, -500, g + 250, 45, -15); await Frames(); SetTool(Tool.Select); await Frames(); await Shot("pipe_place");
+        // the concrete pipe (a game object, its pivot at the bottom) laid across the wall the same way
+        var cp = PlacedObject.Create(Prefabs.Get("concrete_pipe"), Vector3.Zero); cp.Yaw = 0;
+        Hold(cp.Prefab, cp); SetTool(Tool.Place);
+        Look(-500, 0, g + 150, 0, 0); await Frames(); UpdateGhost(); await Frames();
+        var h1 = SurfaceAt(AimPoint());
+        var cc = _ghost == null ? default : _ghost.Position + _ghost.TurnedOffset();
+        bool ok2 = _ghost != null && h1 is Vector3 hv && cc.DistanceTo(hv) < 2;
+        GD.Print(ok2 ? "PASS concrete pipe aimed at a wall's side: its centre on the aimed spot" : $"FAIL concrete pipe: centre {cc} vs hit {h1}, pos {_ghost?.Position}, offset {_ghost?.TurnedOffset()}");
+        if (_ghost != null) { _objects.Objects.Add(_ghost.Clone()); _objects.Rebuild(); }
+        Look(-600, -600, g + 300, 45, -15); SetTool(Tool.Select); await Frames(); await Shot("concrete_place");
+        ok &= ok2;
         GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
         GetTree().Quit(ok ? 0 : 1);
     }
