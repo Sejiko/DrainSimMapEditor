@@ -87,10 +87,12 @@ public partial class EditorScreen
 
     PlacedObject GizmoPrimary => _objects.Selected.Count > 0 ? _objects.Selected.First() : null;
 
-    /// <summary>Where the gizmo sits: always the middle of the objects' boxes, for every tool, also while dragging.</summary>
+    /// <summary>Where the gizmo sits: where the object was clicked (it stays there, also while dragging and after, until the
+    /// object is clicked again); else the middle of the objects' boxes.</summary>
     Vector3 GizmoCentre()
     {
         var sel = _objects.Selected;
+        if (_gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains)) return a;
         var sum = Vector3.Zero;
         foreach (var o in sel) sum += o.Position + o.TurnedOffset();
         return sum / sel.Count;
@@ -99,6 +101,17 @@ public partial class EditorScreen
 
     /// <summary>Axis directions (Unreal) for the current tool: the object's own axes for Move (world X/Y/Z when switched)
     /// and Scale, the ring axes (world Z for yaw, own Y for pitch, own X for roll) for Rotate.</summary>
+    Vector3? _gizmoAnchor;
+    System.Collections.Generic.HashSet<PlacedObject> _anchorFor;
+
+    /// <summary>The gizmo moves to where the crosshair hits the clicked object (called on a click that selects or keeps it).</summary>
+    void AnchorGizmo(Vector2 screen)
+    {
+        if (SurfaceAt(screen) is Vector3 hit && _objects.Selected.Count > 0)
+        { _gizmoAnchor = hit; _anchorFor = new(_objects.Selected); }
+        else { _gizmoAnchor = null; _anchorFor = null; }
+    }
+
     Vector3[] GizmoAxes(PlacedObject o)
     {
         var (ax, ay, az) = o.UnrealAxes();
@@ -118,16 +131,25 @@ public partial class EditorScreen
     /// points right on screen, green on the end that points towards the player (against the looking direction), blue up.
     /// It depends on where you look, not where you stand: walking sideways past the object flips nothing, and from
     /// behind it you still look into the inner corner of the three.</summary>
+    readonly float[] _viewSign = { 1, 1, 1 };
+
     Vector3[] ViewFrame(Vector3[] axes)
     {
         var b = _camera.GlobalTransform.Basis;
         var right = new Vector3(b.X.X, b.X.Z, b.X.Y);
         var back = new Vector3(b.Z.X, b.Z.Z, b.Z.Y);   // Godot's camera looks along -Z: +Z points back at the player
+        // an arrow turns round only when the view has clearly passed its side (it flickered back and forth when it pointed
+        // almost at the player), and never while it is being dragged
+        float Side(int i, float d)
+        {
+            if (!GizmoDragging && d * _viewSign[i] < -0.3f) _viewSign[i] = -_viewSign[i];
+            return _viewSign[i];
+        }
         return new[]
         {
-            axes[0].Dot(right) >= 0 ? axes[0] : -axes[0],
-            axes[1].Dot(back) >= 0 ? axes[1] : -axes[1],
-            axes[2].Z >= 0 ? axes[2] : -axes[2],
+            axes[0] * Side(0, axes[0].Dot(right)),
+            axes[1] * Side(1, axes[1].Dot(back)),
+            axes[2] * Side(2, axes[2].Z),
         };
     }
 

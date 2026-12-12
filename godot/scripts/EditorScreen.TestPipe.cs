@@ -89,6 +89,22 @@ public partial class EditorScreen
         bool open = inside is Vector3 iv && iv.Z < g + 30;
         GD.Print(open ? "PASS spillway: aiming inside reaches its throat" : $"FAIL spillway: aim inside hit {inside} (ground {g})");
         ok &= open;
+        // the gizmo sits where the object was clicked and stays there while an arrow is dragged
+        var blk = PutAt("block", 1500, 0); _objects.Rebuild(); await Frames();
+        _objects.SetSelection(new PlacedObject[0]); SetTool(Tool.Move);
+        Look(1500 - 500, -300, g + 250, 30, -15); await Frames();
+        var clickAt = _camera.UnprojectPosition(WorldCoords.FromUnreal(blk.Position.X - 50, blk.Position.Y - 30, blk.Position.Z + 20));
+        _aimOverride = clickAt; await Frames();
+        var hitPt = SurfaceAt(clickAt);
+        _testLeftHeld = true; Btn(true); _testLeftHeld = false; Btn(false); await Frames();
+        var anchor = GizmoCentre();
+        bool atClick = hitPt is Vector3 hp && anchor.DistanceTo(hp) < 1 && anchor.DistanceTo(blk.Position) > 10;
+        UpdateGizmo(); _hotHandle = 0; StartGizmoDrag(); FeedGizmoDrag(new Vector2(200, 0)); await Frames();
+        bool stays = GizmoCentre().DistanceTo(anchor) < 0.01f && blk.Position.DistanceTo(new Vector3(1500, 0, blk.Position.Z)) > 10;
+        EndGizmoDrag();
+        bool okG = atClick && stays;
+        GD.Print(okG ? "PASS gizmo at the clicked point, stays there while dragging" : $"FAIL gizmo anchor: at click {atClick} ({anchor} vs {hitPt}), stays {stays} (object {blk.Position})");
+        ok &= okG;
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");

@@ -669,11 +669,12 @@ public partial class EditorScreen
                             if (PickObject(at) is PlacedObject mo)
                             {   // selected at once (its arrows show); held, it is grabbed
                                 if (!_objects.Selected.Contains(mo)) { _objects.SetSelection(new[] { mo }); UpdateProps(); }
+                                AnchorGizmo(at);
                                 _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at;
                             }
                             return true;
                         case Tool.Select: StartSelectBox(at); return true;
-                        case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); return true;
+                        case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); AnchorGizmo(at); return true;
                     }
                     break;
             }
