@@ -18,7 +18,7 @@ public partial class ObjectLayer : Node3D
     /// <summary>One drawn object: its node, the look it was built for, its pick colliders and meshes (for the glow).</summary>
     sealed class Entry
     {
-        public Node3D Node; public string Key; public Rid[] Bodies; public GeometryInstance3D[] Geometry; public int Glow;
+        public Node3D Node; public string Key; public Rid[] Bodies; public GeometryInstance3D[] Geometry; public int Glow; public bool Ghosted;
     }
     readonly Dictionary<PlacedObject, Entry> _nodes = new();
     readonly Dictionary<Rid, PlacedObject> _byBody = new();
@@ -62,11 +62,23 @@ public partial class ObjectLayer : Node3D
     }
 
     /// <summary>Hidden objects: not drawn, and their colliders off (picking and the ground ray pass through).</summary>
+    /// <summary>Hidden objects: only a faint see-through shape with a light outline (so you still see where they are), no
+    /// shadow, and their colliders off (picking and the ground ray pass through).</summary>
     void ApplyHidden(PlacedObject o)
     {
-        if (!_nodes.TryGetValue(o, out var e) || e.Node.Visible == !o.Hidden) return;
-        e.Node.Visible = !o.Hidden;
-        foreach (var b in e.Node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>()) b.CollisionLayer = o.Hidden ? 0 : PickLayer;
+        if (!_nodes.TryGetValue(o, out var e)) return;
+        if (e.Ghosted != o.Hidden)
+        {
+            e.Ghosted = o.Hidden;
+            foreach (var g in e.Geometry)
+            {
+                if (!IsInstanceValid(g)) continue;
+                g.Transparency = o.Hidden ? 0.93f : 0f;
+                g.CastShadow = o.Hidden ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+            }
+            foreach (var r in e.Bodies) PhysicsServer3D.BodySetCollisionLayer(r, o.Hidden ? 0 : PickLayer);
+        }
+        ApplyGlow(o);
     }
 
     /// <summary>Refresh one object after it moved or changed (rebuilt only when its look changed).</summary>
@@ -119,7 +131,8 @@ public partial class ObjectLayer : Node3D
 
     /// <summary>Selection / hover: a glowing green outline around the object (a grown back-face shell drawn over its own
     /// materials, no rebuild). Hover: thinner and dimmer. A tint over the whole object was hard to see on light pieces.</summary>
-    static readonly Material[] GlowOverlays = { null, Outline(0.018f, new Color(0.35f, 0.85f, 0.45f)), Outline(0.035f, new Color(0.45f, 1.6f, 0.55f)) };
+    static readonly Material[] GlowOverlays = { null, Outline(0.018f, new Color(0.35f, 0.85f, 0.45f)), Outline(0.035f, new Color(0.45f, 1.6f, 0.55f)),
+                                                    Outline(0.015f, new Color(0.75f, 0.78f, 0.8f)) };
     /// <summary>The shell grows along the direction from the mesh's own origin (a smooth function of the position), not
     /// along the normals: boxes have split normals at their edges, and growing along those opened gaps at every corner.</summary>
     static ShaderMaterial Outline(float width, Color c)
@@ -145,7 +158,7 @@ void fragment() { ALBEDO = ink.rgb; }
     void ApplyGlow(PlacedObject o)
     {
         if (!_nodes.TryGetValue(o, out var e)) return;
-        int glow = Selected.Contains(o) ? 2 : o == _hover ? 1 : 0;
+        int glow = Selected.Contains(o) ? 2 : o == _hover ? 1 : o.Hidden || o.Locked ? 3 : 0;   // 3: hidden or locked, faint grey
         if (glow == e.Glow) return;
         e.Glow = glow;
         foreach (var g in e.Geometry) if (IsInstanceValid(g)) g.MaterialOverlay = GlowOverlays[glow];
@@ -180,7 +193,7 @@ void fragment() { ALBEDO = ink.rgb; }
     PlacedObject _hover;
     public PlacedObject Hovered => _hover;
     /// <summary>Tests: does the object's node show the hover or selection glow?</summary>
-    public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var e) && e.Glow > 0;
+    public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var e) && e.Glow is 1 or 2;
     /// <summary>Light glow on the object a tool would act on (under the crosshair).</summary>
     public void SetHover(PlacedObject o)
     {
