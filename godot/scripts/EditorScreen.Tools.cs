@@ -38,15 +38,15 @@ public partial class EditorScreen
     double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
     double _waterStartZ;           // uu: height of the point where the sweep started
-    const float WaterReachM = 5;   // sweep: the box corner follows the cursor at most 5 m in front of the camera
+    const float WaterReachM = 5;   // sweep aimed at the sky: the box corner is 5 m in front of the camera
 
-    /// <summary>Water sweep: where the box's far corner is: the aimed surface when it is closer than
-    /// 5 m, else the point 5 m in front of the camera along the cursor ray (Godot coordinates).</summary>
+    /// <summary>Water sweep: where the box's far corner is: the aimed surface at any distance (big boxes reach far), else
+    /// (aiming at the sky) the point 5 m in front of the camera along the cursor ray (Godot coordinates).</summary>
     Vector3 WaterReach(Vector2 screen)
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
     }
