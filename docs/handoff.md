@@ -1663,3 +1663,129 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   Import note in the picker: cut the chosen model's pole away at the mount line.
 - Town square lamp editor model: only the wall arm inside its measured box (mount plate, arm, flat head with lens, brace
   rod); no pole and no guide line to the ground.
+
+### Model files: manifest, references, downloads (2026-12-12)
+- `python/models_manifest.py` writes `godot/assets/models/manifest.json` and `REFERENCE.md` (prefab, model, author, link,
+  licence, notes for the import) from the final picks (picker + barn review). 52 models, all downloadable, all CC-BY or CC0.
+  Generator: Portable Generator (KalelJuarez) for the big MK2 (red), Low poly generator (creosine) for the small MK1
+  (yellow): that assignment is assumed. Drawn in the editor, no download: pumps, city street light, grates; editor shapes:
+  stairs, leak, clogged drain.
+- `python/fetch_models.py` downloads into `godot/assets/models/<prefab id>/`. The 6 Polyfork GLBs are in (barn 3 side
+  sheds, barn 6 red barn, bulldozer, cone, pallets, delivery van). The 46 Sketchfab models need the product owner's API
+  token: `SKETCHFAB_API_TOKEN=... python3 python/fetch_models.py`, or by hand: checklist in `godot/assets/models/DOWNLOAD.md`
+  (product owner downloads the .glb from each page). Generator assignment confirmed by the product owner.
+- **All 52 model files are in** (product owner ran fetch_models.py with their token; the script now waits and retries on
+  Sketchfab's 429 rate limit). 148 MB of .glb; Godot's import (`--headless --import`, 39 s) extracts textures next to
+  them and writes `.import` files.
+- **The editor draws the downloaded models** (`Objects/AssetModels.cs`): the first model of each prefab in the manifest,
+  loaded through Godot's importer (LODs, VRAM-compressed textures, one mesh shared by every copy), scaled uniformly into
+  the prefab's game box, centred and standing on its bottom; objects under 2 m stop drawing beyond 150 m. Drawn models
+  and shapes stay as the fallback. Not applied yet: rotations, cuts, recolours and the second models (barn side sheds,
+  horse stable, three barns for Barn 5).
+  First try loaded the raw .glb at run time (GltfDocument): no LODs, and the exit hung or crashed; replaced.
+- `--build-asset-gallery` (`--gallery-copies N` for a stress test): every prefab with a model, sorted by size.
+  `--fps-probe SECONDS` (with `--open`, `--cam`) prints the average and worst frame. Measured: one of each 240 fps
+  (worst 7.8 ms); ten of each, 557 objects, about 5 M triangles: 180-220 fps (worst 8-14 ms).
+- **Exit crash with big maps fixed:** raycast queries are now disposed (`using var`), and `App._ExitTree` runs the .NET
+  garbage collector before quitting; with hundreds of objects, finalisers after the C# shutdown aborted the exit
+  ("script_bindings" FATAL, core dump). Clean exits since.
+- **Scale stretch on Ctrl** (product owner, was Shift; hints and `--test-build` updated). Ctrl is also the axis-toggle
+  tap; a mouse press cancels the tap, so Ctrl + drag never switches the axis.
+- **No auto landing:** flying into the ground no longer lands and switches to walking; the camera keeps flying and stops
+  0.5 m above the ground (`FlyCamera.KeepAboveGround`, `FloorClearance`). `--test-round2` checks it.
+- **White models fixed** (`AssetModels.FixMaterials`, once per model): Polyfork models keep their colours in vertex
+  colours, which Godot's imported material ignored (white pallets, cone, Barn 6): now used. The bucket's file has no
+  colour at all: painted the editor's bucket blue (`AssetModels.Paint`). Untextured pure white is toned to 0.86 so its
+  shading shows. The fridge is a white fridge by design (looks plain: its open side faces away until rotations are done).
+  Barn 6 now uses the cut-open copy (`*_open_sides.glb` wins over the original in a prefab folder).
+- **Model scaling and turning** (`AssetModels.BestTurn`): before the uniform fit each model is turned in 90° steps so its
+  proportions match the game's box. Upright models stay upright (only turned about the vertical); a model is laid down
+  only when its height-to-width ratio is more than 3x off the box's (wrench, copper pipe, rake, squeegee). Comparing the
+  fit error alone tipped the bulldozer, bucket and Barn 6 over. `Stretch` (barn_1, storage_pipe, copper_pipe) fills the
+  box on every axis; `Stack` (pallets) stacks copies up to the box's height. `DSME_MODEL_DEBUG=1` prints each fit.
+  Left: the wrench model lies at a slant in its file, so it stays small in its box; front/back (180°) is not guessed.
+- **Review proposals applied** (`AssetModels.Layouts`, `Tint`): Barn 1 = metal barn stretched + horse stable hut beside it
+  (-Y side quarter); Barn 2 flipped 180°; Barn 3 = red barn in the middle half + an open machine shed on each side;
+  Barn 5 = three red barns side by side along Y, the middle one full height, the outer ones 78 %. Recolours: wrench,
+  switch box, hanging lamp, big generator red; small generator yellow; inflatable barrier orange. Not done: the town
+  square lamp's pole cut, the fridge door angle, the player figure's pose, car lighter grey, rake head grey.
+- **Box markers (F2, `--box-markers`)**: thin see-through walls on each game object's box (editor only, not exported),
+  coloured by side, with a legend bottom left: front +X green, back -X red, right +Y blue, left -Y yellow, wall side of
+  wall-mounted objects purple, bottom grey. For the product owner's per-model playtest (size, turn, front).
+- Asset gallery exported to SaveScenes (`asset_gallery`) and the test slot, for comparing the editor models with the game's objects in both editors.
+- **In-game box corners (`--box-corners` with an export, `SceneExporter.BoxCorners`)**: four 1.5 cm black posts on the
+  vertical edges of each game object's editor box, full box height, no collision, `FluxHide`. Dev aid for comparing the
+  editor's box/model with the game's own object in play and in DrainSim's editor; off by default. Asset gallery exported
+  with them to SaveScenes (`asset_gallery`) and the test slot (236 posts).
+
+### Per-model review fixes (product owner's playtest of the asset gallery, 2026-12-12)
+- **Fixed turns** (`AssetModels.Turn`, extra yaw after the automatic turn): windmill +90 (faced right/blue, now front/green),
+  passenger van 180 (faced back/red), hydrant +90 (pumper nozzle to the left/yellow), site light -90 (lamps faced
+  left/yellow, now front/green), squeegee 180 (blade to the right/blue), fridge -90 (opened to the right/blue; the game's
+  opens to the back/red). Pumps (drawn model): hose stub moved to the left (-Y, yellow).
+- **Wrench**: `AssetModels.Pre` straightens a model that lies at a slant in its file (wrench 41.1° about x, from the
+  vertices' main axis; box then measured on the vertices), `Orient` gives a fixed turn as axis mapping
+  (`"x>+Y z>-X"`: lying flat, head to the back/red). It now fills its box's length.
+- **Fits**: `Stretch` adds Barn 6, bulldozer, flood light trailer (fill the box on every axis); `StretchLong` (rake) fills
+  the box's longest side only. Barns are never tipped over by the automatic turn (Barn 6's roof faced the front).
+- **Box sizes** (`data/prefab_sizes.json`): box pile measured from `BP_CratesPile_04` (86 x 125 x 54, was 120 x 80 x 80,
+  i.e. turned 90°); clogged drain from the mud mesh at the template's mud scale (125 x 180 x 63, was 80 x 80 x 25);
+  water vacuum 15 % bigger, drain grate 10 % bigger, hydrant 2.5 cm longer at front and back (in-game look). Existing
+  placed objects keep their stored size, so the asset gallery's sizes were updated by hand (backup in its `backups/`).
+- Barn 5 "six houses": the gallery had two Barn 5 objects 1 m apart; the second one is removed.
+- **Safe invisible in game**: `BP_DS_Safe` has no mesh of its own (its children `BP_Safe01..03` add door, handles and
+  lock only; the bodies `SM_Safe01..03` are plain meshes). Test scene `zz_safe_pipe_test` has the variants.
+- **Copper pipe invisible in game**: exported at scale 0.01 after an earlier "100x too big" sighting; test scene has
+  0.01, 0.1 and 1.
+- Not done: construction light needs a different model (later); the fridge model's door looks wrong (model geometry).
+- **Second in-game round (2026-12-12):**
+  - `Prefab.GameYaw`: the exported actor is turned that much more about its own up axis (quaternion product). Fridge and
+    water vacuum use 180 (their meshes face -X); their measured boxes in `prefab_sizes.json` are mirrored into the editor's
+    frame. Editor fridge model now opens to the front (Turn +90).
+  - Wrench box measured from `BP_Interaction_Wrench` (42 x 4 x 11: on its edge); model `Orient` "y>-Y z>-X" (jaw up,
+    head to the back). Vacuum 10 cm wider; grate another 10 %; clogged drain box 100 x 130 x 35 (estimate, the
+    measured mud was too big).
+  - Construction light drawn with the site light's model (`AssetModels.ModelOf`; the game's look the same).
+  - Water tank: its file name has "²", which `FilesFor`'s spelling dropped, so the drawn tank showed; a folder's only .glb
+    is now used as a fallback. Never tipped over.
+  - Copper pipe (0.1, 1) and safe (body `SM_Safe02`, door `BP_Safe02`, both) variants were added to the exported gallery
+    and test slot by a scratch script (in a line towards -X from the originals, each with a 2 m post); the
+    `zz_safe_pipe_test` scene was not found by the product owner.
+- **Barn outlines map** (`--create-level "Barn outlines:0" --superflat --build-barn-outlines`, project `barn_outlines`):
+  the six barns in two rows of three, all facing +X, each with the 12 edges of its editor box as 3 cm black blocks
+  placed in the editor (ordinary objects, not blocking water; solid in game). Exported to SaveScenes (`barn_outlines`)
+  and the test slot, for checking in game that each barn fills its box. The test slot no longer holds the asset gallery.
+  A leftover `SceneExporter.BoxOutline` line from an abandoned export-side attempt was removed from `EditorScreen.cs`.
+- **Barn outlines with the game's walls and doors:** `python/barn_markers.py` (needs the dev folder's pak readers)
+  measures each game barn blueprint: wall corners = footprint of the wall meshes' vertices in the lowest metre (roofs,
+  windows, doors, interior left out), doors = each door leaf's hinge (component origin) and height. Saved to
+  `godot/data/barn_markers.json`. `--build-barn-outlines` adds green 5 cm posts on the wall corners and brown 8 cm posts
+  on the door hinges, with a bar over each pair of hinges on one wall line up to 8 m apart. Project `barn_outlines_2`
+  (160 objects; `barn_outlines` is the first version without them), exported to `barn_outlines` and the test slot.
+- **Barns fitted to the game's buildings, checked with the editor bridge (2026-12-12).** Method: copies of the scene
+  with the viewport `Camera` set (`zz_cam_b*` in SaveScenes, scratch script) open in DrainSim's level editor at that
+  view (`editor.py open`), and our editor shoots the same view (`--cam`); side by side in `docs/barns_game_vs_editor.png` (local only, not committed).
+  Regions in `AssetModels.Layouts` come from each blueprint's parts (positions and mesh boxes, roofs/walls/sheds):
+  - Barn 1: metal barn along Y (door end +Y), wooden stable as the open shed at the front (+X), a small one at the +Y end.
+  - Barn 3: red barn along Y, open shed at +X right of the middle, one at -X flush with the +Y end.
+  - Barn 4: one barn on the measured walls (stretched; was small on its model's 14 m grass plane, now hidden by `Hide`).
+  - Barn 5: three red barns side by side along X, each along Y with doors to +-Y, middle one taller. Not drawn: the
+    game's small lean-to at the +Y end.
+  - Barn 6: the walls are 20.5 m of the 32 m box (a light blocker reaches -Y): the model fills only the walls.
+  - `Part.Orient` gives one part a fixed turn; `Hide` drops model nodes by name (Barn 4 grass, red barn decorations).
+  Box sizes are unchanged (they hold swung-open doors and helpers; changing them would rescale placed barns on export).
+- **In-game check of the barn markers (level editor via bridge, close-ups from outside each barn):** posts made 15 cm,
+  wall corners black, door hinges white (green/brown 5-8 cm ones did not show). The corner posts stand on the wall
+  corners of Barns 1, 2, 3, 5, 6 (Barn 1's +X corners mark the front shed, its footprint is L-shaped). Barn 4 sat
+  2.7 m further to -X in game than its parts list says (top view and door view agree): its box in `prefab_sizes.json`
+  and its markers are shifted -270 in X (offset only, size unchanged, so exports do not rescale). After that, its
+  corner posts sit on the side storages' corners and the white door frames frame both doors. Camera scenes deleted.
+- **Barn review round 3 (2026-12-12):** Barn 1's metal barn turned 180 (`Orient "x>-X y>+Y"`, door end to -Y); Barn 3's
+  three buildings and Barn 5's three barns each turned 180 in place; Barn 2's model yaw 270 (its side that faced the
+  back/red now faces right/blue). **Barn 6 box re-measured** without the light blocker (walls, roof, doors:
+  -679..698, -1063..1054, -4..992; was 32 m long). `Prefabs.OldSizes` + `PlacedObject.FromJson`: a loaded Barn 6 that
+  still has the old default size gets the new one (both export at scale 1); a resized one keeps its size. Checked in
+  the level editor (bridge): the new box fits the game's Barn 6 (`docs/barns_check_*.png`, game vs ours).
+- Barn 2 "sits too low" (our editor): not in the ground (the model's lowest point is 0.5 % below its floor, about 2 cm);
+  after the 90° turn its proportions no longer matched the box, so the even scale left it squat beside the game's barn.
+  Now stretched onto the measured walls (x -730..1621, y -1442..1504) like the other barns.

@@ -372,7 +372,11 @@ public class SceneExporter
                     if (GameActor(core, $"Editor_rung_core_{n++}") is JsonObject rc) actors.Add(rc);
                 continue;
             }
-            if (GameActor(o, $"Editor_{o.PrefabId}_{n++}") is JsonObject ga) actors.Add(ga);
+            if (GameActor(o, $"Editor_{o.PrefabId}_{n++}") is JsonObject ga)
+            {
+                actors.Add(ga);
+                if (BoxCorners) foreach (var post in CornerPosts(o, n)) actors.Add(post);
+            }
             if (o.PrefabId == "clogged_drain" && DrainSimMapEditor.Objects.Prefabs.Get("grate_cover") is { } gc)
             {   // the game's mud drain is only the mud effect: a grate under it so it looks like a drain
                 var cover = DrainSimMapEditor.Objects.PlacedObject.Create(gc, Vector3.Zero);
@@ -669,6 +673,30 @@ public class SceneExporter
     }
 
     /// <summary>A StaticMeshActor with the editor's basic cube (100 uu, centred pivot), solid, ignored by the water sim.</summary>
+    /// <summary>`--box-corners` on an export: four 1.5 cm posts on the vertical edges of each game object's editor box (black,
+    /// no collision, hidden from the water), to compare the editor's box with the game's own model in play and in the
+    /// game's level editor. Dev aid for the model review (2026-12-12), off by default.</summary>
+    public static bool BoxCorners;
+
+    static System.Collections.Generic.IEnumerable<JsonObject> CornerPosts(Objects.PlacedObject o, int n)
+    {
+        const double T = 1.5;
+        var (ax, ay, az) = o.UnrealAxes();
+        var c = o.Position + o.TurnedOffset();
+        // the box's vertical extent in the world (for tilted objects too), its corners in the ground plane
+        double halfZ = Math.Abs(az.Z) * o.Size.Z / 2 + Math.Abs(ax.Z) * o.Size.X / 2 + Math.Abs(ay.Z) * o.Size.Y / 2;
+        string black = DrainSimMapEditor.Objects.Prefabs.Material("black").Path;
+        int k = 0;
+        foreach (int sx in new[] { -1, 1 })
+            foreach (int sy in new[] { -1, 1 })
+            {
+                var p = c + ax * (sx * o.Size.X / 2) + ay * (sy * o.Size.Y / 2);
+                var post = Cube($"Editor_box_corner_{n}_{k++}", p.X, p.Y, c.Z, T, T, Math.Max(2 * halfZ, 2), black);
+                post["ComponentsTree"]!["CollisionProfileName"] = "NoCollision";
+                yield return post;
+            }
+    }
+
     static JsonObject Cube(string name, double x, double y, double z, double sx, double sy, double sz, string material) => new()
     {
         ["QuietComponent"] = new JsonObject { ["Guid"] = Guid.NewGuid().ToString("N").ToUpperInvariant(), ["Name"] = name },
@@ -714,6 +742,11 @@ public class SceneExporter
         // the hint area keeps the game editor's empty name: the only difference to a game-saved hint whose text shows
         a["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = p.TextKey == "Volume" ? "" : name };
         var q = o.UnrealQuat();
+        if (p.GameYaw != 0)
+        {   // turn about the actor's own up axis: q * (rotation about z)
+            double h = p.GameYaw * Math.PI / 360, bz = Math.Sin(h), bw = Math.Cos(h);
+            q = (q.x * bw + q.y * bz, q.y * bw - q.x * bz, q.z * bw + q.w * bz, q.w * bw - q.z * bz);
+        }
         var at = o.Position;
         if (p.Shape == DrainSimMapEditor.Objects.PrefabShape.Zone)   // the game's boxes are centred on the actor: put the actor at the drawn box centre
         {

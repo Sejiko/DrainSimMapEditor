@@ -33,6 +33,9 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     /// <summary>With WallMount: the back is the local +Y side instead (the front, local -Y, points out of the wall) and the
     /// mount is centred on the aimed point in height.</summary>
     public bool MountBackPlusY { get; init; }
+    /// <summary>The game actor is turned this much more about its up axis on export (its mesh faces the other way than the
+    /// editor's front, +X); the measured box in data/prefab_sizes.json is given in the editor's frame.</summary>
+    public float GameYaw { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
     public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
     /// <summary>Hidden from the prefab menu (kept so older levels still load and export it).</summary>
@@ -78,6 +81,14 @@ public static class Prefabs
         new("rock", "Rock", "/Game/ConstructionSite/Materials/Ground/MI_Rock01.MI_Rock01", new Color(0.47f, 0.45f, 0.42f)),
         new("soil", "Soil", "/Game/ResidentialHouses/Materials/Tileable/Soil/MI_Soil.MI_Soil", new Color(0.42f, 0.32f, 0.22f)),
         new("grass", "Grass", "/Game/AutoLandScapeMaterial/LandscapeMaterial/MI_Grass_Smol.MI_Grass_Smol", new Color(0.45f, 0.52f, 0.28f)),
+    };
+
+    /// <summary>Boxes that were re-measured after projects were saved with them (old box, uu): a loaded object that still has
+    /// the old default size gets the new one, so it keeps exporting at the game's scale 1 (a resized one keeps its size). Barn 6: the old box held a light
+    /// blocker reaching 11 m past its -Y wall (2026-12-12).</summary>
+    public static readonly System.Collections.Generic.Dictionary<string, Vector3> OldSizes = new()
+    {
+        ["barn_6_roof"] = new Vector3(1377, 3219, 996),
     };
 
     public static GameMaterial Material(string id) => Materials.FirstOrDefault(m => m.Id == id) ?? Materials[0];
@@ -152,7 +163,7 @@ public static class Prefabs
         G("shovel", "Shovel", "Gameplay", PrefabShape.Box, 20, 6, 134, Wood, "digs dirt; lies in the level for the player to pick up"),
         G("sandbag", "Sandbag", "Gameplay", PrefabShape.Box, 37, 60, 17, new Color(0.72f, 0.62f, 0.42f), "the player carries and stacks sandbags into a barrier against water"),
         G("squeegee", "Squeegee", "Gameplay", PrefabShape.Box, 80, 150, 9, Yellow, "pushes water across a floor"),
-        G("water_vacuum", "Water vacuum", "Gameplay", PrefabShape.Box, 40, 40, 100, Red, "sucks up puddles (size estimated)"),
+        G("water_vacuum", "Water vacuum", "Gameplay", PrefabShape.Box, 40, 40, 100, Red, "sucks up puddles") with { GameYaw = 180 },
         G("inflatable_barrier", "Inflatable barrier", "Gameplay", PrefabShape.Box, 84, 96, 27, Orange, "a folded tube the player lays out and inflates into a water barrier"),
         G("site_light", "Site light", "Gameplay", PrefabShape.Lamp, 75, 65, 174, Yellow, "a standing work light; plug it into a generator"),
         // ---- Decoration
@@ -197,7 +208,7 @@ public static class Prefabs
         G("water_depot", "Water tank", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "a farm water tank on legs"),
         G("water_depot_2", "Water tank 2", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
         G("water_depot_3", "Water tank 3", "Farm", PrefabShape.Cylinder, 307, 200, 227, Wood, "another farm water tank"),
-        G("fridge", "Fridge", "More props", PrefabShape.Box, 79, 107, 200, new Color(0.92f, 0.92f, 0.90f), "a kitchen fridge; its doors face the -X side"),
+        G("fridge", "Fridge", "More props", PrefabShape.Box, 79, 107, 200, new Color(0.92f, 0.92f, 0.90f), "a kitchen fridge") with { GameYaw = 180 },
         G("tv", "TV", "More props", PrefabShape.Box, 32, 160, 96, Dark),
         G("radio", "Radio", "More props", PrefabShape.Box, 30, 15, 20, Dark, "plays music; size estimated"),
         G("safe", "Safe", "More props", PrefabShape.Box, 80, 80, 120, Dark, "size estimated"),

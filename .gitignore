@@ -32,3 +32,12 @@ backups/
 *.swp
 .DS_Store
 Thumbs.db
+
+# downloaded stand-in models (third-party, ~270 MB): python/fetch_models.py fetches them; only the list and credits are committed
+godot/assets/models/*
+!godot/assets/models/manifest.json
+!godot/assets/models/REFERENCE.md
+!godot/assets/models/DOWNLOAD.md
+
+# game screenshots used for the barn comparison (local only, like previews/)
+docs/barns_*.png

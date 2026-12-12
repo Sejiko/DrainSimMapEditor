@@ -19,6 +19,7 @@ namespace DrainSimMapEditor;
 ///   --sphere x,y,z,r       add a dirt ball, voxel coordinates and radius (repeatable)
 ///   --game DIR             DrainSim install folder
 ///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
+///   --box-corners          with an export: thin posts on the corners of each game object's box
 /// </summary>
 public partial class EditorScreen : Node3D
 {
@@ -128,6 +129,7 @@ public partial class EditorScreen : Node3D
         if (!_project.IsTemporary) GetTree().AutoAcceptQuit = false;   // save before the window closes
         UpdateSavedLabel();
 
+        SceneExporter.BoxCorners = args.Contains("--box-corners");   // corner posts on each game object's box in the export
         if (App.Arg(args, "--shot") is string shot) TakeShotAndQuit(shot, App.Arg(args, "--size"));
         else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
@@ -140,6 +142,9 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-model-reference")) BuildModelReferenceAndQuit();
         if (args.Contains("--build-open-models")) BuildOpenModelsAndQuit();
+        if (args.Contains("--build-asset-gallery")) BuildAssetGalleryAndQuit();
+        if (args.Contains("--build-barn-outlines")) BuildBarnOutlinesAndQuit();
+        if (App.Arg(args, "--fps-probe") is string fp) FpsProbeAndQuit(double.Parse(fp, CultureInfo.InvariantCulture));
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--build-practice")) BuildPracticeAndQuit();
         if (args.Contains("--finish")) OpenFinish();
@@ -160,6 +165,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-walk")) TestWalkAndQuit();
         if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0]), float.Parse(xy[1]))); } else _wheel.Feed(new Vector2(60, -60)); }
+        if (args.Contains("--box-markers")) ToggleBoxMarkers();
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
@@ -514,7 +520,7 @@ public partial class EditorScreen : Node3D
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         if (hit.Count > 0) return DirtAreas.VoxelAt(hit["position"].AsVector3());
         float y = (float)(Formats.GameUnits.DefaultSurfaceZ / 100);

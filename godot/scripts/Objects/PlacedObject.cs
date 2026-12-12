@@ -172,12 +172,16 @@ public class PlacedObject
     public static PlacedObject FromJson(JsonNode n)
     {
         var pos = n["pos"].AsArray(); var rot = n["rot"].AsArray(); var size = n["size"].AsArray();
+        var sz = new Vector3((float)size[0], (float)size[1], (float)size[2]);
+        if (Prefabs.OldSizes.TryGetValue((string)n["prefab"], out var old) && (sz - old).Abs() is var dv
+            && Mathf.Max(dv.X, Mathf.Max(dv.Y, dv.Z)) < 0.5f && Prefabs.Get((string)n["prefab"]) is { } np)
+            sz = np.Size;   // saved with the old default box (game scale 1): the re-measured box, still scale 1
         return new PlacedObject
         {
             PrefabId = (string)n["prefab"],
             Position = new Vector3((float)pos[0], (float)pos[1], (float)pos[2]),
             Yaw = (float)rot[0], Pitch = (float)rot[1], Roll = (float)rot[2],
-            Size = new Vector3((float)size[0], (float)size[1], (float)size[2]),
+            Size = sz,
             Material = (string)n["material"] ?? "concrete",
             BlocksWater = (bool?)n["blocks_water"] ?? true,
             Text = (string)n["text"],

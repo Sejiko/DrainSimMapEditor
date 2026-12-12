@@ -163,7 +163,12 @@ public partial class ObjectLayer : Node3D
             foreach (var (across, top) in LadderBalls(o.Size.Z))
                 Part(new SphereMesh { Radius = r, Height = 2 * r }, c0 + new Vector3(across / 100, -size.Y / 2 + top / 100 - r, face + outC), soil);
         }
-        if (!(p.Kind == PrefabKind.Game && DetailModel(p.Id, size, c0, bottom, Mat, mat, dark, Part, Cyl)))
+        bool asset = false;
+        if (!ghost && p.Kind == PrefabKind.Game && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        {   // a downloaded stand-in model (assets/models) instead of the drawn shape
+            target.AddChild(model); asset = true;
+        }
+        if (!asset && !(p.Kind == PrefabKind.Game && DetailModel(p.Id, size, c0, bottom, Mat, mat, dark, Part, Cyl)))
         switch (p.Shape)
         {
             case PrefabShape.Box:
@@ -346,8 +351,45 @@ public partial class ObjectLayer : Node3D
             Part(Cyl(0.015f, drop), new Vector3(0, -drop / 2, 0), Mat(color with { A = 1 }), null, editorOnly: true);
             Part(Cyl(0.15f, 0.02f), new Vector3(0, -drop + 0.01f, 0), Mat(color with { A = 1 }), null, editorOnly: true);
         }
+        if (BoxMarkers && !ghost && p.Kind == PrefabKind.Game) AddBoxMarkers(target, p, size, c0);
         Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
+    }
+
+    /// <summary>F2: thin see-through walls on the sides of each game object's box (editor only), coloured by purpose, to check
+    /// a model's size, turn and front against the game's box. Colours: see MarkerLegend.</summary>
+    public static bool BoxMarkers;
+    public static readonly (string Name, Color Color)[] MarkerLegend =
+    {
+        ("Front (+X, the way the game object faces)", new Color(0.20f, 0.85f, 0.30f)),
+        ("Back (-X)", new Color(0.90f, 0.20f, 0.20f)),
+        ("Right side (+Y)", new Color(0.20f, 0.45f, 0.95f)),
+        ("Left side (-Y)", new Color(0.95f, 0.85f, 0.20f)),
+        ("Wall side (wall-mounted objects)", new Color(0.70f, 0.30f, 0.90f)),
+        ("Bottom (where it stands)", new Color(0.55f, 0.55f, 0.55f)),
+    };
+
+    static void AddBoxMarkers(Node3D target, Prefab p, Vector3 size, Vector3 c0)
+    {
+        const float T = 0.01f;   // 1 cm thin
+        StandardMaterial3D M(Color c) => new()
+        {
+            AlbedoColor = c with { A = 0.28f }, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        void Wall(Vector3 sz, Vector3 at, int legend)
+        {
+            var mi = new MeshInstance3D { Mesh = new BoxMesh { Size = sz }, MaterialOverride = M(MarkerLegend[legend].Color), Position = at,
+                Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "BoxMarker" };
+            target.AddChild(mi);
+        }
+        // Godot local: x = Unreal X (front +), z = Unreal Y (right +)
+        int wallSide = !p.WallMount ? 0 : p.MountBackPlusY ? 1 : -1;   // which Y face goes against the wall
+        Wall(new Vector3(T, size.Y, size.Z), c0 + new Vector3(size.X / 2, 0, 0), 0);
+        Wall(new Vector3(T, size.Y, size.Z), c0 - new Vector3(size.X / 2, 0, 0), 1);
+        Wall(new Vector3(size.X, size.Y, T), c0 + new Vector3(0, 0, size.Z / 2), wallSide == 1 ? 4 : 2);
+        Wall(new Vector3(size.X, size.Y, T), c0 - new Vector3(0, 0, size.Z / 2), wallSide == -1 ? 4 : 3);
+        Wall(new Vector3(size.X, T, size.Z), c0 - new Vector3(0, size.Y / 2, 0), 5);
     }
 
     /// <summary>Climb rungs: the heights (uu above the zone's bottom) of the ledges' tops: RungFirst, then every RungStep, and one at the top.</summary>

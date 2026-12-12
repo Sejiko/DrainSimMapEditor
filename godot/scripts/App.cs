@@ -25,7 +25,16 @@ public partial class App : Node
     Control _screen;
     EditorScreen _editor;
 
-    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot" };
+    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot", "--fps-probe" };
+
+    /// <summary>On quit, let .NET finalise the editor's meshes and materials while the C# layer still runs: with many
+    /// objects on the map, finalisers left for after its shutdown aborted the exit ("script_bindings" FATAL).</summary>
+    public override void _ExitTree()
+    {
+        System.GC.Collect();
+        System.GC.WaitForPendingFinalizers();
+        System.GC.Collect();
+    }
 
     public override void _Ready()
     {

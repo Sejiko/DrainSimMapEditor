@@ -71,11 +71,11 @@ public partial class ObjectLayer
                 float capTop = bandY + H * 0.14f;
                 foreach (float s in new[] { -1f, 1f }) Part(Box(0.015f, top - capTop, 0.015f), new Vector3(s * r * 0.7f, (capTop + top) / 2, 0), black);
                 Part(Box(r * 1.4f + 0.015f, 0.015f, 0.015f), new Vector3(0, top - 0.0075f, 0), black);       // handle bar
-                // hose stub: out of the housing and bending down towards the ground, ribbed like the game's
+                // hose stub: out of the housing on the left (-Y, yellow; product owner's review 2026-12-12), ribbed like the game's
                 float hy = plateY + H * 0.12f, hr = 0.03f;
-                Part(Cyl(hr, R - r * 0.9f), new Vector3(0, hy, (r * 0.9f + R) / 2), steel, new Vector3(90, 0, 0));
+                Part(Cyl(hr, R - r * 0.9f), new Vector3(0, hy, -(r * 0.9f + R) / 2), steel, new Vector3(90, 0, 0));
                 for (int i = 0; i < 4; i++)
-                    Part(Cyl(hr + 0.006f, 0.008f), new Vector3(0, hy, r * 1.15f + (R - r * 1.15f) * i / 3f), dark, new Vector3(90, 0, 0));
+                    Part(Cyl(hr + 0.006f, 0.008f), new Vector3(0, hy, -(r * 1.15f + (R - r * 1.15f) * i / 3f)), dark, new Vector3(90, 0, 0));
                 return true;
             }
             case "generator_small":

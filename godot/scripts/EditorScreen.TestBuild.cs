@@ -364,7 +364,7 @@ public partial class EditorScreen
             float fx = size1.X / size0.X, fy = size1.Y / size0.Y, fz = size1.Z / size0.Z;
             float MinAng(Vector2 v) => Enumerable.Range(0, 3).Min(k => Mathf.Abs(Mathf.RadToDeg(v.AngleTo(_handles[_handles.FindIndex(h => h.Axis == k)].Screen[1] - Screen(GizmoCentre())))));
             float apart = MinAng(wv);
-            // Shift: stretch: the dragged side follows, the opposite side stays; Snap rounds the size on release
+            // Ctrl: stretch: the dragged side follows, the opposite side stays; Snap rounds the size on release
             {
                 sw.Size = PlacedObject.Create(sw.Prefab, Vector3.Zero).Size; sw.Yaw = 0; sw.Pitch = 0; sw.Roll = 0; _objects.UpdateTransform(sw);
                 Look(400, -300, G0 + 250, 90, -15); await Frames(2); UpdateGizmo();
@@ -373,17 +373,17 @@ public partial class EditorScreen
                 _hotHandle = ri; _aimOverride = _handles[ri].Screen[1];
                 var axR = GizmoAxes(sw)[0];
                 var far0 = sw.Position - axR * sw.Size.X / 2;   // the side opposite the red handle
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = true }); await Frames(1);
+                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true }); await Frames(1);
                 bool st2 = StartGizmoDrag();
                 FeedGizmoDrag(_dragDir * 73);
                 var far1 = sw.Position - axR * sw.Size.X / 2; float during = sw.Size.X;
                 EndGizmoDrag();
-                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Shift, PhysicalKeycode = Godot.Key.Shift, Pressed = false }); await Frames(1);
+                Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false }); await Frames(1);
                 var far2 = sw.Position - axR * sw.Size.X / 2;
                 float step = OnWaterGridShape(sw) ? WaterGrid : 10;
                 bool onGrid = Mathf.Abs(sw.Size.X - Mathf.Snapped(sw.Size.X, step)) < 0.01f;
                 _snap = snapWas2;
-                Check("scale with Shift: stretching keeps the opposite side; Snap rounds the size when you let go", st2 && far1.DistanceTo(far0) < 0.5f && far2.DistanceTo(far0) < 0.5f
+                Check("scale with Ctrl: stretching keeps the opposite side; Snap rounds the size when you let go", st2 && far1.DistanceTo(far0) < 0.5f && far2.DistanceTo(far0) < 0.5f
                       && Mathf.Abs(during - (size0X(sw) + 73)) < 1 && onGrid, $"started {st2}, far side moved {far1.DistanceTo(far0):0.0} / {far2.DistanceTo(far0):0.0}, size {during:0.0} -> {sw.Size.X:0.0} (step {step:0.00})");
                 float size0X(PlacedObject o) => PlacedObject.Create(o.Prefab, Vector3.Zero).Size.X;
                 _aimOverride = centre;

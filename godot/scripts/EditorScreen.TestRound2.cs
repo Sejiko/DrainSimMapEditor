@@ -215,15 +215,13 @@ public partial class EditorScreen
         Look(300, -500, G0 + 700, 90, -45); await Frames(); await Shot("water_brim");
         _waterDepth = 50;
 
-        // landing: flying down near the ground lands and walks
+        // flying: no auto landing, but never below the ground (eye at least FlyCamera.FloorClearance above it)
         SetTool(Tool.Select);
         _camera.SetWalking(false);
-        var gp = WorldCoords.FromUnreal(-2000, -2000, G0 + 140);
-        bool landed = _camera.TestLand(gp, new Vector3(0, -0.2f, 0));
-        Check("landing: flying down lands", landed && _camera.Walking && Mathf.Abs(_camera.Position.Y - (float)(G0 / 100 + 1.65)) < 0.1f, $"y {_camera.Position.Y:0.00}, ground {G0 / 100:0.00}");
-        _camera.SetWalking(false);
-        bool level = _camera.TestLand(WorldCoords.FromUnreal(-2000, -2000, G0 + 400), new Vector3(0.3f, 0, 0));
-        Check("landing: level flight 4 m up does not land", !level && !_camera.Walking, "");
+        var flyUnder = _camera.TestKeepAbove(WorldCoords.FromUnreal(-2000, -2000, G0 - 100));
+        Check("flying: a move into the ground stops above it, still flying", !_camera.Walking && Mathf.Abs(flyUnder.Y - (float)(G0 / 100 + FlyCamera.FloorClearance)) < 0.05f, $"y {flyUnder.Y:0.00}, ground {G0 / 100:0.00}");
+        var high = WorldCoords.FromUnreal(-2000, -2000, G0 + 400);
+        Check("flying: 4 m up stays where it is", _camera.TestKeepAbove(high).DistanceTo(high) < 0.01f && !_camera.Walking, "");
 
         // superflat grid
         _project.Superflat = true; _dirt.Superflat = true; _dirt.Rebuild();

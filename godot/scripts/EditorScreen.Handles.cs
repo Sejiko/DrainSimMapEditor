@@ -268,7 +268,7 @@ public partial class EditorScreen
             }
             var tip = gc + dir * len / 100;
             OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
-            if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Shift: stretch arrows
+            if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
             else OCube(tip, 7 * wpp * (hot ? 1.4f : 1f), col, wpp);
         }
         if (_tool == Tool.Scale)
@@ -410,13 +410,13 @@ public partial class EditorScreen
             _dragAxis = axes[h.Axis].Normalized();
             _dragDir = (Screen(c + _dragAxis * 100) - Screen(c)) / 100;   // pixels per uu along the axis
         }
-        _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Input.IsKeyPressed(Key.Shift);
+        _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Input.IsKeyPressed(Key.Ctrl);
         _camera.InputEnabled = false;
         return true;
     }
 
-    /// <summary>Scale with Shift held: the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
-    bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Shift);
+    /// <summary>Scale with Ctrl held (product owner, 2026-12-12; was Shift): the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
+    bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Ctrl);
     bool _stretchDrag;
 
     /// <summary>Turn around a fixed world direction: 0 = straight up (the turn), 1 = world Y, 2 = world X. The Rotate

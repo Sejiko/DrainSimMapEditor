@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DrainSimMapEditor.Objects;
 using Godot;
 
@@ -11,6 +12,7 @@ namespace DrainSimMapEditor;
 ///   --build-dam-breach    a reservoir behind a dam of Dam walls, a walled yard below it, a Dam breach on the dam
 ///   --build-practice      "Flooded workshop": the reference map of the map creation test (docs/map-creation-test.md)
 ///   --build-model-reference  the game's objects for the prefabs whose stand-in model is not chosen yet
+///   --build-asset-gallery  every prefab with a chosen stand-in model, sorted by size
 ///   --build-open-models  the game's objects whose model is still open, numbered by black cubes
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
@@ -188,6 +190,138 @@ public partial class EditorScreen
             x += depth + 700;
         }
         await FinishTestMap("Open models", -1600, 0, GroundAt(0, 0) + 400, 0, -12);
+    }
+
+    /// <summary>`--build-asset-gallery` (best on a superflat level): every prefab with a chosen stand-in model
+    /// (assets/models/manifest.json) plus the ones drawn in the editor, sorted by size into rows (small near the player
+    /// start, barns at the back), for looking at the downloaded models side by side.</summary>
+    async void BuildAssetGalleryAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        var ids = new List<string>();
+        string man = ProjectSettings.GlobalizePath("res://assets/models/manifest.json");
+        var m = Json.ParseString(System.IO.File.ReadAllText(man)).AsGodotDictionary();
+        foreach (var (key, _) in m["models"].AsGodotDictionary()) ids.Add((string)key);
+        foreach (var d in m["drawn_in_editor"].AsGodotArray()) ids.Add((string)d);
+        ids = ids.Where(id => Prefabs.Get(id) != null).OrderBy(id => { var z = Prefabs.Get(id).Size; return Math.Max(z.X, z.Y); }).ToList();
+        // `--gallery-copies N`: each non-barn model N times (frame-rate stress test)
+        int copies = int.TryParse(App.Arg(OS.GetCmdlineUserArgs(), "--gallery-copies"), out int gc) ? gc : 1;
+        if (copies > 1) ids = ids.SelectMany(id => Enumerable.Repeat(id, id.StartsWith("barn") ? 1 : copies)).ToList();
+        PutAt("player_start", -7000, 0);
+        const double RowLimit = 14000;   // stay inside the 153.6 m build area
+        double x = -6000, y = -RowLimit / 2, rowDepth = 0;
+        foreach (var id in ids)
+        {
+            var p = Prefabs.Get(id);
+            double w = p.Size.Y, d = p.Size.X, gap = Math.Max(200, Math.Max(w, d) * 0.3);
+            if (y + w > RowLimit / 2) { x += rowDepth + 400; y = -RowLimit / 2; rowDepth = 0; }
+            var off = PlacedObject.Create(p, Vector3.Zero).ScaledOffset;
+            if (p.WallMount && p.MountBackPlusY)
+            {   // the wall lamp on a short wall
+                Piece("wall", x + d, y, x + d, y + w + 100, 900, 30);
+                var lamp = PutAt(id, x, y + w / 2, 0);
+                lamp.MountAt(new Vector3((float)(x + d - 15), (float)(y + w / 2), (float)GroundAt(x, y) + 700), new Vector3(-1, 0, 0));
+            }
+            else PutAt(id, x + d / 2 - off.X, y + w / 2 - off.Y, 180);
+            rowDepth = Math.Max(rowDepth, d);
+            y += w + gap;
+        }
+        await FinishTestMap("Asset gallery", -7300, 0, GroundAt(0, 0) + 600, 0, -10);
+    }
+
+    /// <summary>`--build-barn-outlines` (on a superflat level): each barn with the 12 edges of its editor box as thin
+    /// black bars (blocks placed in the editor, 3 cm thick, not blocking water), plus posts measured from the game's own
+    /// barn (data/barn_markers.json, python/barn_markers.py): black 15 cm posts on the wall corners, white 15 cm posts on
+    /// each door leaf's hinge with a bar over each pair of doors. Two rows of three, all facing +X.</summary>
+    async void BuildBarnOutlinesAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        string[] ids = { "barn_1", "barn_2", "barn_3", "barn_4", "barn_5", "barn_6_roof" };
+        var markers = FileAccess.FileExists("res://data/barn_markers.json")
+            ? Json.ParseString(FileAccess.GetFileAsString("res://data/barn_markers.json")).AsGodotDictionary()["barns"].AsGodotDictionary() : null;
+        const double T = 3;   // bar thickness, uu
+        PutAt("player_start", -6500, 0);
+        for (int k = 0; k < ids.Length; k++)
+        {
+            double x = k < 3 ? -2500 : 3000, y = -4500 + (k % 3) * 4500;
+            var barn = PutAt(ids[k], x, y, 0);
+            // the box's centre and half sizes in the world (yaw only)
+            var (ax, ay, az) = barn.UnrealAxes();
+            var c = barn.Position + barn.TurnedOffset();
+            var h = barn.Size / 2;
+            void Bar(Vector3 at, Vector3 size)
+            {
+                var b = PutAt("block", at.X, at.Y, barn.Yaw);
+                b.Size = size;
+                b.Material = "black";
+                b.BlocksWater = false;
+                b.Position = at;
+            }
+            foreach (int s1 in new[] { -1, 1 })
+            foreach (int s2 in new[] { -1, 1 })
+            {
+                Bar(c + ay * (s1 * h.Y) + az * (s2 * h.Z), new Vector3(barn.Size.X + (float)T, (float)T, (float)T));   // along the length
+                Bar(c + ax * (s1 * h.X) + az * (s2 * h.Z), new Vector3((float)T, barn.Size.Y + (float)T, (float)T));   // across
+                Bar(c + ax * (s1 * h.X) + ay * (s2 * h.Y), new Vector3((float)T, (float)T, barn.Size.Z + (float)T));   // upright
+            }
+            // the game's walls and doors (barn-local uu around the actor pivot)
+            if (markers?.GetValueOrDefault(ids[k]).AsGodotDictionary() is { Count: > 0 } m)
+            {
+                Vector3 W(double lx, double ly, double lz) => barn.Position + ax * (float)lx + ay * (float)ly + az * (float)lz;
+                void Post(double lx, double ly, double z0, double z1, string material, double thick = 15)
+                {
+                    var b = PutAt("block", 0, 0, barn.Yaw);
+                    b.Size = new Vector3((float)thick, (float)thick, (float)(z1 - z0));
+                    b.Material = material;
+                    b.BlocksWater = false;
+                    b.Position = W(lx, ly, (z0 + z1) / 2);
+                }
+                double floor = (double)m["floor"], top = (double)m["top"];
+                var lo = m["min"].AsFloat64Array(); var hi = m["max"].AsFloat64Array();
+                foreach (double cx in new[] { lo[0], hi[0] })
+                foreach (double cy in new[] { lo[1], hi[1] })
+                    Post(cx, cy, floor, top, "black");
+                var doors = m["doors"].AsGodotArray().Select(v => v.AsGodotDictionary()).ToList();
+                foreach (var d in doors) Post((double)d["x"], (double)d["y"], (double)d["z0"], (double)d["z1"], "white");
+                for (int i = 0; i < doors.Count; i++)
+                for (int j = i + 1; j < doors.Count; j++)
+                {   // two hinges on one wall line, up to 8 m apart: a bar over the opening
+                    double x1 = (double)doors[i]["x"], y1 = (double)doors[i]["y"], x2 = (double)doors[j]["x"], y2 = (double)doors[j]["y"];
+                    double dist = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+                    if (dist > 800 || (Math.Abs(x2 - x1) > 30 && Math.Abs(y2 - y1) > 30)) continue;
+                    var b = PutAt("block", 0, 0, barn.Yaw);
+                    bool alongX = Math.Abs(x2 - x1) > Math.Abs(y2 - y1);
+                    b.Size = alongX ? new Vector3((float)dist, 15, 15) : new Vector3(15, (float)dist, 15);
+                    b.Material = "white";
+                    b.BlocksWater = false;
+                    b.Position = W((x1 + x2) / 2, (y1 + y2) / 2, Math.Max((double)doors[i]["z1"], (double)doors[j]["z1"]));
+                }
+            }
+        }
+        await FinishTestMap("Barn outlines", -6800, 0, GroundAt(0, 0) + 1500, 0, -15);
+    }
+
+    /// <summary>`--fps-probe SECONDS` (with `--open` and `--cam`): waits 3 s for loading, then prints the average and the
+    /// lowest frame rate over the given time (worst single frame) and quits.</summary>
+    async void FpsProbeAndQuit(double seconds)
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree().CreateTimer(3), SceneTreeTimer.SignalName.Timeout);
+        int frames = 0; double worst = 0; ulong t0 = Time.GetTicksUsec(), last = t0;
+        while ((Time.GetTicksUsec() - t0) / 1e6 < seconds)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            ulong now = Time.GetTicksUsec(); worst = Math.Max(worst, (now - last) / 1e6); last = now; frames++;
+        }
+        double secs = (Time.GetTicksUsec() - t0) / 1e6;
+        GD.Print($"FPS avg {frames / secs:F1}, worst frame {worst * 1000:F1} ms ({frames} frames)");
+        GetTree().Quit();
     }
 
     // ---------------------------------------------------------------- base floor probe

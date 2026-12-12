@@ -42,7 +42,7 @@ public partial class EditorScreen
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
     }
@@ -248,7 +248,7 @@ public partial class EditorScreen
                 keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"arrows: {(_moveWorldAxes ? "world" : "the object's own")}"));
                 break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {RotateAxisNames[_rotateAxis]}")); break;
-            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Shift + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
+            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
             case Tool.Duplicate: keys.Add(("Left (hold)", "copy what you aim at and move the copy")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
@@ -266,6 +266,7 @@ public partial class EditorScreen
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly, up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Y, Ctrl+D, Del", "undo / redo, copy, delete"));
         keys.Add(("Alt (hold) / Esc", "free mouse / menu"));
+        keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys);
     }
 
@@ -396,6 +397,36 @@ public partial class EditorScreen
     void OpenMenu() { _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
     void CloseMenu() { _menu.Close(); _camera.InputEnabled = true; }
 
+    PanelContainer _markerLegend;
+
+    /// <summary>F2: the box markers (ObjectLayer.BoxMarkers) and their colour legend, bottom left.</summary>
+    void ToggleBoxMarkers()
+    {
+        ObjectLayer.BoxMarkers = !ObjectLayer.BoxMarkers;
+        _objects.Rebuild();
+        if (_markerLegend == null)
+        {
+            _markerLegend = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            _markerLegend.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+            _markerLegend.Position = new Vector2(16, -16);
+            _markerLegend.GrowVertical = Control.GrowDirection.Begin;
+            var box = new VBoxContainer();
+            box.AddChild(new Label { Text = "Box markers (F2)" });
+            foreach (var (name, color) in ObjectLayer.MarkerLegend)
+            {
+                var row = new HBoxContainer();
+                row.AddChild(new ColorRect { Color = color, CustomMinimumSize = new Vector2(18, 18) });
+                row.AddChild(new Label { Text = name });
+                box.AddChild(row);
+            }
+            _markerLegend.AddChild(box);
+            _hud.AddChild(_markerLegend);
+        }
+        _markerLegend.Visible = ObjectLayer.BoxMarkers;
+        UpdateKeymap();
+        ShowStatus($"Box markers {(ObjectLayer.BoxMarkers ? "on: the game's box of each object, coloured by side" : "off")}   (F2)");
+    }
+
     void ToggleSnap()
     {
         _snap = !_snap;
@@ -443,6 +474,7 @@ public partial class EditorScreen
             }
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
+            if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
             if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
             {
                 _blobSunk = !_blobSunk;
@@ -666,7 +698,7 @@ public partial class EditorScreen
     Godot.Collections.Dictionary Ray(Vector2 screen, uint mask, Rid[] exclude = null)
     {
         var from = _camera.ProjectRayOrigin(screen);
-        var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000, mask);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000, mask);
         if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
         return GetWorld3D().DirectSpaceState.IntersectRay(q);
     }
@@ -702,7 +734,7 @@ public partial class EditorScreen
         if (!_snap) return uu;
         var s = new Vector3(Mathf.Snapped(uu.X, 50), Mathf.Snapped(uu.Y, 50), uu.Z);
         var top = WorldCoords.FromUnreal(s.X, s.Y, uu.Z + 300);
-        var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 6, 1u | ObjectLayer.PickLayer);
+        using var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 6, 1u | ObjectLayer.PickLayer);
         if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         if (hit.Count > 0) s.Z = hit["position"].AsVector3().Y * 100;
@@ -1288,7 +1320,7 @@ public partial class EditorScreen
     float SupportZ(float x, float y, float fromZ, Rid[] exclude)
     {
         var top = WorldCoords.FromUnreal(x, y, fromZ + 30);
-        var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 200, 1u | ObjectLayer.PickLayer);
+        using var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 200, 1u | ObjectLayer.PickLayer);
         if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? hit["position"].AsVector3().Y * 100 : (float)GroundAt(x, y);
@@ -1548,7 +1580,7 @@ public partial class EditorScreen
                 Tool.Move => $"Hold left and drag: move along {"XYZ"[a]}",
                 Tool.Rotate => $"Hold left and drag: {RotateAxisNames[a]}",
                 _ => a == 3 ? "Hold left and drag: all sides"
-                    : Stretching ? $"Hold left and drag: stretch {ScaleAxisNames[a + 1]} (the other side stays)" : $"Hold left and drag: {ScaleAxisNames[a + 1]}   ·   Shift: stretch",
+                    : Stretching ? $"Hold left and drag: stretch {ScaleAxisNames[a + 1]} (the other side stays)" : $"Hold left and drag: {ScaleAxisNames[a + 1]}   ·   Ctrl: stretch",
             };
             return;
         }

@@ -16,17 +16,17 @@
   },
   "grate": {
    "min": [
-    -31.9,
-    -61.9,
+    -38.6,
+    -74.9,
     -2.6
    ],
    "max": [
-    31.9,
-    61.9,
+    38.6,
+    74.9,
     3.4
    ],
    "mesh": "sm_grateFrame",
-   "note": "shown at about 0.3x by the grate blueprint (in-game check)"
+   "note": "shown at about 0.3x by the grate blueprint (in-game check); 10 % bigger after the in-game check (2026-12-12); another 10 % (2026-12-12)"
   },
   "grate_cover": {
    "min": [
@@ -44,16 +44,16 @@
   },
   "hydrant": {
    "min": [
-    -16.8,
+    -19.5,
     -27.7,
     -19.2
    ],
    "max": [
-    16.7,
+    19.5,
     15.8,
     84.5
    ],
-   "mesh": "SM_Hydrant_Only"
+   "mesh": "SM_Hydrant_Only (front/back 2.5 cm longer each after the in-game check, 2026-12-12)"
   },
   "pump": {
    "min": [
@@ -643,16 +643,17 @@
   },
   "barn_4": {
    "min": [
-    -1222,
+    -1492,
     -1328,
     -69
    ],
    "max": [
-    1320,
+    1050,
     1286,
     933
    ],
-   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)"
+   "mesh": "blueprint (all parts); floor = bottom of its doors (parts below are buried in game)",
+   "note": "shifted -270 in X: the game draws the barn 2.7 m further to -X than its parts list says (level editor check, 2026-12-12)"
   },
   "barn_5": {
    "min": [
@@ -670,7 +671,7 @@
   "barn_6_roof": {
    "min": [
     -679,
-    -2165,
+    -1063,
     -4
    ],
    "max": [
@@ -678,7 +679,7 @@
     1054,
     992
    ],
-   "mesh": "blueprint (all parts); floor = bottom of its walls (an invisible light blocker reaches -522)"
+   "mesh": "blueprint walls, roof and doors; the light blocker (to -2165, 5 m below) left out (2026-12-12)"
   },
   "water_depot_2": {
    "min": [
@@ -708,29 +709,71 @@
   },
   "fridge": {
    "min": [
-    -42.6,
+    -36.1,
     -53.5,
     0.0
    ],
    "max": [
-    36.1,
+    42.6,
     53.5,
     200.2
    ],
-   "mesh": "SM_Fridge"
+   "mesh": "SM_Fridge",
+   "note": "editor frame: the game actor is turned 180 on export (GameYaw), its mesh box mirrored"
   },
   "water_vacuum": {
    "min": [
-    -95.3,
-    -13.5,
+    -21.4,
+    -42.2,
     -82.3
    ],
    "max": [
-    13.2,
-    33.7,
-    -13.8
+    103.4,
+    22.0,
+    -3.5
    ],
-   "mesh": "SK_FluidVac_Complete_Resting2 (on the Item box at -3, 2, -28; bp_bounds2)"
+   "mesh": "SK_FluidVac_Complete_Resting2 (on the Item box at -3, 2, -28; bp_bounds2); 15 % bigger after the in-game check (2026-12-12)",
+   "note": "editor frame (GameYaw 180, mirrored); 10 cm wider after the in-game check (2026-12-12)"
+  },
+  "crate_pile": {
+   "min": [
+    -41,
+    -65,
+    -2
+   ],
+   "max": [
+    45,
+    60,
+    52
+   ],
+   "mesh": "BP_CratesPile_04 (all parts, bp_bounds2)"
+  },
+  "clogged_drain": {
+   "min": [
+    -50,
+    -65,
+    0
+   ],
+   "max": [
+    50,
+    65,
+    35
+   ],
+   "mesh": "dirt_LowRes (271 x 449 x 105) at the template's mud Scale 0.46, 0.4, 0.6",
+   "note": "estimate: the mud mesh at the template scale (125 x 180 x 63) was too big in game"
+  },
+  "wrench": {
+   "min": [
+    -29,
+    -2,
+    -2
+   ],
+   "max": [
+    13,
+    2,
+    9
+   ],
+   "mesh": "BP_Interaction_Wrench (all parts, bp_bounds2): on its edge, jaw up"
   }
  }
 }

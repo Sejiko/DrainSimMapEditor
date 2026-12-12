@@ -1,0 +1,734 @@
+{
+ "models": {
+  "barn_1": [
+   {
+    "src": "Sketchfab",
+    "uid": "2f8e8dcb15db4cc78a86a78336856dba",
+    "use": "barn",
+    "note": "stretch to the game's 27.8 x 39.1 x 7.6 m",
+    "name": "Large Metal Barn",
+    "author": "rhcreations",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/large-metal-barn-2f8e8dcb15db4cc78a86a78336856dba",
+    "downloadable": true,
+    "tris": 222
+   },
+   {
+    "src": "Sketchfab",
+    "uid": "bfb8a392534b412b9be2743529b93288",
+    "use": "horse stable hut beside the barn",
+    "note": "",
+    "name": "Horse Stable Animal",
+    "author": "00amza",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/horse-stable-animal-bfb8a392534b412b9be2743529b93288",
+    "downloadable": true,
+    "tris": 298
+   }
+  ],
+  "barn_2": [
+   {
+    "src": "Sketchfab",
+    "uid": "72fb1d4d684348f2855284859e52fa36",
+    "use": "barn",
+    "note": "",
+    "name": "Horse Barn",
+    "author": "rhcreations",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/horse-barn-72fb1d4d684348f2855284859e52fa36",
+    "downloadable": true,
+    "tris": 6921
+   }
+  ],
+  "barn_3": [
+   {
+    "src": "Sketchfab",
+    "uid": "906b74a1b8d7443eb66545dcc8a1b1c7",
+    "use": "barn",
+    "note": "",
+    "name": "Red Barn",
+    "author": "volvor",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/red-barn-906b74a1b8d7443eb66545dcc8a1b1c7",
+    "downloadable": true,
+    "tris": 22830
+   },
+   {
+    "src": "Polyfork",
+    "uid": "open-sided-machine-shed-ca6577",
+    "use": "side wings, one against each side",
+    "note": "",
+    "name": "Open-Sided Machine Shed",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/open-sided-machine-shed-ca6577",
+    "file": "https://polyfork.dev/cdn/open-sided-machine-shed-ca6577.glb"
+   }
+  ],
+  "barn_4": [
+   {
+    "src": "Sketchfab",
+    "uid": "6390f74a24fd4e14868cb6938dfe9563",
+    "use": "barn",
+    "note": "",
+    "name": "Big Red Barn",
+    "author": "Maggatron",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/big-red-barn-6390f74a24fd4e14868cb6938dfe9563",
+    "downloadable": true,
+    "tris": 1318
+   }
+  ],
+  "barn_5": [
+   {
+    "src": "Sketchfab",
+    "uid": "906b74a1b8d7443eb66545dcc8a1b1c7",
+    "use": "three side by side, the middle one taller",
+    "note": "",
+    "name": "Red Barn",
+    "author": "volvor",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/red-barn-906b74a1b8d7443eb66545dcc8a1b1c7",
+    "downloadable": true,
+    "tris": 22830
+   }
+  ],
+  "barn_6_roof": [
+   {
+    "src": "Polyfork",
+    "uid": "red-barn-d41683",
+    "use": "barn",
+    "note": "cut the long side walls out (open sides); see openbarn.py notes in docs/handoff.md",
+    "name": "Red Barn",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/red-barn-d41683",
+    "file": "https://polyfork.dev/cdn/red-barn-d41683.glb"
+   }
+  ],
+  "beech_tree": [
+   {
+    "src": "Sketchfab",
+    "uid": "0983d8933531491f9be71c669e8a907b",
+    "use": "",
+    "note": "",
+    "name": "Beech tree",
+    "author": "evolveduk",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/beech-tree-0983d8933531491f9be71c669e8a907b",
+    "downloadable": true,
+    "tris": 6577
+   }
+  ],
+  "bucket": [
+   {
+    "src": "Sketchfab",
+    "uid": "7c2f91b2e4b34466959dd8e00c83434e",
+    "use": "",
+    "note": "",
+    "name": "Plastic Bucket",
+    "author": "ramiabd",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/plastic-bucket-7c2f91b2e4b34466959dd8e00c83434e",
+    "downloadable": true,
+    "tris": 5700
+   }
+  ],
+  "bulldozer": [
+   {
+    "src": "Polyfork",
+    "uid": "crawler-bulldozer-b851fb",
+    "use": "",
+    "note": "",
+    "name": "Crawler Bulldozer",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/crawler-bulldozer-b851fb",
+    "file": "https://polyfork.dev/cdn/crawler-bulldozer-b851fb.glb"
+   }
+  ],
+  "bush": [
+   {
+    "src": "Sketchfab",
+    "uid": "9d9ce79d3ae040619e96d5b22c7de1a6",
+    "use": "",
+    "note": "",
+    "name": "Stylized Bush",
+    "author": "Daniel",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/stylized-bush-9d9ce79d3ae040619e96d5b22c7de1a6",
+    "downloadable": true,
+    "tris": 988
+   }
+  ],
+  "car": [
+   {
+    "src": "Sketchfab",
+    "uid": "91b2d4d7fe5b4197928c2f0315e24a67",
+    "use": "",
+    "note": "lighter grey paint",
+    "name": "[FREE] Ford Crown Victoria 2005",
+    "author": "Velrifea",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/free-ford-crown-victoria-2005-91b2d4d7fe5b4197928c2f0315e24a67",
+    "downloadable": true,
+    "tris": 40004
+   }
+  ],
+  "concrete_pipe": [
+   {
+    "src": "Sketchfab",
+    "uid": "92d1cbc20e8c440aad9be60586d5efa6",
+    "use": "",
+    "note": "",
+    "name": "Concrete pipe (Game ready)",
+    "author": "PT34",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/concrete-pipe-game-ready-92d1cbc20e8c440aad9be60586d5efa6",
+    "downloadable": true,
+    "tris": 768
+   }
+  ],
+  "cone": [
+   {
+    "src": "Polyfork",
+    "uid": "traffic-cone-247748",
+    "use": "",
+    "note": "",
+    "name": "Traffic Cone",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/traffic-cone-247748",
+    "file": "https://polyfork.dev/cdn/traffic-cone-247748.glb"
+   }
+  ],
+  "construction_light": [
+   {
+    "src": "Sketchfab",
+    "uid": "9addea6a4129438b83a1fc3ed4a784ec",
+    "use": "",
+    "note": "",
+    "name": "Light Tower",
+    "author": "krambulini",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/light-tower-9addea6a4129438b83a1fc3ed4a784ec",
+    "downloadable": true,
+    "tris": 14534
+   }
+  ],
+  "copper_pipe": [
+   {
+    "src": "Sketchfab",
+    "uid": "edbc858ddde0406d9b96bc7e22318972",
+    "use": "",
+    "note": "",
+    "name": "Copper Pipe Module",
+    "author": "Sophie Jutsum",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/copper-pipe-module-edbc858ddde0406d9b96bc7e22318972",
+    "downloadable": true,
+    "tris": 640
+   }
+  ],
+  "crate_pile": [
+   {
+    "src": "Sketchfab",
+    "uid": "daf5f4a329f946d08a7407001ec463c2",
+    "use": "",
+    "note": "",
+    "name": "Pile of Cardbored Box",
+    "author": "4mecharmi",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/pile-of-cardbored-box-daf5f4a329f946d08a7407001ec463c2",
+    "downloadable": true,
+    "tris": 7396
+   }
+  ],
+  "drainsim_street_light": [
+   {
+    "src": "Sketchfab",
+    "uid": "9b28be34cf754b71b54a1b6151b24a3c",
+    "use": "",
+    "note": "",
+    "name": "Street Light",
+    "author": "Frid.blend",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/street-light-9b28be34cf754b71b54a1b6151b24a3c",
+    "downloadable": true,
+    "tris": 5660
+   }
+  ],
+  "fern": [
+   {
+    "src": "Sketchfab",
+    "uid": "45669699e1454dc0ae3d0eb40da0800f",
+    "use": "",
+    "note": "",
+    "name": "Ferns Grass",
+    "author": "Star3D",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/ferns-grass-45669699e1454dc0ae3d0eb40da0800f",
+    "downloadable": true,
+    "tris": 5216
+   }
+  ],
+  "fir_large": [
+   {
+    "src": "Sketchfab",
+    "uid": "7a5db417827244d98827459bce0cc944",
+    "use": "",
+    "note": "also for the medium fir",
+    "name": "Spruce tree",
+    "author": "Georgeous",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/spruce-tree-7a5db417827244d98827459bce0cc944",
+    "downloadable": true,
+    "tris": 10387
+   }
+  ],
+  "flood_lights": [
+   {
+    "src": "Sketchfab",
+    "uid": "9addea6a4129438b83a1fc3ed4a784ec",
+    "use": "",
+    "note": "Light Tower by krambulini",
+    "name": "Light Tower",
+    "author": "krambulini",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/light-tower-9addea6a4129438b83a1fc3ed4a784ec",
+    "downloadable": true,
+    "tris": 14534
+   }
+  ],
+  "fountain": [
+   {
+    "src": "Sketchfab",
+    "uid": "0d9f7c9353fa4596984e264e0ecf2067",
+    "use": "",
+    "note": "",
+    "name": "Fantasy Fountain",
+    "author": "Jayson Stauffer",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/fantasy-fountain-0d9f7c9353fa4596984e264e0ecf2067",
+    "downloadable": true,
+    "tris": 12792
+   }
+  ],
+  "fridge": [
+   {
+    "src": "Sketchfab",
+    "uid": "517e1f1e66d14d3db379e92351a2a283",
+    "use": "",
+    "note": "door open at a natural angle",
+    "name": "Fridge",
+    "author": "Bora Özakaltun",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/fridge-517e1f1e66d14d3db379e92351a2a283",
+    "downloadable": true,
+    "tris": 27334
+   }
+  ],
+  "generator": [
+   {
+    "src": "Sketchfab",
+    "uid": "55c4f6bc14ff4cdebd8e70bd149588da",
+    "use": "",
+    "note": "MK2: red",
+    "name": "Portable Generator",
+    "author": "KalelJuarez",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/portable-generator-55c4f6bc14ff4cdebd8e70bd149588da",
+    "downloadable": true,
+    "tris": 17772
+   }
+  ],
+  "generator_small": [
+   {
+    "src": "Sketchfab",
+    "uid": "146a0eac61174258a5e4409ad6533b6e",
+    "use": "",
+    "note": "MK1: yellow",
+    "name": "Low poly generator",
+    "author": "creosine",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/low-poly-generator-146a0eac61174258a5e4409ad6533b6e",
+    "downloadable": true,
+    "tris": 1640
+   }
+  ],
+  "hanging_light": [
+   {
+    "src": "Sketchfab",
+    "uid": "01ac564cf0d24007a0a9965048124a04",
+    "use": "",
+    "note": "paint red",
+    "name": "Hanging Lamp",
+    "author": "Sapizon",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/hanging-lamp-01ac564cf0d24007a0a9965048124a04",
+    "downloadable": true,
+    "tris": 4679
+   }
+  ],
+  "hydrant": [
+   {
+    "src": "Sketchfab",
+    "uid": "6a4f3c1d6ad9407a922a4a44ac85cc8d",
+    "use": "",
+    "note": "",
+    "name": "Industrial Fire Hydrant",
+    "author": "Stuffin3D.com",
+    "license": "CC0",
+    "url": "https://sketchfab.com/3d-models/industrial-fire-hydrant-6a4f3c1d6ad9407a922a4a44ac85cc8d",
+    "downloadable": true,
+    "tris": 29904
+   }
+  ],
+  "inflatable_barrier": [
+   {
+    "src": "Sketchfab",
+    "uid": "e19a76c4c94a4412be6e858fa8e14716",
+    "use": "",
+    "note": "retexture as orange rubber",
+    "name": "Folded Towel Set",
+    "author": "paikfest",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/folded-towel-set-e19a76c4c94a4412be6e858fa8e14716",
+    "downloadable": true,
+    "tris": 6006
+   }
+  ],
+  "lamp_post": [
+   {
+    "src": "Sketchfab",
+    "uid": "6341be23fc704d19967944359a410d68",
+    "use": "",
+    "note": "",
+    "name": "Old English Street Lamp (.obj)",
+    "author": "rhcreations",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/old-english-street-lamp-obj-6341be23fc704d19967944359a410d68",
+    "downloadable": true,
+    "tris": 10408
+   }
+  ],
+  "pallets": [
+   {
+    "src": "Polyfork",
+    "uid": "timber-eur-pallet-a1f655",
+    "use": "",
+    "note": "",
+    "name": "Timber EUR Pallet",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/timber-eur-pallet-a1f655",
+    "file": "https://polyfork.dev/cdn/timber-eur-pallet-a1f655.glb"
+   }
+  ],
+  "passenger_van": [
+   {
+    "src": "Sketchfab",
+    "uid": "41182271ec6948978ad2d0cb0faee4f0",
+    "use": "",
+    "note": "",
+    "name": "2013_mercedes-benz_splinter_passenger_van",
+    "author": "Jean Wally's™",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/2013-mercedes-benz-splinter-passenger-van-41182271ec6948978ad2d0cb0faee4f0",
+    "downloadable": true,
+    "tris": 133083
+   }
+  ],
+  "player_start": [
+   {
+    "src": "Sketchfab",
+    "uid": "7b62e6e1b58c476f8b421dd007a4ff90",
+    "use": "",
+    "note": "normal standing pose",
+    "name": "Low-Poly Construction workers (animated)",
+    "author": "Jungle Jim",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/low-poly-construction-workers-animated-7b62e6e1b58c476f8b421dd007a4ff90",
+    "downloadable": true,
+    "tris": 7180
+   }
+  ],
+  "police_car": [
+   {
+    "src": "Sketchfab",
+    "uid": "f000e74d02ef462590985be620b964fa",
+    "use": "",
+    "note": "",
+    "name": "Ford Crown Victoria Police",
+    "author": "LuizZed36",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/ford-crown-victoria-police-f000e74d02ef462590985be620b964fa",
+    "downloadable": true,
+    "tris": 3110
+   }
+  ],
+  "radio": [
+   {
+    "src": "Sketchfab",
+    "uid": "5011d3afbf9e48da801cbf22ca5ee226",
+    "use": "",
+    "note": "",
+    "name": "80s portable radio",
+    "author": "wexleysmalls",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/80s-portable-radio-5011d3afbf9e48da801cbf22ca5ee226",
+    "downloadable": true,
+    "tris": 818
+   }
+  ],
+  "rake": [
+   {
+    "src": "Sketchfab",
+    "uid": "0265240be10549059a0d84b315bfcd37",
+    "use": "",
+    "note": "top part grey",
+    "name": "Rake",
+    "author": "Baue Franco",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/rake-0265240be10549059a0d84b315bfcd37",
+    "downloadable": true,
+    "tris": 1078
+   }
+  ],
+  "road_closed": [
+   {
+    "src": "Sketchfab",
+    "uid": "ac919d7e408c4d88a2b0ba0755382aef",
+    "use": "",
+    "note": "",
+    "name": "Road Closed Sign",
+    "author": "becca07",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/road-closed-sign-ac919d7e408c4d88a2b0ba0755382aef",
+    "downloadable": true,
+    "tris": 5072
+   }
+  ],
+  "safe": [
+   {
+    "src": "Sketchfab",
+    "uid": "24e05336dc3740a1af9946b088049d19",
+    "use": "",
+    "note": "",
+    "name": "Safe box",
+    "author": "GrillPork",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/safe-box-24e05336dc3740a1af9946b088049d19",
+    "downloadable": true,
+    "tris": 1176
+   }
+  ],
+  "sandbag": [
+   {
+    "src": "Sketchfab",
+    "uid": "ead56376605b473693b902df2266d8d2",
+    "use": "",
+    "note": "",
+    "name": "Sandbag",
+    "author": "xylvnking",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/sandbag-ead56376605b473693b902df2266d8d2",
+    "downloadable": true,
+    "tris": 4501
+   }
+  ],
+  "shovel": [
+   {
+    "src": "Sketchfab",
+    "uid": "7cf472435d454bbcad276fa4fc7ca832",
+    "use": "",
+    "note": "",
+    "name": "Dirty Shovel",
+    "author": "tediuminteractive",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/dirty-shovel-7cf472435d454bbcad276fa4fc7ca832",
+    "downloadable": true,
+    "tris": 798
+   }
+  ],
+  "site_light": [
+   {
+    "src": "Sketchfab",
+    "uid": "c1201e60deb143a9a793567b1a2295fa",
+    "use": "",
+    "note": "",
+    "name": "Low Poly Free Work Light",
+    "author": "mohammedb_hwp",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/low-poly-free-work-light-c1201e60deb143a9a793567b1a2295fa",
+    "downloadable": true,
+    "tris": 1864
+   }
+  ],
+  "squeegee": [
+   {
+    "src": "Sketchfab",
+    "uid": "b9ff237909a4415589a03cb60bd2a84e",
+    "use": "",
+    "note": "",
+    "name": "Mop",
+    "author": "TheDrone",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/mop-b9ff237909a4415589a03cb60bd2a84e",
+    "downloadable": true,
+    "tris": 124
+   }
+  ],
+  "storage_pipe": [
+   {
+    "src": "Sketchfab",
+    "uid": "6f61b0cb3fda4c7fbb725b23309fcf94",
+    "use": "",
+    "note": "",
+    "name": "Pipe old rusty",
+    "author": "ivaniliev245",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/pipe-old-rusty-6f61b0cb3fda4c7fbb725b23309fcf94",
+    "downloadable": true,
+    "tris": 900
+   }
+  ],
+  "townsquare_light": [
+   {
+    "src": "Sketchfab",
+    "uid": "952fffd5b6504261a9a77bdc981000c7",
+    "use": "",
+    "note": "cut the pole away at the mount line; keep arm, head, brace rod",
+    "name": "Double guy arm streetlight 2",
+    "author": "Streetlights & ETC",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/double-guy-arm-streetlight-2-952fffd5b6504261a9a77bdc981000c7",
+    "downloadable": true,
+    "tris": 47682
+   }
+  ],
+  "truck_spawn": [
+   {
+    "src": "Polyfork",
+    "uid": "delivery-van-84f155",
+    "use": "",
+    "note": "",
+    "name": "Delivery Van",
+    "author": "Polyfork",
+    "license": "CC-BY 4.0",
+    "url": "https://polyfork.dev/asset/delivery-van-84f155",
+    "file": "https://polyfork.dev/cdn/delivery-van-84f155.glb"
+   }
+  ],
+  "tv": [
+   {
+    "src": "Sketchfab",
+    "uid": "1a6db811760344f6a8e64be01e4d8f09",
+    "use": "",
+    "note": "",
+    "name": "PSX Flat Screen TV",
+    "author": "Tomitos",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/psx-flat-screen-tv-1a6db811760344f6a8e64be01e4d8f09",
+    "downloadable": true,
+    "tris": 84
+   }
+  ],
+  "utility_box": [
+   {
+    "src": "Sketchfab",
+    "uid": "e25417f2da1e4308ba4fcd3eda740b33",
+    "use": "",
+    "note": "paint red",
+    "name": "Electrical cabinet",
+    "author": "pinokio21",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/electrical-cabinet-e25417f2da1e4308ba4fcd3eda740b33",
+    "downloadable": true,
+    "tris": 124
+   }
+  ],
+  "water_depot": [
+   {
+    "src": "Sketchfab",
+    "uid": "45f37e782e49402688550402b72e02a3",
+    "use": "",
+    "note": "",
+    "name": "Water Tower - 4096px²",
+    "author": "Mark Peters",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/water-tower-4096px2-45f37e782e49402688550402b72e02a3",
+    "downloadable": true,
+    "tris": 15076
+   }
+  ],
+  "water_vacuum": [
+   {
+    "src": "Sketchfab",
+    "uid": "ff52b849a1c84e7d89a9319977a6cdbc",
+    "use": "",
+    "note": "",
+    "name": "Vacuum Cleaner",
+    "author": "Rescue3D Assets",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/vacuum-cleaner-ff52b849a1c84e7d89a9319977a6cdbc",
+    "downloadable": true,
+    "tris": 4571
+   }
+  ],
+  "wheelbarrow": [
+   {
+    "src": "Sketchfab",
+    "uid": "09fb4ec7b6134f13a765c5f540b4a982",
+    "use": "",
+    "note": "",
+    "name": "Rusted Wheelbarrow",
+    "author": "Anna Rymarczyk",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/rusted-wheelbarrow-09fb4ec7b6134f13a765c5f540b4a982",
+    "downloadable": true,
+    "tris": 2380
+   }
+  ],
+  "windmill": [
+   {
+    "src": "Sketchfab",
+    "uid": "eb5dd21563cb49de9428e26a1fb6b510",
+    "use": "",
+    "note": "",
+    "name": "Windmill",
+    "author": "SomeGuyUsingBlender",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/windmill-eb5dd21563cb49de9428e26a1fb6b510",
+    "downloadable": true,
+    "tris": 1568
+   }
+  ],
+  "wrench": [
+   {
+    "src": "Sketchfab",
+    "uid": "bb039375e4df43dc8702b0a78ad093ef",
+    "use": "",
+    "note": "paint red",
+    "name": "Straight Pipe Wrench",
+    "author": "Aparicio Silva 3D",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/straight-pipe-wrench-bb039375e4df43dc8702b0a78ad093ef",
+    "downloadable": true,
+    "tris": 4692
+   }
+  ]
+ },
+ "drawn_in_editor": [
+  "pump",
+  "pump_mk2",
+  "pump_mk3",
+  "pump_mk4",
+  "street_light",
+  "grate",
+  "grate_cover",
+  "stairs",
+  "broken_pipe",
+  "clogged_drain"
+ ]
+}

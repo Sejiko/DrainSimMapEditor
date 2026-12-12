@@ -155,25 +155,19 @@ public partial class FlyCamera : Camera3D
         GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
     }
 
-    /// <summary>Flying into the ground lands instead of clipping through it: when the move goes down,
-    /// or would put the eye under the ground, the camera stands on the ground (dirt or landscape, layer 1) and walks.
-    /// True when it landed.</summary>
-    public bool TestLand(Vector3 target, Vector3 step) => LandOnGround(target, step);
+    /// <summary>Flying never goes below the ground (dirt or landscape, layer 1): the eye stays at least FloorClearance above
+    /// it. No auto landing any more (product owner, 2026-12-12): the camera keeps flying; walking is switched on by hand.</summary>
+    public const float FloorClearance = 0.5f;
+    public Vector3 TestKeepAbove(Vector3 target) => KeepAboveGround(target);
 
-    bool LandOnGround(Vector3 target, Vector3 step)
+    Vector3 KeepAboveGround(Vector3 target)
     {
-        float eye = Height / 2 + EyeAboveCentre;   // 1.6 m
         var space = GetWorld3D().DirectSpaceState;
-        var from = target + Vector3.Up * 3;
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, target - Vector3.Up * eye, 1u));
-        if (hit.Count == 0) return false;
-        float ground = hit["position"].AsVector3().Y;
-        bool down = step.Y < -1e-4f;
-        bool clipping = target.Y < ground + 0.3f;
-        if (!down && !clipping) return false;
-        Position = new Vector3(target.X, ground + eye + 0.05f, target.Z);
-        SetWalking(true);
-        return true;
+        using var hq = PhysicsRayQueryParameters3D.Create(target + Vector3.Up * 3, target - Vector3.Up * 50, 1u);   // disposed: undisposed queries crashed the exit
+        var hit = space.IntersectRay(hq);
+        if (hit.Count == 0) return target;
+        float floor = hit["position"].AsVector3().Y + FloorClearance;
+        return target.Y < floor ? target with { Y = floor } : target;
     }
 
     /// <summary>Climb (like the game): a wall right in front whose top is at most ClimbMax above the feet and with room on top.</summary>
@@ -182,10 +176,12 @@ public partial class FlyCamera : Camera3D
         var space = _body.GetWorld3D().DirectSpaceState;
         var feet = _body.GlobalPosition - new Vector3(0, Height / 2, 0);
         var chest = feet + new Vector3(0, 0.5f, 0);
-        var wall = space.IntersectRay(PhysicsRayQueryParameters3D.Create(chest, chest + fwd * 0.9f, _body.CollisionMask, new Godot.Collections.Array<Rid> { _body.GetRid() }));
+        using var wq = PhysicsRayQueryParameters3D.Create(chest, chest + fwd * 0.9f, _body.CollisionMask, new Godot.Collections.Array<Rid> { _body.GetRid() });
+        var wall = space.IntersectRay(wq);
         if (wall.Count == 0) return false;
         var probe = feet + fwd * (0.9f + Radius) + new Vector3(0, ClimbMax + 0.05f, 0);
-        var top = space.IntersectRay(PhysicsRayQueryParameters3D.Create(probe, probe + Vector3.Down * (ClimbMax + 0.1f), _body.CollisionMask));
+        using var tq = PhysicsRayQueryParameters3D.Create(probe, probe + Vector3.Down * (ClimbMax + 0.1f), _body.CollisionMask);
+        var top = space.IntersectRay(tq);
         if (top.Count == 0) return false;
         float h = top["position"].AsVector3().Y - feet.Y;
         if (h < 0.3f || h > ClimbMax) return false;
@@ -217,7 +213,6 @@ public partial class FlyCamera : Camera3D
         if (dir == Vector3.Zero) return;
         float s = Speed * (fast ? 4f : 1f);
         var step = dir.Normalized() * s * (float)delta;
-        if (LandOnGround(Position + step, step)) return;
-        Position += step;
+        Position = KeepAboveGround(Position + step);
     }
 }
