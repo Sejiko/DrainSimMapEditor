@@ -93,6 +93,10 @@ public static class PaintMaterials
                                       Mathf.Min(color.B / Mathf.Max(mean.B, 0.05f), 4f));
             m.RoughnessTexture = null; m.Roughness = 0.8f;
         }
+        if (material == "lightblue")
+        {   // shines like a neon sign in game: lit from inside, with the editor's soft glow (Environment glow) around it
+            m.EmissionEnabled = true; m.Emission = new Color(0.35f, 0.65f, 1f); m.EmissionEnergyMultiplier = 0.55f;
+        }
         return m;
     }
 }

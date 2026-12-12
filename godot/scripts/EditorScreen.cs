@@ -223,6 +223,9 @@ public partial class EditorScreen : Node3D
             FogDensity = 0.0005f,
             FogSkyAffect = 0.15f,
             FogAerialPerspective = 0.4f,
+            // a soft glow only around things brighter than white (the light blue paint, which shines in game)
+            GlowEnabled = true, GlowIntensity = 0.7f, GlowStrength = 1.0f, GlowBloom = 0f, GlowHdrThreshold = 0.95f,
+            GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Softlight,
         };
         parent.AddChild(new WorldEnvironment { Name = "Env", Environment = env });
 
