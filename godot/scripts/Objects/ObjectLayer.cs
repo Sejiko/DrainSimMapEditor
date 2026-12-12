@@ -295,6 +295,9 @@ public partial class ObjectLayer : Node3D
             case PrefabShape.Capsule:   // player start: a person-sized capsule, with a nose showing the facing
                 Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);
                 Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), dark);
+                // the concrete spawn pad the export puts under the player (SceneExporter.SpawnPadSize/Thick, top 5 cm above the feet)
+                float pad = (float)SceneExporter.SpawnPadSize / 100, padT = (float)SceneExporter.SpawnPadThick / 100;
+                Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
                 break;
             case PrefabShape.Truck:     // truck spawn: a cargo van (the game's preview), cab at the front (+X), and the floor it keeps free
             {

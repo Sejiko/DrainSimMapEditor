@@ -26,8 +26,10 @@ public partial class EditorScreen
         }
         void Look(double x, double y, double z, double yaw, double pitch) =>
             _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
-        var centre = GetViewport().GetVisibleRect().Size / 2;
-        _aimOverride = centre;
+        // the screen centre from the current window size: the window can still grow after the test starts (it opened at
+        // 1280 x 720 and became 2304 x 1296 on the product owner's display, so a centre taken once aimed beside the room)
+        Vector2 Centre() => GetViewport().GetVisibleRect().Size / 2;
+        _aimOverride = Centre();
         _focusLost = false;
         _testLeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
 
@@ -47,7 +49,8 @@ public partial class EditorScreen
         _water.Rebuild();
         Look(-500, -500, G0 + 600, 40, -35); await Frames(); await Shot("water_fill");
         Look(300, 200, G0 + 800, 0, -89); await Frames();
-        RemoveWaterAt(centre);
+        _aimOverride = Centre();
+        RemoveWaterAt(Centre());
         Check("remove water", _water.Bodies.Count == 0, $"bodies {_water.Bodies.Count}");
         _objects.Objects.Remove(gapWall); _objects.Rebuild(); await Frames();
         FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
@@ -74,7 +77,7 @@ public partial class EditorScreen
               && Mathf.Abs(Mathf.PosMod(block.Position.X - block.Size.X / 2 + 0.5f, WaterGrid) - 0.5f) < 0.01f, $"{p0} -> {block.Position}");
 
         // ---- rotate ring (yaw) and the axis toggle
-        SetTool(Tool.Rotate); _aimOverride = centre; await Frames(); UpdateGizmo();
+        SetTool(Tool.Rotate); _aimOverride = Centre(); await Frames(); UpdateGizmo();
         await Shot("gizmo_rotate");
         _aimOverride = _handles[0].Screen[6];
         UpdateGizmo();
@@ -88,7 +91,7 @@ public partial class EditorScreen
         Check("rotate: Ctrl tap -> pitch", _rotateAxis == 1, _toolLabel.Text);
 
         // ---- scale: Z handle, axis toggle
-        SetTool(Tool.Scale); _aimOverride = centre; await Frames(); UpdateGizmo();
+        SetTool(Tool.Scale); _aimOverride = Centre(); await Frames(); UpdateGizmo();
         WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = true });
         WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = false });
         WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = true });
@@ -112,7 +115,7 @@ public partial class EditorScreen
         _aimOverride = Screen(block.Position);
         PaintAt(_aimOverride.Value);
         Check("paint: block becomes metal", block.Material == "metal", block.Material);
-        _aimOverride = centre; await Frames(); await Shot("paint_strip");
+        _aimOverride = Centre(); await Frames(); await Shot("paint_strip");
 
         // ---- ramp edge snapping and zoop
         _objects.SetSelection(Array.Empty<PlacedObject>());
@@ -137,7 +140,7 @@ public partial class EditorScreen
         StartZoop();
         var far = ghost.Position + new Vector3(ax.X, ax.Y, 0).Normalized() * ghost.Size.X * Mathf.Cos(Mathf.DegToRad(15)) * 3.3f;
         Look(far.X, far.Y, G0 + 900, 0, -89); await Frames();
-        _aimOverride = centre;
+        _aimOverride = Centre();
         UpdateZoop();
         Check("zoop: a row of 4", _zoopRow?.Count == 4, $"row {_zoopRow?.Count}");
         int before = _objects.Objects.Count;

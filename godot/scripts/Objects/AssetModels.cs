@@ -5,62 +5,88 @@ using Godot;
 namespace DrainSimMapEditor.Objects;
 
 /// <summary>
-/// Downloaded stand-in models (assets/models/&lt;prefab id&gt;/, list and credits in manifest.json / REFERENCE.md). The first
-/// model of a prefab in the manifest (or a layout of several, see Layouts) is drawn instead of the editor's drawn shape:
-/// loaded through Godot's importer, turned in 90° steps to match, scaled to fit the prefab's box, standing on its bottom.
-/// Recolours from the review notes are applied (Tint); cuts (town square lamp pole), the fridge door and poses are not.
+/// Downloaded stand-in models (assets/models/&lt;prefab id&gt;/, list and credits in manifest.json / REFERENCE.md). A prefab's
+/// model (or several, see Look.Parts) is drawn instead of the editor's drawn shape: loaded through Godot's importer,
+/// turned to match the game's object, scaled into the prefab's box, standing on its bottom. How each model is turned,
+/// fitted and recoloured comes from the product owner's per-model reviews (Looks).
 /// </summary>
 public static class AssetModels
 {
     static Dictionary<string, List<string>> _files;
     static readonly Dictionary<string, PackedScene> _scenes = new();
     static readonly Dictionary<(string, string), Aabb> _bounds = new();
-    public static bool Enabled = true;
+
+    /// <summary>How a model fills its region: Uniform (one scale, fits inside), Stretch (fills every axis), Long (fills
+    /// the region's longest side, the rest uniform: the rake's handle reaches both ends).</summary>
+    enum Fit { Uniform, Stretch, Long }
 
     /// <summary>One piece of a prefab's look: model `Model` of the manifest entry (0 = first) fitted into a region of the
     /// game's box, given as fractions (x = length, y = height, z = width; Godot local axes), turned `Yaw` degrees more,
     /// or turned as `Orient` says (see AxisMap) instead of the automatic turn.</summary>
-    record Part(int Model, float X0 = 0, float X1 = 1, float Y0 = 0, float Y1 = 1, float Z0 = 0, float Z1 = 1, float Yaw = 0, bool Stretch = false, string Orient = null);
+    record Part(int Model, float X0 = 0, float X1 = 1, float Y0 = 0, float Y1 = 1, float Z0 = 0, float Z1 = 1, float Yaw = 0, string Orient = null);
 
-    /// <summary>The barns, fitted to the game's own buildings: regions measured from each barn blueprint's parts (walls,
-    /// roofs, sheds; python/barn_markers.py and the parts list in docs/handoff.md) as fractions of the prefab's box, which
-    /// also holds swung-open doors and helpers. Checked against the game's level editor (bridge, 2026-12-12).</summary>
-    static readonly Dictionary<string, Part[]> Layouts = new()
+    /// <summary>A prefab's look. Parts: several models in regions of the box (default: model 0 filling it). Turn: extra
+    /// yaw after the automatic turn. Pre: the model's own turn first (Euler degrees; straightens a model lying at a slant
+    /// in its file). Orient: a fixed turn instead of the automatic one (AxisMap). NoTip: never laid down by the automatic
+    /// turn. Hide: model nodes left out (name contains). Tint: recolour (replaces the model's colours). Paint: colour for
+    /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
+    record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
+                bool NoTip = false, string Hide = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+
+    static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
+
+    /// <summary>The per-model reviews (2026-12-11/12). Barns are fitted to the game's own buildings: regions measured from
+    /// each barn blueprint's parts (walls, roofs, sheds; python/barn_markers.py) as fractions of the prefab's box, which
+    /// also holds swung-open doors and helpers, checked against the game's level editor.</summary>
+    static readonly Dictionary<string, Look> Looks = new()
     {
         // Barn 1: the metal barn along Y (its door end to -Y), the wooden stable as the open shed at the front (+X)
         // and a small one at the +Y end
-        ["barn_1"] = new[] { new Part(0, X0: 0.139f, X1: 0.671f, Z0: 0.040f, Z1: 0.882f, Stretch: true, Orient: "x>-X y>+Y"),
-                             new Part(1, X0: 0.641f, X1: 1f, Y1: 0.543f, Z0: 0.402f, Z1: 0.618f, Stretch: true),
-                             new Part(1, X0: 0.258f, X1: 0.562f, Y1: 0.535f, Z0: 0.872f, Z1: 1f, Stretch: true) },
+        ["barn_1"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] {
+            new Part(0, X0: 0.139f, X1: 0.671f, Z0: 0.040f, Z1: 0.882f, Orient: "x>-X y>+Y"),
+            new Part(1, X0: 0.641f, X1: 1f, Y1: 0.543f, Z0: 0.402f, Z1: 0.618f),
+            new Part(1, X0: 0.258f, X1: 0.562f, Y1: 0.535f, Z0: 0.872f, Z1: 1f) }),
         // Barn 2: the side that faced the back (red) faces right (blue); stretched onto the measured walls (the model's low
         // walls under a big roof made it look sunk in when only scaled evenly)
-        ["barn_2"] = new[] { new Part(0, X0: 0.027f, X1: 0.973f, Z0: 0.055f, Z1: 0.946f, Yaw: 270, Stretch: true) },
+        ["barn_2"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, X0: 0.027f, X1: 0.973f, Z0: 0.055f, Z1: 0.946f, Yaw: 270) }),
         // Barn 3: the red barn along Y (doors at both Y ends), an open shed at the front (+X) right of the middle and one
-        // at the back (-X) flush with the +Y end
-        ["barn_3"] = new[] { new Part(0, X0: 0.249f, X1: 0.745f, Yaw: 180, Stretch: true),   // each building turned 180 (review)
-                             new Part(1, X0: 0.726f, X1: 0.930f, Y1: 0.47f, Z0: 0.430f, Z1: 0.741f, Yaw: 180, Stretch: true),
-                             new Part(1, X0: 0.086f, X1: 0.274f, Y1: 0.47f, Z0: 0.593f, Z1: 1f, Stretch: true) },
-        // Barn 4: one barn on the measured walls (side storages to +-X, doors to +-Y); the model's grass plane is hidden
-        ["barn_4"] = new[] { new Part(0, X0: 0.020f, X1: 0.990f, Z0: 0.052f, Z1: 0.947f, Stretch: true, Orient: "x>+X y>+Y") },
-        // Barn 5: three red barns side by side along X, each along Y with its doors to +-Y; the middle one taller
-        ["barn_5"] = new[] { new Part(0, X1: 0.362f, Y1: 0.847f, Z0: 0.074f, Z1: 0.840f, Yaw: 180, Stretch: true),   // turned 180 (review)
-                             new Part(0, X0: 0.319f, X1: 0.681f, Z0: 0.074f, Z1: 0.840f, Yaw: 180, Stretch: true),
-                             new Part(0, X0: 0.638f, Y1: 0.847f, Z0: 0.074f, Z1: 0.840f, Yaw: 180, Stretch: true) },
+        // at the back (-X) flush with the +Y end; each building turned 180; the red barn's decorations (hay, fence) stick
+        // out past its ends, so the stretched building stopped short of its region
+        ["barn_3"] = new(Fit: Fit.Stretch, NoTip: true, Hide: "Decorations", Parts: new[] {
+            new Part(0, X0: 0.249f, X1: 0.745f, Yaw: 180),
+            new Part(1, X0: 0.726f, X1: 0.930f, Y1: 0.47f, Z0: 0.430f, Z1: 0.741f, Yaw: 180),
+            new Part(1, X0: 0.086f, X1: 0.274f, Y1: 0.47f, Z0: 0.593f, Z1: 1f) }),
+        // Barn 4: one barn on the measured walls (side storages to +-X, doors to +-Y); the model stands on a 14 m grass plane
+        ["barn_4"] = new(Fit: Fit.Stretch, NoTip: true, Hide: "land_grass", Parts: new[] {
+            new Part(0, X0: 0.020f, X1: 0.990f, Z0: 0.052f, Z1: 0.947f, Orient: "x>+X y>+Y") }),
+        // Barn 5: three red barns side by side along X, each along Y with its doors to +-Y, turned 180; the middle one taller
+        ["barn_5"] = new(Fit: Fit.Stretch, NoTip: true, Hide: "Decorations", Parts: new[] {
+            new Part(0, X1: 0.362f, Y1: 0.847f, Z0: 0.074f, Z1: 0.840f, Yaw: 180),
+            new Part(0, X0: 0.319f, X1: 0.681f, Z0: 0.074f, Z1: 0.840f, Yaw: 180),
+            new Part(0, X0: 0.638f, Y1: 0.847f, Z0: 0.074f, Z1: 0.840f, Yaw: 180) }),
         // Barn 6: walls and roof (its box no longer holds the light blocker); doors to +-Y
-        ["barn_6_roof"] = new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Stretch: true, Orient: "x>+X y>+Y") },
+        ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
+        ["water_depot"] = new(NoTip: true),
+        ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
+        ["bulldozer"] = new(Fit: Fit.Stretch), ["flood_lights"] = new(Fit: Fit.Stretch),
+        ["rake"] = new(Fit: Fit.Long),
+        // on its edge like the game's, the jaw up, the head towards the back (red); 41° about x puts its length along z
+        ["wrench"] = new(Pre: new Vector3(41.1f, 0, 0), Orient: "y>-Y z>-X", Tint: ReviewRed),
+        ["windmill"] = new(Turn: 90),          // faced right (blue), now front (green)
+        ["passenger_van"] = new(Turn: 180),    // faced back (red), now front
+        ["hydrant"] = new(Turn: 90),           // its nozzle faced front (green), now left (yellow)
+        ["site_light"] = new(Turn: -90),       // the lamps faced left (yellow), now front (green)
+        ["construction_light"] = new(Turn: -90, ModelOf: "site_light"),   // the game's looks exactly like the site light
+        ["squeegee"] = new(Turn: 180),         // the blade lay on the left (yellow), now right (blue)
+        ["fridge"] = new(Turn: 90),            // opened to the right (blue), now front (green; the game's is turned to match, GameYaw)
+        ["pallets"] = new(Stack: true),        // one pallet modelled, a stack in the game
+        ["bucket"] = new(Paint: new Color(0.30f, 0.55f, 0.85f)),   // no colour in its file: the editor's bucket blue
+        ["utility_box"] = new(Tint: ReviewRed), ["hanging_light"] = new(Tint: ReviewRed),
+        ["generator"] = new(Tint: new Color(0.9f, 0.25f, 0.2f)), ["generator_small"] = new(Tint: new Color(0.98f, 0.82f, 0.25f)),
+        ["inflatable_barrier"] = new(Tint: new Color(1f, 0.55f, 0.15f)),
     };
 
-    /// <summary>Model parts left out (node names containing these): Barn 4's model stands on a 14 m grass plane; the red
-    /// barn's decorations (hay, fence) stick out past its ends, so the stretched building stopped short of its region.</summary>
-    static readonly Dictionary<string, string> Hide = new() { ["barn_4"] = "land_grass", ["barn_3"] = "Decorations", ["barn_5"] = "Decorations" };
-
-    /// <summary>Recolours from the review notes (multiplied into the model's own colours).</summary>
-    static readonly Dictionary<string, Color> Tint = new()
-    {
-        ["wrench"] = new Color(0.85f, 0.18f, 0.15f), ["utility_box"] = new Color(0.85f, 0.18f, 0.15f),
-        ["hanging_light"] = new Color(0.85f, 0.18f, 0.15f), ["generator"] = new Color(0.9f, 0.25f, 0.2f),
-        ["generator_small"] = new Color(0.98f, 0.82f, 0.25f), ["inflatable_barrier"] = new Color(1f, 0.55f, 0.15f),
-    };
+    static Look LookOf(string id) => Looks.GetValueOrDefault(id) ?? new Look();
 
     /// <summary>The model files of a prefab in manifest order (null entries: not downloaded), or null.</summary>
     static List<string> FilesFor(string id)
@@ -91,28 +117,23 @@ public static class AssetModels
                 _files[(string)key] = files;
             }
         }
-        return _files.GetValueOrDefault(ModelOf.GetValueOrDefault(id, id));
+        return _files.GetValueOrDefault(LookOf(id).ModelOf ?? id);
     }
-
-    /// <summary>Prefabs drawn with another prefab's model (the game's construction light looks exactly like the site light).</summary>
-    static readonly Dictionary<string, string> ModelOf = new() { ["construction_light"] = "site_light" };
-
-    public static string FileFor(string id) => FilesFor(id)?.FirstOrDefault();
 
     /// <summary>The prefab's model(s) fitted into `size` (Godot axes, m): centred, bottom at `bottom`. Null when none.
     /// Loaded through Godot's importer (LODs, compressed textures with mipmaps; one mesh shared by every copy); objects
     /// smaller than 2 m stop drawing beyond 150 m.</summary>
     public static Node3D Fitted(string id, Vector3 size, float bottom)
     {
-        if (!Enabled || FilesFor(id) is not List<string> files || files.Count == 0 || files[0] == null) return null;
-        var parts = Layouts.GetValueOrDefault(id) ?? new[] { new Part(0, Stretch: Stretch.Contains(id)) };
+        if (FilesFor(id) is not List<string> files || files.Count == 0 || files[0] == null) return null;
+        var parts = LookOf(id).Parts ?? new[] { new Part(0) };
         var holder = new Node3D { Name = "AssetModel" };
         foreach (var part in parts)
         {
             if (part.Model >= files.Count || files[part.Model] is not string file) continue;
             var region = new Vector3(size.X * (part.X1 - part.X0), size.Y * (part.Y1 - part.Y0), size.Z * (part.Z1 - part.Z0));
             var centre = new Vector3(size.X * ((part.X0 + part.X1) / 2 - 0.5f), 0, size.Z * ((part.Z0 + part.Z1) / 2 - 0.5f));
-            if (FitInto(id, file, region, bottom + size.Y * part.Y0, part.Yaw, part.Stretch, part.Orient) is Node3D n)
+            if (FitInto(id, file, region, bottom + size.Y * part.Y0, part) is Node3D n)
             {
                 n.Position += centre;
                 holder.AddChild(n);
@@ -123,8 +144,9 @@ public static class AssetModels
         return holder;
     }
 
-    static Node3D FitInto(string id, string file, Vector3 size, float bottom, float yaw, bool stretch, string orient = null)
+    static Node3D FitInto(string id, string file, Vector3 size, float bottom, Part part)
     {
+        var look = LookOf(id);
         if (!_scenes.TryGetValue(file, out var packed))
         {
             string res = ProjectSettings.LocalizePath(file);
@@ -135,11 +157,11 @@ public static class AssetModels
         }
         if (packed == null) return null;
         // the model's own turn first (Pre: straighten a model that lies at a slant in its file), measured on its vertices
-        var pre = Pre.TryGetValue(id, out var e) ? Basis.FromEuler(e * Mathf.Pi / 180f) : Basis.Identity;
+        var pre = look.Pre is Vector3 e ? Basis.FromEuler(e * Mathf.Pi / 180f) : Basis.Identity;
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, id);
+            Strip(probe, look.Hide);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -147,19 +169,20 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, id);
+        Strip(copy, look.Hide);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
-        // review's extra yaw (Turn) and the layout part's; then scale to fit inside it
-        var turn = orient != null ? AxisMap(orient) : Orient.TryGetValue(id, out var spec) ? AxisMap(spec) : BestTurn(b.Size, size, !id.StartsWith("barn") && id != "water_depot");
-        var basis = new Basis(Vector3.Up, Mathf.DegToRad(yaw + Turn.GetValueOrDefault(id))) * turn;
+        // review's extra yaw (Turn) and the part's; then scale to fit inside it
+        var orient = part.Orient ?? look.Orient;
+        var turn = orient != null ? AxisMap(orient) : BestTurn(b.Size, size, !look.NoTip);
+        var basis = new Basis(Vector3.Up, Mathf.DegToRad(part.Yaw + look.Turn)) * turn;
         var tb = new Aabb(basis * b.Position, Vector3.Zero);   // the turned box
         foreach (var corner in Corners(b)) tb = tb.Expand(basis * corner);
         var fill = new Vector3(size.X / Mathf.Max(tb.Size.X, 1e-4f), size.Y / Mathf.Max(tb.Size.Y, 1e-4f), size.Z / Mathf.Max(tb.Size.Z, 1e-4f));
         float k = Mathf.Min(fill.X, Mathf.Min(fill.Y, fill.Z));
         var sc = Vector3.One * k;
-        if (stretch || Stretch.Contains(id)) sc = fill;   // fill the region on every axis (pipes of any length, barns stretched to the game's)
-        else if (StretchLong.Contains(id))
-        {   // fill the region's longest side, the rest uniform (rake: the handle reaches both ends of the box)
+        if (look.Fit == Fit.Stretch) sc = fill;
+        else if (look.Fit == Fit.Long)
+        {
             int a = size.X >= size.Y && size.X >= size.Z ? 0 : size.Z >= size.Y ? 2 : 1;
             sc[a] = fill[a];
         }
@@ -168,7 +191,7 @@ public static class AssetModels
         var c = tb.GetCenter();
         copy.Position = new Vector3(-c.X * sc.X, bottom - tb.Position.Y * sc.Y, -c.Z * sc.Z);
         group.AddChild(copy);
-        if (Stack.Contains(id))   // one item modelled, a stack in the game (pallets): copies on top up to the box's height
+        if (look.Stack)
         {
             float h = tb.Size.Y * sc.Y;
             for (int n = 1; h > 1e-3f && (n + 1) * h <= size.Y + 1e-3f; n++)
@@ -181,14 +204,14 @@ public static class AssetModels
         return group;
     }
 
-    /// <summary>Removes the model parts listed in Hide for this prefab.</summary>
-    static void Strip(Node n, string id)
+    /// <summary>Removes the model nodes whose name contains `name` (Look.Hide).</summary>
+    static void Strip(Node n, string name)
     {
-        if (!Hide.TryGetValue(id, out var name)) return;
+        if (name == null) return;
         foreach (var ch in n.GetChildren())
         {
             if (ch.Name.ToString().Contains(name)) { n.RemoveChild(ch); ch.Free(); }
-            else Strip(ch, id);
+            else Strip(ch, name);
         }
     }
 
@@ -209,34 +232,6 @@ public static class AssetModels
         return new Basis(cols[0]!.Value, cols[1]!.Value, cols[2]!.Value);
     }
 
-    /// <summary>Stretched to fill the game's box on every axis instead of a uniform fit.</summary>
-    static readonly HashSet<string> Stretch = new() { "barn_1", "storage_pipe", "copper_pipe", "barn_6_roof", "bulldozer", "flood_lights" };
-    /// <summary>Stretched along the box's longest side only (the rest a uniform fit).</summary>
-    static readonly HashSet<string> StretchLong = new() { "rake" };
-    /// <summary>The model's own turn before anything else (Euler degrees, model axes): straightens a model that lies at
-    /// a slant in its file (wrench: 41° about x puts its length along z, the head at +z).</summary>
-    static readonly Dictionary<string, Vector3> Pre = new() { ["wrench"] = new Vector3(41.1f, 0, 0) };
-    /// <summary>Fixed turns from the per-model review (see AxisMap) instead of the automatic one.</summary>
-    static readonly Dictionary<string, string> Orient = new()
-    {
-        ["wrench"] = "y>-Y z>-X",   // on its edge like the game's, the jaw up, the head towards the back (red)
-    };
-    /// <summary>Extra yaw (degrees, about up) after the automatic turn, from the per-model review (2026-12-12).</summary>
-    static readonly Dictionary<string, float> Turn = new()
-    {
-        ["windmill"] = 90,        // faced right (blue), now front (green)
-        ["passenger_van"] = 180,  // faced back (red), now front
-        ["hydrant"] = 90,         // its nozzle faced front (green), now left (yellow)
-        ["site_light"] = -90,     // the lamps faced left (yellow), now front (green)
-        ["squeegee"] = 180,       // the blade lay on the left (yellow), now right (blue)
-        ["fridge"] = 90,          // opened to the right (blue), now front (green; the game's is turned to match, GameYaw)
-        ["construction_light"] = -90,   // the site light's model (see ModelOf)
-    };
-    /// <summary>One item modelled, a stack in the game: stacked up to the box's height.</summary>
-    static readonly HashSet<string> Stack = new() { "pallets" };
-    /// <summary>Prefabs whose model file carries no colour at all: painted with this (the editor's own colour for them).</summary>
-    static readonly Dictionary<string, Color> Paint = new() { ["bucket"] = new Color(0.30f, 0.55f, 0.85f) };
-
     /// <summary>Once per model (the meshes and materials are shared by every copy): recolours from the review notes
     /// (Tint), vertex colours where the mesh has them (Polyfork models keep their colours there; Godot's material ignored
     /// them: white pallets, cone, barn), paint colourless models, and tone pure untextured white down so its shading shows.</summary>
@@ -247,10 +242,10 @@ public static class AssetModels
             {
                 if (am.SurfaceGetMaterial(s) is not StandardMaterial3D m) continue;
                 bool vc = (am.SurfaceGetFormat(s) & Mesh.ArrayFormat.FormatColor) != 0;
-                if (Tint.TryGetValue(id, out var tint)) { m.AlbedoColor = tint; if (vc) m.VertexColorUseAsAlbedo = true; continue; }
+                if (LookOf(id).Tint is Color tint) { m.AlbedoColor = tint; if (vc) m.VertexColorUseAsAlbedo = true; continue; }
                 if (vc) m.VertexColorUseAsAlbedo = true;
                 else if (m.AlbedoTexture == null && m.AlbedoColor.R > 0.95f && m.AlbedoColor.G > 0.95f && m.AlbedoColor.B > 0.95f)
-                    m.AlbedoColor = Paint.TryGetValue(id, out var c) ? c : new Color(0.86f, 0.86f, 0.84f);
+                    m.AlbedoColor = LookOf(id).Paint ?? new Color(0.86f, 0.86f, 0.84f);
             }
         foreach (var ch in n.GetChildren()) FixMaterials(ch, id);
     }

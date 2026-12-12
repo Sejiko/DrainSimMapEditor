@@ -1790,20 +1790,21 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   after the 90° turn its proportions no longer matched the box, so the even scale left it squat beside the game's barn.
   Now stretched onto the measured walls (x -730..1621, y -1442..1504) like the other barns.
 
-### Open: `--test-round1` fails "remove water" (2026-12-12)
-- `FAIL remove water bodies 1`, then `FAIL open room refuses` (a knock-on: the room's water from the step before is
-  still there, so the count is not 0). Round 2, build, wheel and delete pass.
-- Not caused by the barn/model work: the last pushed commit before it (06c5c1b, built in a scratch worktree) fails the
-  same way, on a superflat level and on an older test project alike. Round 1 last passed on 2026-12-12 before the
-  model review (same machine), so something in the environment changed (window size or monitor, the game running
-  beside it?) or the check is sensitive to it.
-- Where it fails: `RemoveWaterAt(centre)` with the camera 8 m above the filled 6 x 4 m room looking straight down;
-  `AimedWater` finds no body under the crosshair. Next: print `AimedWater`'s ray (from, dir, solidDist) and the
-  window size in the test, and compare with `WaterReachM` (5 m sweep reach; the camera is 8 m up).
+### `--test-round1` "remove water" failure fixed (2026-12-12)
+- The test took the screen centre once at its start (window 1280 x 720 -> 640, 360); on the product owner's display the
+  window then grows to 2304 x 1296, so the aim pointed beside the filled room and `AimedWater` found nothing (the
+  previous commit failed the same way). Round 1 now works the centre out from the current window size each time.
+  All five tests pass (round 1, round 2, build, wheel, delete).
 - Test setup note: `--projects` needs a folder *of* projects (`<dir>/<project>/level.json`), not a project folder.
 
 ### To do (product owner, 2026-12-12)
-- **Player start: a slab + the player model in the editor.** The player start should show a slab (the spawn pad it
-  stands on) and a player figure on it in our editor (model from the manifest: `player_start`, "normal standing pose"
-  from the model review; the pose change is still open).
+- **Player start slab: done.** Our editor draws the concrete spawn pad the export puts under the player
+  (`SceneExporter.SpawnPadSize/Thick`, 2.4 m square, 30 cm, top 5 cm above the feet).
+- Player start model: left out for now (product owner); the manifest has one (`player_start`, pose change still open).
 - Construction light: a different model later (for now it borrows the site light's).
+
+### Refactor (2026-12-12)
+- `AssetModels`: the ten per-prefab tables (Layouts, Stretch, StretchLong, Pre, Orient, Turn, Stack, Paint, Tint, Hide,
+  ModelOf) are one `Looks` table of `Look` records (parts, fit, turns, recolours, hidden parts, stack, borrowed model).
+  Checked: all 69 fits of the asset gallery and the barn map print the same numbers before and after
+  (`DSME_MODEL_DEBUG=1`). Unused `Enabled` and `FileFor` removed.

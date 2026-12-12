@@ -639,7 +639,7 @@ public class SceneExporter
         return deep;
     }
 
-    const double SpawnPadSize = 240, SpawnPadThick = 30;
+    public const double SpawnPadSize = 240, SpawnPadThick = 30;
     /// <summary>The vehicle area the game's editor shows around the vehicle loader (measured in game: 15 m along the
     /// loader's X, where the van points, and 6 m across).</summary>
     /// Edges in the loader's own axes (uu), fitted to in-game screenshots with a 1 m ruler, then widened for more margin: +0.75 m at both ends, +0.25 m on both sides.
