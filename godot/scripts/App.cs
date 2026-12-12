@@ -36,6 +36,16 @@ public partial class App : Node
         System.GC.Collect();
     }
 
+    /// <summary>In the background (another window has the focus) the editor draws at most 20 frames a second; test runs
+    /// (`--test-*`, often without focus) keep the full rate.</summary>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) RememberWindow();
+        if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--test"))) return;
+        if (what == NotificationApplicationFocusOut) Engine.MaxFps = 20;
+        else if (what == NotificationApplicationFocusIn) Engine.MaxFps = 0;
+    }
+
     public override void _Ready()
     {
         Settings = AppSettings.Load();
@@ -137,10 +147,6 @@ public partial class App : Node
         GetTree().Quit();
     }
 
-    public override void _Notification(int what)
-    {
-        if (what == NotificationWMCloseRequest) RememberWindow();
-    }
 
     public void ApplyDisplaySettings()
     {
