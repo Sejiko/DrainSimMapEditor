@@ -308,7 +308,7 @@ public partial class ObjectLayer : Node3D
                 break;
             case PrefabShape.Capsule:   // player start: a person-sized capsule, with a nose showing the facing
                 Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);
-                Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), dark);
+                Part(new BoxMesh { Size = new Vector3(0.12f, 0.12f, 0.25f) }, new Vector3(0, size.Y * 0.85f, size.Z / 2), dark);   // nose turned 90 deg right (owner review)
                 SpawnPad();
                 break;
             case PrefabShape.Truck:     // truck spawn: a cargo van (the game's preview), cab at the front (+X), and the floor it keeps free

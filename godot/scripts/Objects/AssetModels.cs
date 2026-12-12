@@ -68,7 +68,7 @@ public static class AssetModels
         // Barn 6: walls and roof (its box no longer holds the light blocker); doors to +-Y
         ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
         // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
-        ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true),
+        ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 180),   // faced backwards
         ["water_depot"] = new(NoTip: true),
         ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
         ["bulldozer"] = new(Fit: Fit.Stretch), ["flood_lights"] = new(Fit: Fit.Stretch),
