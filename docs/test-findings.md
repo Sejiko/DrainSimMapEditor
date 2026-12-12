@@ -112,3 +112,65 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 - Saving writes a temp file and then moves it into place.
 - Text fields block flying and tool keys.
 - QWERTZ: undo is the key printed Z; Q, Tab, 1-9 and +/- work.
+
+---
+
+# Round 2 (2026-12-12, after commits 79a4bce, 5cd0297 and cb022de)
+
+The same seven roles checked the fixes for regressions and looked for new issues. Items listed above that are still open are not repeated here.
+
+**Fixed during the round:**
+- [x] Prepared models were copied with `UseInstantiation`, so cut and hidden parts came back and Godot logged errors (QA and performance testers, confirmed). Fixed in `cb022de`: the showcase loads with no errors and its models render. The town square lamp was not seen clearly in a screenshot.
+- [x] Harmless `MeshDataTool` errors on non-triangle surfaces in CutAll (cb022de).
+
+## High
+- [ ] **Controls:** with "hold right to look" on, a right click also aims at the **screen centre**, because the mouse is captured first. Starting to look can select, or remove water or dirt, at the centre of the screen (FlyCamera.cs:83-87, Tools.cs:552-560). C
+- [ ] **UI:** at 1280x720 the left panel and the key list cover about 55% of the width, and hover tooltips are cut off under the key list. C (screenshot)
+- [ ] **Visual:** a selected object that is off-screen has no cue, such as an edge arrow or a "frame selection" key. C
+
+## Medium
+- [ ] **Performance:** stretching with the gizmo and Ctrl+wheel scaling rebuild the model on every frame or tick, because Size is part of LookKey (Handles.cs:500, Tools.cs:670). Fix: scale the node while dragging and rebuild on release. C
+- [ ] **Performance:** every dirt change still rebuilds all water, and costs grow with the number of water bodies squared (EditorScreen.cs:117, WaterLayer.cs:149). C
+- [ ] **Performance:** the colliders of brush-stroke spheres are rebuilt on each dirt edit; the cell hash covers every area each time (DirtAreas.cs:399-428). S
+- [ ] **Performance:** the sweep box mesh is rebuilt every frame while dragging, about 3.7 ms per frame (measured). C
+- [ ] **Dirt cache:** the key misses the ground height, so a changed base world, superflat or landscape can keep old dirt meshes. Fix: add a ground/level version to the key. S
+- [ ] **Export backups:** they share one pool of 30 for all scenes, so exporting scene A 30 times deletes B's only backup. Test-slot exports fill the pool. There is no size cap. S
+- [ ] **Export backups:** if cleaning up old backups fails, the whole export aborts. Fix: try/catch around the cleanup only. C
+- [ ] **Replace warning:**
+  - Old projects (no stored scene name) still count every scene name as their own.
+  - Once another project overwrites the scene, the old project still counts it as its own.
+  - Fix: write a project marker into the exported .json and compare against it. C/S
+- [ ] **Visual:** the additive glow is weak on light and light-blue objects, and hover vs selected differ only in strength. Fix: a rim or outline. S
+- [ ] **Visual:** the glow overlay also lights the see-through editor parts (zone volume, beam, vehicle area). Fix: skip transparent or editor-only geometry. S
+- [ ] **UI:** an unmet chip (Water) has no ✗ mark, only red colour. C
+- [ ] **UI:** a HUD label ("…P ON") shows through behind the needs bar at 1600x900. C
+- [ ] **UI:** the key list says "Ctrl+D … copy" (it duplicates), and "Right click — select" repeats left click. C
+- [ ] **Controls:**
+  - Double-tapping Space while walking switches back to flying.
+  - Alt+wheel fly speed has no limit and may go to a panel instead of the camera.
+  - Holding Ctrl blocks S/A/D/C/E. C/S
+
+## Low
+- [ ] **Undo:** wheel rotate/scale steps on different objects within 0.9 s merge into one undo step (Tools.cs:278, 663). C
+- [ ] **Text fields:** editing goal or hint text doesn't refresh the object's look (Tools.cs:1466, 1477). S
+- [ ] **Prefab search:** rebuilds the grid on every keystroke (EditorWidgets.cs:474). S
+- [ ] **LookKey:** misses global inputs (a model file appearing, the look data, the material colour table). Fix: a look-version number in the key. S
+- [ ] **Save-failed dialog on close:** can stack if the window close is clicked again. S
+- [ ] **Controls:**
+  - Numpad 1-9 doesn't pick hotbar slots.
+  - The quick Ctrl tap that changes the axis also fires after a fast-fly nudge.
+  - After typing in a field, the camera doesn't move until you click the view. C/S
+- [ ] **UI:**
+  - "0 area(s), 31 sphere(s)" is jargon.
+  - The Advanced toggle and the search focus look the same.
+  - The hint text over the scene has low contrast. C
+- [ ] **Performance:**
+  - LookKey is built twice per object per rebuild.
+  - `Objects.Contains` in Refresh is a linear search.
+  - Undo clones everything (200 steps). S
+- [ ] **Export:** if saving fails after an export that worked, the export is reported as failed (EditorScreen.cs:782). C
+- [ ] **Self-test:** `--test-tools` doesn't finish (it reads `Objects[0]` when nothing was placed). It was already broken before (handoff: "Already broken before this round"). C
+
+**Problems while testing:** no crashes. Each run exits with Godot "leaked at exit" messages from the static caches; they don't affect the user.
+**Measured (performance tester, showcase map with 57 objects):** aim sweep median 4.2 ms per frame with 0 frames over 33 ms; box drag median 4.8 ms.
+**Self-tests passing after the fixes:** `--test-build`, `--test-delete`, `--test-wheel`.
