@@ -38,14 +38,24 @@ public partial class EditorScreen
             look.Transform = Transform3D.Identity;
             foreach (var b in look.FindChildren("*", nameof(StaticBody3D), true, false)) b.QueueFree();
             vp.AddChild(look);
+            PrepareIcon(p.Id, look);
             for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // skeleton poses, instances
             var box = Bounds(look);
             if (box.Size.LengthSquared() < 1e-6f) { vp.RemoveChild(look); look.Free(); continue; }
             // seen from the front-left above (the game's front is +X in Godot local, its left is -Z)
-            var dirv = new Vector3(1f, 0.75f, -0.85f).Normalized();
-            float r = box.Size.Length() / 2;
-            cam.LookAtFromPosition(box.GetCenter() + dirv * (r / Mathf.Sin(Mathf.DegToRad(cam.Fov / 2)) * 1.02f), box.GetCenter());
-            cam.Near = 0.01f; cam.Far = r * 20 + 10;
+            var dirv = (p.Id == "storage_pipe" ? new Vector3(1f, 0.55f, -0.3f) : new Vector3(1f, 0.75f, -0.85f)).Normalized();   // the long pipe seen more from its end
+            // fit the box's corners into the view (a long thin object fills the picture, not a sphere around it)
+            var fwd = -dirv; var right = fwd.Cross(Vector3.Up).Normalized(); var up = right.Cross(fwd);
+            float t = Mathf.Tan(Mathf.DegToRad(cam.Fov / 2)), d = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                var q = box.Position + new Vector3((i & 1) != 0 ? box.Size.X : 0, (i & 2) != 0 ? box.Size.Y : 0, (i & 4) != 0 ? box.Size.Z : 0) - box.GetCenter();
+                float depth = q.Dot(dirv);   // towards the camera
+                d = Mathf.Max(d, depth + Mathf.Max(Mathf.Abs(q.Dot(right)), Mathf.Abs(q.Dot(up))) / t);
+            }
+            d *= 1.06f;
+            cam.LookAtFromPosition(box.GetCenter() + dirv * d, box.GetCenter());
+            cam.Near = 0.01f; cam.Far = d * 4 + 10;
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             RenderingServer.ForceDraw(false); RenderingServer.ForceDraw(false);
             var img = vp.GetTexture().GetImage();
@@ -55,6 +65,31 @@ public partial class EditorScreen
         }
         GD.Print($"Icons: {n} rendered into {dir}");
         GetTree().Quit();
+    }
+
+    /// <summary>Per-icon fixes: the player start shows the worker only (no spawn pad), the truck spawn and spot light
+    /// leave out their see-through parts (free floor square, light cone), the town square lamp (an arm only) gets a pole.</summary>
+    static void PrepareIcon(string id, Node3D look)
+    {
+        var meshes = look.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList();
+        if (id == "player_start" && look.FindChild("AssetModel", true, false) is Node model)
+            foreach (var m in meshes) { if (!model.IsAncestorOf(m)) m.Visible = false; }
+        if (id is "truck_spawn" or "spot_light")
+            foreach (var m in meshes)
+                if (m.MaterialOverride is BaseMaterial3D bm && bm.Transparency != BaseMaterial3D.TransparencyEnum.Disabled
+                    || m.MaterialOverride is ShaderMaterial) m.Visible = false;
+        if (id == "townsquare_light")
+        {
+            var b = Bounds(look);
+            float top = b.End.Y, h = 2.2f;   // a short pole: the arm stays big
+            // at the arm's end nearest the pivot (the arm runs along its box's longer side)
+            bool alongX = b.Size.X >= b.Size.Z;
+            float lo = alongX ? b.Position.X : b.Position.Z, hi = alongX ? b.End.X : b.End.Z, end = Mathf.Abs(lo) < Mathf.Abs(hi) ? lo : hi;
+            float other = alongX ? b.GetCenter().Z : b.GetCenter().X;
+            var at = alongX ? new Vector3(end, top - h / 2, other) : new Vector3(other, top - h / 2, end);
+            look.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.1f, Height = h, RadialSegments = 16 },
+                Position = at, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.35f, 0.37f, 0.40f), Metallic = 0.5f, Roughness = 0.5f } });
+        }
     }
 
     static Aabb Bounds(Node3D root)
