@@ -296,13 +296,13 @@ public static class AssetModels
                 var laid = new Aabb(to(box.Position, box), Vector3.Zero);
                 for (int i = 0; i < 8; i++)
                     laid = laid.Expand(to(box.Position + new Vector3((i & 1) != 0 ? box.Size.X : 0, (i & 2) != 0 ? box.Size.Y : 0, (i & 4) != 0 ? box.Size.Z : 0), box));
-                float r = Mathf.Min(laid.Size.Y, laid.Size.Z) / 2, len = laid.Size.X;
-                var grey = new StandardMaterial3D { AlbedoColor = new Color(0.70f, 0.71f, 0.70f), Roughness = 0.9f };
+                float r = Mathf.Min(laid.Size.Y, laid.Size.Z) / 2, len = laid.Size.X * 1.4f / 1.8f;   // shorter: fits its platform
+                var grey = (Material)PaintMaterials.Make("concrete", new Color(0.70f, 0.71f, 0.70f)) ?? new StandardMaterial3D { AlbedoColor = new Color(0.70f, 0.71f, 0.70f), Roughness = 0.9f };   // the concrete paint's texture
                 mi.Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r, Height = len, RadialSegments = 12, Rings = 1, Material = grey };
                 for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++) mi.SetSurfaceOverrideMaterial(i, null);
                 mi.Transform = mi.Transform * new Transform3D(new Basis(Vector3.Back, Mathf.Pi / 2), laid.GetCenter());   // axis along x
                 var hatch = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = r * 0.32f, BottomRadius = r * 0.36f, Height = r * 0.22f, RadialSegments = 12, Rings = 1,
-                                                                            Material = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.56f, 0.56f), Roughness = 0.8f } },
+                                                                            Material = PaintMaterials.Make("metal", Colors.Gray) },   // a metal lid
                                                  Transform = new Transform3D(new Basis(Vector3.Back, -Mathf.Pi / 2), new Vector3(r + r * 0.08f, 0, 0)) };   // on top (local +x is up)
                 mi.AddChild(hatch);
                 continue;
