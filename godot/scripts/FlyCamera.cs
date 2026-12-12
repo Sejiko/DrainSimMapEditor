@@ -13,7 +13,7 @@ public partial class FlyCamera : Camera3D
 {
     /// <summary>Fly speed (m/s) when a move key is first pressed, and the most it ramps up to.</summary>
     public float MinSpeed = 5f, MaxSpeed = 40f;
-    public const float RampSeconds = 2.5f;
+    public const float RampSeconds = 3.5f;   // a bit longer: the top speed is not reached by accident
     float _moveTime;
     /// <summary>The current fly speed (m/s), for tests and the HUD.</summary>
     public float Speed => MinSpeed + (MaxSpeed - MinSpeed) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp(_moveTime / RampSeconds, 0f, 1f));

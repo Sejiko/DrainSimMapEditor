@@ -1538,22 +1538,31 @@ public partial class EditorScreen
         {
             box.AddChild(Gap(4));
             box.AddChild(Section("GAME SETTINGS"));
+            // two columns: one setting per cell (name, field, hint under it); one long column was taller than the screen
+            var grid = new GridContainer { Columns = 2 };
+            grid.AddThemeConstantOverride("h_separation", 18);
+            grid.AddThemeConstantOverride("v_separation", 10);
+            box.AddChild(grid);
             foreach (var key in o.Settings.Keys.ToList())
             {
+                var cell = VBox(2);
+                cell.CustomMinimumSize = new Vector2(230, 0);
+                grid.AddChild(cell);
                 var row = HBox(6);
-                var l = Lbl(key); l.CustomMinimumSize = new Vector2(120, 0); l.TooltipText = Prefabs.SettingHint(key);
+                var l = Lbl(key); l.CustomMinimumSize = new Vector2(100, 0); l.TooltipText = Prefabs.SettingHint(key);
                 row.AddChild(l);
                 var spin = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" ? 1 : 0.5, Value = o.Settings[key],
                                          CustomMinimumSize = new Vector2(110, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
                 string k = key;
                 spin.ValueChanged += v => { Remember($"set:{k}"); o.Settings[k] = v; _objects.Refresh(o); _dirty = true; UpdateSavedLabel(); };
                 row.AddChild(spin);
-                box.AddChild(row);
+                DragToChange(l, spin);
+                cell.AddChild(row);
                 if (Prefabs.SettingHint(key) is { Length: > 0 } h)
-                {   // under the field, wrapped (beside it the panel grew wider than the screen)
-                    var hint = Lbl(h, "Muted"); hint.AddThemeFontSizeOverride("font_size", 14);
-                    hint.AutowrapMode = TextServer.AutowrapMode.WordSmart; hint.CustomMinimumSize = new Vector2(380, 0);
-                    box.AddChild(hint);
+                {   // under the field, wrapped
+                    var hint = Lbl(h, "Muted"); hint.AddThemeFontSizeOverride("font_size", 13);
+                    hint.AutowrapMode = TextServer.AutowrapMode.WordSmart; hint.CustomMinimumSize = new Vector2(230, 0);
+                    cell.AddChild(hint);
                 }
             }
         }
@@ -1594,6 +1603,10 @@ public partial class EditorScreen
             s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
             spins[i] = s;
             _fields[$"{key}{i}"] = s;
+            var axis = Lbl(names[i].Length > 1 ? names[i][..1] : names[i], "Muted");   // drag it left / right to change the value
+            axis.CustomMinimumSize = new Vector2(12, 0);
+            DragToChange(axis, s);
+            row.AddChild(axis);
             row.AddChild(s);
         }
         foreach (var s in spins)
@@ -1709,5 +1722,29 @@ public partial class EditorScreen
         var sel = _objects.Selected;
         string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{o.Prefab?.Name ?? o.PrefabId}:   {M(o.Position)}" : $"{sel.Count} objects selected";
         if (_posSel.Text != s) { _posSel.Text = s; _posSel.Visible = s != ""; }
+    }
+}
+
+public partial class EditorScreen
+{
+    /// <summary>Drag a field's label left / right to change its value, like other editors (one step per 4 pixels; Shift
+    /// for fine steps). The cursor turns into a left-right arrow over the label.</summary>
+    static void DragToChange(Label label, SpinBox spin)
+    {
+        label.MouseFilter = Control.MouseFilterEnum.Stop;
+        label.MouseDefaultCursorShape = Control.CursorShape.Hsize;
+        label.TooltipText = (string.IsNullOrEmpty(label.TooltipText) ? "" : label.TooltipText + "\n") + "Drag left / right to change (Shift: fine)";
+        bool dragging = false; float acc = 0;
+        label.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { dragging = mb.Pressed; acc = 0; label.AcceptEvent(); }
+            else if (e is InputEventMouseMotion mm && dragging)
+            {
+                acc += mm.Relative.X / (mm.ShiftPressed ? 40f : 4f);
+                int steps = (int)acc;
+                if (steps != 0) { acc -= steps; spin.Value += steps * spin.Step; }
+                label.AcceptEvent();
+            }
+        };
     }
 }

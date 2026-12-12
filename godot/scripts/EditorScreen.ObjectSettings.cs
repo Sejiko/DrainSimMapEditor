@@ -15,6 +15,7 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     AcceptDialog _propsDialog;
+    ScrollContainer _propsScroll;
     /// <summary>A locked object shown in the dialog (read only); null: the dialog shows the selection.</summary>
     System.Collections.Generic.List<PlacedObject> _propsTarget;
     System.Collections.Generic.List<PlacedObject> PropsObjects() => _propsTarget ?? _objects.Selected.ToList();
@@ -24,7 +25,10 @@ public partial class EditorScreen
         _propsDialog = new AcceptDialog { Title = "Object settings", Exclusive = false, Unresizable = false, MinSize = new Vector2I(470, 0) };
         // one way out: the X in the title bar (or Esc); no Close button at the bottom
         _propsDialog.GetOkButton().Visible = false;
-        _propsDialog.AddChild(_props);
+        // the content scrolls when it is taller than the window (a water source has many settings)
+        _propsScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _propsScroll.AddChild(_props);
+        _propsDialog.AddChild(_propsScroll);
         _propsDialog.VisibilityChanged += () => { if (!_propsDialog.Visible) { GetViewport().GuiReleaseFocus(); _propsTarget = null; } };
         _ui.AddChild(_propsDialog);
     }
@@ -55,6 +59,9 @@ public partial class EditorScreen
         UpdateProps();
         var sel = PropsObjects();
         _propsDialog.Title = sel.Count == 1 ? $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings" : $"{sel.Count} objects: settings";
+        var content = _props.GetCombinedMinimumSize();
+        float room = GetViewport().GetVisibleRect().Size.Y - 120;   // title bar and margins
+        _propsScroll.CustomMinimumSize = new Vector2(content.X + 14, Mathf.Min(content.Y, room));
         _propsDialog.ResetSize();
         _propsDialog.PopupCentered();
     }

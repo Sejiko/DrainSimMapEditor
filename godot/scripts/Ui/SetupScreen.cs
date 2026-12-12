@@ -73,7 +73,7 @@ public partial class SetupScreen : Control
         along.Toggled += on => _s.FlyAlongView = on;
         Row(controls, "", along, null);
         SliderRow(controls, "Fly speed at start", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
-        SliderRow(controls, "Fly speed after 2.5 s", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s   (speeds up while you keep moving)");
+        SliderRow(controls, "Fly speed after 3.5 s", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s   (speeds up while you keep moving)");
         float? gameFov = _s.Game.GameFov();
         SliderRow(controls, "Field of view", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v,
             v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
