@@ -481,7 +481,7 @@ public partial class PrefabMenu : Control
             var m = Prefabs.Materials[i];
             var img = Image.CreateEmpty(18, 18, false, Image.Format.Rgb8);
             img.Fill(m.Color);
-            _material.AddIconItem(ImageTexture.CreateFromImage(img), m.Name, i + 1);
+            _material.AddIconItem(ImageTexture.CreateFromImage(img), m.Hint == null ? m.Name : $"{m.Name} ({m.Hint})", i + 1);
         }
         _material.ItemSelected += i => { MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id); Build(); };
         head.AddChild(_material);

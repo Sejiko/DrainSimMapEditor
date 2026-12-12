@@ -153,6 +153,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--finish")) OpenFinish();
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
+        if (args.Contains("--paint-tool")) SetTool(Tool.Paint);
         if (args.Contains("--photo")) StartPhoto();
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();

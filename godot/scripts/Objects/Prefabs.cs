@@ -7,7 +7,8 @@ public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphe
 public enum PrefabShape { Spot, Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
-public record GameMaterial(string Id, string Name, string Path, Color Color);
+/// <summary>A paint material. Hint: a short note shown with its name (e.g. "emits light").</summary>
+public record GameMaterial(string Id, string Name, string Path, Color Color, string Hint = null);
 
 /// <summary>
 /// Something the user can place.
@@ -77,7 +78,7 @@ public static class Prefabs
         new("grey", "Grey", "/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicGrey2.MI_CubicGrey2", new Color(0.45f, 0.46f, 0.48f)),
         new("black", "Black", "/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicBlack.MI_CubicBlack", new Color(0.12f, 0.12f, 0.13f)),
         new("metal", "Metal", "/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicMetal.MI_CubicMetal", new Color(0.55f, 0.58f, 0.62f)),
-        new("lightblue", "Light blue (emits light)", "/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicLightBlue.MI_CubicLightBlue", new Color(0.55f, 0.75f, 0.90f)),
+        new("lightblue", "Light blue", "/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicLightBlue.MI_CubicLightBlue", new Color(0.55f, 0.75f, 0.90f), "emits light"),
         new("rock", "Rock", "/Game/ConstructionSite/Materials/Ground/MI_Rock01.MI_Rock01", new Color(0.47f, 0.45f, 0.42f)),
         new("soil", "Soil", "/Game/ResidentialHouses/Materials/Tileable/Soil/MI_Soil.MI_Soil", new Color(0.42f, 0.32f, 0.22f)),
         new("grass", "Grass", "/Game/AutoLandScapeMaterial/LandscapeMaterial/MI_Grass_Smol.MI_Grass_Smol", new Color(0.45f, 0.52f, 0.28f)),

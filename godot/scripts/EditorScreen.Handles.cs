@@ -596,6 +596,14 @@ public partial class EditorScreen
             panel.AddChild(box);
             var sw = new ColorRect { Color = m.Color, CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
             box.AddChild(sw);
+            if (m.Hint != null)
+            {   // a note above the name, in white (the light blue paint shines in game)
+                var h = Widgets.Lbl(m.Hint);
+                h.HorizontalAlignment = HorizontalAlignment.Center;
+                h.AddThemeFontSizeOverride("font_size", 12);
+                h.AddThemeColorOverride("font_color", Colors.White);
+                box.AddChild(h);
+            }
             var l = Widgets.Lbl(m.Name, on ? null : "Muted");
             l.HorizontalAlignment = HorizontalAlignment.Center;
             l.AddThemeFontSizeOverride("font_size", 14);
