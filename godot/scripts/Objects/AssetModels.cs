@@ -33,7 +33,7 @@ public static class AssetModels
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
                 bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null,
-                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, bool MirrorTop = false, bool LowPolyDrum = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, bool MirrorTop = false, bool LowPolyDrum = false, float? CutBelowZ = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -71,8 +71,8 @@ public static class AssetModels
         // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
         ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 180),   // faced backwards
         // the town square lamp: the game's is the street light's arm with its head, hung on a wall; the file is a whole street
-        // light, so its pole is cut off below the arm's clamp (triangles under 12.25 m in the file's units)
-        ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225, Turn: 180),   // faced the wrong way on placement
+        // light, so its pole is sliced off below the arm's clamp (12.25 m in the file's units; the pole's top part stays)
+        ["townsquare_light"] = new(NoTip: true, CutBelowZ: 1225, Turn: 180),   // faced the wrong way on placement
         ["street_light"] = new(Turn: 180),   // the city street light faced the wrong way too
         // the farm tanks: one of the two tanks of "Elevated Water Tank" each (left: tank 2, right: tank 3), the upright drum
         // laid flat on its stand and made longer, the stands coloured like the game's (green wood, red steel)
@@ -179,7 +179,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip, look.Morph?.Which); MorphAll(probe, look.Morph, id, look.MirrorTop, look.LowPolyDrum);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip, look.Morph?.Which); CutAll(probe, look.CutBelowZ); MorphAll(probe, look.Morph, id, look.MirrorTop, look.LowPolyDrum);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -187,7 +187,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); MorphAll(copy, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(copy, look.Recolor, id);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); CutAll(copy, look.CutBelowZ); MorphAll(copy, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(copy, look.Recolor, id);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -360,6 +360,58 @@ public static class AssetModels
                     }
                     mi.SetSurfaceOverrideMaterial(i, copy);
                 }
+    }
+
+    static readonly Dictionary<Mesh, Mesh> _cut = new();
+
+    /// <summary>Look.CutBelowZ: slices every triangle at the plane z = h (the mesh's own units) and keeps what is above,
+    /// so long triangles (a pole from the ground to the top) keep their upper part.</summary>
+    static void CutAll(Node root, float? h)
+    {
+        if (h is not float z0) return;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList())
+        {
+            if (mi.Mesh is not ArrayMesh am) continue;
+            if (!_cut.TryGetValue(am, out var cut))
+            {
+                var outMesh = new ArrayMesh();
+                for (int sIdx = 0; sIdx < am.GetSurfaceCount(); sIdx++)
+                {
+                    var mdt = new MeshDataTool();
+                    if (mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
+                    var st = new SurfaceTool();
+                    st.Begin(Mesh.PrimitiveType.Triangles);
+                    int kept = 0;
+                    for (int f = 0; f < mdt.GetFaceCount(); f++)
+                    {
+                        var poly = new List<(Vector3 P, Vector3 N, Vector2 U)>();
+                        var tri = new int[] { mdt.GetFaceVertex(f, 0), mdt.GetFaceVertex(f, 1), mdt.GetFaceVertex(f, 2) };
+                        for (int k = 0; k < 3; k++)
+                        {   // Sutherland-Hodgman against z >= z0
+                            int a = tri[k], b = tri[(k + 1) % 3];
+                            var (pa, pb) = (mdt.GetVertex(a), mdt.GetVertex(b));
+                            bool ina = pa.Z >= z0, inb = pb.Z >= z0;
+                            if (ina) poly.Add((pa, mdt.GetVertexNormal(a), mdt.GetVertexUV(a)));
+                            if (ina != inb)
+                            {
+                                float t = (z0 - pa.Z) / (pb.Z - pa.Z);
+                                poly.Add((pa.Lerp(pb, t), mdt.GetVertexNormal(a).Lerp(mdt.GetVertexNormal(b), t).Normalized(), mdt.GetVertexUV(a).Lerp(mdt.GetVertexUV(b), t)));
+                            }
+                        }
+                        for (int k = 1; k + 1 < poly.Count; k++)
+                            foreach (var q in new[] { poly[0], poly[k], poly[k + 1] }) { st.SetNormal(q.N); st.SetUV(q.U); st.AddVertex(q.P); }
+                        if (poly.Count >= 3) kept++;
+                    }
+                    if (kept == 0) continue;
+                    st.SetMaterial(am.SurfaceGetMaterial(sIdx));
+                    st.Commit(outMesh);
+                }
+                cut = outMesh.GetSurfaceCount() > 0 ? outMesh : null;
+                _cut[am] = cut;
+            }
+            if (cut == null) { mi.GetParent().RemoveChild(mi); mi.Free(); }
+            else mi.Mesh = cut;
+        }
     }
 
     static readonly Dictionary<Mesh, Mesh> _clipped = new();

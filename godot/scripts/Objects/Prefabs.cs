@@ -180,7 +180,8 @@ public static class Prefabs
         G("concrete_pipe", "Concrete pipe", "Decoration", PrefabShape.Pipe, 250, 250, 250, new Color(0.65f, 0.64f, 0.60f), "a big hollow pipe to walk or flow through"),
         G("lamp_post", "Lamp post", "Decoration", PrefabShape.Lamp, 35, 60, 390, Dark, "town style, 3.9 m; on at night"),
         G("drainsim_street_light", "Street light", "Decoration", PrefabShape.Lamp, 36, 290, 640, Dark, "6.3 m with a 2.7 m arm; on at night"),
-        G("point_light", "Point light", "Decoration", PrefabShape.Glow, 30, 30, 30, Light, "glows in all directions; the switch box turns it on and off; sticks to walls, ceilings and the ground", lift: 200) with { Sticks = true },
+        G("point_light", "Point light", "Decoration", PrefabShape.Glow, 30, 30, 30, Light, "a bulb that glows in all directions (the dark plate is where it is fixed); the switch box turns it on and off; sticks to walls, ceilings and the ground")
+            with { Sticks = true, Offset = new Vector3(15, 0, 0) },   // the bulb just off the surface, its mount on it
         G("spot_light", "Spot light", "Decoration", PrefabShape.Spot, 30, 25, 25, Light, "shines one way (the arrow); sticks to walls, ceilings and the ground") with { Sticks = true },
         G("utility_box", "Light switch box", "Decoration", PrefabShape.Box, 80, 40, 120, Red, "the red power box: its switch turns the point and spot lights on or off; hangs on walls") with { WallMount = true },
         G("beech_tree", "Tree", "Decoration", PrefabShape.Tree, 600, 600, 1200, Green, "a beech, 12 m"),

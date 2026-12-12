@@ -177,13 +177,19 @@ public partial class ObjectLayer : Node3D
             Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
         }
         bool asset = false;
-        if ((!ghost || ok) && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
-        {   // a downloaded stand-in model (assets/models) instead of the drawn shape; in hand (ghost) half see-through
+        if (p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        {   // a downloaded stand-in model (assets/models) instead of the drawn shape; in hand (ghost) half see-through, red
+            // where it cannot be placed
             if (ghost)
+            {
+                var red = ok ? null : new StandardMaterial3D { AlbedoColor = Ui.UiTheme.Error with { A = 0.5f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                                                               ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
                 foreach (var g in model.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>())
                 {
                     g.Transparency = 0.45f; g.Layers = DirtAreas.EditorOnlyLayer; g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    g.MaterialOverlay = red;
                 }
+            }
             target.AddChild(model); asset = true;
             if (p.Kind == PrefabKind.PlayerStart) SpawnPad();
         }
@@ -306,7 +312,14 @@ public partial class ObjectLayer : Node3D
                     AlbedoColor = color with { A = ghost ? 0.3f : 0.55f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 };
-                if (p.Id == "flood_inflow")   // acts on a circle in game (tested): a flat disc
+                if (p.Id == "point_light")   // the bulb (its pivot on the surface, local x out of it) and a dark mount plate on the surface
+                {
+                    Part(new SphereMesh { Radius = size.X / 2, Height = size.Y }, c0, g);
+                    var mount = Mat(new Color(0.22f, 0.23f, 0.25f));
+                    Part(Cyl(size.X * 0.3f, 0.02f), c0 - new Vector3(size.X / 2, 0, 0), mount, new Vector3(0, 0, 90));
+                    Part(Cyl(0.015f, size.X * 0.3f), c0 - new Vector3(size.X * 0.35f, 0, 0), mount, new Vector3(0, 0, 90));
+                }
+                else if (p.Id == "flood_inflow")   // acts on a circle in game (tested): a flat disc
                     Part(Cyl(size.X / 2, Mathf.Max(size.Y * 0.2f, 0.1f)), c0, g);
                 else
                     Part(size.X == size.Z ? new SphereMesh { Radius = size.X / 2, Height = size.Y } : new BoxMesh { Size = size }, c0, g);
