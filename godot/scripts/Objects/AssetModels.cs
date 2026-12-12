@@ -32,7 +32,7 @@ public static class AssetModels
     /// turn. Hide: model nodes left out (name contains). Tint: recolour (replaces the model's colours). Paint: colour for
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
-                bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -69,11 +69,9 @@ public static class AssetModels
         ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
         // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
         ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 180),   // faced backwards
-        // the town square lamp's file is a whole street light (pole, arm, head): only the lamp head, in the arm's far top
-        // end of the box (the drawn arm in ObjectLayer.Details is not used once a model shows); head meshes found by their
-        // bounds in the file (x < 1.7 m at the far end, above 15 m)
-        ["townsquare_light"] = new(NoTip: true, Keep: a => a.End.X < 170 && a.Position.Z > 1500,
-            Parts: new[] { new Part(0, Y0: 0.55f, Z1: 0.4f) }),
+        // the town square lamp: the game's is the street light's arm with its head, hung on a wall; the file is a whole street
+        // light, so its pole is cut off below the arm's clamp (triangles under 12.25 m in the file's units)
+        ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225),
         ["drainsim_street_light"] = new(NoTip: true, Turn: 180),   // its arm pointed the wrong way on placement
         ["water_depot"] = new(NoTip: true),
         ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
@@ -170,7 +168,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide); KeepOnly(probe, look.Keep);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -178,7 +176,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -252,6 +250,50 @@ public static class AssetModels
                 sk.SetBonePoseRotation(b, (pg.Inverse() * newG).Orthonormalized().GetRotationQuaternion());
                 if (OS.HasEnvironment("DSME_MODEL_DEBUG")) GD.Print($"[models] stand {name}: arm {dir} -> {want}");
             }
+        }
+    }
+
+    static readonly Dictionary<Mesh, Mesh> _clipped = new();
+
+    /// <summary>Look.Clip: keeps only the triangles whose three corners pass (in the mesh's own units); a mesh left empty
+    /// goes. Clipped meshes are made once and shared.</summary>
+    static void ClipAll(Node root, System.Func<Vector3, bool> keep)
+    {
+        if (keep == null) return;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList())
+        {
+            if (mi.Mesh is not ArrayMesh am) continue;
+            if (!_clipped.TryGetValue(am, out var cut))
+            {
+                var outMesh = new ArrayMesh();
+                for (int sIdx = 0; sIdx < am.GetSurfaceCount(); sIdx++)
+                {
+                    var mdt = new MeshDataTool();
+                    if (mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
+                    var st = new SurfaceTool();
+                    st.Begin(Mesh.PrimitiveType.Triangles);
+                    int kept = 0;
+                    for (int f = 0; f < mdt.GetFaceCount(); f++)
+                    {
+                        int a = mdt.GetFaceVertex(f, 0), b = mdt.GetFaceVertex(f, 1), c = mdt.GetFaceVertex(f, 2);
+                        if (!keep(mdt.GetVertex(a)) || !keep(mdt.GetVertex(b)) || !keep(mdt.GetVertex(c))) continue;
+                        foreach (int v in new[] { a, b, c })
+                        {
+                            st.SetNormal(mdt.GetVertexNormal(v));
+                            st.SetUV(mdt.GetVertexUV(v));
+                            st.AddVertex(mdt.GetVertex(v));
+                        }
+                        kept++;
+                    }
+                    if (kept == 0) continue;
+                    st.SetMaterial(am.SurfaceGetMaterial(sIdx));
+                    st.Commit(outMesh);
+                }
+                cut = outMesh.GetSurfaceCount() > 0 ? outMesh : null;
+                _clipped[am] = cut;
+            }
+            if (cut == null) { mi.GetParent().RemoveChild(mi); mi.Free(); }
+            else mi.Mesh = cut;
         }
     }
 
