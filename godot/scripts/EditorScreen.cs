@@ -283,6 +283,11 @@ public partial class EditorScreen : Node3D
         _toolHint = Lbl("", "Muted", wrap: true);
         _toolHint.CustomMinimumSize = new Vector2(350, 0);
         box.AddChild(_toolHint);
+        // dirt: its own small section (it read like part of the tool's hint)
+        box.AddChild(new HSeparator());
+        var dirtHead = Lbl("DIRT IN THIS LEVEL", "HeaderSmall");
+        dirtHead.AddThemeFontSizeOverride("font_size", 14);
+        box.AddChild(dirtHead);
         _dirtLabel = Lbl("", "Muted", wrap: true);
         box.AddChild(_dirtLabel);
 
@@ -329,9 +334,15 @@ public partial class EditorScreen : Node3D
         && !name.EndsWith('.') && !name.EndsWith(' ')
         && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    void UpdateDirtLabel() => _dirtLabel.Text = _dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0
-        ? "No dirt yet."
-        : $"{_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)." + (_objects?.Objects.Any(o => o.PrefabId == "player_start") == true ? "" : " The player starts on the first area.");
+    void UpdateDirtLabel()
+    {
+        int areas = _dirt.Areas.Count, balls = _dirt.Spheres.Count;
+        string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+        _dirtLabel.Text = areas == 0 && balls == 0
+            ? "None yet. Hold Q and pick Dirt to add some."
+            : $"{Count(areas, "area", "areas")} (swept boxes)   ·   {Count(balls, "ball", "balls")} (brush and blobs)"
+              + (areas > 0 && _objects?.Objects.Any(o => o.PrefabId == "player_start") != true ? "\nNo player start: the player starts on the first area." : "");
+    }
 
     void UpdateSavedLabel()
     {
