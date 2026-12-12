@@ -86,6 +86,17 @@ def meta(e):
             "license": LIC.get((d.get("license") or {}).get("label"), (d.get("license") or {}).get("label")),
             "url": d.get("viewerUrl"), "downloadable": d.get("isDownloadable"), "tris": d.get("faceCount")}
 
+CHANGES = [
+    "## Changes made to the models (CC-BY: changes are indicated)",
+    "",
+    "- barn_6_roof: `Red_Barn_open_sides.glb` is an edited copy of Polyfork's Red Barn with the long side walls cut out.",
+    "- The editor (godot/scripts/Objects/AssetModels.cs) changes every model at load time, the files stay as downloaded:",
+    "  it turns, scales and stretches each model to the game's object box; recolours some (wrench, switch box, hanging lamp,",
+    "  generators red/yellow, inflatable barrier orange, bucket blue); hides parts (Big Red Barn's grass plane, Red Barn's",
+    "  decorations); combines several into one building (barns 1, 3, 5) and uses the site light's model for the construction light.",
+    "- Godot's importer extracts the embedded textures next to each .glb (`*_0.png` ...) and writes `.import` files.",
+]
+
 if __name__ == "__main__":
     os.makedirs(ROOT, exist_ok=True)
     man = {pid: [meta(e) for e in es] for pid, es in PICKS.items()}
@@ -97,6 +108,6 @@ if __name__ == "__main__":
     for pid, es in man.items():
         for e in es:
             lines.append(f"| {pid} | [{e['name']}]({e['url']}) | {e['author']} | {e['license']} | {'; '.join(x for x in (e['use'], e['note']) if x)} |")
-    lines += ["", "Drawn in the editor (no model to download): " + ", ".join(DRAWN) + "."]
+    lines += ["", "Drawn in the editor (no model to download): " + ", ".join(DRAWN) + ".", ""] + CHANGES
     open(os.path.join(ROOT, "REFERENCE.md"), "w").write("\n".join(lines) + "\n")
     print(sum(len(v) for v in man.values()), "models;", [ (p, e["name"]) for p, es in man.items() for e in es if not e.get("name") or e.get("downloadable") is False or e.get("license") not in ("CC-BY 4.0", "CC0")])

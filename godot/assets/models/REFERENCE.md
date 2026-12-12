@@ -59,3 +59,12 @@ Every CC-BY model needs its credit line wherever the editor is shipped.
 | wrench | [Straight Pipe Wrench](https://sketchfab.com/3d-models/straight-pipe-wrench-bb039375e4df43dc8702b0a78ad093ef) | Aparicio Silva 3D | CC-BY 4.0 | paint red |
 
 Drawn in the editor (no model to download): pump, pump_mk2, pump_mk3, pump_mk4, street_light, grate, grate_cover, stairs, broken_pipe, clogged_drain.
+
+## Changes made to the models (CC-BY: changes are indicated)
+
+- barn_6_roof: `Red_Barn_open_sides.glb` is an edited copy of Polyfork's Red Barn with the long side walls cut out.
+- The editor (godot/scripts/Objects/AssetModels.cs) changes every model at load time, the files stay as downloaded:
+  it turns, scales and stretches each model to the game's object box; recolours some (wrench, switch box, hanging lamp,
+  generators red/yellow, inflatable barrier orange, bucket blue); hides parts (Big Red Barn's grass plane, Red Barn's
+  decorations); combines several into one building (barns 1, 3, 5) and uses the site light's model for the construction light.
+- Godot's importer extracts the embedded textures next to each .glb (`*_0.png` ...) and writes `.import` files.
