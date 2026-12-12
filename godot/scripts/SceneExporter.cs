@@ -802,6 +802,17 @@ public class SceneExporter
             ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
         };
         if (p.TextKey != null) a[p.TextKey] = o.Text ?? p.DefaultText;
+        if (p.Id == "wall_pipe" && a["ComponentsTree"] is JsonObject wp)
+        {   // like the editor's walls: movable without gravity (stays where it is), in the chosen wall material
+            wp["Gravity"] = false;
+            wp["Materials"] = new JsonArray(new JsonObject
+            {
+                ["Class"] = "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+                ["Material"] = $"/Script/Engine.MaterialInstanceConstant'{DrainSimMapEditor.Objects.Prefabs.Material(o.Material ?? p.Material).Path}'",
+            });
+        }
+        // copper pipe: invisible in game; a tiny movable object with gravity most likely fell through the ground
+        if (p.Id == "copper_pipe" && a["ComponentsTree"] is JsonObject cpp) cpp["Gravity"] = false;
         if (o.Settings != null)
             foreach (var (key, value) in o.Settings)
             {

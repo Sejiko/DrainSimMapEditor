@@ -65,6 +65,8 @@ public partial class EditorScreen
         bool ok3 = !early && late && !_moving && selNow;
         GD.Print(ok3 ? "PASS move: a press selects at once (arrows), only a 250 ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
         ok &= ok3;
+        var wpp = PutAt("wall_pipe", -200, 400); wpp.Position = wpp.Position with { Z = wpp.Position.Z + 60 };
+        _objects.Rebuild(); SetTool(Tool.Select); Look(-450, 650, g + 160, -45, -15); await Frames(); await Shot("wall_pipe");
         GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
         GetTree().Quit(ok ? 0 : 1);
     }

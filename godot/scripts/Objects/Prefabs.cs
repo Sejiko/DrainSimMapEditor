@@ -188,6 +188,10 @@ public static class Prefabs
         G("fir_large", "Fir", "Decoration", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f), "15 m"),
         G("bush", "Bush", "Decoration", PrefabShape.Sphere, 150, 150, 100, Green),
         G("storage_pipe", "Storage pipe", "More props", PrefabShape.Pipe, 100, 100, 300, Steel),
+        // the game's hollow concrete pipe mesh painted like a wall, fixed in place: water runs through it
+        new Prefab("wall_pipe", "Wall pipe (water through)", "Build", PrefabKind.Game, PrefabShape.Pipe, new Vector3(200, 50, 50),
+                   BlocksWater: false, Template: "concrete_pipe", Color: new Color(0.62f, 0.62f, 0.60f), Hint: "hollow, water runs through; fixed in place; scale it to any size")
+            { UnitSize = new Vector3(430, 129, 127) },
         G("copper_pipe", "Copper pipe", "More props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
         G("townsquare_light", "Town square lamp", "More lights", PrefabShape.Lamp, 35, 285, 125, Dark, "a street lamp arm with its head; hangs on walls (its mount against the wall)") with { WallMount = true, MountBackPlusY = true },
         G("street_light", "City street light", "More lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),
