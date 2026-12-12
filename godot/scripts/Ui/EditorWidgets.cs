@@ -31,11 +31,30 @@ public partial class PrefabIcon : Control
         }
     }
 
+    static readonly System.Collections.Generic.Dictionary<string, Texture2D> _icons = new();
+
+    /// <summary>The rendered icon of a prefab (assets/icons/&lt;id&gt;.png), or null. Building pieces keep the drawn
+    /// picture: it shows the chosen material's colour.</summary>
+    static Texture2D Icon(Prefab p)
+    {
+        if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null) return null;
+        if (_icons.TryGetValue(p.Id, out var t)) return t;
+        string file = ProjectSettings.GlobalizePath($"res://assets/icons/{p.Id}.png");
+        if (System.IO.File.Exists(file) && Image.LoadFromFile(file) is Image img) { img.GenerateMipmaps(); t = ImageTexture.CreateFromImage(img); }
+        return _icons[p.Id] = t;
+    }
+
     static void DrawPicture(CanvasItem ci, Rect2 r, Prefab p)
     {
         var bg = UiTheme.Box(new Color("#16364A"), UiTheme.Border, 7);
         ci.DrawStyleBox(bg, r);
         if (p == null) return;
+        if (Icon(p) is Texture2D tex)
+        {   // a render of the editor's look (EditorScreen.Icons, assets/icons)
+            var inner = r.Grow(-Mathf.Min(r.Size.X, r.Size.Y) * 0.06f);
+            ci.DrawTextureRect(tex, inner, false);
+            return;
+        }
         var c = p.Kind == PrefabKind.Mesh && PlaceMaterial != null ? Prefabs.Material(PlaceMaterial).Color : Prefabs.ColorOf(p);
         var light = c.Lightened(0.25f);
         var dark = c.Darkened(0.35f);

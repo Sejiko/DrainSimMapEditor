@@ -1808,3 +1808,8 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   ModelOf) are one `Looks` table of `Look` records (parts, fit, turns, recolours, hidden parts, stack, borrowed model).
   Checked: all 69 fits of the asset gallery and the barn map print the same numbers before and after
   (`DSME_MODEL_DEBUG=1`). Unused `Enabled` and `FileFor` removed.
+
+- **Prefab icons** (2026-12-12): `--render-icons res://assets/icons` (with `--open <project>`) renders every prefab's editor
+  look to `godot/assets/icons/<id>.png` (EditorScreen.Icons.cs); PrefabIcon draws those, falls back to the drawn pictures.
+  Re-run after model changes. Weak ones: player_start / truck_spawn small (pad / free area in frame), storage_pipe thin.
+  `--prefab-menu` opens the prefab menu (for --ui-shot).

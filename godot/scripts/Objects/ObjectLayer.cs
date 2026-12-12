@@ -103,6 +103,9 @@ public partial class ObjectLayer : Node3D
     }
 
     // ---------------------------------------------------------------- visuals
+    /// <summary>The object's look alone, for the icon renderer.</summary>
+    public Node3D BuildLook(PlacedObject o) => Build(o, false, false);
+
     Node3D Build(PlacedObject o, bool ghost, bool selected, bool ok = true)
     {
         var p = o.Prefab;

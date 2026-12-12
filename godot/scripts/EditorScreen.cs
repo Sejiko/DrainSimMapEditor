@@ -134,8 +134,10 @@ public partial class EditorScreen : Node3D
         else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
+        if (args.Contains("--prefab-menu")) OpenMenu();
         if (args.Contains("--map-settings")) OpenMapSettings();
         if (int.TryParse(App.Arg(args, "--weather"), out int wp)) SetWeather(wp);
+        if (App.Arg(args, "--render-icons") is string iconDir) RenderIconsAndQuit(iconDir);
         if (args.Contains("--build-showcase")) BuildShowcaseAndQuit();
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
