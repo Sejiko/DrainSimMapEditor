@@ -1827,3 +1827,11 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
 - `DirtAreas.Rebuild` keeps area meshes+trimesh colliders whose shape and tops are unchanged, and stroke tube meshes. Water still rebuilds fully on a dirt change (cheap).
 - `--test-build`, `--test-delete`, `--test-wheel` pass. Exit "leaked" messages come from the static caches.
 - Test findings list: `docs/test-findings.md`.
+
+### Controls rework (2026-12-12, product owner's choices)
+- "Hold right to look" (classic) removed: the mouse always looks (`MouseLook` is a const).
+- Alt no longer frees the cursor; the HUD's Undo / Redo / Clear dirt / Map settings buttons are gone. **E (hold)** opens an action ring like Q: Map settings, Clear dirt, Test in game, Finish level. Undo/redo are Ctrl+Z / Ctrl+Y only. Needs chips are no longer clickable.
+- Fly: Space up, Shift down (E and C no longer move). Speed ramps from `FlySpeedMin` to `FlySpeedMax` over 2.5 s while a move key is held (Setup: "Fly speed at start" / "after 2.5 s"; defaults 5 / 40). Ctrl held stops movement (shortcuts); Ctrl fast-fly and Alt+wheel speed removed.
+- Removed: the Ctrl axis tap (the wheel turns yaw / scales all sides; hold X/Y/Z for one axis; Move arrows follow the object's axes), double-Space walk toggle (F only), Backspace delete (Del only), Shift+click add to selection.
+- Added: box select in the Select tool (`EditorScreen.SelectBox.cs`, like the water box: hold left and sweep, corner at most 5 m ahead, selects every object whose position is inside the ground rectangle); numpad 1-9 picks hotbar slots; Enter / Esc leave a text field.
+- Tests: new `--test-controls`; `--test-fly` prints the ramp. `--test-controls`, `--test-fly`, `--test-wheel`, `--test-build`, `--test-round1` pass.

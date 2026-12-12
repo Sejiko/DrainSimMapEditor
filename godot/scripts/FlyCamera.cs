@@ -3,33 +3,33 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// Free camera. Default: the mouse is captured and always looks around (like Minecraft creative); the editor frees it
-/// for menus and while Alt is held. Classic option (HoldToLook): look only while the right mouse button is held.
-/// W/A/S/D move (key positions, so any layout works), level by default (FlyAlongView: along the view); Space or E up, Shift or C
-/// down, Ctrl faster (walking: Space jumps, Shift runs), mouse wheel changes the speed. F or double Space: walk / fly.
+/// Free camera: the mouse is captured and always looks around (like Minecraft creative); the editor frees it for menus.
+/// W/A/S/D move (key positions), level by default (FlyAlongView: along the view); Space up, Shift down. Flying starts at
+/// MinSpeed and speeds up to MaxSpeed over RampSeconds while a move key stays held. Ctrl held stops moving (shortcuts).
+/// Walking: Space jumps, Shift runs. F: walk / fly.
 /// Field of view is horizontal like Unreal's, so views match the game.
 /// </summary>
 public partial class FlyCamera : Camera3D
 {
-    [Export] public float Speed = 20f;          // metres per second
+    /// <summary>Fly speed (m/s) when a move key is first pressed, and the most it ramps up to.</summary>
+    public float MinSpeed = 5f, MaxSpeed = 40f;
+    public const float RampSeconds = 2.5f;
+    float _moveTime;
+    /// <summary>The current fly speed (m/s), for tests and the HUD.</summary>
+    public float Speed => MinSpeed + (MaxSpeed - MinSpeed) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp(_moveTime / RampSeconds, 0f, 1f));
     [Export] public float Sensitivity = 0.003f; // radians per pixel
 
     public bool InvertY;
-    /// <summary>Classic mode: look only while the right mouse button is held.</summary>
-    public bool HoldToLook;
     /// <summary>W/S follow the view up and down (classic fly). Off: level flying, like creative mode.</summary>
     public bool FlyAlongView;
     ulong _ignoreMotionUntil;
     Input.MouseModeEnum _lastMode;
     /// <summary>False while a menu is open: no looking or moving.</summary>
     public bool InputEnabled = true;
-    /// <summary>False while a tool uses the mouse wheel.</summary>
-    public bool WheelChangesSpeed = true;
-    /// <summary>Walk mode (double-tap Space): gravity and a player-sized body, to check jumps and gaps.</summary>
+    /// <summary>Walk mode (F): gravity and a player-sized body, to check jumps and gaps.</summary>
     public bool Walking { get; private set; }
     public System.Action WalkingChanged;
     CharacterBody3D _body;
-    ulong _lastSpace;
     Vector3 _walkStart;
     bool _spaceHeld;
     // Unreal's default character (capsule radius 0.42 m, 1.92 m tall, eyes 1.6 m above the feet, gravity 9.8 m/s2).
@@ -39,7 +39,6 @@ public partial class FlyCamera : Camera3D
     const float JumpHeight = 0.85f, ClimbMax = 1.6f;
     static readonly float JumpSpeed = Mathf.Sqrt(2 * Gravity * JumpHeight);
     float _yaw, _pitch;
-    bool _rightHeld;
 
     public float Yaw => _yaw;
     public float Pitch => _pitch;
@@ -69,7 +68,6 @@ public partial class FlyCamera : Camera3D
     /// <summary>Stop looking around (a menu opened) and give the mouse back.</summary>
     public void StopLooking()
     {
-        _rightHeld = false;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
@@ -78,26 +76,9 @@ public partial class FlyCamera : Camera3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (!InputEnabled) return;
-        if (e is InputEventMouseButton mb)
-        {
-            if (mb.ButtonIndex == MouseButton.Right && HoldToLook)
-            {
-                _rightHeld = mb.Pressed;
-                Input.MouseMode = _rightHeld ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
-            }
-            // Alt + wheel: fly speed (the plain wheel belongs to the tools and the hotbar)
-            else if (mb.Pressed && Input.IsKeyPressed(Key.Alt) && mb.ButtonIndex == MouseButton.WheelUp) { Speed *= 1.25f; GetViewport().SetInputAsHandled(); }
-            else if (mb.Pressed && Input.IsKeyPressed(Key.Alt) && mb.ButtonIndex == MouseButton.WheelDown) { Speed /= 1.25f; GetViewport().SetInputAsHandled(); }
-        }
-        else if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F, CtrlPressed: false, AltPressed: false })
+        if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F, CtrlPressed: false, AltPressed: false })
             SetWalking(!Walking);
-        else if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Space })
-        {
-            ulong now = Time.GetTicksMsec();
-            if (now - _lastSpace < 300) { SetWalking(!Walking); _lastSpace = 0; }
-            else _lastSpace = now;
-        }
-        else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && (!HoldToLook || _rightHeld)
+        else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured
                  && Time.GetTicksMsec() >= _ignoreMotionUntil)   // the first motion after (re)capturing jumps: skip it
         {
             _yaw -= mm.Relative.X * Sensitivity;
@@ -196,23 +177,23 @@ public partial class FlyCamera : Camera3D
         var mode = Input.MouseMode;
         if (mode != _lastMode && mode == Input.MouseModeEnum.Captured) _ignoreMotionUntil = Time.GetTicksMsec() + 120;
         _lastMode = mode;
-        if (!InputEnabled || Walking || !DisplayServer.WindowIsFocused()) return;
-        // typing in a text field (hint text, goal name): the letters must not fly the camera (C sank it to the ground)
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox) return;
-        // Ctrl = fly faster, like sprinting: only forward, up and down, so Ctrl+S/Z/D shortcuts never move the camera
-        bool fast = Input.IsKeyPressed(Key.Ctrl);
+        if (!InputEnabled || Walking || !DisplayServer.WindowIsFocused()) { _moveTime = 0; return; }
+        // typing in a text field (hint text, goal name): the letters must not fly the camera
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox) { _moveTime = 0; return; }
+        // Ctrl held: shortcuts (Ctrl+S/Z/Y/D), never movement
+        if (Input.IsKeyPressed(Key.Ctrl)) { _moveTime = 0; return; }
         var dir = Vector3.Zero;
         var back = FlyAlongView ? Transform.Basis.Z : new Vector3(Mathf.Sin(_yaw), 0, Mathf.Cos(_yaw));
         var right = FlyAlongView ? Transform.Basis.X : new Vector3(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
         if (Input.IsPhysicalKeyPressed(Key.W)) dir -= back;
-        if (!fast && Input.IsPhysicalKeyPressed(Key.S)) dir += back;
-        if (!fast && Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
-        if (!fast && Input.IsPhysicalKeyPressed(Key.D)) dir += right;
-        if (Input.IsPhysicalKeyPressed(Key.Space) || !fast && Input.IsPhysicalKeyPressed(Key.E)) dir += Vector3.Up;
-        if (Input.IsPhysicalKeyPressed(Key.Shift) || !fast && Input.IsPhysicalKeyPressed(Key.C)) dir -= Vector3.Up;
-        if (dir == Vector3.Zero) return;
-        float s = Speed * (fast ? 4f : 1f);
-        var step = dir.Normalized() * s * (float)delta;
+        if (Input.IsPhysicalKeyPressed(Key.S)) dir += back;
+        if (Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
+        if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
+        if (Input.IsPhysicalKeyPressed(Key.Space)) dir += Vector3.Up;
+        if (Input.IsPhysicalKeyPressed(Key.Shift)) dir -= Vector3.Up;
+        if (dir == Vector3.Zero) { _moveTime = 0; return; }
+        _moveTime += (float)delta;   // speeds up while a move key stays held
+        var step = dir.Normalized() * Speed * (float)delta;
         Position = KeepAboveGround(Position + step);
     }
 }

@@ -197,6 +197,8 @@ public partial class ToolWheel : Control
     public readonly List<(string Name, string Hint)> Items = new();
     public int Hovered = -1;
     public Func<string, bool> IsOn;   // for toggles (snap)
+    /// <summary>The key that holds this ring open (shown in its help line).</summary>
+    public string Key = "Q";
     Vector2 _dir;   // the cursor, in mouse pixels from the middle (at most Reach)
     const float Radius = 200, Slot = 50, Reach = 120, DeadZone = 30;   // DeadZone: the no-choice circle, in mouse pixels
     const float Scale = Radius / Reach;   // mouse pixels to ring pixels: the cursor reaches the slot centres
@@ -252,7 +254,7 @@ public partial class ToolWheel : Control
             DrawLine(c, c + d * (DeadZone * Scale + 45), UiTheme.Accent with { A = inside ? 0.5f : 0.85f }, 4, true);   // from the middle, fixed length
         }
         // the tool's hint (or the help) below the circle
-        string mid = Hovered >= 0 ? Items[Hovered].Hint : "Point at a tool, then let go of Q\nor click (right click: cancel)";
+        string mid = Hovered >= 0 ? Items[Hovered].Hint : $"Point at one, then let go of {Key}\nor click (right click: cancel)";
         var lines = mid.Split('\n');
         for (int l = 0; l < lines.Length; l++)
         {

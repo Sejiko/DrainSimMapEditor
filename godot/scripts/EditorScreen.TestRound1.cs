@@ -86,17 +86,9 @@ public partial class EditorScreen
         FeedGizmoDrag(_dragDir.Normalized() * _dragDir.Length() * 30);   // +30 degrees
         EndGizmoDrag();
         Check("rotate: yaw ring +30°", grabbed && Mathf.Abs(Mathf.Wrap(block.Yaw - yaw0 - 30, -180, 180)) < 0.5f, $"{yaw0} -> {block.Yaw}");
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = true });
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = false });
-        Check("rotate: Ctrl tap -> pitch", _rotateAxis == 1, _toolLabel.Text);
 
         // ---- scale: Z handle, axis toggle
         SetTool(Tool.Scale); _aimOverride = Centre(); await Frames(); UpdateGizmo();
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = true });
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = false });
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = true });
-        WatchAxisKey(new InputEventKey { Keycode = Key.Ctrl, Pressed = false });
-        Check("scale: two Ctrl taps -> Y", _scaleAxis == 2, _toolLabel.Text);
         UpdateGizmo(); await Shot("gizmo_scale");
         _scaleAxis = 0;
         _aimOverride = _handles.First(h => h.Axis == 2).Screen[1];

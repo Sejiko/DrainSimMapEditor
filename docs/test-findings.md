@@ -11,12 +11,12 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 - [x] **Export:** an already-exported project renamed to the name of another scene overwrites it without a warning (EditorScreen.cs:673, Finish.cs:354). C
 - [x] **Export:** game files are overwritten with no backup (SceneExporter.cs:38-56). C
 - [x] **Performance:** every place, move, duplicate or undo rebuilds all objects and their models (ObjectLayer.cs:27, Tools.cs:840/1332/1346). This is the likely remaining cause of the street-lamp slowdown. S
-- [ ] **Controls:** with "hold right to look" on, a right click both looks and selects, and in Place it drops the held prefab (FlyCamera.cs:83, Tools.cs:558). S
-- [ ] **UI:** HUD buttons (Undo, Redo, Map settings, needs chips) only react while Alt is held, and nothing on screen says so (EditorScreen.cs:273, :497). C
+- [x] **Controls:** with "hold right to look" on, a right click both looks and selects, and in Place it drops the held prefab (FlyCamera.cs:83, Tools.cs:558). S
+- [x] **UI:** HUD buttons (Undo, Redo, Map settings, needs chips) only react while Alt is held, and nothing on screen says so (EditorScreen.cs:273, :497). C
 - [ ] **UI:** the key list overlaps the needs bar. At 1100x680 the help panel also covers Map settings, and the paint strip covers the "Saved" line. C (screenshots)
 - [ ] **UI:** at 900 px window height the prefab menu is cut off, and its footer hint (how to fill the hotbar) can't be seen (EditorWidgets.cs:542). C
 - [ ] **UI:** there is no first-run help, tour or F1 key list. Q, Tab, Alt, and the Esc menu holding Test and Finish are never explained. C
-- [ ] **Workflow:** no box select or Select all; no copy/paste; undo clears the selection (Tools.cs:296, 743). C
+- [ ] **Workflow:** (box select done) no Select all; no copy/paste; undo clears the selection (Tools.cs:296, 743). C
 - [ ] **Workflow:** Ctrl+D always offsets the copy by 1 m and switches to Move (Tools.cs:1344). C
 - [ ] **Visual:** red and amber needs chips differ by color only, which fails for color-blind users (Required.cs:171). C
 - [ ] **Icons:**
@@ -37,10 +37,10 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
   - A new material is made for every object (PaintMaterials.cs:75).
   - Each water tank makes its own concrete and metal materials (AssetModels.cs:301). S
 - [x] **Performance:** any dirt edit rebuilds all dirt and all water (DirtAreas.cs:249). S
-- [ ] **Controls:** Ctrl has too many meanings: fast fly, axis tap, stretch, same-kind select, hotbar wheel. A quick Ctrl tap changes the axis by accident. S
-- [ ] **Controls:** Shift sinks the camera during Shift+click and Ctrl+Shift+Z. S
-- [ ] **Controls:** Alt+drag and Alt+wheel clash with KDE/KWin. Alt+wheel fly speed has no limit, no feedback, and isn't saved. S
-- [ ] **Controls:** pressing Space twice quickly switches to walking by accident. S
+- [x] **Controls:** Ctrl has too many meanings: fast fly, axis tap, stretch, same-kind select, hotbar wheel. A quick Ctrl tap changes the axis by accident. S
+- [x] **Controls:** Shift sinks the camera during Shift+click and Ctrl+Shift+Z. S
+- [x] **Controls:** Alt+drag and Alt+wheel clash with KDE/KWin. Alt+wheel fly speed has no limit, no feedback, and isn't saved. S
+- [x] **Controls:** pressing Space twice quickly switches to walking by accident. S
 - [ ] **Controls:** the key list leaves out E/C, Ctrl fast fly, Alt+wheel, Ctrl+wheel, H, F11, Ctrl+S, and Shift/Ctrl + right click. C
 - [ ] **Controls:** keys are read three ways (physical position, logical key, printed label); one rule should cover them. Holding Z or Y is a long reach on QWERTZ. S
 - [ ] **Workflow:**
@@ -124,7 +124,7 @@ The same seven roles checked the fixes for regressions and looked for new issues
 - [x] Harmless `MeshDataTool` errors on non-triangle surfaces in CutAll (cb022de).
 
 ## High
-- [ ] **Controls:** with "hold right to look" on, a right click also aims at the **screen centre**, because the mouse is captured first. Starting to look can select, or remove water or dirt, at the centre of the screen (FlyCamera.cs:83-87, Tools.cs:552-560). C
+- [x] **Controls:** with "hold right to look" on, a right click also aims at the **screen centre**, because the mouse is captured first. Starting to look can select, or remove water or dirt, at the centre of the screen (FlyCamera.cs:83-87, Tools.cs:552-560). C
 - [ ] **UI:** at 1280x720 the left panel and the key list cover about 55% of the width, and hover tooltips are cut off under the key list. C (screenshot)
 - [ ] **Visual:** a selected object that is off-screen has no cue, such as an edge arrow or a "frame selection" key. C
 
@@ -145,7 +145,7 @@ The same seven roles checked the fixes for regressions and looked for new issues
 - [ ] **UI:** an unmet chip (Water) has no ✗ mark, only red colour. C
 - [ ] **UI:** a HUD label ("…P ON") shows through behind the needs bar at 1600x900. C
 - [ ] **UI:** the key list says "Ctrl+D … copy" (it duplicates), and "Right click — select" repeats left click. C
-- [ ] **Controls:**
+- [x] **Controls:**
   - Double-tapping Space while walking switches back to flying.
   - Alt+wheel fly speed has no limit and may go to a panel instead of the camera.
   - Holding Ctrl blocks S/A/D/C/E. C/S

@@ -21,10 +21,10 @@ public class AppSettings
     public float MouseSensitivity = 1f;   // 1 = default speed
     public bool InvertY;
     /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
-    public bool HoldRightToLook;
     /// <summary>Fly where you look (W also climbs and sinks). Off (default): level flying, height only with Space / Shift.</summary>
     public bool FlyAlongView;
-    public float FlySpeed = 20f;          // metres per second
+    /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>
+    public float FlySpeedMin = 5f, FlySpeedMax = 40f;
     public float Fov = 90f;               // like the game's setting: horizontal on a 16:9 screen
     /// <summary>Screen to open the window on (-1 = where it was last).</summary>
     public int Screen = -1;
@@ -76,8 +76,8 @@ public class AppSettings
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
                 s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
-                s.HoldRightToLook = d.ContainsKey("hold_right_to_look") && d["hold_right_to_look"].AsBool();
-                s.FlySpeed = (float)Num("fly_speed", s.FlySpeed);
+                s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
+                s.FlySpeedMax = Mathf.Max(s.FlySpeedMin, (float)Num("fly_speed_max", s.FlySpeedMax));
                 s.Fov = (float)Num("fov", s.Game.GameFov() ?? s.Fov);
                 s.Screen = (int)Num("screen", -1);
                 s.LastScreen = (int)Num("last_screen", -1);
@@ -108,8 +108,8 @@ public class AppSettings
             ["invert_y"] = InvertY,
             ["fullscreen"] = Fullscreen,
             ["fly_along_view"] = FlyAlongView,
-            ["hold_right_to_look"] = HoldRightToLook,
-            ["fly_speed"] = FlySpeed,
+            ["fly_speed_min"] = FlySpeedMin,
+            ["fly_speed_max"] = FlySpeedMax,
             ["fov"] = Fov,
             ["screen"] = Screen,
             ["last_screen"] = LastScreen,

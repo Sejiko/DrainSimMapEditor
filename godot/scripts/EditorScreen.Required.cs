@@ -189,7 +189,7 @@ public partial class EditorScreen
                 "truck_spawn" => "Where the van with the pump and tools stands. Without it the van stands in the middle of the map.",
                 _ => "The area you drain to finish the level.",
             };
-            Chip(p, name.Split(' ')[0], what + "\n" + (placed != null ? "Placed: click (hold Alt) to fly there." : "Missing: click (hold Alt) to take one in hand."),
+            Chip(p, name.Split(' ')[0], what + "\n" + (placed != null ? "Placed." : "Missing."),
                  placed != null, placed != null ? () => FlyTo(placed) : () => Hold(p));
         }
         {   // water: standing water, a water source or a flood inflow
@@ -197,7 +197,7 @@ public partial class EditorScreen
             bool done = HasWater();
             var p = Prefabs.Get("water_source");
             Chip(p, "Water", "Required: DrainSim only loads a level that has water (standing water, a water source or a flood inflow).\n" +
-                             (done ? (src != null ? "Placed: click to fly to the water source." : "Placed.") : "Missing: click to take a water source in hand."),
+                             (done ? "Placed." : "Missing."),
                  done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p), required: true);
         }
         UpdateBeacons();

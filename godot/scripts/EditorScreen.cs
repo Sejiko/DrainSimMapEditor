@@ -40,8 +40,8 @@ public partial class EditorScreen : Node3D
     Label _dirtLabel, _status, _saved;
     Vector2I? _dragStart;
     Crosshair _crosshair;
-    /// <summary>Mouse always looks (captured) unless classic hold-to-look is chosen.</summary>
-    bool MouseLook => !Settings.HoldRightToLook;
+    /// <summary>The mouse always looks (captured) while editing.</summary>
+    const bool MouseLook = true;
     bool _dirty, _busy;
     /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
     bool _focusLost;
@@ -74,10 +74,9 @@ public partial class EditorScreen : Node3D
         _camera = new FlyCamera
         {
             Name = "Camera",
-            Speed = Settings.FlySpeed,
+            MinSpeed = Settings.FlySpeedMin, MaxSpeed = Math.Max(Settings.FlySpeedMin, Settings.FlySpeedMax),
             Sensitivity = 0.003f * Settings.MouseSensitivity,
             InvertY = Settings.InvertY,
-            HoldToLook = Settings.HoldRightToLook,
             FlyAlongView = Settings.FlyAlongView,
         };
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
@@ -158,6 +157,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--photo")) StartPhoto();
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();
+        if (args.Contains("--test-controls")) TestControlsAndQuit();
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();
         if (args.Contains("--test-tools")) TestToolsAndQuit();
@@ -261,18 +261,13 @@ public partial class EditorScreen : Node3D
         _titleLabel = title;
         box.AddChild(title);
         box.AddChild(Lbl(BaseWorlds.Get(_project.BaseWorld).Name + (_project.IsTemporary ? "   ·   temporary level" : $"   ·   projects/{_project.Name}"), "Muted"));
-        // fly / walk badge and the map settings button (hold Alt to click)
+        // fly / walk badge (Map settings: E menu)
         var modeRow = HBox(8);
         _modeIcon = new ModeIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
         modeRow.AddChild(_modeIcon);
         _modeLabel = Lbl("");
         _modeLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         modeRow.AddChild(_modeLabel);
-        modeRow.AddChild(Spacer());
-        var mapBtn = Btn("Map settings", OpenMapSettings);
-        mapBtn.TooltipText = "Title, description, weather and ground. Hold Alt to click it.";
-        mapBtn.FocusMode = Control.FocusModeEnum.None;
-        modeRow.AddChild(mapBtn);
         box.AddChild(modeRow);
 
         box.AddChild(new HSeparator());
@@ -286,15 +281,6 @@ public partial class EditorScreen : Node3D
         _toolHint = Lbl("", "Muted", wrap: true);
         _toolHint.CustomMinimumSize = new Vector2(350, 0);
         box.AddChild(_toolHint);
-        var row = HBox();
-        var undo = Btn("Undo", () => UndoRedo(false));
-        undo.TooltipText = "Ctrl+Z";
-        row.AddChild(undo);
-        var redo = Btn("Redo", () => UndoRedo(true));
-        redo.TooltipText = "Ctrl+Y or Ctrl+Shift+Z";
-        row.AddChild(redo);
-        row.AddChild(Btn("Clear dirt", () => Confirm(_hud, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear())));
-        box.AddChild(row);
         _dirtLabel = Lbl("", "Muted", wrap: true);
         box.AddChild(_dirtLabel);
 
@@ -320,7 +306,7 @@ public partial class EditorScreen : Node3D
         _crosshair.SetAnchorsPreset(Control.LayoutPreset.Center);
         _crosshair.Size = new Vector2(420, 70);
         _crosshair.Position -= _crosshair.Size / 2;
-        _crosshair.Visible = !Settings.HoldRightToLook;
+        _crosshair.Visible = true;
         _hud.AddChild(_crosshair);
     }
 
@@ -489,12 +475,12 @@ public partial class EditorScreen : Node3D
     Vector2 PointerPosition(Vector2 mouse) => _aimOverride ??
         (Input.MouseMode == Input.MouseModeEnum.Captured ? GetViewport().GetVisibleRect().Size / 2 : mouse);
 
-    /// <summary>Mouse captured for looking, unless a menu, a dialog or Alt needs the cursor.</summary>
+    /// <summary>Mouse captured for looking, unless a menu or a dialog needs the cursor.</summary>
     void UpdateMouseMode()
     {
         if (_resume != null) _resume.Visible = _focusLost && !_escMenu.Visible && !FinishOpen;
-        if (!MouseLook || !DisplayServer.WindowIsFocused()) return;
-        bool free = _focusLost || MapSettingsOpen || _escMenu.Visible || _finish.Visible || _menu.Visible || Input.IsKeyPressed(Key.Alt) || DialogOpen();
+        if (!DisplayServer.WindowIsFocused()) return;
+        bool free = _focusLost || MapSettingsOpen || _escMenu.Visible || _finish.Visible || _menu.Visible || DialogOpen();
         var want = free ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (Input.MouseMode != want) Input.MouseMode = want;
     }
@@ -504,14 +490,6 @@ public partial class EditorScreen : Node3D
     /// <summary>Crosshair: a plus, or a red X where dirt cannot go while the dirt tool is on.</summary>
     void UpdateCrosshair()
     {
-        if (!MouseLook)
-        {
-            // classic mode: a "not allowed" mouse cursor over ground where dirt cannot go
-            bool no = (DirtMode || _tool is Tool.DirtSphere or Tool.DirtBlob) && _dragStart == null && !_escMenu.Visible && !FinishOpen
-                      && !(GroundVoxel(GetViewport().GetMousePosition()) is Vector2I m && DirtAreas.Inside(m));
-            Input.SetDefaultCursorShape(no ? Input.CursorShape.Forbidden : Input.CursorShape.Arrow);
-            return;
-        }
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         _crosshair.Visible = captured && _hud.Visible;
         if (!captured) return;
@@ -559,7 +537,7 @@ public partial class EditorScreen : Node3D
         {   // Alt+Tab: stop looking and moving; a click into the view resumes
             _focusLost = true;
             _camera.StopLooking();
-            if (_wheel?.Visible == true) CloseWheel(apply: false);
+            if (OpenRing != null) CloseWheel(apply: false);
         }
         if (what == NotificationWMCloseRequest && !_project.IsTemporary)
         {
@@ -812,6 +790,14 @@ public partial class EditorScreen : Node3D
         GD.Print($"shift: {await Hold(Key.Shift)}");
         GD.Print($"ctrl+s: {await Hold(Key.Ctrl, Key.S)}");
         GD.Print($"ctrl+w: {await Hold(Key.Ctrl, Key.W)}");
+        GD.Print($"e: {await Hold(Key.E)}   c: {await Hold(Key.C)}");
+        // the ramp: hold W for 3 s, print the speed every half second
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.W, PhysicalKeycode = Key.W, Pressed = true });
+        var ramp = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < 6; i++) { await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout); ramp.Add($"{_camera.Speed:0.0}"); }
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.W, PhysicalKeycode = Key.W, Pressed = false });
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GD.Print($"ramp m/s every 0.5 s: {string.Join(", ", ramp)}   (min {_camera.MinSpeed}, max {_camera.MaxSpeed}); after letting go: {_camera.Speed:0.0}");
         GetTree().Quit();
     }
 

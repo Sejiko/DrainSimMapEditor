@@ -7,21 +7,12 @@ using Godot;
 
 namespace DrainSimMapEditor;
 
-/// <summary>Keys that may become rebindable; everything that reads them goes through here.</summary>
-public static class EditorKeys
-{
-    /// <summary>Tap (press and let go alone) to cycle the axis of the Scale and Rotate tools.</summary>
-    public static Key AxisToggle = Key.Ctrl;
-    public static string AxisToggleName => AxisToggle.ToString();
-}
-
 /// <summary>
 /// Direct handles:
 /// - Gizmo for Move (X/Y/Z arrows), Rotate (yaw / pitch / roll rings) and Scale (X/Y/Z handles with cubes, a white centre
 ///   cube for all sides) at the selection, a constant size on screen. Aim at a handle, hold left and drag.
-/// - Axis toggle: tap Ctrl in Scale (all / X / Y / Z) and Rotate (yaw / pitch / roll); the wheel and the handles follow it.
-///   In Move it switches the arrows between the object's own axes (default: a turned wall moves along its length) and
-///   the world axes.
+/// - The wheel turns about yaw (Rotate) and scales all sides (Scale); hold X / Y / Z for one axis. Move arrows follow the
+///   object's own axes.
 /// - Paint tool: the wheel picks a material, left click paints the aimed building piece (or the selection), middle click
 ///   copies an object's material.
 /// - Edge snapping of building pieces (ramp to ramp, ramp to a platform edge, wall to wall, floor to floor) and zoop
@@ -33,43 +24,13 @@ public partial class EditorScreen
     int _scaleAxis;    // 0 all, 1 X, 2 Y, 3 Z
     int _rotateAxis;   // 0 yaw, 1 pitch, 2 roll
     bool _moveWorldAxes;   // Move arrows along world X/Y/Z instead of the object's own axes
-    ulong _axisKeyDownMs;
-    bool _axisKeyClean;
     static readonly string[] ScaleAxisNames = { "all sides", "X (length)", "Y (width)", "Z (height)" };
     static readonly string[] RotateAxisNames = { "yaw (turn)", "pitch (tilt)", "roll" };
-
-    /// <summary>Watch for a lone tap of the axis key (Ctrl): pressed and let go quickly with nothing else in between.</summary>
-    void WatchAxisKey(InputEvent e)
-    {
-        if (e is InputEventKey { Echo: false } k)
-        {
-            if (k.Keycode == EditorKeys.AxisToggle)
-            {
-                if (k.Pressed) { _axisKeyDownMs = Time.GetTicksMsec(); _axisKeyClean = true; }
-                else if (_axisKeyClean && Time.GetTicksMsec() - _axisKeyDownMs < 350) CycleAxis();
-                if (!k.Pressed) _axisKeyClean = false;
-            }
-            else if (k.Pressed) _axisKeyClean = false;
-        }
-        else if (e is InputEventMouseButton { Pressed: true }) _axisKeyClean = false;
-    }
-
-    void CycleAxis()
-    {
-        if (_tool == Tool.Scale) { _scaleAxis = (_scaleAxis + 1) % 4; ShowStatus($"Scale axis: {ScaleAxisNames[_scaleAxis]}  ({EditorKeys.AxisToggleName} changes it)"); }
-        else if (_tool == Tool.Rotate) { _rotateAxis = (_rotateAxis + 1) % 3; ShowStatus($"Rotate axis: {RotateAxisNames[_rotateAxis]}  ({EditorKeys.AxisToggleName} changes it)"); }
-        else if (_tool == Tool.Move) { _moveWorldAxes = !_moveWorldAxes; ShowStatus($"Move arrows: {(_moveWorldAxes ? "world X / Y / Z" : "the object's own axes")}  ({EditorKeys.AxisToggleName} changes it)"); }
-        else return;
-        UpdateToolLabel();
-        UpdateKeymap();
-    }
 
     /// <summary>Tool name with the axis for Scale and Rotate.</summary>
     void UpdateToolLabel()
     {
-        if (_tool == Tool.Scale) _toolLabel.Text = $"Tool: Scale   ·   {ScaleAxisNames[_scaleAxis]}";
-        else if (_tool == Tool.Rotate) _toolLabel.Text = $"Tool: Rotate   ·   {RotateAxisNames[_rotateAxis]}";
-        else if (_tool == Tool.Move) _toolLabel.Text = $"Tool: Move   ·   {(_moveWorldAxes ? "world axes" : "own axes")}";
+        // (the axis tap is gone: the wheel turns yaw and scales all sides; hold X / Y / Z for one axis)
     }
 
     // ---------------------------------------------------------------- gizmo

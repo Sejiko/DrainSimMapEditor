@@ -23,6 +23,11 @@ public partial class EditorScreen
     PlacedObject _ghost;
     bool _snap = true;
     ToolWheel _wheel;
+    /// <summary>E: one-off actions (the HUD buttons needed the mouse; the cursor stays captured now).</summary>
+    ToolWheel _actions;
+    static readonly string[] ActionItems = { "Map settings", "Clear dirt", "Test in game", "Finish level" };
+    /// <summary>The ring that is open (Q tools or E actions), else null.</summary>
+    ToolWheel OpenRing => _wheel?.Visible == true ? _wheel : _actions?.Visible == true ? _actions : null;
     PrefabMenu _menu;
     Hotbar _hotbar;
     KeymapPanel _keymap;
@@ -74,7 +79,7 @@ public partial class EditorScreen
 
     /// <summary>Tools that drag a dirt rectangle (area or block).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
-    bool ToolMenusOpen => (_menu?.Visible ?? false) || (_wheel?.Visible ?? false);
+    bool ToolMenusOpen => (_menu?.Visible ?? false) || OpenRing != null;
     float AngleStep => _snap ? 5f : 1f;
 
     // ---------------------------------------------------------------- setup
@@ -90,6 +95,12 @@ public partial class EditorScreen
         foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
         _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && _tool is Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob);
         _hud.AddChild(Fill(_wheel));
+        _actions = new ToolWheel { Key = "E" };
+        _actions.Items.Add(("Map settings", "Title, description, weather and ground"));
+        _actions.Items.Add(("Clear dirt", "Remove all dirt (asks first; Ctrl+Z brings it back)"));
+        _actions.Items.Add(("Test in game", "Play this level in DrainSim (the test slot map)"));
+        _actions.Items.Add(("Finish level", "Checks, picture and export to the game's level editor"));
+        _hud.AddChild(Fill(_actions));
 
         _hotbar = new Hotbar();
         _hotbar.AnchorLeft = _hotbar.AnchorRight = 0.5f;
@@ -148,6 +159,7 @@ public partial class EditorScreen
         if (_moving) EndMove();
         if (GizmoDragging) EndGizmoDrag();
         _zoopStart = null; _zoopRow = null;
+        _selStart = null; if (_selBox != null) _selBox.Visible = false;
         _tool = t;
         if (t != Tool.Place) { _template = null; _objects.ShowGhost(null, true); _hotbar.Active = -1; _hotbar.Refresh(); }
         if (t is not (Tool.Dirt or Tool.DirtColumn)) { _dragStart = null; _dirt.ShowPreview(null); }
@@ -168,9 +180,9 @@ public partial class EditorScreen
         _toolHint.Text = t switch
         {
             Tool.Select => "Click selects an object. Shift+click adds more, Ctrl+click selects all of the same kind.",
-            Tool.Move => $"Drag an arrow (they follow the object's turn; tap {EditorKeys.AxisToggleName} for world axes), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
-            Tool.Rotate => $"Drag a ring, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
-            Tool.Scale => $"Drag a handle, or aim at an object (or select some) and scroll. Tap {EditorKeys.AxisToggleName} for the axis.",
+            Tool.Move => "Drag an arrow (they follow the object's turn), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
+            Tool.Rotate => "Drag a ring, or aim at an object (or select some) and scroll to turn it.",
+            Tool.Scale => "Drag a handle, or aim at an object (or select some) and scroll to resize it.",
             Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt sphere or water. Ctrl+Z brings it back. Del removes the selection.",
             Tool.Duplicate => "Hold left on an object: a copy appears on it and follows the crosshair like with Move; let go to drop it. Ctrl+D copies the selection at once.",
             Tool.Paint => "Wheel picks the material, left click paints the aimed piece (or the selection), middle click copies a material.",
@@ -245,10 +257,9 @@ public partial class EditorScreen
             case Tool.Move:
                 keys.Add(("Left (drag arrow)", "move along it")); keys.Add(("Left (hold)", "drag where you grabbed it"));
                 keys.Add(("Look up / down (dragging)", "lift / slide on the floor")); keys.Add(("Wheel (while dragging)", "push away / pull closer")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
-                keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"arrows: {(_moveWorldAxes ? "world" : "the object's own")}"));
                 break;
-            case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {RotateAxisNames[_rotateAxis]}")); break;
-            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); keys.Add(($"{EditorKeys.AxisToggleName} (tap)", $"axis: {ScaleAxisNames[_scaleAxis]}")); break;
+            case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); break;
+            case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); break;
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
             case Tool.Duplicate: keys.Add(("Left (hold)", "copy what you aim at and move the copy")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
@@ -257,15 +268,19 @@ public partial class EditorScreen
             case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
-            default: keys.Add(("Left click", "select  (Shift adds, Ctrl: same kind)")); break;
+            default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); break;
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
         keys.Add(("", ""));
-        keys.Add(("Q / G / Tab / 1-9", $"toolbelt / snap {(_snap ? "off" : "on")} / prefabs / hotbar"));
-        keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly, up / down   (F: walk)"));
-        keys.Add(("Ctrl+Z / Y, Ctrl+D, Del", "undo / redo, copy, delete"));
-        keys.Add(("Alt (hold) / Esc", "free mouse / menu"));
+        keys.Add(("Q (hold)", "tools"));
+        keys.Add(("E (hold)", "map settings, clear dirt, test, finish"));
+        keys.Add(("Tab / 1-9", "prefabs / hotbar"));
+        keys.Add(("G", $"snap {(_snap ? "off" : "on")}"));
+        keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
+        keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
+        keys.Add(("Ctrl+D / Del", "duplicate / delete"));
+        keys.Add(("Esc", "menu"));
         keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys);
     }
@@ -319,7 +334,13 @@ public partial class EditorScreen
     public override void _Input(InputEvent e)
     {
         if (_escMenu.Visible || FinishOpen || MapSettingsOpen) return;
-        WatchAxisKey(e);
+        // Enter / Esc leave a text field in the properties panel, so flying and the tool keys work again at once
+        // (Enter is applied by the field first; Esc only leaves it and does not open the Esc menu)
+        if (e is InputEventKey { Pressed: true, Echo: false } fk && TypingInField() && !_menu.Visible && GetViewport().GuiGetFocusOwner() is Control field)
+        {
+            if (fk.Keycode is Key.Enter or Key.KpEnter) Callable.From(field.ReleaseFocus).CallDeferred();
+            else if (fk.Keycode == Key.Escape) { field.ReleaseFocus(); GetViewport().SetInputAsHandled(); return; }
+        }
         if (_goalDrag)
         {
             if (e is InputEventMouseMotion gd) { FeedGoalDrag(gd.Relative); GetViewport().SetInputAsHandled(); return; }
@@ -341,26 +362,27 @@ public partial class EditorScreen
                 if (k.Pressed && k.Keycode == Key.Escape) { CloseMenu(); GetViewport().SetInputAsHandled(); }
                 return;   // typing in the search box
             }
-            if (k.Keycode == Key.Q && !k.CtrlPressed)
+            if (k.Keycode is Key.Q or Key.E && !k.CtrlPressed)
             {
-                // the ring is open while Q is held; letting go picks the slot the cursor points at (none in the middle
-                // circle). A click picks too. While a mouse button is held (zoop, move, a water box) Q waits.
+                // the ring is open while Q (tools) or E (actions) is held; letting go picks the slot the cursor points at
+                // (none in the middle circle). A click picks too. While a mouse button is held (zoop, move, a water box) it waits.
                 // X11 (also Godot's Game tab) can send a release and a new press while a held key repeats: a release only
                 // counts when no press follows within WheelReleaseMs (checked in WatchWheelRelease)
-                GD.Print($"[wheel] Q {(k.Pressed ? "down" : "up")} open={_wheel.Visible} hovered={_wheel.Hovered} t={Time.GetTicksMsec()}");
-                if (k.Pressed && _wheel.Visible) _wheelReleaseMs = null;   // a repeat pair: still held
-                else if (k.Pressed && !AnyMouseButtonHeld()) { _wheel.Open(); _wheelReleaseMs = null; _camera.InputEnabled = false; }
-                else if (!k.Pressed && _wheel.Visible) _wheelReleaseMs = Time.GetTicksMsec();
+                var ring = k.Keycode == Key.Q ? _wheel : _actions;
+                var open = OpenRing;
+                if (k.Pressed && open == ring) _wheelReleaseMs = null;   // a repeat pair: still held
+                else if (k.Pressed && open == null && !AnyMouseButtonHeld()) { ring.Open(); _wheelReleaseMs = null; _camera.InputEnabled = false; }
+                else if (!k.Pressed && open == ring) _wheelReleaseMs = Time.GetTicksMsec();
                 GetViewport().SetInputAsHandled();
             }
-            else if (k.Pressed && k.Keycode == Key.Escape && _wheel.Visible) { CloseWheel(apply: false); GetViewport().SetInputAsHandled(); }
+            else if (k.Pressed && k.Keycode == Key.Escape && OpenRing != null) { CloseWheel(apply: false); GetViewport().SetInputAsHandled(); }
         }
-        else if (e is InputEventMouseMotion mm && _wheel.Visible)
+        else if (e is InputEventMouseMotion mm && OpenRing is ToolWheel fed)
         {
-            _wheel.Feed(mm.Relative);
+            fed.Feed(mm.Relative);
             GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventMouseButton { Pressed: true } wb && _wheel.Visible)
+        else if (e is InputEventMouseButton { Pressed: true } wb && OpenRing != null)
         {
             if (wb.ButtonIndex == MouseButton.Left) CloseWheel(apply: true);
             else if (wb.ButtonIndex == MouseButton.Right) CloseWheel(apply: false);
@@ -381,10 +403,9 @@ public partial class EditorScreen
     /// <summary>Each frame: Q was let go (and not pressed again right after) -> pick what is highlighted.</summary>
     void WatchWheelRelease()
     {
-        if (_wheelReleaseMs is not ulong at || !_wheel.Visible) { _wheelReleaseMs = null; return; }
+        if (_wheelReleaseMs is not ulong at || OpenRing == null) { _wheelReleaseMs = null; return; }
         if (Time.GetTicksMsec() - at < WheelReleaseMs) return;
         _wheelReleaseMs = null;
-        GD.Print($"[wheel] let go: picks {(_wheel.Hovered >= 0 ? WheelTools[_wheel.Hovered] : "nothing")}");
         CloseWheel(apply: true);
     }
 
@@ -436,11 +457,24 @@ public partial class EditorScreen
 
     void CloseWheel(bool apply)
     {
-        int pick = _wheel.Hovered;
+        var ring = OpenRing;
+        if (ring == null) return;
+        int pick = ring.Hovered;
         _wheelReleaseMs = null;
-        _wheel.Visible = false;
+        ring.Visible = false;
         _camera.InputEnabled = true;
         if (!apply || pick < 0) return;
+        if (ring == _actions)
+        {
+            switch (ActionItems[pick])
+            {
+                case "Map settings": OpenMapSettings(); break;
+                case "Clear dirt": Confirm(_ui, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()); break;
+                case "Test in game": TestInGame(); break;
+                case "Finish level": OpenFinish(); break;
+            }
+            return;
+        }
         // a tool picked by the player starts clean: no selection or hover glow left over from the last tool (it hid the
         // paint and looked like the object was still in use)
         _objects.SetSelection(Array.Empty<PlacedObject>());
@@ -466,9 +500,9 @@ public partial class EditorScreen
         if (ToolMenusOpen) return false;
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
-            if (k.Keycode is >= Key.Key1 and <= Key.Key9 && !k.CtrlPressed)
+            if (k.Keycode is >= Key.Key1 and <= Key.Key9 or >= Key.Kp1 and <= Key.Kp9 && !k.CtrlPressed)
             {
-                int slot = (int)(k.Keycode - Key.Key1);
+                int slot = k.Keycode >= Key.Kp1 ? (int)(k.Keycode - Key.Kp1) : (int)(k.Keycode - Key.Key1);   // number row or number block
                 if (Prefabs.Get(_hotbar.Ids[slot] ?? "") is Prefab p) { Hold(p); _hotbar.Active = slot; _hotbar.Refresh(); }
                 return true;
             }
@@ -491,8 +525,8 @@ public partial class EditorScreen
                 return true;
             }
             if (k.Keycode == Key.D && k.CtrlPressed) { Duplicate(); return true; }
-            if (k.Keycode is Key.Delete or Key.Backspace && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
-            if (k.Keycode is Key.Delete or Key.Backspace) { DeleteSelection(); return true; }
+            if (k.Keycode == Key.Delete && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
+            if (k.Keycode == Key.Delete) { DeleteSelection(); return true; }
         }
         if (e is InputEventMouseButton mb)
         {
@@ -546,6 +580,7 @@ public partial class EditorScreen
                 }
                 return true;
             }
+            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _selStart != null) { EndSelectBox(at, mb.CtrlPressed); return true; }
             if (!mb.Pressed) return false;
             switch (mb.ButtonIndex)
             {
@@ -557,7 +592,7 @@ public partial class EditorScreen
                     return true;
                 case MouseButton.Right:
                     if (_tool == Tool.Place || _tool == Tool.Dirt) SetTool(Tool.Select);
-                    SelectAt(at, mb.ShiftPressed, mb.CtrlPressed);
+                    SelectAt(at, false, mb.CtrlPressed);
                     return true;
                 case MouseButton.Middle:
                     if (_tool == Tool.Paint) { PickPaint(at); return true; }
@@ -603,7 +638,8 @@ public partial class EditorScreen
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.DirtBlob: PlaceBlob(); return true;
                         case Tool.Move: StartMove(at); return true;
-                        case Tool.Select: case Tool.Rotate: case Tool.Scale: SelectAt(at, mb.ShiftPressed, mb.CtrlPressed); return true;
+                        case Tool.Select: StartSelectBox(at); return true;
+                        case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); return true;
                     }
                     break;
             }
@@ -1625,13 +1661,13 @@ public partial class EditorScreen
     /// <summary>Per frame: ghost, move drag, wheel speed, panel numbers.</summary>
     void ProcessTools()
     {
-        _camera.WheelChangesSpeed = !WheelUsedByTool();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         UpdateGhost(); Prof("ghost", sw); sw.Restart();
         UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
         UpdateMove();
         UpdateSphereStroke();
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
+        UpdateSelectBox();
         UpdateGizmo(); Prof("gizmo", sw);
         SyncPropsNumbers();
     }
