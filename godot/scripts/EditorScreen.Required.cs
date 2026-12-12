@@ -17,17 +17,97 @@ public partial class EditorScreen
     /// <summary>What counts as water for the level: standing water, a water source or a flood inflow (the broken pipe /
     /// faucet does not pour in game).</summary>
     static readonly string[] WaterIds = { "water_source", "flood_inflow" };
-    /// <summary>The needs not met yet, each with what it is (for the test slot hint). Water is checked apart: without it
-    /// DrainSim does not load the level at all.</summary>
-    System.Collections.Generic.List<string> MissingNeeds()
+    /// <summary>What a missing need means (test slot dialog), wording checked by the product owner. Water is checked
+    /// apart: without it DrainSim does not load the level at all.</summary>
+    static readonly System.Collections.Generic.Dictionary<string, string> MissingMeans = new()
     {
-        var what = new System.Collections.Generic.Dictionary<string, string>
+        ["player_start"] = "is missing, so you start in the middle of the map.",
+        ["truck_spawn"] = "is missing, so the van with the pump and tools stands in the middle of the map.",
+        ["goal_area"] = "is missing, so the level has nothing to finish.",
+    };
+
+    /// <summary>The placeable needs not met yet (water apart).</summary>
+    System.Collections.Generic.List<(string Id, string Name)> MissingNeeds() =>
+        Required.Where(r => !_objects.Objects.Any(o => o.PrefabId == r.Id)).ToList();
+
+    /// <summary>A dialog in the editor's look: a coloured header (red: blocked, orange: warning), a text, one row per
+    /// item with its icon, and the buttons. `cancelText` null: only the OK button.</summary>
+    void NeedsDialog(Color tone, string title, string intro, System.Collections.Generic.IEnumerable<(Prefab P, string Bb)> rows, string note,
+                     string okText, string cancelText, System.Action onOk)
+    {
+        AcceptDialog d = cancelText == null ? new AcceptDialog() : new ConfirmationDialog { CancelButtonText = cancelText };
+        d.Title = ""; d.OkButtonText = okText; d.Theme = UiTheme.Shared; d.MinSize = new Vector2I(560, 0); d.Borderless = true;
+        var outer = new PanelContainer();
+        outer.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Panel, tone, 10, 2, 0, 0));
+        var box = VBox(0);
+        outer.AddChild(box);
+        var head = new PanelContainer();
+        head.AddThemeStyleboxOverride("panel", UiTheme.Box(tone with { A = 0.18f }, null, 8, 0, 18, 12));
+        var hrow = HBox(12);
+        var mark = Lbl("!"); mark.AddThemeFontSizeOverride("font_size", 26); mark.AddThemeColorOverride("font_color", tone);
+        var ht = Lbl(title, "HeaderSmall"); ht.AddThemeFontSizeOverride("font_size", 22); ht.AddThemeColorOverride("font_color", tone);
+        ht.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        hrow.AddChild(mark); hrow.AddChild(ht);
+        head.AddChild(hrow);
+        box.AddChild(head);
+        var body = new MarginContainer();
+        foreach (var side in new[] { "left", "right" }) body.AddThemeConstantOverride("margin_" + side, 20);
+        body.AddThemeConstantOverride("margin_top", 14); body.AddThemeConstantOverride("margin_bottom", 10);
+        var col = VBox(12);
+        body.AddChild(col);
+        box.AddChild(body);
+        RichTextLabel Rich(string bb, string color = null)
         {
-            ["player_start"] = "Player start: where you appear in the level.",
-            ["truck_spawn"] = "Truck spawn: where the van with the pump and tools stands.",
-            ["goal_area"] = "Goal area: the area you drain to finish the level.",
-        };
-        return Required.Where(r => !_objects.Objects.Any(o => o.PrefabId == r.Id)).Select(r => what[r.Id]).ToList();
+            var r = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollActive = false, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                                        Text = bb, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+            r.AddThemeFontSizeOverride("normal_font_size", 17); r.AddThemeFontSizeOverride("bold_font_size", 17);
+            if (color != null) r.AddThemeColorOverride("default_color", new Color(color));
+            return r;
+        }
+        if (intro != null) col.AddChild(Rich(intro));
+        foreach (var (p, bb) in rows)
+        {
+            var row = HBox(12);
+            row.AddChild(new PrefabIcon(p, 36) { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            var t = Rich(bb); t.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            row.AddChild(t);
+            col.AddChild(row);
+        }
+        if (note != null) col.AddChild(Rich($"[i]{note}[/i]", UiTheme.Muted.ToHtml()));
+        d.AddChild(outer);
+        d.Confirmed += () => { d.QueueFree(); onOk?.Invoke(); };
+        d.Canceled += () => d.QueueFree();
+        d.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());   // only our own framed panel shows
+        AddChild(d);
+        d.PopupCentered(new Vector2I(580, 10));
+        // the wrapped texts know their height only once laid out at the final width: shrink to the content, centre again
+        Callable.From(async () =>
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!IsInstanceValid(d)) return;
+            d.Size = new Vector2I(580, 10);
+            d.ResetSize();
+            d.PopupCentered(new Vector2I(580, (int)d.GetContentsMinimumSize().Y));
+        }).CallDeferred();
+    }
+
+    /// <summary>Before the test slot: no water blocks (DrainSim does not load it); missing player start, truck spawn or
+    /// goal area warn. True: go on exporting.</summary>
+    bool CheckNeedsForTest(System.Action testAnyway)
+    {
+        if (!HasWater())
+        {
+            NeedsDialog(UiTheme.Error, "Water is missing",
+                "DrainSim only loads a level that has water.\nAdd standing water, a water source or a flood inflow, then test again.",
+                new[] { (Prefabs.Get("water_source"), "[b]Water[/b] is missing.") },
+                "The broken pipe does not count: it does not pour water in game.", "OK", null, null);
+            return false;
+        }
+        var missing = MissingNeeds();
+        if (missing.Count == 0) return true;
+        NeedsDialog(UiTheme.Warning, "Not everything is placed yet", "Your level can be tested, but some things are missing.",
+            missing.Select(m => (Prefabs.Get(m.Id), $"[b]{m.Name}[/b] {MissingMeans[m.Id]}")), null, "Test anyway", "Place them first", testAnyway);
+        return false;
     }
 
     bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
@@ -61,14 +141,14 @@ public partial class EditorScreen
         title.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         title.AddThemeFontSizeOverride("font_size", 13);
         _needsBar.AddChild(title);
-        void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed)
+        void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed, bool required = false)
         {
             var b = new Button { FocusMode = Control.FocusModeEnum.None, Text = (done ? "✓ " : "") + shortName, TooltipText = tip,
                                  Icon = null, Flat = false };
             b.AddThemeFontSizeOverride("font_size", 14);
-            b.AddThemeColorOverride("font_color", done ? UiTheme.Ok : UiTheme.Warning);
-            b.AddThemeColorOverride("font_hover_color", (done ? UiTheme.Ok : UiTheme.Warning).Lightened(0.3f));
-            var col = done ? UiTheme.Ok : UiTheme.Warning;
+            var col = done ? UiTheme.Ok : required ? UiTheme.Error : UiTheme.Warning;   // red: the level does not load without it
+            b.AddThemeColorOverride("font_color", col);
+            b.AddThemeColorOverride("font_hover_color", col.Lightened(0.3f));
             b.AddThemeStyleboxOverride("normal", UiTheme.Box(col with { A = done ? 0.08f : 0.15f }, col with { A = 0.6f }, 5, 1, 6, 2));
             b.AddThemeStyleboxOverride("hover", UiTheme.Box(col with { A = 0.22f }, col, 5, 1, 6, 2));
             var row = HBox(2);
@@ -81,16 +161,22 @@ public partial class EditorScreen
         {
             var p = Prefabs.Get(id);
             var placed = _objects.Objects.FirstOrDefault(o => o.PrefabId == id);
-            Chip(p, name.Split(' ')[0], placed != null ? $"{name} placed: click (hold Alt) to fly there" : $"Missing: click (hold Alt) to take a {name} in hand",
+            string what = id switch
+            {
+                "player_start" => "Where you start. Without it you start in the middle of the map.",
+                "truck_spawn" => "Where the van with the pump and tools stands. Without it the van stands in the middle of the map.",
+                _ => "The area you drain to finish the level.",
+            };
+            Chip(p, name.Split(' ')[0], what + "\n" + (placed != null ? "Placed: click (hold Alt) to fly there." : "Missing: click (hold Alt) to take one in hand."),
                  placed != null, placed != null ? () => FlyTo(placed) : () => Hold(p));
         }
         {   // water: standing water, a water source or a flood inflow
             var src = _objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId));
             bool done = HasWater();
             var p = Prefabs.Get("water_source");
-            Chip(p, "Water", done ? "Water placed (standing water, a water source or a flood inflow)" + (src != null ? ": click to fly to the source" : "")
-                                  : "Missing water: add standing water, a water source or a flood inflow (the broken pipe does not pour in game). Click to take a water source in hand",
-                 done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p));
+            Chip(p, "Water", "Required: DrainSim only loads a level that has water (standing water, a water source or a flood inflow).\n" +
+                             (done ? (src != null ? "Placed: click to fly to the water source." : "Placed.") : "Missing: click to take a water source in hand."),
+                 done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p), required: true);
         }
         UpdateBeacons();
         // a hand-placed container keeps its widest size: shrink it to its content again (it grew over the key list)

@@ -680,20 +680,7 @@ public partial class EditorScreen : Node3D
     /// <summary>Overwrite the local copy of the shared test slot workshop map with this level (see GamePaths.TestSlotItem).</summary>
     void ExportTestSlot(bool quit, bool checkedNeeds = false)
     {
-        if (!quit && !HasWater())
-        {   // DrainSim does not load a level without water: no point in testing
-            Widgets.Info(this, "Water is missing",
-                "DrainSim only loads a level that has water. Add standing water, a water source or a flood inflow, then test again.\n\n" +
-                "(The broken pipe does not count: it does not pour water in game.)");
-            return;
-        }
-        if (!quit && !checkedNeeds && MissingNeeds() is { Count: > 0 } missing)
-        {   // the level loads, but is not complete: say what is missing, test anyway if wanted
-            Widgets.Confirm(this, "Not everything is placed yet",
-                "Still missing (see NEEDS at the top):\n\n• " + string.Join("\n• ", missing),
-                "Test anyway", () => ExportTestSlot(quit, checkedNeeds: true));
-            return;
-        }
+        if (!quit && !checkedNeeds && !CheckNeedsForTest(() => ExportTestSlot(quit, checkedNeeds: true))) return;
         if (!Settings.GameValid) { Fail("Set the DrainSim folder in Settings first.", quit); return; }
         string id = App.Arg(_args, "--test-slot") ?? Settings.TestSlot;   // --test-slot: try another item (dev)
         string dir = string.IsNullOrEmpty(id) ? null : Settings.Game.WorkshopItemDir(id);
