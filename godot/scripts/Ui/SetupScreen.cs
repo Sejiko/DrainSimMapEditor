@@ -101,7 +101,7 @@ public partial class SetupScreen : Control
         scale.ItemSelected += i => _s.UiScale = scales[i];
         Row(display, "Interface size", scale, null);
         var screen = new OptionButton { CustomMinimumSize = new Vector2(320, 0) };
-        screen.AddItem("Where it was last", 0);
+        screen.AddItem("Main screen", 0);
         int screens = DisplayServer.GetScreenCount();
         for (int i = 0; i < screens; i++)
         {

@@ -59,11 +59,15 @@ public partial class App : Node
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
 
-        if (Arg(args, "--shot") == null && Arg(args, "--size") == null && !Engine.IsEmbeddedInEditor()) PlaceWindow();   // the Game tab places it
+        if (Arg(args, "--shot") == null && Arg(args, "--size") == null && !Engine.IsEmbeddedInEditor())
+        {   // the Game tab places it; the window manager places a new window itself, so again once it is shown
+            PlaceWindow();
+            GetTree().CreateTimer(0.3).Timeout += PlaceWindow;
+        }
         if (args.Contains("--list-screens"))
             for (int i = 0; i < DisplayServer.GetScreenCount(); i++)
                 GD.Print($"screen {i}: {DisplayServer.ScreenGetSize(i)} at {DisplayServer.ScreenGetPosition(i)}{(i == DisplayServer.GetPrimaryScreen() ? " primary" : "")}");
-        if (args.Contains("--list-screens")) GD.Print($"window on screen {DisplayServer.WindowGetCurrentScreen()} at {DisplayServer.WindowGetPosition()}");
+        if (args.Contains("--list-screens")) GetTree().CreateTimer(2).Timeout += () => GD.Print($"window on screen {DisplayServer.WindowGetCurrentScreen()} at {DisplayServer.WindowGetPosition()} (2 s after start)");
         GetTree().Root.Theme = UiTheme.Shared;
         ApplyDisplaySettings();
         RenderingServer.SetDefaultClearColor(UiTheme.Background);
@@ -99,11 +103,13 @@ public partial class App : Node
         if (Arg(args, "--ui-shot") is string shot) UiShotAndQuit(shot);
     }
 
-    /// <summary>Open on the chosen screen (or where the window was last), centred, maximized if it was.</summary>
+    /// <summary>Open on the chosen screen (default: the main screen), centred, maximized if it was.</summary>
     void PlaceWindow()
     {
-        int target = Settings.Screen >= 0 ? Settings.Screen : Settings.LastScreen;
-        if (target < 0 || target >= DisplayServer.GetScreenCount()) return;
+        int target = Settings.Screen >= 0 && Settings.Screen < DisplayServer.GetScreenCount() ? Settings.Screen : DisplayServer.GetPrimaryScreen();
+        if (target < 0) return;
+        if (DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Windowed) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);   // a maximized window does not move
+        DisplayServer.WindowSetCurrentScreen(target);
         var size = DisplayServer.WindowGetSize();
         var area = DisplayServer.ScreenGetUsableRect(target);
         DisplayServer.WindowSetPosition(area.Position + (area.Size - size) / 2);

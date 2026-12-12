@@ -28,7 +28,7 @@ public class AppSettings
     /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>
     public float FlySpeedMin = 5f, FlySpeedMax = 40f;
     public float Fov = 90f;               // like the game's setting: horizontal on a 16:9 screen
-    /// <summary>Screen to open the window on (-1 = where it was last).</summary>
+    /// <summary>Screen to open the window on (-1 = the main screen).</summary>
     public int Screen = -1;
     public int LastScreen = -1;
     public bool Maximized;
