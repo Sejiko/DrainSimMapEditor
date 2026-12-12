@@ -330,7 +330,7 @@ public partial class EditorScreen : Node3D
         && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     void UpdateDirtLabel() => _dirtLabel.Text = _dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0
-        ? "No dirt yet. Dirt fits inside the default dirt square (153.6 m)."
+        ? "No dirt yet."
         : $"{_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)." + (_objects?.Objects.Any(o => o.PrefabId == "player_start") == true ? "" : " The player starts on the first area.");
 
     void UpdateSavedLabel()

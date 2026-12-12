@@ -182,21 +182,21 @@ public partial class EditorScreen
             Tool.Dirt => "Tool: Dirt area",
             _ => $"Tool: {t}",
         };
-        _toolHint.Text = t switch
+        _toolHint.Text = t switch   // one short line each (the panel ran behind the hotbar on 720 px); the key list has the rest
         {
-            Tool.Select => "Click selects an object, hold left and sweep a box to select all inside it, Ctrl+click selects all of the same kind.",
-            Tool.Move => "Drag an arrow (they follow the object's turn), or hold left on an object and look: the point you grabbed follows the crosshair, also into the ground.",
-            Tool.Rotate => "Drag a ring, or aim at an object (or select some) and scroll to turn it.",
-            Tool.Scale => "Drag a handle, or aim at an object (or select some) and scroll to resize it.",
-            Tool.Delete => "Left click removes what you aim at: an object (it glows), a dirt area, a dirt sphere or water. Ctrl+Z brings it back. Del removes the selection.",
-            Tool.Duplicate => "Hold left on an object: a copy appears on it and follows the crosshair like with Move; let go to drop it.",
-            Tool.Paint => "Wheel picks the material, left click paints the aimed piece (or the selection), middle click copies a material.",
-            Tool.Dirt => "Hold left where the dirt starts and sweep: the corner follows the cursor, at most 5 m in front of you (like the water box).",
-            Tool.DirtSphere => "Hold left to paint dirt where you aim; holding still builds it up. + / - change the size, the wheel switches the dirt mode.",
-            Tool.DirtBlob => "Left click puts a ball of dirt on top of the ground (B: sunk in halfway). + / - change the size, the wheel switches the dirt mode.",
-            Tool.DirtColumn => "Hold left and sweep a block: straight sides, digs away quickly; the corner follows the cursor, at most 5 m ahead; fly up to raise it.",
-            Tool.Water => "Click inside a room or basin to fill it, or hold left and sweep a box: its corner follows the cursor, at most 5 m in front of you, and the water rises to the higher corner (on a hill: aim uphill). It spreads from where you pressed and stops at walls and higher ground, so a box over a dam fills only your side. Scroll sets the least depth. Right click removes water.",
-            Tool.Place => "Left click places it. Wheel turns it. Right click: stop placing.",
+            Tool.Select => "Click or sweep a box to select.",
+            Tool.Move => "Drag an arrow, or hold left on an object.",
+            Tool.Rotate => "Drag a ring, or aim and scroll.",
+            Tool.Scale => "Drag a handle, or aim and scroll.",
+            Tool.Delete => "Click removes what you aim at.",
+            Tool.Duplicate => "Hold left on an object to copy it.",
+            Tool.Paint => "Wheel picks a material, click paints.",
+            Tool.Dirt => "Hold left and sweep a dirt area.",
+            Tool.DirtSphere => "Hold left to paint dirt.",
+            Tool.DirtBlob => "Click puts a ball of dirt.",
+            Tool.DirtColumn => "Hold left and sweep a dirt block.",
+            Tool.Water => "Click fills a room, or sweep a box.",
+            Tool.Place => "Click places it, the wheel turns it.",
             _ => "",
         };
         UpdateToolLabel();
