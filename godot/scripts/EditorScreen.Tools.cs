@@ -553,6 +553,7 @@ public partial class EditorScreen
                 else if (WheelUsedByTool()) OnWheel(wd);
                 return true;
             }
+            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _pendingGrabMs != 0) { _pendingGrabMs = 0; return true; }
             if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _moving) { EndMove(); return true; }
             if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _zoopStart != null) { EndZoop(); return true; }
             if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water)
@@ -651,7 +652,9 @@ public partial class EditorScreen
                             return true;
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.DirtBlob: PlaceBlob(); return true;
-                        case Tool.Move: StartMove(at); return true;
+                        case Tool.Move:   // the grab starts after a short hold: a quick press on an arrow (over the object) is not a grab
+                            if (PickObject(at) != null) { _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at; }
+                            return true;
                         case Tool.Select: StartSelectBox(at); return true;
                         case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); return true;
                     }
@@ -1292,8 +1295,19 @@ public partial class EditorScreen
         UpdateProps();
     }
 
+    ulong _pendingGrabMs;   // Move tool: when the left button went down on an object (the grab starts GrabDelayMs later)
+    Vector2 _pendingGrabAt;
+    const ulong GrabDelayMs = 250;
+
     void UpdateMove()
     {
+        if (_pendingGrabMs != 0 && !_moving)
+        {
+            bool held = _testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left);
+            if (!held || _tool != Tool.Move) _pendingGrabMs = 0;
+            else if (GizmoDragging) _pendingGrabMs = 0;
+            else if (Time.GetTicksMsec() - _pendingGrabMs >= GrabDelayMs) { _pendingGrabMs = 0; StartMove(_pendingGrabAt); }
+        }
         if (!_moving) return;
         var at = AimPoint();
         var start = _moveStart[_movePrimary];
