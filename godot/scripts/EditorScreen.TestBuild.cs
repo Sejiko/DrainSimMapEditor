@@ -304,7 +304,7 @@ public partial class EditorScreen
                 foreach (var (cx, cy) in new[] { (400.0, -300.0), (400.0, 1100.0), (-300.0, 400.0), (1100.0, 400.0) })
                 {
                     double yaw = Mathf.RadToDeg(Mathf.Atan2((float)(400 - cy), (float)(400 - cx)));
-                    Look(cx, cy, G0 + 250, yaw, -15); await Frames(2);
+                    Look(cx, cy, G0 + 250, yaw, -15); _viewFresh = true; await Frames(2);   // a click from here
                     var c0 = Screen(GizmoCentre()); var ax = GizmoAxes(fw2);
                     int ri = tool == Tool.Rotate ? 2 : 0, bi = tool == Tool.Rotate ? 0 : 2;   // Rotate: yaw (blue), pitch, roll (red)
                     var r = Screen(GizmoCentre() + ax[ri] * 100) - c0; var bl = Screen(GizmoCentre() + ax[bi] * 100) - c0;

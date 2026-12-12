@@ -1,3 +1,4 @@
+using System.Linq;
 using DrainSimMapEditor.Objects;
 using System.Threading.Tasks;
 using Godot;
@@ -109,9 +110,16 @@ public partial class EditorScreen
         foreach (var yawDeg in new[] { 0, 60, 135, 220, 300 })
         {
             float yr = Mathf.DegToRad(yawDeg);
-            Look(blk.Position.X - Mathf.Cos(yr) * 600, blk.Position.Y - Mathf.Sin(yr) * 600, g + 400, yawDeg, -30); await Frames(); UpdateGizmo(); await Frames();
+            Look(blk.Position.X - Mathf.Cos(yr) * 600, blk.Position.Y - Mathf.Sin(yr) * 600, g + 400, yawDeg, -30); _viewFresh = true; await Frames(); UpdateGizmo(); await Frames();
             await Shot($"gizmo_{yawDeg}");
         }
+        // after the click the arrows keep their ends: walking round to the other side does not flip them
+        var axBefore = GizmoAxes(blk);
+        Look(blk.Position.X + 600, blk.Position.Y, g + 400, 180, -30); await Frames(); UpdateGizmo();
+        var axAfter = GizmoAxes(blk);
+        bool kept = Enumerable.Range(0, 3).All(k => axAfter[k].DistanceTo(axBefore[k]) < 1e-3f);
+        GD.Print(kept ? "PASS gizmo arrows keep their ends until the next click" : "FAIL gizmo arrows flipped without a click");
+        ok &= kept;
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");

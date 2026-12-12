@@ -110,6 +110,7 @@ public partial class EditorScreen
         if (SurfaceAt(screen) is Vector3 hit && _objects.Selected.Count > 0)
         { _gizmoAnchor = hit; _anchorFor = new(_objects.Selected); }
         else { _gizmoAnchor = null; _anchorFor = null; }
+        _viewFresh = true;   // the arrows face the player as seen from here
     }
 
     Vector3[] GizmoAxes(PlacedObject o)
@@ -132,6 +133,8 @@ public partial class EditorScreen
     /// It depends on where you look, not where you stand: walking sideways past the object flips nothing, and from
     /// behind it you still look into the inner corner of the three.</summary>
     readonly float[] _viewSign = { 1, 1 };   // ViewFrame: which end of each flat axis is shown
+    bool _viewFresh = true;                   // choose the ends again (a click on the object)
+    (Tool, string) _viewKey;
 
     Vector3[] ViewFrame(Vector3[] axes)
     {
@@ -141,12 +144,20 @@ public partial class EditorScreen
         // flat arrows point towards the player, never away (product owner's screenshots); one lying across the view
         // points right. Small margins keep them from flickering; nothing turns round while dragged.
         var res = new Vector3[3];
+        // chosen on a click (or a new selection / tool) only, then kept: turning the view or walking around does not flip
+        // an arrow against the mouse (product owner, 2026-12-13)
+        var key = (_tool, string.Join(",", _objects.Selected.Select(o => o.GetHashCode())));
+        if (key != _viewKey) { _viewKey = key; _viewFresh = true; }
         for (int i = 0; i < 2; i++)
         {
-            float db = axes[i].Dot(back) * _viewSign[i], dr = axes[i].Dot(right) * _viewSign[i];
-            if (!GizmoDragging && (db < -0.2f || Mathf.Abs(db) < 0.2f && dr < -0.1f)) _viewSign[i] = -_viewSign[i];
+            if (_viewFresh)
+            {
+                float db = axes[i].Dot(back), dr = axes[i].Dot(right);
+                _viewSign[i] = Mathf.Abs(db) < 0.2f ? (dr >= 0 ? 1 : -1) : (db >= 0 ? 1 : -1);
+            }
             res[i] = axes[i] * _viewSign[i];
         }
+        _viewFresh = false;
         res[2] = axes[2].Z >= 0 ? axes[2] : -axes[2];
         return res;
     }
