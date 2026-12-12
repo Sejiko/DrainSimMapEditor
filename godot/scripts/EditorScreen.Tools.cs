@@ -58,7 +58,10 @@ public partial class EditorScreen
         if (_waterStart is not Vector2I s0) return null;
         var end = WaterReach(screen);
         var v = DirtAreas.VoxelAt(end);
-        return _water.MakeBody(s0, v, _waterDepth, Math.Max(_waterStartZ, end.Y * 100));
+        double top = Math.Max(_waterStartZ, end.Y * 100);
+        // started on a floor above the dirt (a raised basin): the depth counts from that floor, not from the dirt under it
+        if (_waterStartZ > _dirt.SurfaceUu(s0.X, s0.Y) + 5) top = Math.Max(top, _waterStartZ + _waterDepth);
+        return _water.MakeBody(s0, v, _waterDepth, top);
     }
     // move drag
     bool _moving;
@@ -1671,7 +1674,7 @@ public partial class EditorScreen
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
-                    $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor, 5 m ahead",
+                    $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
                 Tool.Water when _fillLeaks => "No walls all around here: a click would run out   ·   sweep a rectangle instead",
                 Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
                 Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",

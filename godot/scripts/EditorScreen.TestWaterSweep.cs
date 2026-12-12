@@ -45,6 +45,21 @@ public partial class EditorScreen
         Check("big sweep around me", _water.Bodies.Count > 0, $"bodies {_water.Bodies.Count}, status: {_status.Text}");
         var bb = _water.Bodies.Count > 0 ? _water.Bodies[0] : default;
         Check("big sweep reaches the far corner", _water.Bodies.Count > 0 && System.Math.Max(bb.X1 - bb.X0, bb.Y1 - bb.Y0) * Formats.GameUnits.Voxel > 1400, $"x {bb.X0}..{bb.X1}, y {bb.Y0}..{bb.Y1}");
+        // a raised basin: a floor 1 m over the dirt, 2 m walls around it; sweep a box on the floor from inside
+        _water.Bodies.Clear();
+        var fl = Piece("floor", -800, 0, 800, 0, 20, 1600, 100);
+        Piece("wall", -800, -800, 800, -800, 300, 30, 100); Piece("wall", 800, -800, 800, 800, 300, 30, 100);
+        Piece("wall", 800, 800, -800, 800, 300, 30, 100); Piece("wall", -800, 800, -800, -800, 300, 30, 100);
+        _objects.Rebuild(); await Frames(5);
+        double floorTop = fl.Position.Z + fl.HalfHeightUu();
+        _waterDepth = 50;
+        var eye2 = WorldCoords.FromUnreal(0, 0, floorTop + 170);
+        _camera.Set(eye2, 0, -1.4f); await Frames(); _aimOverride = mid;
+        _testLeftHeld = true; Press(true); await Frames();
+        _camera.Set(eye2, 0.6f, -0.5f); await Frames();
+        Press(false); _testLeftHeld = null; await Frames();
+        double lvl = _water.Bodies.Count > 0 ? _water.Bodies[0].Level : 0;
+        Check("box on a raised floor: water stands on the floor", _water.Bodies.Count > 0 && lvl > floorTop + 30, $"bodies {_water.Bodies.Count}, level {lvl - floorTop:0} cm over the floor, status: {_status.Text}");
         GD.Print(fails == 0 ? "WATER SWEEP ALL PASS" : $"WATER SWEEP {fails} FAILED");
         GetTree().Quit(fails);
     }

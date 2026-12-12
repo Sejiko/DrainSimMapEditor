@@ -390,10 +390,10 @@ public partial class EditorScreen
         SelectAt(cAim, false, same: true);
         Check("ctrl+click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
-        // water sweep: the box corner follows the cursor at most 5 m ahead; water rises to the higher corner
+        // water sweep: aimed at the sky, the box corner is 5 m ahead in the air; water rises to the higher corner
         SetTool(Tool.Water);
         _water.Bodies.Clear(); _waterDepth = 10;
-        Look(5000, -5000, G0 + 200, 0, -10); await Frames();
+        Look(5000, -5000, G0 + 200, 0, 5); await Frames();
         void Mouse(Vector2 at, bool down)
         {
             _aimOverride = at;
@@ -408,7 +408,7 @@ public partial class EditorScreen
         var sb = _water.Bodies.Count == 1 ? _water.Bodies[0] : default;
         double wantLevel = reach.Y * 100, reachX = reach.X * 100;
         Check("water sweep: corner 5 m ahead in the air, water up to it",
-            _water.Bodies.Count == 1 && Math.Abs(sb.Level - wantLevel) < 2 && Math.Abs(wantLevel - (G0 + 200 - 500 * Math.Sin(Mathf.DegToRad(10)))) < 3
+            _water.Bodies.Count == 1 && Math.Abs(sb.Level - wantLevel) < 2 && Math.Abs(wantLevel - (G0 + 200 + 500 * Math.Sin(Mathf.DegToRad(5)))) < 3
             && sb.X0 == VoxOf(5400) && sb.X1 == (int)Math.Floor(reachX / Formats.GameUnits.Voxel),
             $"{_water.Bodies.Count} bodies, level {sb.Level - G0:0} want {wantLevel - G0:0}, x {sb.X0}..{sb.X1} want {VoxOf(5400)}..{Math.Floor(reachX / Formats.GameUnits.Voxel)}");
         // the same sweep with a wall across the box: water only on the start's side (a dam at an angle in a valley)

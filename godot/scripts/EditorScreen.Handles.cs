@@ -933,9 +933,11 @@ public partial class EditorScreen
     {
         if (_tool != Tool.Water || ToolMenusOpen || GroundVoxel(AimPoint()) is not Vector2I v) return;
         float vox = (float)Formats.GameUnits.Voxel;
+        // the ground the water starts on: the aimed floor or piece when it lies above the dirt (a raised basin), else the dirt
+        double GroundOf(Vector2I c) => _waterStart == c ? Math.Max(_waterStartZ, _dirt.SurfaceUu(c.X, c.Y)) : c == v ? WaterStartGround(c) : _dirt.SurfaceUu(c.X, c.Y);
         void Marker(Vector2I c, Color col, float size)
         {
-            double ground = _dirt.SurfaceUu(c.X, c.Y);
+            double ground = GroundOf(c);
             var p = new Vector3((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)ground + 2);
             if (Behind(p)) return;
             float wpp = WorldPerPixel(G(p));
@@ -951,7 +953,7 @@ public partial class EditorScreen
             Line(G(p), G(p + new Vector3(0, 0, (float)_waterDepth)), 4 * wpp, col, cam);
             Cube(G(p + new Vector3(0, 0, (float)_waterDepth)), 5 * wpp, col);
         }
-        Vector3 Spot(Vector2I c) => new((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)_dirt.SurfaceUu(c.X, c.Y) + 2);
+        Vector3 Spot(Vector2I c) => new((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)GroundOf(c) + 2);
         if (Behind(Spot(v))) return;   // (an empty surface is an error)
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
