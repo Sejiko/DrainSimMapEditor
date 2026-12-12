@@ -52,12 +52,18 @@ public partial class EditorScreen
         HandleToolInput(new InputEventKey { Keycode = Key.Backspace, Pressed = true });
         Check("Backspace does not delete", _objects.Objects.Count == n0, $"{n0} -> {_objects.Objects.Count}");
 
-        // E opens the action ring; Esc closes it
-        _aimOverride = null;
-        _Input(new InputEventKey { Keycode = Key.E, Pressed = true });
-        bool eOpen = _actions.Visible && !_wheel.Visible;
-        _Input(new InputEventKey { Keycode = Key.Escape, Pressed = true });
-        Check("E opens the action ring, Esc closes it", eOpen && !_actions.Visible, $"open {eOpen}, after Esc {_actions.Visible}");
+        // E on an object: its settings dialog, for that object
+        _objects.SetSelection(System.Array.Empty<PlacedObject>());
+        _aimOverride = Screen(-200, 0);
+        _Input(new InputEventKey { Keycode = Key.E, Pressed = true }); await Frames();
+        bool eOpen = _propsDialog.Visible && _objects.Selected.Count == 1 && _objects.Selected.Contains(a);
+        bool hasFields = _props.FindChildren("*", "SpinBox", true, false).Count >= 6;
+        _propsDialog.Hide(); await Frames();
+        Check("E on an object opens its settings dialog", eOpen && hasFields, $"open {eOpen}, fields {hasFields}");
+        _aimOverride = Screen(0, 900);   // nothing there
+        _objects.SetSelection(System.Array.Empty<PlacedObject>());
+        _Input(new InputEventKey { Keycode = Key.E, Pressed = true }); await Frames();
+        Check("E aimed at nothing opens nothing", !_propsDialog.Visible, "");
 
         GD.Print(fails == 0 ? "CONTROLS ALL PASS" : $"CONTROLS {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);

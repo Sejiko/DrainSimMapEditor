@@ -1848,3 +1848,11 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
 - Save: newer `format` refused on load; one save-failed dialog on close; export reported ok when only the later save failed. Text edits refresh the object; prefab search waits 150 ms.
 - Icons touched up by `DrainSimMapEditor-dev/icon_touchup.py` (storage pipe cut out, light rims on dark icons, thicker thin lamps, glow behind the two lights, green/red dot on the tanks). **A new `--render-icons` run overwrites them**: run the script again afterwards (input = the rendered PNGs).
 - Tests passing: `--test-controls`, `--test-wheel`, `--test-build`, `--test-round1`, `--test-round2`, `--test-delete` (on a copy of the "test" map).
+
+### E settings dialog, position bubble, blue dialogs (2026-12-12)
+- The E ring is gone. E opens "Object settings" (`EditorScreen.ObjectSettings.cs`) for the aimed object (or the selection): position, turn, size, texts, game settings, material, water, Hide / Lock / Delete. The old top-right props panel lives inside that dialog (`_props`).
+- Esc menu: Map settings, Test in game, Finish as before, plus Show all hidden, Unlock all, Clear dirt, Show the tour.
+- Top right: a position bubble (tool, aimed point, selected object, metres in game axes) and the key bubble under it.
+- Dialogs: blue theme (`UiTheme` Window/AcceptDialog/ConfirmationDialog styles; `_ui.ChildEnteredTree` gives every dialog `UiTheme.Shared`).
+- Outline: a shader that grows the shell along the direction from each mesh's origin (continuous, so no gaps at box corners); not yet seen on screen.
+- New flag `--object-settings` (with `--select N`) for screenshots of the dialog.

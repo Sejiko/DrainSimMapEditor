@@ -117,12 +117,28 @@ public partial class ObjectLayer : Node3D
 
     /// <summary>Selection / hover: a glowing green outline around the object (a grown back-face shell drawn over its own
     /// materials, no rebuild). Hover: thinner and dimmer. A tint over the whole object was hard to see on light pieces.</summary>
-    static readonly StandardMaterial3D[] GlowOverlays = { null, Outline(0.018f, new Color(0.35f, 0.85f, 0.45f)), Outline(0.035f, new Color(0.45f, 1.6f, 0.55f)) };
-    static StandardMaterial3D Outline(float width, Color c) => new()
+    static readonly Material[] GlowOverlays = { null, Outline(0.018f, new Color(0.35f, 0.85f, 0.45f)), Outline(0.035f, new Color(0.45f, 1.6f, 0.55f)) };
+    /// <summary>The shell grows along the direction from the mesh's own origin (a smooth function of the position), not
+    /// along the normals: boxes have split normals at their edges, and growing along those opened gaps at every corner.</summary>
+    static ShaderMaterial Outline(float width, Color c)
     {
-        AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Front,
-        Grow = true, GrowAmount = width,   // above 1 in green: the editor's glow picks it up
-    };
+        var m = new ShaderMaterial { Shader = _outlineShader ??= new Shader { Code = @"
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_opaque;
+uniform vec3 ink;   // above 1 in green: the editor's glow picks it up
+uniform float width = 0.03;
+void vertex() {
+    float scale = max(length(MODEL_MATRIX[0].xyz), 1e-4);   // metres in the world, whatever the model's scale
+    vec3 dir = length(VERTEX) > 1e-5 ? normalize(VERTEX) : NORMAL;
+    VERTEX += dir * width / scale;   // continuous in the position: no gaps at hard edges
+}
+void fragment() { ALBEDO = ink.rgb; }
+" } };
+        m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
+        m.SetShaderParameter("width", width);
+        return m;
+    }
+    static Shader _outlineShader;
 
     void ApplyGlow(PlacedObject o)
     {

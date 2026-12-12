@@ -174,6 +174,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
+        if (args.Contains("--object-settings")) Callable.From(OpenObjectSettings).CallDeferred();   // screenshots of the E dialog (with --select)
         // the first time: the short tour (not in command-line runs: tests and screenshots)
         if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(() => ShowTour()).CallDeferred();
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
@@ -248,6 +249,8 @@ public partial class EditorScreen : Node3D
     {
         _ui = new CanvasLayer { Name = "Hud" };
         AddChild(_ui);
+        // dialogs under the CanvasLayer do not inherit the window's theme: give every one the blue theme
+        _ui.ChildEnteredTree += n => { if (n is Window w && w.Theme == null) w.Theme = UiTheme.Shared; };
         _hud = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = UiTheme.Shared });
         _ui.AddChild(_hud);
 
@@ -385,7 +388,16 @@ public partial class EditorScreen : Node3D
         fin.TooltipText = "Description, picture, checks, export and how to publish";
         box.AddChild(fin);
         box.AddChild(Btn("Map settings", OpenMapSettings));
-        box.AddChild(Btn("Show the tour", () => { ToggleEscMenu(false); ShowTour(); }));
+        // level-wide actions (the E ring had them; E now opens the aimed object's settings)
+        var acts = new GridContainer { Columns = 2 };
+        acts.AddThemeConstantOverride("h_separation", 8);
+        acts.AddThemeConstantOverride("v_separation", 8);
+        void Act(string text, Action a) { var b = Btn(text, () => { ToggleEscMenu(false); a(); }); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; acts.AddChild(b); }
+        Act("Show all hidden", () => ShowOrUnlockAll(true));
+        Act("Unlock all", () => ShowOrUnlockAll(false));
+        Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
+        Act("Show the tour", () => ShowTour());
+        box.AddChild(acts);
         box.AddChild(Gap(4));
         box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
         if (!_project.IsTemporary)

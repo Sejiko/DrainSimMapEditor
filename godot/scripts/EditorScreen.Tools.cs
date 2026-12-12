@@ -23,14 +23,13 @@ public partial class EditorScreen
     PlacedObject _ghost;
     bool _snap = true;
     ToolWheel _wheel;
-    /// <summary>E: one-off actions (the HUD buttons needed the mouse; the cursor stays captured now).</summary>
-    ToolWheel _actions;
-    static readonly string[] ActionItems = { "Map settings", "Clear dirt", "Test in game", "Finish level", "Hide selection", "Show all", "Lock selection", "Unlock all" };
-    /// <summary>The ring that is open (Q tools or E actions), else null.</summary>
-    ToolWheel OpenRing => _wheel?.Visible == true ? _wheel : _actions?.Visible == true ? _actions : null;
+    /// <summary>The Q ring when it is open, else null.</summary>
+    ToolWheel OpenRing => _wheel?.Visible == true ? _wheel : null;
     PrefabMenu _menu;
     Hotbar _hotbar;
     KeymapPanel _keymap;
+    PanelContainer _posBubble;
+    Label _posTool, _posAim, _posSel;
     PanelContainer _props;
     Label _toolLabel, _toolHint;
     bool _keymapHidden, _keymapFull;
@@ -96,16 +95,6 @@ public partial class EditorScreen
         foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
         _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && _tool is Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob);
         _hud.AddChild(Fill(_wheel));
-        _actions = new ToolWheel { Key = "E" };
-        _actions.Items.Add(("Map settings", "Title, description, weather and ground"));
-        _actions.Items.Add(("Clear dirt", "Remove all dirt (asks first; Ctrl+Z brings it back)"));
-        _actions.Items.Add(("Test in game", "Play this level in DrainSim (the test slot map)"));
-        _actions.Items.Add(("Finish level", "Checks, picture and export to the game's level editor"));
-        _actions.Items.Add(("Hide selection", "Hide the selected objects in the editor (they still go into the game)"));
-        _actions.Items.Add(("Show all", "Show every hidden object again"));
-        _actions.Items.Add(("Lock selection", "Clicks and box select pass through the selected objects"));
-        _actions.Items.Add(("Unlock all", "Every locked object can be picked again"));
-        _hud.AddChild(Fill(_actions));
 
         _hotbar = new Hotbar();
         _hotbar.AnchorLeft = _hotbar.AnchorRight = 0.5f;
@@ -117,17 +106,29 @@ public partial class EditorScreen
         _hotbar.Refresh();
         _hud.AddChild(_hotbar);
 
+        // top right: the position bubble (tool, where you aim, the selection), and under it the key bubble
+        _posBubble = new PanelContainer { ThemeTypeVariation = "Overlay", MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(300, 0) };
+        _posBubble.AnchorLeft = _posBubble.AnchorRight = 1;
+        _posBubble.GrowHorizontal = Control.GrowDirection.Begin;
+        _posBubble.OffsetRight = -14; _posBubble.OffsetTop = 14;
+        var pb = VBox(2);
+        _posTool = Lbl("", "HeaderSmall");
+        _posAim = Lbl("", "Muted");
+        _posSel = Lbl("", "Muted");
+        pb.AddChild(_posTool); pb.AddChild(_posAim); pb.AddChild(_posSel);
+        _posBubble.AddChild(pb);
+        _hud.AddChild(_posBubble);
         _keymap = new KeymapPanel();
         _keymap.AnchorLeft = _keymap.AnchorRight = 1;
         _keymap.GrowHorizontal = Control.GrowDirection.Begin;
         _keymap.OffsetRight = -14; _keymap.OffsetTop = 14;
         _hud.AddChild(_keymap);
+        void Stack() => _keymap.OffsetTop = _posBubble.OffsetTop + _posBubble.Size.Y + 8;
+        _posBubble.Resized += Stack; Stack();
 
-        _props = new PanelContainer { ThemeTypeVariation = "Overlay", Visible = false, CustomMinimumSize = new Vector2(400, 0) };
-        _props.AnchorLeft = _props.AnchorRight = 1;
-        _props.GrowHorizontal = Control.GrowDirection.Begin;
-        _props.OffsetRight = -14; _props.OffsetTop = 14;   // top right, where the key list is (it hides meanwhile), clear of the hotbar
-        _hud.AddChild(_props);
+        _props = new PanelContainer { Visible = false, CustomMinimumSize = new Vector2(430, 0) };
+        _props.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        BuildObjectSettings();   // the E dialog holds it
 
         _menu = new PrefabMenu();
         _menu.Picked = p => { CloseMenu(); Hold(p); };
@@ -248,7 +249,7 @@ public partial class EditorScreen
     void UpdateKeymap()
     {
         if (_keymap == null) return;
-        _keymap.Visible = !_keymapHidden && !(_props?.Visible ?? false);
+        _keymap.Visible = !_keymapHidden;
         // the tool's own keys first, then a few lines for everything else (the list must fit a 768 px high screen)
         var keys = new List<(string, string)>();
         switch (_tool)
@@ -278,10 +279,10 @@ public partial class EditorScreen
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
         // short by default (the tool's own keys): it covered the needs bar and half a 1280 px screen. F1: everything.
-        if (!_keymapFull) { _keymap.Show(_toolLabel.Text.Replace("Tool: ", ""), keys, "F1: all keys"); return; }
+        if (!_keymapFull) { _keymap.Show("Keys", keys, "F1: all keys   ·   E: settings of the aimed object"); return; }
         keys.Add(("", ""));
         keys.Add(("Q (hold)", "tools"));
-        keys.Add(("E (hold)", "map settings, clear dirt, test, finish"));
+        keys.Add(("E", "settings of the object you aim at"));
         keys.Add(("Tab / 1-9", "prefabs / hotbar"));
         keys.Add(("G", $"snap {(_snap ? "off" : "on")}"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
@@ -289,7 +290,7 @@ public partial class EditorScreen
         keys.Add(("Del", "delete the selection"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
-        _keymap.Show($"{_toolLabel.Text.Replace("Tool: ", "")}   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
+        _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
 
     // ---------------------------------------------------------------- history (dirt and objects)
@@ -371,13 +372,14 @@ public partial class EditorScreen
                 if (k.Pressed && k.Keycode == Key.Escape) { CloseMenu(); GetViewport().SetInputAsHandled(); }
                 return;   // typing in the search box
             }
-            if (k.Keycode is Key.Q or Key.E && !k.CtrlPressed)
+            if (k.Keycode == Key.E && !k.CtrlPressed && k.Pressed && OpenRing == null) { OpenObjectSettings(); GetViewport().SetInputAsHandled(); }
+            else if (k.Keycode == Key.Q && !k.CtrlPressed)
             {
                 // the ring is open while Q (tools) or E (actions) is held; letting go picks the slot the cursor points at
                 // (none in the middle circle). A click picks too. While a mouse button is held (zoop, move, a water box) it waits.
                 // X11 (also Godot's Game tab) can send a release and a new press while a held key repeats: a release only
                 // counts when no press follows within WheelReleaseMs (checked in WatchWheelRelease)
-                var ring = k.Keycode == Key.Q ? _wheel : _actions;
+                var ring = _wheel;
                 var open = OpenRing;
                 if (k.Pressed && open == ring) _wheelReleaseMs = null;   // a repeat pair: still held
                 else if (k.Pressed && open == null && !AnyMouseButtonHeld()) { ring.Open(); _wheelReleaseMs = null; _camera.InputEnabled = false; }
@@ -473,40 +475,6 @@ public partial class EditorScreen
         ring.Visible = false;
         _camera.InputEnabled = true;
         if (!apply || pick < 0) return;
-        if (ring == _actions)
-        {
-            switch (ActionItems[pick])
-            {
-                case "Map settings": OpenMapSettings(); break;
-                case "Clear dirt": Confirm(_ui, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()); break;
-                case "Test in game": TestInGame(); break;
-                case "Finish level": OpenFinish(); break;
-                case "Hide selection": case "Lock selection":
-                {
-                    var sel = _objects.Selected.ToList();
-                    if (sel.Count == 0) { ShowStatus("Select objects first."); break; }
-                    bool hide = ActionItems[pick] == "Hide selection";
-                    Remember();
-                    foreach (var o in sel) { if (hide) o.Hidden = true; else o.Locked = true; }
-                    _objects.SetSelection(Array.Empty<PlacedObject>());
-                    _objects.Rebuild(); UpdateProps(); ObjectsChanged();
-                    ShowStatus($"{(hide ? "Hid" : "Locked")} {sel.Count} object{(sel.Count == 1 ? "" : "s")}.   (E: {(hide ? "Show all" : "Unlock all")})");
-                    break;
-                }
-                case "Show all": case "Unlock all":
-                {
-                    bool show = ActionItems[pick] == "Show all";
-                    var hit = _objects.Objects.Where(o => show ? o.Hidden : o.Locked).ToList();
-                    if (hit.Count == 0) { ShowStatus(show ? "Nothing is hidden." : "Nothing is locked."); break; }
-                    Remember();
-                    foreach (var o in hit) { if (show) o.Hidden = false; else o.Locked = false; }
-                    _objects.Rebuild(); ObjectsChanged();
-                    ShowStatus($"{(show ? "Showing" : "Unlocked")} {hit.Count} object{(hit.Count == 1 ? "" : "s")} again.");
-                    break;
-                }
-            }
-            return;
-        }
         // a tool picked by the player starts clean: no selection or hover glow left over from the last tool (it hid the
         // paint and looked like the object was still in use)
         _objects.SetSelection(Array.Empty<PlacedObject>());
@@ -1508,14 +1476,12 @@ public partial class EditorScreen
         foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
         _fields.Clear();
         var sel = _objects.Selected.ToList();
-        _props.Visible = sel.Count > 0 && _tool != Tool.Place && _tool != Tool.Dirt;
-        if (_keymap != null) _keymap.Visible = !_keymapHidden && !_props.Visible;   // the panel takes the right side
-        if (!_props.Visible) return;
+        _props.Visible = sel.Count > 0;
+        if (!_props.Visible) { _propsDialog?.Hide(); return; }
         var box = VBox(6);
         _props.AddChild(box);
         var o = sel[0];
         box.AddChild(Lbl(sel.Count == 1 ? o.Prefab?.Name ?? o.PrefabId : $"{sel.Count} objects", "HeaderSmall"));
-        box.AddChild(Lbl("Hold Alt to edit with the mouse.", "Muted"));
         if (sel.Count == 1)
         {
             Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
@@ -1590,6 +1556,7 @@ public partial class EditorScreen
             water.Toggled += on => { Remember(); foreach (var x in sel) x.BlocksWater = on; ObjectsChanged(); };
             box.AddChild(water);
         }
+        AddSelectionButtons(box);
     }
 
     void Row3(VBoxContainer box, string label, string key, Vector3 v, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")
@@ -1701,6 +1668,25 @@ public partial class EditorScreen
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
         UpdateSelectBox();
         UpdateGizmo(); Prof("gizmo", sw);
+        UpdatePositionBubble();
         SyncPropsNumbers();
+    }
+}
+
+public partial class EditorScreen
+{
+    /// <summary>The position bubble: the tool, the aimed point and the selection, in metres (game axes x / y / z).</summary>
+    void UpdatePositionBubble()
+    {
+        if (_posBubble == null) return;
+        static string M(Vector3 u) => $"x {u.X / 100:0.0}   y {u.Y / 100:0.0}   z {u.Z / 100:0.0} m";
+        string tool = _toolLabel.Text.Replace("Tool: ", "");
+        if (_posTool.Text != tool) _posTool.Text = tool;
+        var hit = ToolMenusOpen ? new Godot.Collections.Dictionary() : Ray(AimPoint(), uint.MaxValue);
+        string aim = hit.Count > 0 && hit["position"].AsVector3() is var g ? "Aim:   " + M(new Vector3(g.X * 100, g.Z * 100, g.Y * 100)) : "Aim:   (sky)";
+        if (_posAim.Text != aim) _posAim.Text = aim;
+        var sel = _objects.Selected;
+        string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{o.Prefab?.Name ?? o.PrefabId}:   {M(o.Position)}" : $"{sel.Count} objects selected";
+        if (_posSel.Text != s) { _posSel.Text = s; _posSel.Visible = s != ""; }
     }
 }

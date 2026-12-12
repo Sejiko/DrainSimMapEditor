@@ -69,6 +69,21 @@ public static class UiTheme
         t.SetColor("font_color", "Muted", Muted);
         t.SetFontSize("font_size", "Muted", 16);
 
+        // dialog windows: the blue panel and an accent frame instead of Godot's grey
+        foreach (var wt in new[] { "Window", "AcceptDialog", "ConfirmationDialog" })
+        {
+            var frame = Box(Panel, Accent with { A = 0.8f }, 10, 2, 10, 10);
+            frame.ContentMarginTop = 40; frame.ExpandMarginTop = 36;   // the title bar sits in the frame
+            t.SetStylebox("embedded_border", wt, frame);
+            var dim = Box(Panel, Border, 10, 2, 10, 10); dim.ContentMarginTop = 40; dim.ExpandMarginTop = 36;
+            t.SetStylebox("embedded_unfocused_border", wt, dim);
+            t.SetConstant("title_height", wt, 36);
+            t.SetColor("title_color", wt, Text);
+            t.SetFontSize("title_font_size", wt, 19);
+        }
+        t.SetStylebox("panel", "AcceptDialog", Box(Panel, null, 0, 0, 18, 14));
+        t.SetStylebox("panel", "ConfirmationDialog", Box(Panel, null, 0, 0, 18, 14));
+
         // panels
         t.SetStylebox("panel", "PanelContainer", Box(Panel, Border, 8, 1, 16, 14));
         t.SetStylebox("panel", "Panel", Box(Panel, Border, 8));
