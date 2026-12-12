@@ -105,6 +105,13 @@ public partial class EditorScreen
         bool okG = atClick && stays;
         GD.Print(okG ? "PASS gizmo at the clicked point, stays there while dragging" : $"FAIL gizmo anchor: at click {atClick} ({anchor} vs {hitPt}), stays {stays} (object {blk.Position})");
         ok &= okG;
+        _gizmoAnchor = null; SetTool(Tool.Move); _objects.SetSelection(new[] { blk });
+        foreach (var yawDeg in new[] { 0, 60, 135, 220, 300 })
+        {
+            float yr = Mathf.DegToRad(yawDeg);
+            Look(blk.Position.X - Mathf.Cos(yr) * 600, blk.Position.Y - Mathf.Sin(yr) * 600, g + 400, yawDeg, -30); await Frames(); UpdateGizmo(); await Frames();
+            await Shot($"gizmo_{yawDeg}");
+        }
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");

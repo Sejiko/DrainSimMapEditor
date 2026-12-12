@@ -131,26 +131,24 @@ public partial class EditorScreen
     /// points right on screen, green on the end that points towards the player (against the looking direction), blue up.
     /// It depends on where you look, not where you stand: walking sideways past the object flips nothing, and from
     /// behind it you still look into the inner corner of the three.</summary>
-    readonly float[] _viewSign = { 1, 1, 1 };
+    readonly float[] _viewSign = { 1, 1 };   // ViewFrame: which end of each flat axis is shown
 
     Vector3[] ViewFrame(Vector3[] axes)
     {
         var b = _camera.GlobalTransform.Basis;
         var right = new Vector3(b.X.X, b.X.Z, b.X.Y);
         var back = new Vector3(b.Z.X, b.Z.Z, b.Z.Y);   // Godot's camera looks along -Z: +Z points back at the player
-        // an arrow turns round only when the view has clearly passed its side (it flickered back and forth when it pointed
-        // almost at the player), and never while it is being dragged
-        float Side(int i, float d)
+        // flat arrows point towards the player, never away (product owner's screenshots); one lying across the view
+        // points right. Small margins keep them from flickering; nothing turns round while dragged.
+        var res = new Vector3[3];
+        for (int i = 0; i < 2; i++)
         {
-            if (!GizmoDragging && d * _viewSign[i] < -0.3f) _viewSign[i] = -_viewSign[i];
-            return _viewSign[i];
+            float db = axes[i].Dot(back) * _viewSign[i], dr = axes[i].Dot(right) * _viewSign[i];
+            if (!GizmoDragging && (db < -0.2f || Mathf.Abs(db) < 0.2f && dr < -0.1f)) _viewSign[i] = -_viewSign[i];
+            res[i] = axes[i] * _viewSign[i];
         }
-        return new[]
-        {
-            axes[0] * Side(0, axes[0].Dot(right)),
-            axes[1] * Side(1, axes[1].Dot(back)),
-            axes[2] * Side(2, axes[2].Z),
-        };
+        res[2] = axes[2].Z >= 0 ? axes[2] : -axes[2];
+        return res;
     }
 
     /// <summary>Move's arrows from the turn only (a tilted object's own axes tilted them): red level along the length,

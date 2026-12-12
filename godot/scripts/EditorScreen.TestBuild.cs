@@ -309,7 +309,11 @@ public partial class EditorScreen
                     int ri = tool == Tool.Rotate ? 2 : 0, bi = tool == Tool.Rotate ? 0 : 2;   // Rotate: yaw (blue), pitch, roll (red)
                     var r = Screen(GizmoCentre() + ax[ri] * 100) - c0; var bl = Screen(GizmoCentre() + ax[bi] * 100) - c0;
                     var toCam = CameraUu() - GizmoCentre();
-                    bool ok = (r.X > 0 || Mathf.Abs(r.X) < 3) && bl.Y < 0 && ax[1].Dot(toCam) >= -1;
+                    int gi = 1; var gr = Screen(GizmoCentre() + ax[gi] * 100) - c0;
+                    // one flat arrow points right, the other towards the player (none away), blue up
+                    // no flat arrow points away from the player (a little sideways slack)
+                    var tc = new Vector3(toCam.X, toCam.Y, 0).Normalized();
+                    bool ok = bl.Y < 0 && ax[ri].Dot(tc) > -0.25f && ax[gi].Dot(tc) > -0.25f;
                     relOk &= ok; if (!ok) finfo += $"{tool} ({cx},{cy}) red {r.X:0} blue {bl.Y:0}; ";
                     // walk 6 m to the left and to the right (same looking direction): nothing flips
                     var side = new Vector3(-Mathf.Sin(Mathf.DegToRad((float)yaw)), Mathf.Cos(Mathf.DegToRad((float)yaw)), 0) * 600;
@@ -322,7 +326,7 @@ public partial class EditorScreen
                     }
                 }
             }
-            Check("gizmos: red right, green towards the player, blue up from every side", relOk, finfo);
+            Check("gizmos: flat arrows towards the player (none away), blue up from every side", relOk, finfo);
             Check("gizmos: walking sideways past the object flips no arrow", noFlip, finfo);
             var car = PutAt("car", 900, -600); _objects.Rebuild(); await Frames();
             bool steadyOk = true; string oinfo = "";
