@@ -18,7 +18,9 @@ public partial class EditorScreen
 
     void BuildObjectSettings()
     {
-        _propsDialog = new AcceptDialog { Title = "Object settings", OkButtonText = "Close", Exclusive = false, Unresizable = false, MinSize = new Vector2I(470, 0) };
+        _propsDialog = new AcceptDialog { Title = "Object settings", Exclusive = false, Unresizable = false, MinSize = new Vector2I(470, 0) };
+        // one way out: the X in the title bar (or Esc); no Close button at the bottom
+        _propsDialog.GetOkButton().Visible = false;
         _propsDialog.AddChild(_props);
         _propsDialog.VisibilityChanged += () => { if (!_propsDialog.Visible) GetViewport().GuiReleaseFocus(); };
         _ui.AddChild(_propsDialog);
@@ -63,7 +65,8 @@ public partial class EditorScreen
     /// <summary>Buttons at the end of the settings dialog.</summary>
     void AddSelectionButtons(VBoxContainer box)
     {
-        box.AddChild(new HSeparator());
+        box.AddChild(Gap(4));
+        box.AddChild(Section("EDITOR"));
         var row = HBox(8);
         row.AddChild(Btn("Hide", () => HideOrLockSelection(true)));
         row.AddChild(Btn("Lock", () => HideOrLockSelection(false)));
@@ -71,6 +74,16 @@ public partial class EditorScreen
         del.AddThemeColorOverride("font_color", UiTheme.Error);
         row.AddChild(del);
         box.AddChild(row);
-        box.AddChild(Lbl("Hide: not drawn in the editor (still in the game).  Lock: clicks pass through it.", "Muted"));
+        var note = Lbl("Hide: not drawn in the editor, still in the game (Alt+H shows all again). Lock: clicks pass through it.", "Muted");
+        note.AutowrapMode = TextServer.AutowrapMode.WordSmart; note.CustomMinimumSize = new Vector2(420, 0);
+        box.AddChild(note);
+    }
+
+    /// <summary>A small section header with a line, for the settings dialog.</summary>
+    static Control Section(string title)
+    {
+        var l = Lbl(title, "HeaderSmall");
+        l.AddThemeFontSizeOverride("font_size", 14);
+        return l;
     }
 }

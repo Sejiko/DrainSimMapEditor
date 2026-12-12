@@ -297,6 +297,7 @@ public partial class EditorScreen
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
         keys.Add(("Del", "delete the selection"));
+        keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
@@ -515,6 +516,7 @@ public partial class EditorScreen
                 if (Prefabs.Get(_hotbar.Ids[slot] ?? "") is Prefab p) { Hold(p); _hotbar.Active = slot; _hotbar.Refresh(); }
                 return true;
             }
+            if (k.Keycode == Key.H && k.AltPressed) { ShowOrUnlockAll(true); return true; }   // Alt+H: show every hidden object
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
@@ -1490,7 +1492,8 @@ public partial class EditorScreen
         var box = VBox(6);
         _props.AddChild(box);
         var o = sel[0];
-        box.AddChild(Lbl(sel.Count == 1 ? o.Prefab?.Name ?? o.PrefabId : $"{sel.Count} objects", "HeaderSmall"));
+        // (the name is in the dialog's title bar)
+        box.AddChild(Section(sel.Count == 1 ? "PLACE" : $"{sel.Count} OBJECTS"));
         if (sel.Count == 1)
         {
             Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
@@ -1533,7 +1536,8 @@ public partial class EditorScreen
         }
         if (sel.Count == 1 && o.Settings != null)
         {
-            box.AddChild(Lbl("GAME SETTINGS", "HeaderSmall"));
+            box.AddChild(Gap(4));
+            box.AddChild(Section("GAME SETTINGS"));
             foreach (var key in o.Settings.Keys.ToList())
             {
                 var row = HBox(6);
@@ -1556,6 +1560,8 @@ public partial class EditorScreen
         if (sel.All(x => x.Prefab?.Kind == PrefabKind.Mesh))
         {
             // the material is set with the Paint tool now; the panel only shows it
+            box.AddChild(Gap(4));
+            box.AddChild(Section("LOOK"));
             var names = sel.Select(x => Prefabs.Material(x.Material).Name).Distinct().ToList();
             var row = HBox(8); var l = Lbl("Material"); l.CustomMinimumSize = new Vector2(120, 0); row.AddChild(l);
             row.AddChild(Lbl(names.Count == 1 ? names[0] : "mixed"));
