@@ -1,6 +1,6 @@
 # Editor test findings (2026-12-12)
 
-Seven tester roles checked the editor. Most of it was done by reading code; only the first-time user and visual testers took screenshots. **C** = confirmed or seen, **S** = suspected from code. Tick each box when the item is done. Boxes ticked in commit `79a4bce` are fixed but not yet tested in the editor.
+Seven tester roles checked the editor. Most of it was done by reading code; only the first-time user and visual testers took screenshots. **C** = confirmed or seen, **S** = suspected from code. Tick each box when the item is done. Boxes ticked in commits `79a4bce` and the performance commit after it are fixed but not yet tested in the editor.
 
 Partly fixed in the same commit: two saves in the same second no longer overwrite each other's backup (Low → Saving).
 
@@ -10,7 +10,7 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 ## High
 - [x] **Export:** an already-exported project renamed to the name of another scene overwrites it without a warning (EditorScreen.cs:673, Finish.cs:354). C
 - [x] **Export:** game files are overwritten with no backup (SceneExporter.cs:38-56). C
-- [ ] **Performance:** every place, move, duplicate or undo rebuilds all objects and their models (ObjectLayer.cs:27, Tools.cs:840/1332/1346). This is the likely remaining cause of the street-lamp slowdown. S
+- [x] **Performance:** every place, move, duplicate or undo rebuilds all objects and their models (ObjectLayer.cs:27, Tools.cs:840/1332/1346). This is the likely remaining cause of the street-lamp slowdown. S
 - [ ] **Controls:** with "hold right to look" on, a right click both looks and selects, and in Place it drops the held prefab (FlyCamera.cs:83, Tools.cs:558). S
 - [ ] **UI:** HUD buttons (Undo, Redo, Map settings, needs chips) only react while Alt is held, and nothing on screen says so (EditorScreen.cs:273, :497). C
 - [ ] **UI:** the key list overlaps the needs bar. At 1100x680 the help panel also covers Map settings, and the paint strip covers the "Saved" line. C (screenshots)
@@ -32,11 +32,11 @@ The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8
 - [x] **Export:** the Finish UI can get stuck on "Exporting…" if the preview or badge step throws (EditorScreen.cs:761). S
 - [ ] **Export:** the test slot skips the "goal needs standing water" check, so the level may hang while loading. C
 - [ ] **Export:** scene names are checked against Linux rules only; names with `: * ? " < > |` would break under Windows/Proton (EditorScreen.cs:666). C
-- [ ] **Performance:**
+- [x] **Performance:**
   - Hover and selection re-instantiate the glb (ObjectLayer.cs:64, 113).
   - A new material is made for every object (PaintMaterials.cs:75).
   - Each water tank makes its own concrete and metal materials (AssetModels.cs:301). S
-- [ ] **Performance:** any dirt edit rebuilds all dirt and all water (DirtAreas.cs:249). S
+- [x] **Performance:** any dirt edit rebuilds all dirt and all water (DirtAreas.cs:249). S
 - [ ] **Controls:** Ctrl has too many meanings: fast fly, axis tap, stretch, same-kind select, hotbar wheel. A quick Ctrl tap changes the axis by accident. S
 - [ ] **Controls:** Shift sinks the camera during Shift+click and Ctrl+Shift+Z. S
 - [ ] **Controls:** Alt+drag and Alt+wheel clash with KDE/KWin. Alt+wheel fly speed has no limit, no feedback, and isn't saved. S

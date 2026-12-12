@@ -72,7 +72,16 @@ public static class PaintMaterials
 
     /// <summary>A material for a building piece painted `material` with the colour `color` (Prefabs.Material), or null
     /// to keep the plain colour.</summary>
+    /// <summary>Shared: one material per paint and colour (callers must not change it).</summary>
     public static StandardMaterial3D Make(string material, Color color)
+    {
+        var key = (material, color);
+        if (!_made.TryGetValue(key, out var made)) _made[key] = made = Create(material, color);
+        return made;
+    }
+    static readonly System.Collections.Generic.Dictionary<(string, Color), StandardMaterial3D> _made = new();
+
+    static StandardMaterial3D Create(string material, Color color)
     {
         if (material == "metal")
             return new StandardMaterial3D { AlbedoColor = new Color(0.78f, 0.80f, 0.83f), Metallic = 1f, Roughness = 0.22f, MetallicSpecular = 0.6f };

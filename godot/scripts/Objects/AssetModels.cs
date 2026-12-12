@@ -15,6 +15,8 @@ public static class AssetModels
     static Dictionary<string, List<string>> _files;
     static readonly Dictionary<string, PackedScene> _scenes = new();
     static readonly Dictionary<(string, string), Aabb> _bounds = new();
+    /// <summary>Prepared models (Strip, Keep, Clip, Cut, Morph, Recolor done), never in the tree; each use duplicates one.</summary>
+    static readonly Dictionary<(string, string), Node3D> _prepared = new();
 
     /// <summary>How a model fills its region: Uniform (one scale, fits inside), Stretch (fills every axis), Long (fills
     /// the region's longest side, the rest uniform: the rake's handle reaches both ends), Height (one scale from the
@@ -186,8 +188,14 @@ public static class AssetModels
         }
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
-        var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); CutAll(copy, look.CutBelowZ); MorphAll(copy, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(copy, look.Recolor, id);
+        // the model prepared once per (file, look) and copied: preparing it walks and changes the whole node tree
+        if (!_prepared.TryGetValue((file, id), out var proto))
+        {
+            proto = packed.Instantiate<Node3D>();
+            Strip(proto, look.Hide); KeepOnly(proto, look.Keep); ClipAll(proto, look.Clip, look.Morph?.Which); CutAll(proto, look.CutBelowZ); MorphAll(proto, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(proto, look.Recolor, id);
+            _prepared[(file, id)] = proto;
+        }
+        var copy = (Node3D)proto.Duplicate();
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it

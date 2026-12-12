@@ -385,21 +385,41 @@ void fragment() {
         _tops.Clear();
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();
+        // areas and stroke tubes whose shape did not change keep their mesh and collider (building them, the trimesh
+        // collider above all, was most of the time a dirt edit took)
+        var oldCache = new Dictionary<string, Node3D[]>(_cache);
+        _cache.Clear();
+        Node3D[] Reuse(string key, Func<Node3D[]> make)
+        {
+            if (oldCache.Remove(key, out var nodes) && !_cache.ContainsKey(key)) { _cache[key] = nodes; return nodes; }
+            nodes = make();
+            foreach (var n in nodes) AddChild(n);
+            if (!_cache.ContainsKey(key)) _cache[key] = nodes; else _meshes.AddRange(nodes);
+            return nodes;
+        }
         for (int i = 0; i < Areas.Count; i++)
         {
             int index = i;
-            var mesh = BuildMesh(Areas[i], (x, y) => TopUu(index, x, y), 0);
-            var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = Areas[i].Column ? _columnMat : _dirtMat };
-            AddChild(m); _meshes.Add(m);
-            var body = new StaticBody3D { Name = "DirtCollision" };
-            body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
-            AddChild(body); _meshes.Add(body);
+            var area = Areas[i];
+            var hash = new HashCode();
+            hash.Add(area);
+            for (int x = area.X0; x <= area.X1; x++) for (int y = area.Y0; y <= area.Y1; y++) hash.Add(TopUu(index, x, y));
+            Reuse($"area|{area}|{hash.ToHashCode()}", () =>
+            {
+                var mesh = BuildMesh(area, (x, y) => TopUu(index, x, y), 0);
+                var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = area.Column ? _columnMat : _dirtMat };
+                var body = new StaticBody3D { Name = "DirtCollision" };
+                body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
+                return new Node3D[] { m, body };
+            });
         }
+        foreach (var nodes in oldCache.Values) foreach (var n in nodes) n.QueueFree();
         foreach (var sp in Spheres) if (sp.Stroke == 0) AddSphereNode(sp);
         foreach (var g in Spheres.Where(s => s.Stroke > 0).GroupBy(s => s.Stroke))
         {   // a brush stroke: one smooth tube (with round ends) to look at, a collider per sphere to aim at and stand on
             var list = g.ToList();
-            var m = new MeshInstance3D { Mesh = BuildTube(list), MaterialOverride = _dirtMat };
+            var m = new MeshInstance3D { Mesh = _tubes.TryGetValue(string.Join(";", list), out var tube) ? tube : BuildTube(list), MaterialOverride = _dirtMat };
+            _tubesNext[string.Join(";", list)] = (ArrayMesh)m.Mesh;
             AddChild(m); _meshes.Add(m);
             foreach (var sp in list)
             {
@@ -409,7 +429,12 @@ void fragment() {
                 AddChild(body); _meshes.Add(body);
             }
         }
+        (_tubes, _tubesNext) = (_tubesNext, _tubes);
+        _tubesNext.Clear();
     }
+    /// <summary>Area meshes and colliders by shape (Rebuild keeps the unchanged ones); stroke tube meshes by their spheres.</summary>
+    readonly Dictionary<string, Node3D[]> _cache = new();
+    Dictionary<string, ArrayMesh> _tubes = new(), _tubesNext = new();
 
     static Vector3 SpherePos(Sphere sp) => WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));
 

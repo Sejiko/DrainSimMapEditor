@@ -1818,3 +1818,12 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   rock_boulder_dry, dirt, forrest_ground_01, plastered_wall_05 for the four colours, tinted). Metal: smooth shiny procedural
   (no texture yet; owner wanted smoother/shinier than Poly Haven's). Test map: `--create-level "Materials:0" --build-material-test`.
   Note for shots: walls seen from their shaded side look blue (sky light only).
+
+### Performance pass (2026-12-12)
+- `ObjectLayer.Rebuild` is incremental: objects keyed by their look (`LookKey`: prefab, size, material, text, settings, F2 markers); unchanged ones are only moved, nodes of removed objects are reused for look-alike new ones (undo), only the rest is built.
+- Selection/hover glow is a shared additive `MaterialOverlay` (no rebuild); `Glows()` reads the entry state.
+- Materials shared: `ObjectLayer.Shared` cache, `PaintMaterials.Make` cached per (paint, colour) — callers must not change them.
+- `AssetModels`: each (file, look) prepared once (Strip/Keep/Clip/Cut/Morph/Recolor) and `Duplicate()`d per object.
+- `DirtAreas.Rebuild` keeps area meshes+trimesh colliders whose shape and tops are unchanged, and stroke tube meshes. Water still rebuilds fully on a dirt change (cheap).
+- `--test-build`, `--test-delete`, `--test-wheel` pass. Exit "leaked" messages come from the static caches.
+- Test findings list: `docs/test-findings.md`.

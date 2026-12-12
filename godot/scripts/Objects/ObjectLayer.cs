@@ -15,62 +15,113 @@ public partial class ObjectLayer : Node3D
 
     public readonly List<PlacedObject> Objects = new();
     public readonly HashSet<PlacedObject> Selected = new();
-    readonly Dictionary<PlacedObject, Node3D> _nodes = new();
+    /// <summary>One drawn object: its node, the look it was built for, its pick colliders and meshes (for the glow).</summary>
+    sealed class Entry
+    {
+        public Node3D Node; public string Key; public Rid[] Bodies; public GeometryInstance3D[] Geometry; public int Glow;
+    }
+    readonly Dictionary<PlacedObject, Entry> _nodes = new();
     readonly Dictionary<Rid, PlacedObject> _byBody = new();
     Node3D _ghost;
 
-    public override void _Ready()
-    {
+    /// <summary>Everything Build reads apart from the position and turn: objects with the same key look the same.</summary>
+    static string LookKey(PlacedObject o) =>
+        $"{o.PrefabId}|{o.Size}|{o.Material}|{o.Text}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
 
-    }
-
+    /// <summary>Bring the drawn objects in line with Objects: unchanged ones are only moved, nodes of removed objects are
+    /// reused for new objects that look the same (undo restores copies), and only the rest is built. A full rebuild of every
+    /// model on each click was slow on maps with many models.</summary>
     public void Rebuild()
     {
-        foreach (var n in _nodes.Values) n.QueueFree();
-        _nodes.Clear(); _byBody.Clear();
-        Selected.RemoveWhere(o => !Objects.Contains(o));
-        foreach (var o in Objects) Add(o);
+        var live = new HashSet<PlacedObject>(Objects);
+        Selected.RemoveWhere(o => !live.Contains(o));
+        var spare = new Dictionary<string, Stack<Entry>>();
+        void Spare(PlacedObject o, Entry e)
+        {
+            _nodes.Remove(o);
+            foreach (var r in e.Bodies) _byBody.Remove(r);
+            if (!spare.TryGetValue(e.Key, out var st)) spare[e.Key] = st = new Stack<Entry>();
+            st.Push(e);
+        }
+        foreach (var (o, e) in _nodes.ToList())
+            if (!live.Contains(o) || e.Key != LookKey(o)) Spare(o, e);
+        foreach (var o in Objects)
+        {
+            if (_nodes.TryGetValue(o, out var e)) { e.Node.Transform = o.GodotTransform(); continue; }
+            if (spare.TryGetValue(LookKey(o), out var st) && st.Count > 0)
+            {
+                e = st.Pop();
+                e.Node.Transform = o.GodotTransform();
+                _nodes[o] = e;
+                foreach (var r in e.Bodies) _byBody[r] = o;
+            }
+            else Add(o);
+        }
+        foreach (var st in spare.Values) foreach (var e in st) e.Node.QueueFree();
+        foreach (var o in Objects) ApplyGlow(o);
     }
 
-    /// <summary>Refresh one object after it moved or changed.</summary>
+    /// <summary>Refresh one object after it moved or changed (rebuilt only when its look changed).</summary>
     public void Refresh(PlacedObject o)
     {
-        if (_nodes.Remove(o, out var old))
+        if (_nodes.TryGetValue(o, out var e))
         {
-            foreach (var kv in _byBody.Where(kv => kv.Value == o).ToList()) _byBody.Remove(kv.Key);
-            old.QueueFree();
+            if (Objects.Contains(o) && e.Key == LookKey(o)) { e.Node.Transform = o.GodotTransform(); ApplyGlow(o); return; }
+            _nodes.Remove(o);
+            foreach (var r in e.Bodies) _byBody.Remove(r);
+            e.Node.QueueFree();
         }
-        if (Objects.Contains(o)) Add(o);
+        if (Objects.Contains(o)) { Add(o); ApplyGlow(o); }
     }
 
     void Add(PlacedObject o)
     {
-        var node = Build(o, ghost: false, Selected.Contains(o));
+        var node = Build(o, ghost: false, false);
         AddChild(node);
-        _nodes[o] = node;
-        foreach (var body in node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>())
-            _byBody[body.GetRid()] = o;
+        var e = new Entry
+        {
+            Node = node, Key = LookKey(o),
+            Bodies = node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>().Select(b => b.GetRid()).ToArray(),
+            Geometry = node.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>().ToArray(),
+        };
+        _nodes[o] = e;
+        foreach (var r in e.Bodies) _byBody[r] = o;
     }
 
-    /// <summary>Move an object's visuals without rebuilding (colliders follow on Rebuild).</summary>
+    /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
     public void UpdateTransform(PlacedObject o)
     {
-        if (_nodes.TryGetValue(o, out var n)) n.Transform = o.GodotTransform();
+        if (_nodes.TryGetValue(o, out var e)) e.Node.Transform = o.GodotTransform();
     }
 
     public PlacedObject ObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) ? o : null;
 
     public Rid[] BodiesOf(IEnumerable<PlacedObject> objects) =>
-        objects.Where(_nodes.ContainsKey)
-               .SelectMany(o => _nodes[o].FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>())
-               .Select(b => b.GetRid()).ToArray();
+        objects.Where(_nodes.ContainsKey).SelectMany(o => _nodes[o].Bodies).ToArray();
 
     public void SetSelection(IEnumerable<PlacedObject> objects)
     {
         var before = Selected.ToList();
         Selected.Clear();
         foreach (var o in objects) Selected.Add(o);
-        foreach (var o in before.Concat(Selected).Distinct().ToList()) Refresh(o);
+        foreach (var o in before.Concat(Selected).Distinct().ToList()) ApplyGlow(o);
+    }
+
+    /// <summary>Selection / hover glow: an added accent layer over the object's own materials (no rebuild).</summary>
+    static readonly StandardMaterial3D[] GlowOverlays = { null, GlowOverlay(0.12f), GlowOverlay(0.25f) };   // softer: the gizmo's colours stay readable on it
+    static StandardMaterial3D GlowOverlay(float k) => new()
+    {
+        AlbedoColor = new Color(Ui.UiTheme.Accent.R * k, Ui.UiTheme.Accent.G * k, Ui.UiTheme.Accent.B * k),
+        BlendMode = BaseMaterial3D.BlendModeEnum.Add, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+    };
+
+    void ApplyGlow(PlacedObject o)
+    {
+        if (!_nodes.TryGetValue(o, out var e)) return;
+        int glow = Selected.Contains(o) ? 2 : o == _hover ? 1 : 0;
+        if (glow == e.Glow) return;
+        e.Glow = glow;
+        foreach (var g in e.Geometry) if (IsInstanceValid(g)) g.MaterialOverlay = GlowOverlays[glow];
     }
 
     // ---------------------------------------------------------------- ghost
@@ -102,20 +153,27 @@ public partial class ObjectLayer : Node3D
     PlacedObject _hover;
     public PlacedObject Hovered => _hover;
     /// <summary>Tests: does the object's node show the hover or selection glow?</summary>
-    public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var n) && n.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>()
-        .Any(m => (m.MaterialOverride ?? m.GetActiveMaterial(0)) is StandardMaterial3D s && s.EmissionEnabled);
+    public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var e) && e.Glow > 0;
     /// <summary>Light glow on the object a tool would act on (under the crosshair).</summary>
     public void SetHover(PlacedObject o)
     {
         if (o == _hover) return;
         var old = _hover; _hover = o;
-        if (old != null) Refresh(old);
-        if (o != null) Refresh(o);
+        if (old != null) ApplyGlow(old);
+        if (o != null) ApplyGlow(o);
     }
 
     // ---------------------------------------------------------------- visuals
     /// <summary>The object's look alone, for the icon renderer.</summary>
     public Node3D BuildLook(PlacedObject o) => Build(o, false, false);
+
+    /// <summary>Materials shared by all objects that use them (built once per colour and state).</summary>
+    static readonly Dictionary<string, StandardMaterial3D> _mats = new();
+    static StandardMaterial3D Shared(string key, System.Func<StandardMaterial3D> make)
+    {
+        if (!_mats.TryGetValue(key, out var m)) _mats[key] = m = make();
+        return m;
+    }
 
     Node3D Build(PlacedObject o, bool ghost, bool selected, bool ok = true)
     {
@@ -125,15 +183,9 @@ public partial class ObjectLayer : Node3D
         if (p == null) return root;
         var size = o.GodotSize;   // x = length, y = height, z = width (m)
         Color color = p.Kind == PrefabKind.Mesh ? Prefabs.Material(o.Material).Color : Prefabs.ColorOf(p);
-        StandardMaterial3D Mat(Color c)
+        StandardMaterial3D Mat(Color c) => Shared($"mat|{c}|{ghost}|{ok}", () =>
         {
             var m = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.85f };
-            if (selected || o == _hover)
-            {
-                m.EmissionEnabled = true;
-                m.Emission = Ui.UiTheme.Accent;
-                m.EmissionEnergyMultiplier = selected ? 0.25f : 0.12f;   // softer: the gizmo's colours stay readable on it
-            }
             if (ghost)
             {
                 m.AlbedoColor = (ok ? c : Ui.UiTheme.Error) with { A = 0.45f };
@@ -141,13 +193,10 @@ public partial class ObjectLayer : Node3D
                 m.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             }
             return m;
-        }
+        });
         var mat = Mat(color);
         if (p.Kind == PrefabKind.Mesh && !ghost && PaintMaterials.Make(o.Material, color) is StandardMaterial3D painted)
-        {   // the paint material's texture (or metal); keeps the selection / hover glow
-            if (mat.EmissionEnabled) { painted.EmissionEnabled = true; painted.Emission = mat.Emission; painted.EmissionEnergyMultiplier = mat.EmissionEnergyMultiplier; }
-            mat = painted;
-        }
+            mat = painted;   // the paint material's texture (or metal)
         var dark = Mat(color.Darkened(0.35f));
         // models stand on the pivot (game objects, spawns) or are centred on it (basic shapes)
         var off = o.ScaledOffset;
@@ -193,8 +242,8 @@ public partial class ObjectLayer : Node3D
             // where it cannot be placed
             if (ghost)
             {
-                var red = ok ? null : new StandardMaterial3D { AlbedoColor = Ui.UiTheme.Error with { A = 0.5f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                                                               ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+                var red = ok ? null : Shared("ghost-red", () => new StandardMaterial3D { AlbedoColor = Ui.UiTheme.Error with { A = 0.5f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                                                               ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded });
                 foreach (var g in model.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>())
                 {
                     g.Transparency = 0.45f; g.Layers = DirtAreas.EditorOnlyLayer; g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -264,11 +313,11 @@ public partial class ObjectLayer : Node3D
             {
                 Part(new BoxMesh { Size = size }, c0, dark);
                 Part(Cyl(size.Y * 0.4f, 0.02f), new Vector3(size.X / 2 + 0.011f, c0.Y, 0) + c0 with { Y = 0 }, Mat(new Color(1f, 0.95f, 0.7f)), new Vector3(0, 0, 90));
-                var beam = new StandardMaterial3D
+                var beam = Shared("beam", () => new StandardMaterial3D
                 {
                     AlbedoColor = new Color(1f, 0.93f, 0.6f, 0.18f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                };
+                });
                 Part(Cyl(0.6f, 1.6f, 0.08f), new Vector3(size.X / 2 + 0.8f, c0.Y, 0) + c0 with { Y = 0 }, beam, new Vector3(0, 0, 90), editorOnly: true);
                 break;
             }
@@ -283,11 +332,11 @@ public partial class ObjectLayer : Node3D
             case PrefabShape.Zone:   // invisible in game: a see-through box with solid edges
             {
                 if (o.Settings != null && o.Settings.TryGetValue("Raise", out var raise)) c0 += new Vector3(0, (float)(raise / 100), 0);   // goal box lifted
-                var zm = new StandardMaterial3D
+                var zm = Shared($"zone|{color}|{ghost}", () => new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = ghost ? 0.15f : 0.22f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                };
+                });
                 Part(new BoxMesh { Size = size }, c0, zm, null, editorOnly: true);
                 var em = Mat(color with { A = 1 });
                 float e = 0.03f;
@@ -318,11 +367,11 @@ public partial class ObjectLayer : Node3D
                 break;
             }
             case PrefabShape.Glow:   // lights and water sources: see-through, no shadow
-                var g = new StandardMaterial3D
+                var g = Shared($"glow|{color}|{ghost}", () => new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = ghost ? 0.3f : 0.55f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                };
+                });
                 if (p.Id == "point_light")   // the bulb (its pivot on the surface, local x out of it) and a dark mount plate on the surface
                 {
                     Part(new SphereMesh { Radius = size.X / 2, Height = size.Y }, c0, g);
@@ -366,11 +415,11 @@ public partial class ObjectLayer : Node3D
                     Part(Cyl(0.36f, 0.26f), new Vector3(wx, 0.36f, wz), tyre, new Vector3(90, 0, 0));
                     Part(Cyl(0.18f, 0.28f), new Vector3(wx, 0.36f, wz), Mat(new Color(0.6f, 0.6f, 0.62f)), new Vector3(90, 0, 0));
                 }
-                var free = new StandardMaterial3D
+                var free = Shared($"free|{color}", () => new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = 0.3f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                };
+                });
                 target = root;   // the vehicle area: 6 m (Unreal X) x 15 m (Unreal Y) centred on the spawn point, as the game's editor shows it
                 Part(new PlaneMesh { Size = new Vector2((float)(SceneExporter.VehicleAreaX / 100), (float)(SceneExporter.VehicleAreaY / 100)) }, new Vector3((float)((SceneExporter.VehicleAreaMinX + SceneExporter.VehicleAreaMaxX) / 200), 0.04f,
                      (float)((SceneExporter.VehicleAreaMinY + SceneExporter.VehicleAreaMaxY) / 200)), free, null, editorOnly: true);
@@ -416,11 +465,11 @@ public partial class ObjectLayer : Node3D
     static void AddBoxMarkers(Node3D target, Prefab p, Vector3 size, Vector3 c0)
     {
         const float T = 0.01f;   // 1 cm thin
-        StandardMaterial3D M(Color c) => new()
+        StandardMaterial3D M(Color c) => Shared($"marker|{c}", () => new()
         {
             AlbedoColor = c with { A = 0.28f }, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
+        });
         void Wall(Vector3 sz, Vector3 at, int legend)
         {
             var mi = new MeshInstance3D { Mesh = new BoxMesh { Size = sz }, MaterialOverride = M(MarkerLegend[legend].Color), Position = at,
