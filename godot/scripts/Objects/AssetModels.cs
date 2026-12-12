@@ -17,8 +17,9 @@ public static class AssetModels
     static readonly Dictionary<(string, string), Aabb> _bounds = new();
 
     /// <summary>How a model fills its region: Uniform (one scale, fits inside), Stretch (fills every axis), Long (fills
-    /// the region's longest side, the rest uniform: the rake's handle reaches both ends).</summary>
-    enum Fit { Uniform, Stretch, Long }
+    /// the region's longest side, the rest uniform: the rake's handle reaches both ends), Height (one scale from the
+    /// height only: a person in T-pose whose arms would shrink it).</summary>
+    enum Fit { Uniform, Stretch, Long, Height }
 
     /// <summary>One piece of a prefab's look: model `Model` of the manifest entry (0 = first) fitted into a region of the
     /// game's box, given as fractions (x = length, y = height, z = width; Godot local axes), turned `Yaw` degrees more,
@@ -31,7 +32,7 @@ public static class AssetModels
     /// turn. Hide: model nodes left out (name contains). Tint: recolour (replaces the model's colours). Paint: colour for
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
-                bool NoTip = false, string Hide = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                bool NoTip = false, string Hide = null, bool Stand = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -66,6 +67,8 @@ public static class AssetModels
             new Part(0, X0: 0.638f, Y1: 0.847f, Z0: 0.074f, Z1: 0.840f, Yaw: 180) }),
         // Barn 6: walls and roof (its box no longer holds the light blocker); doors to +-Y
         ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
+        // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
+        ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true),
         ["water_depot"] = new(NoTip: true),
         ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
         ["bulldozer"] = new(Fit: Fit.Stretch), ["flood_lights"] = new(Fit: Fit.Stretch),
@@ -170,6 +173,7 @@ public static class AssetModels
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
         Strip(copy, look.Hide);
+        if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
         var orient = part.Orient ?? look.Orient;
@@ -181,6 +185,7 @@ public static class AssetModels
         float k = Mathf.Min(fill.X, Mathf.Min(fill.Y, fill.Z));
         var sc = Vector3.One * k;
         if (look.Fit == Fit.Stretch) sc = fill;
+        else if (look.Fit == Fit.Height) sc = Vector3.One * fill.Y;
         else if (look.Fit == Fit.Long)
         {
             int a = size.X >= size.Y && size.X >= size.Z ? 0 : size.Z >= size.Y ? 2 : 1;
@@ -202,6 +207,46 @@ public static class AssetModels
             }
         }
         return group;
+    }
+
+    /// <summary>Look.Stand: a rigged person from T-pose to standing, both upper arms turned to hang down (slightly out),
+    /// and meshes with a hammer material left out.</summary>
+    static void StandPose(Node root)
+    {
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
+            if (mi.Mesh?.ResourceName.Contains("Hammer") == true || mi.Name.ToString().Contains("Hammer")
+                || mi.Mesh?.GetSurfaceCount() > 0 && mi.Mesh.SurfaceGetMaterial(0)?.ResourceName.Contains("Hammer") == true) mi.Visible = false;
+        foreach (var ap in root.FindChildren("*", nameof(AnimationPlayer), true, false)) { ap.GetParent().RemoveChild(ap); ap.Free(); }   // its RESET / autoplay put the T-pose back
+        foreach (var sk in root.FindChildren("*", nameof(Skeleton3D), true, false).Cast<Skeleton3D>())
+            sk.TreeEntered += () => LowerArms(sk, root);   // a pose set before the skeleton is in the tree did not stick
+    }
+
+    static void LowerArms(Skeleton3D sk, Node root)
+    {
+        {
+            // the model's up and side in skeleton space
+            var t = Transform3D.Identity;
+            for (Node n = sk; n != null && n != root; n = n.GetParent()) if (n is Node3D n3) t = n3.Transform * t;
+            var inv = t.Basis.Inverse();
+            for (int b = 0; b < sk.GetBoneCount(); b++)
+            {
+                string name = sk.GetBoneName(b);
+                if (!name.Contains("Upperarm") || name.Contains("Compensation")) continue;
+                int fore = sk.FindBone(name.Replace("Upperarm", "Forearm").Replace("_017", "_018").Replace("_036", "_037"));
+                if (fore < 0) for (int c = 0; c < sk.GetBoneCount(); c++) if (sk.GetBoneParent(c) == b) { fore = c; break; }
+                if (fore < 0) continue;
+                var g = sk.GetBoneGlobalPose(b);
+                var dir = (sk.GetBoneGlobalPose(fore).Origin - g.Origin).Normalized();
+                var down = (inv * Vector3.Down).Normalized();
+                var want = (down + (dir - down * dir.Dot(down)).Normalized() * 0.18f).Normalized();
+                var q = new Quaternion(dir, want);
+                var newG = new Basis(q) * g.Basis;
+                int parent = sk.GetBoneParent(b);
+                var pg = parent >= 0 ? sk.GetBoneGlobalPose(parent).Basis : Basis.Identity;
+                sk.SetBonePoseRotation(b, (pg.Inverse() * newG).Orthonormalized().GetRotationQuaternion());
+                if (OS.HasEnvironment("DSME_MODEL_DEBUG")) GD.Print($"[models] stand {name}: arm {dir} -> {want}");
+            }
+        }
     }
 
     /// <summary>Removes the model nodes whose name contains `name` (Look.Hide).</summary>

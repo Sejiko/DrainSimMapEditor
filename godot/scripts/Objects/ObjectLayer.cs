@@ -163,10 +163,16 @@ public partial class ObjectLayer : Node3D
             foreach (var (across, top) in LadderBalls(o.Size.Z))
                 Part(new SphereMesh { Radius = r, Height = 2 * r }, c0 + new Vector3(across / 100, -size.Y / 2 + top / 100 - r, face + outC), soil);
         }
+        void SpawnPad()
+        {   // the concrete spawn pad the export puts under the player (SceneExporter.SpawnPadSize/Thick, top 5 cm above the feet)
+            float pad = (float)SceneExporter.SpawnPadSize / 100, padT = (float)SceneExporter.SpawnPadThick / 100;
+            Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
+        }
         bool asset = false;
-        if (!ghost && p.Kind == PrefabKind.Game && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        if (!ghost && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
         {   // a downloaded stand-in model (assets/models) instead of the drawn shape
             target.AddChild(model); asset = true;
+            if (p.Kind == PrefabKind.PlayerStart) SpawnPad();
         }
         if (!asset && !(p.Kind == PrefabKind.Game && DetailModel(p.Id, size, c0, bottom, Mat, mat, dark, Part, Cyl)))
         switch (p.Shape)
@@ -295,9 +301,7 @@ public partial class ObjectLayer : Node3D
             case PrefabShape.Capsule:   // player start: a person-sized capsule, with a nose showing the facing
                 Part(new CapsuleMesh { Radius = size.X / 2, Height = size.Y }, c0);
                 Part(new BoxMesh { Size = new Vector3(0.25f, 0.12f, 0.12f) }, new Vector3(size.X / 2, size.Y * 0.85f, 0), dark);
-                // the concrete spawn pad the export puts under the player (SceneExporter.SpawnPadSize/Thick, top 5 cm above the feet)
-                float pad = (float)SceneExporter.SpawnPadSize / 100, padT = (float)SceneExporter.SpawnPadThick / 100;
-                Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
+                SpawnPad();
                 break;
             case PrefabShape.Truck:     // truck spawn: a cargo van (the game's preview), cab at the front (+X), and the floor it keeps free
             {
