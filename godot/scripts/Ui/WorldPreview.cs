@@ -33,7 +33,6 @@ public partial class WorldPreview : Control
         var center = Fill(new CenterContainer());
         AddChild(center);
         var panel = new PanelContainer();
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Panel, UiTheme.Accent with { A = 0.8f }, 12, 2, 14, 12));   // same blue frame as the dialogs
         center.AddChild(panel);
         var box = VBox(10);
         panel.AddChild(box);
@@ -54,7 +53,7 @@ public partial class WorldPreview : Control
         container.GuiInput += OnViewInput;
 
         var foot = HBox(12);
-        foot.AddChild(Lbl("Drag to turn   ·   Wheel to zoom   ·   Blue border: the play area (153.6 m square)", "Muted"));
+        foot.AddChild(Lbl("Drag to turn   ·   Wheel to zoom   ·   Red border: the build area (153.6 m square)", "Muted"));
         foot.AddChild(Spacer());
         if (onUse != null) foot.AddChild(Btn("Use this world", () => { _onUse(); Close(); }, "AccentButton", 180));
         box.AddChild(foot);
