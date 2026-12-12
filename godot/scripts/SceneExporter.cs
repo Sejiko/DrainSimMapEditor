@@ -771,6 +771,9 @@ public class SceneExporter
     /// A placed game object from templates/objects.json: new ids, the object's location and rotation, scale = template scale
     /// times size / default size. Attached actors (generator outlets, pump hoses) keep their offset in the object's frame.
     /// </summary>
+    /// <summary>Game objects exported fixed in place (Mobility Static, no gravity) instead of the template's physics object.</summary>
+    static readonly System.Collections.Generic.HashSet<string> FixedInPlace = new() { "concrete_pipe" };
+
     static JsonObject GameActor(Objects.PlacedObject o, string name)
     {
         _templates ??= JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/objects.json"))!.AsObject();
@@ -802,6 +805,8 @@ public class SceneExporter
             ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
         };
         if (p.TextKey != null) a[p.TextKey] = o.Text ?? p.DefaultText;
+        // fixed in place: the template's physics object (Movable, gravity) floated up out of the water in game
+        if (FixedInPlace.Contains(p.Id) && a["ComponentsTree"] is JsonObject ct) { ct["Mobility"] = "Static"; ct["Gravity"] = false; }
         if (o.Settings != null)
             foreach (var (key, value) in o.Settings)
             {
