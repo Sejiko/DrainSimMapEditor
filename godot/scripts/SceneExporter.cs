@@ -825,6 +825,22 @@ public class SceneExporter
             c["Transform"]!["rotation"] = rot.DeepClone();
             kids.Add(c);
         }
+        if (p.Id == "safe" && _templates["concrete_pipe"]?["actor"] is JsonObject meshActor)
+        {   // BP_DS_Safe brings only door, handle and lock: the body is a plain mesh, added as a movable mesh actor
+            var body = meshActor.DeepClone().AsObject();
+            body["QuietComponent"] = new JsonObject { ["Guid"] = NewGuid(), ["Name"] = name + "_Body" };
+            body["Transform"] = new JsonObject { ["rotation"] = rot.DeepClone(), ["translation"] = Vec(at.X, at.Y, at.Z), ["scale3D"] = Vec(1, 1, 1) };
+            body["Tags"] = new JsonArray();
+            var bt = body["ComponentsTree"]!.AsObject();
+            bt["StaticMesh"] = "/Script/Engine.StaticMesh'/Game/HeistPack/Meshes/SM_Safe02.SM_Safe02'";
+            bt["Materials"] = new JsonArray(new JsonObject
+            {
+                ["Class"] = "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
+                ["Material"] = "/Script/Engine.MaterialInstanceConstant'/Game/HeistPack/Materials/MI_SafeBody.MI_SafeBody'",
+            });
+            bt["Gravity"] = false;   // stays with the door the blueprint draws
+            kids.Add(body);
+        }
         a["AttachedActors"] = kids;
         return a;
     }

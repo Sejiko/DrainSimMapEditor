@@ -57,12 +57,13 @@ public partial class EditorScreen
         Look(-600, 0, g + 150, 0, 0); await Frames();
         _aimOverride = _camera.UnprojectPosition(WorldCoords.FromUnreal(placed.Position.X + placed.TurnedOffset().X, placed.Position.Y - 80, placed.Position.Z + placed.TurnedOffset().Z - 60)); await Frames();
         void Btn(bool down) => HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = _aimOverride.Value });
-        _testLeftHeld = true; Btn(true); await Frames(2); bool early = _moving;
+        _objects.SetSelection(new PlacedObject[0]); await Frames();
+        _testLeftHeld = true; Btn(true); await Frames(2); bool early = _moving; bool selNow = _objects.Selected.Count == 1;
         _testLeftHeld = false; Btn(false); await Frames(2);
         _testLeftHeld = true; Btn(true); await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); await Frames(2); bool late = _moving;
         _testLeftHeld = false; Btn(false); await Frames(2); _testLeftHeld = null;
-        bool ok3 = !early && late && !_moving;
-        GD.Print(ok3 ? "PASS move: a quick press does not grab, a 250 ms hold does" : $"FAIL move grab delay: early {early}, late {late}, after {_moving}");
+        bool ok3 = !early && late && !_moving && selNow;
+        GD.Print(ok3 ? "PASS move: a press selects at once (arrows), only a 250 ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
         ok &= ok3;
         GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
         GetTree().Quit(ok ? 0 : 1);

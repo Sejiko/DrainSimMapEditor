@@ -653,7 +653,11 @@ public partial class EditorScreen
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.DirtBlob: PlaceBlob(); return true;
                         case Tool.Move:   // the grab starts after a short hold: a quick press on an arrow (over the object) is not a grab
-                            if (PickObject(at) != null) { _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at; }
+                            if (PickObject(at) is PlacedObject mo)
+                            {   // selected at once (its arrows show); held, it is grabbed
+                                if (!_objects.Selected.Contains(mo)) { _objects.SetSelection(new[] { mo }); UpdateProps(); }
+                                _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at;
+                            }
                             return true;
                         case Tool.Select: StartSelectBox(at); return true;
                         case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); return true;
