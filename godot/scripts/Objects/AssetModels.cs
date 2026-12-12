@@ -195,7 +195,7 @@ public static class AssetModels
             Strip(proto, look.Hide); KeepOnly(proto, look.Keep); ClipAll(proto, look.Clip, look.Morph?.Which); CutAll(proto, look.CutBelowZ); MorphAll(proto, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(proto, look.Recolor, id);
             _prepared[(file, id)] = proto;
         }
-        var copy = (Node3D)proto.Duplicate();
+        var copy = (Node3D)proto.Duplicate((int)(Node.DuplicateFlags.Signals | Node.DuplicateFlags.Groups | Node.DuplicateFlags.Scripts));   // not UseInstantiation: that rebuilds from the scene file and brings cut parts back
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -386,7 +386,7 @@ public static class AssetModels
                 for (int sIdx = 0; sIdx < am.GetSurfaceCount(); sIdx++)
                 {
                     var mdt = new MeshDataTool();
-                    if (mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
+                    if (am.SurfaceGetPrimitiveType(sIdx) != Mesh.PrimitiveType.Triangles || mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
                     var st = new SurfaceTool();
                     st.Begin(Mesh.PrimitiveType.Triangles);
                     int kept = 0;
