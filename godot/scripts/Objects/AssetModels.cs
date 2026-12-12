@@ -33,7 +33,7 @@ public static class AssetModels
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
                 bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null,
-                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, bool MirrorTop = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, bool MirrorTop = false, bool LowPolyDrum = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -75,11 +75,11 @@ public static class AssetModels
         ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225),
         // the farm tanks: one of the two tanks of "Elevated Water Tank" each (left: tank 2, right: tank 3), the upright drum
         // laid flat on its stand and made longer, the stands coloured like the game's (green wood, red steel)
-        // (the drum is open at its bottom: its closed top cap is copied onto the bottom; the stand's ladder is cut off)
-        ["water_depot_2"] = new(NoTip: true, Keep: a => a.End.X < 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), MirrorTop: true,
+        // (the drum replaced by a plain low-poly tank like the game's, grey with a hatch on top; the stand's ladder is cut off)
+        ["water_depot_2"] = new(NoTip: true, Keep: a => a.End.X < 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), LowPolyDrum: true,
             Clip: v => !(v.X > -0.86f && v.X < -0.56f && Mathf.Abs(v.Z) < 0.12f && v.Y > 0.6f),
             Recolor: new() { ["WaterTankMetal"] = new Color(0.33f, 0.40f, 0.22f), ["WaterTankCylinder"] = new Color(0.72f, 0.72f, 0.70f) }),
-        ["water_depot_3"] = new(NoTip: true, ModelOf: "water_depot_2", Keep: a => a.Position.X > 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), MirrorTop: true,
+        ["water_depot_3"] = new(NoTip: true, ModelOf: "water_depot_2", Keep: a => a.Position.X > 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), LowPolyDrum: true,
             Clip: v => !(v.X > 1.14f && v.X < 1.44f && Mathf.Abs(v.Z) < 0.12f && v.Y > 0.6f),
             Recolor: new() { ["WaterTankMetal.001"] = new Color(0.62f, 0.18f, 0.14f), ["WaterTankCylinder.001"] = new Color(0.72f, 0.72f, 0.70f) }),
         ["drainsim_street_light"] = new(NoTip: true, Turn: 180),   // its arm pointed the wrong way on placement
@@ -178,7 +178,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip, look.Morph?.Which); MorphAll(probe, look.Morph, id, look.MirrorTop);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip, look.Morph?.Which); MorphAll(probe, look.Morph, id, look.MirrorTop, look.LowPolyDrum);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -186,7 +186,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); MorphAll(copy, look.Morph, id, look.MirrorTop); Recolor(copy, look.Recolor, id);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); MorphAll(copy, look.Morph, id, look.MirrorTop, look.LowPolyDrum); Recolor(copy, look.Recolor, id);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -275,7 +275,7 @@ public static class AssetModels
 
     /// <summary>Look.Morph: moves the vertices of the meshes whose box passes (unbound from their skeleton: they are
     /// drawn as they are in the file).</summary>
-    static void MorphAll(Node root, (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? morph, string id, bool mirrorTop = false)
+    static void MorphAll(Node root, (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? morph, string id, bool mirrorTop = false, bool lowPoly = false)
     {
         if (morph is not var (which, to)) return;
         foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
@@ -291,6 +291,22 @@ public static class AssetModels
             if (mi.Mesh is not ArrayMesh am) continue;
             var box = am.GetAabb();
             if (!which(box)) continue;
+            if (lowPoly)
+            {   // a plain lying tank where the laid drum would be: 12 sides, a small hatch on top
+                var laid = new Aabb(to(box.Position, box), Vector3.Zero);
+                for (int i = 0; i < 8; i++)
+                    laid = laid.Expand(to(box.Position + new Vector3((i & 1) != 0 ? box.Size.X : 0, (i & 2) != 0 ? box.Size.Y : 0, (i & 4) != 0 ? box.Size.Z : 0), box));
+                float r = Mathf.Min(laid.Size.Y, laid.Size.Z) / 2, len = laid.Size.X;
+                var grey = new StandardMaterial3D { AlbedoColor = new Color(0.70f, 0.71f, 0.70f), Roughness = 0.9f };
+                mi.Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r, Height = len, RadialSegments = 12, Rings = 1, Material = grey };
+                for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++) mi.SetSurfaceOverrideMaterial(i, null);
+                mi.Transform = mi.Transform * new Transform3D(new Basis(Vector3.Back, Mathf.Pi / 2), laid.GetCenter());   // axis along x
+                var hatch = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = r * 0.32f, BottomRadius = r * 0.36f, Height = r * 0.22f, RadialSegments = 12, Rings = 1,
+                                                                            Material = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.56f, 0.56f), Roughness = 0.8f } },
+                                                 Transform = new Transform3D(new Basis(Vector3.Back, -Mathf.Pi / 2), new Vector3(r + r * 0.08f, 0, 0)) };   // on top (local +x is up)
+                mi.AddChild(hatch);
+                continue;
+            }
             if (!_morphed.TryGetValue((am, id), out var outMesh))
             {
                 var m = new ArrayMesh();
