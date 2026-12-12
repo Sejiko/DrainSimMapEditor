@@ -33,7 +33,7 @@ public static class AssetModels
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
                 bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null,
-                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, bool MirrorTop = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -75,9 +75,12 @@ public static class AssetModels
         ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225),
         // the farm tanks: one of the two tanks of "Elevated Water Tank" each (left: tank 2, right: tank 3), the upright drum
         // laid flat on its stand and made longer, the stands coloured like the game's (green wood, red steel)
-        ["water_depot_2"] = new(NoTip: true, Keep: a => a.End.X < 0, Morph: (a => a.Size.Y < 0.8f, LayDrum),
+        // (the drum is open at its bottom: its closed top cap is copied onto the bottom; the stand's ladder is cut off)
+        ["water_depot_2"] = new(NoTip: true, Keep: a => a.End.X < 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), MirrorTop: true,
+            Clip: v => !(v.X > -0.86f && v.X < -0.56f && Mathf.Abs(v.Z) < 0.12f && v.Y > 0.6f),
             Recolor: new() { ["WaterTankMetal"] = new Color(0.33f, 0.40f, 0.22f), ["WaterTankCylinder"] = new Color(0.72f, 0.72f, 0.70f) }),
-        ["water_depot_3"] = new(NoTip: true, ModelOf: "water_depot_2", Keep: a => a.Position.X > 0, Morph: (a => a.Size.Y < 0.8f, LayDrum),
+        ["water_depot_3"] = new(NoTip: true, ModelOf: "water_depot_2", Keep: a => a.Position.X > 0, Morph: (a => a.Size.Y < 0.8f, LayDrum), MirrorTop: true,
+            Clip: v => !(v.X > 1.14f && v.X < 1.44f && Mathf.Abs(v.Z) < 0.12f && v.Y > 0.6f),
             Recolor: new() { ["WaterTankMetal.001"] = new Color(0.62f, 0.18f, 0.14f), ["WaterTankCylinder.001"] = new Color(0.72f, 0.72f, 0.70f) }),
         ["drainsim_street_light"] = new(NoTip: true, Turn: 180),   // its arm pointed the wrong way on placement
         ["water_depot"] = new(NoTip: true),
@@ -175,7 +178,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip); MorphAll(probe, look.Morph, id);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip, look.Morph?.Which); MorphAll(probe, look.Morph, id, look.MirrorTop);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -183,7 +186,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip); MorphAll(copy, look.Morph, id); Recolor(copy, look.Recolor, id);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip, look.Morph?.Which); MorphAll(copy, look.Morph, id, look.MirrorTop); Recolor(copy, look.Recolor, id);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -272,7 +275,7 @@ public static class AssetModels
 
     /// <summary>Look.Morph: moves the vertices of the meshes whose box passes (unbound from their skeleton: they are
     /// drawn as they are in the file).</summary>
-    static void MorphAll(Node root, (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? morph, string id)
+    static void MorphAll(Node root, (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? morph, string id, bool mirrorTop = false)
     {
         if (morph is not var (which, to)) return;
         foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
@@ -297,13 +300,20 @@ public static class AssetModels
                     if (mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
                     var st = new SurfaceTool();
                     st.Begin(Mesh.PrimitiveType.Triangles);
+                    float cy = box.GetCenter().Y;
                     for (int f = 0; f < mdt.GetFaceCount(); f++)
-                        for (int k = 0; k < 3; k++)
+                    {
+                        int[] vs = { mdt.GetFaceVertex(f, 0), mdt.GetFaceVertex(f, 1), mdt.GetFaceVertex(f, 2) };
+                        foreach (int v in vs) { st.SetUV(mdt.GetVertexUV(v)); st.AddVertex(to(mdt.GetVertex(v), box)); }
+                        // the open end: the closed top cap (flat triangles at the top) copied onto the bottom, winding reversed
+                        if (!mirrorTop || vs.Any(v => mdt.GetVertex(v).Y < box.End.Y - 0.02f)) continue;
+                        for (int k = 2; k >= 0; k--)
                         {
-                            int v = mdt.GetFaceVertex(f, k);
-                            st.SetUV(mdt.GetVertexUV(v));
-                            st.AddVertex(to(mdt.GetVertex(v), box));
+                            var p = mdt.GetVertex(vs[k]);
+                            st.SetUV(mdt.GetVertexUV(vs[k]));
+                            st.AddVertex(to(new Vector3(p.X, 2 * cy - p.Y, p.Z), box));
                         }
+                    }
                     st.GenerateNormals();
                     st.SetMaterial(am.SurfaceGetMaterial(sIdx));
                     st.Commit(m);
@@ -339,12 +349,13 @@ public static class AssetModels
 
     /// <summary>Look.Clip: keeps only the triangles whose three corners pass (in the mesh's own units); a mesh left empty
     /// goes. Clipped meshes are made once and shared.</summary>
-    static void ClipAll(Node root, System.Func<Vector3, bool> keep)
+    static void ClipAll(Node root, System.Func<Vector3, bool> keep, System.Func<Aabb, bool> skip = null)
     {
         if (keep == null) return;
         foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList())
         {
             if (mi.Mesh is not ArrayMesh am) continue;
+            if (skip != null && skip(am.GetAabb())) continue;   // the morphed meshes are left whole
             if (!_clipped.TryGetValue(am, out var cut))
             {
                 var outMesh = new ArrayMesh();
