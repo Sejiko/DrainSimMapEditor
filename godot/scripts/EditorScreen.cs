@@ -159,6 +159,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-fly")) TestFlyAndQuit();
         if (args.Contains("--test-controls")) TestControlsAndQuit();
         if (args.Contains("--test-water-sweep")) TestWaterSweepAndQuit();
+        if (args.Contains("--test-dirt-delete")) TestDirtDeleteAndQuit();
         if (App.Arg(args, "--test-pipe") is string tpp) TestPipeAndQuit(tpp);
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();

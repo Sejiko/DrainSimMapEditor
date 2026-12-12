@@ -1428,6 +1428,7 @@ public partial class EditorScreen
     /// <summary>Delete tool: remove only the object under the crosshair (never the selection), on a left click.</summary>
     void DeleteAt(Vector2 screen)
     {
+        if (BallBeforeObject(screen)) { RemoveAimedTerrain(screen); return; }
         if (WaterBeforeObject(screen)) { RemoveWaterAt(screen); return; }
         if (PickObject(screen) is not PlacedObject o)
         {
@@ -1447,11 +1448,12 @@ public partial class EditorScreen
 
     /// <summary>The dirt or water under the crosshair: water when the aimed column holds some, else the dirt ball the
     /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
-    (Terrain Kind, int Index) AimedTerrain(Vector2 screen)
+    /// <summary>The dirt ball (or brush stroke) the crosshair's ray hits, and how far away (uu); null when the ray hits
+    /// something else first. Water has no collider: a ball under water is hit through it.</summary>
+    (int Index, float Dist)? AimedBall(Vector2 screen)
     {
-        if (AimedWater(screen) != null) return (Terrain.Water, 0);
         var hit = Ray(screen, 1u);
-        if (hit.Count == 0) return (Terrain.None, -1);
+        if (hit.Count == 0) return null;
         var g = hit["position"].AsVector3();
         double ux = g.X * 100, uy = g.Z * 100, uz = g.Y * 100;
         double vx = ux / Formats.GameUnits.Voxel, vy = uy / Formats.GameUnits.Voxel, vz = Formats.GameUnits.WorldZToVoxel(uz);
@@ -1462,7 +1464,21 @@ public partial class EditorScreen
             double d = Math.Sqrt((vx - sp.X) * (vx - sp.X) + (vy - sp.Y) * (vy - sp.Y) + (vz - sp.Z) * (vz - sp.Z)) - sp.R;
             if (d < best) { best = d; ball = i; }
         }
-        if (ball >= 0) return (Terrain.Ball, ball);
+        return ball < 0 ? null : (ball, g.DistanceTo(_camera.ProjectRayOrigin(screen)) * 100);
+    }
+
+    /// <summary>A dirt ball is aimed at and nothing (no object) stands in front of it.</summary>
+    bool BallBeforeObject(Vector2 screen) => AimedBall(screen) is { } b && b.Dist <= ObjectDist(screen) + 1;
+
+    (Terrain Kind, int Index) AimedTerrain(Vector2 screen)
+    {
+        // a ball under water: the ball (the visible dirt; the water is removed by aiming beside it)
+        if (AimedBall(screen) is { } ab) return (Terrain.Ball, ab.Index);
+        if (AimedWater(screen) != null) return (Terrain.Water, 0);
+        var hit = Ray(screen, 1u);
+        if (hit.Count == 0) return (Terrain.None, -1);
+        var g = hit["position"].AsVector3();
+        double vx = g.X * 100 / Formats.GameUnits.Voxel, vy = g.Z * 100 / Formats.GameUnits.Voxel, uz = g.Y * 100;
         int cx = (int)Math.Floor(vx), cy = (int)Math.Floor(vy), area = -1;
         double top = double.MinValue;
         for (int i = 0; i < _dirt.Areas.Count; i++)
@@ -1494,6 +1510,7 @@ public partial class EditorScreen
 
     void DeleteSelection()
     {
+        if (_objects.Selected.Count == 0 && BallBeforeObject(AimPoint())) { RemoveAimedTerrain(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && WaterBeforeObject(AimPoint())) { RemoveWaterAt(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
         if (_objects.Selected.Count == 0 && RemoveAimedTerrain(AimPoint())) return;
