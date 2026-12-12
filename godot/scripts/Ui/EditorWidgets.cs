@@ -489,6 +489,8 @@ public partial class PrefabMenu : Control
         _advanced = new CheckButton { Text = "Advanced", FocusMode = FocusModeEnum.None,
                                       TooltipText = "Show more groups: extra building shapes, stronger pumps, vehicles and buildings, more props and lights" };
         _advanced.Toggled += on => { if (!on && Array.IndexOf(Prefabs.Groups, _group) < 0) _group = Prefabs.Groups[0]; Build(); AdvancedChanged?.Invoke(on); };
+        head.AddChild(_advanced);
+        head.MoveChild(_advanced, _search.GetIndex() + 1);   // right after the search
 
         var body = HBox(16);
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -499,7 +501,6 @@ public partial class PrefabMenu : Control
         _groups = VBox(4);
         left.AddChild(_groups);
         left.AddChild(Spacer(false));
-        left.AddChild(_advanced);
         body.AddChild(new VSeparator());
         var right = VBox(8);
         right.SizeFlagsHorizontal = SizeFlags.ExpandFill;
