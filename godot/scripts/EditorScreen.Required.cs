@@ -100,7 +100,7 @@ public partial class EditorScreen
         if (d is ConfirmationDialog cd) cd.GetCancelButton().Visible = false;
         d.Canceled += () => d.QueueFree();   // Esc / closing
         d.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());   // only our own framed panel shows
-        AddChild(d);
+        _ui.AddChild(d);   // under the UI: DialogOpen() frees the mouse cursor for it
         d.PopupCentered(new Vector2I(580, 10));
         // the wrapped texts know their height only once laid out at the final width: shrink to the content, centre again
         Callable.From(async () =>
