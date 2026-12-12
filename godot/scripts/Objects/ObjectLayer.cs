@@ -132,6 +132,11 @@ public partial class ObjectLayer : Node3D
             return m;
         }
         var mat = Mat(color);
+        if (p.Kind == PrefabKind.Mesh && !ghost && PaintMaterials.Make(o.Material, color) is StandardMaterial3D painted)
+        {   // the paint material's texture (or metal); keeps the selection / hover glow
+            painted.EmissionEnabled = mat.EmissionEnabled; painted.Emission = mat.Emission; painted.EmissionEnergyMultiplier = mat.EmissionEnergyMultiplier;
+            mat = painted;
+        }
         var dark = Mat(color.Darkened(0.35f));
         // models stand on the pivot (game objects, spawns) or are centred on it (basic shapes)
         var off = o.ScaledOffset;

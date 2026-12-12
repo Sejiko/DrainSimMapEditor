@@ -83,6 +83,26 @@ public partial class EditorScreen
         await FinishTestMap("Gallery", -7000, -7500, GroundAt(0, 0) + 1200, 45, -20);
     }
 
+    /// <summary>`--build-material-test`: one block, wall and floor per paint material in a row, for checking the
+    /// textures (PaintMaterials).</summary>
+    async void BuildMaterialTestAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        double x = -2200;
+        foreach (var m in Prefabs.Materials)
+        {
+            var wall = PutAt("wall", x, 300); wall.Material = m.Id;
+            var floor = PutAt("floor", x, -150); floor.Material = m.Id;
+            var block = PutAt("block", x, -150); block.Material = m.Id; block.Size = new Vector3(150, 150, 150);
+            block.Position = block.Position with { Z = (float)GroundAt(x, -150) + 20 + 75 };
+            x += 500;
+        }
+        await FinishTestMap("Materials", 0, -1600, GroundAt(0, 0) + 500, 90, -15);
+    }
+
     // ---------------------------------------------------------------- model reference
     /// <summary>`--build-model-reference` (best on a superflat level): the game's own objects for the prefabs whose stand-in
     /// model is not chosen yet, one row per kind, each with a hint area in front of it that shows its name when the player

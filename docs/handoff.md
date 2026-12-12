@@ -1813,3 +1813,8 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
   look to `godot/assets/icons/<id>.png` (EditorScreen.Icons.cs); PrefabIcon draws those, falls back to the drawn pictures.
   Re-run after model changes. storage_pipe.png is cropped from a showcase screenshot (--cam -1450,-3420,-3110,18,-16) and skipped by the renderer.
   `--prefab-menu` opens the prefab menu (for --ui-shot).
+- **Paint material textures** (2026-12-12): `PaintMaterials.cs` gives building pieces CC0 Poly Haven textures
+  (godot/assets/textures/<material>/, credits in CREDITS.md; picked by the product owner: concrete_floor_02, grey_plaster_02,
+  rock_boulder_dry, dirt, forrest_ground_01, plastered_wall_05 for the four colours, tinted). Metal: smooth shiny procedural
+  (no texture yet; owner wanted smoother/shinier than Poly Haven's). Test map: `--create-level "Materials:0" --build-material-test`.
+  Note for shots: walls seen from their shaded side look blue (sky light only).
