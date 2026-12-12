@@ -15,7 +15,10 @@ public static class PaintMaterials
     static readonly Dictionary<string, Set> _sets = new();
 
     /// <summary>Metres one texture tile covers, per texture.</summary>
-    static readonly Dictionary<string, float> Tile = new() { ["concrete"] = 2.5f, ["cement"] = 2f, ["rock"] = 3f, ["soil"] = 2f, ["grass"] = 2.5f, ["painted"] = 2f };
+    static readonly Dictionary<string, float> Tile = new() { ["concrete"] = 1.5f, ["cement"] = 1.5f, ["rock"] = 3f, ["soil"] = 2f, ["grass"] = 2.5f, ["painted"] = 2f };
+
+    /// <summary>Textures shown calmer (less contrast and bump): the owner found them too rough.</summary>
+    static readonly HashSet<string> Calm = new() { "concrete", "cement" };
 
     static string TextureOf(string material) => material switch
     {
@@ -45,6 +48,14 @@ public static class PaintMaterials
                     img.SetPixel(x, y, new Color(v, v, v));
                 }
             }
+            if (srgbMean && Calm.Contains(name))
+            {   // smoother look: the albedo's contrast halved around its average colour
+                var sm = (Image)img.Duplicate(); sm.Resize(1, 1, Image.Interpolation.Cubic); var avg = sm.GetPixel(0, 0);
+                img.Convert(Image.Format.Rgb8);
+                for (int y = 0; y < img.GetHeight(); y++)
+                for (int x = 0; x < img.GetWidth(); x++)
+                    img.SetPixel(x, y, avg.Lerp(img.GetPixel(x, y), 0.5f));
+            }
             if (srgbMean)
             {   // the texture's average colour: tinted textures are scaled so their average lands on the wanted colour
                 var small = (Image)img.Duplicate(); small.Resize(1, 1, Image.Interpolation.Cubic); mean = small.GetPixel(0, 0);
@@ -69,7 +80,7 @@ public static class PaintMaterials
         var m = new StandardMaterial3D
         {
             AlbedoTexture = set.Albedo, RoughnessTexture = set.Rough, Roughness = 1f,
-            NormalEnabled = set.Normal != null, NormalTexture = set.Normal, NormalScale = 0.8f,
+            NormalEnabled = set.Normal != null, NormalTexture = set.Normal, NormalScale = Calm.Contains(name) ? 0.3f : 0.8f,
             Uv1Triplanar = true, Uv1WorldTriplanar = true, Uv1TriplanarSharpness = 4f,
             Uv1Scale = Vector3.One / Tile.GetValueOrDefault(name, 2f),
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
