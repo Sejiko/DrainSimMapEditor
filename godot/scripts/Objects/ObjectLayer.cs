@@ -277,8 +277,30 @@ void fragment() { ALBEDO = ink.rgb; }
             float pad = (float)SceneExporter.SpawnPadSize / 100, padT = (float)SceneExporter.SpawnPadThick / 100;
             Part(new BoxMesh { Size = new Vector3(pad, padT, pad) }, new Vector3(0, bottom + 0.05f - padT / 2, 0), Mat(new Color(0.62f, 0.62f, 0.60f)));
         }
-        bool asset = false;
-        if (p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        bool asset = false, slabbed = false;
+        if (Slabs.IsSlabbed(p.Id))
+        {   // hollow pieces of wall slabs: the same slabs as the export, each with its own collider (aim inside to add dirt)
+            slabbed = asset = true;
+            static Vector3 G(Vector3 u) => new(u.X, u.Z, u.Y);
+            var slabMat = p.Kind == PrefabKind.Mesh || ghost ? mat : PaintMaterials.Make("concrete", Prefabs.Material("concrete").Color) ?? mat;   // the funnel: concrete
+            foreach (var sl in Slabs.Of(p.Id, o.Size))
+            {
+                var b = new Basis(G(sl.X), G(sl.Z), G(sl.Y));
+                var gs = new Vector3(sl.Size.X, sl.Size.Z, sl.Size.Y) / 100;
+                var at = G(sl.Centre) / 100;   // pivot-relative (these pieces have no sideways centre offset)
+                var mi = new MeshInstance3D { Mesh = new BoxMesh { Size = gs }, MaterialOverride = slabMat, Transform = new Transform3D(b, at) };
+                if (ghost) mi.Layers = DirtAreas.EditorOnlyLayer;
+                shift.AddChild(mi);
+                if (!ghost)
+                {
+                    var body = new StaticBody3D { CollisionLayer = PickLayer, CollisionMask = 0, Transform = new Transform3D(b, at) };
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = gs } });
+                    shift.AddChild(body);
+                }
+            }
+            if (p.Id == "spillway") Part(Cyl(Mathf.Min(size.X, size.Z) * 0.18f, 0.02f), new Vector3(0, 0.01f, 0), dark);   // the drain in the throat
+        }
+        if (!slabbed && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
         {   // a downloaded stand-in model (assets/models) instead of the drawn shape; in hand (ghost) half see-through, red
             // where it cannot be placed
             if (ghost)
@@ -486,7 +508,7 @@ void fragment() { ALBEDO = ink.rgb; }
             Part(Cyl(0.15f, 0.02f), new Vector3(0, -drop + 0.01f, 0), Mat(color with { A = 1 }), null, editorOnly: true);
         }
         if (BoxMarkers && !ghost && p.Kind == PrefabKind.Game) AddBoxMarkers(target, p, size, c0);
-        Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
+        if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
     }
 

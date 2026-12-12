@@ -142,6 +142,9 @@ public static class Prefabs
             with { Template = "water_source", Settings = InflowSettings(150) },
         G("water_sink", "Water drain", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water around it by itself (negative intensity), no player needed", lift: 0)
             with { Template = "water_source", Settings = WaterSettings(-40, 0) },
+        G("spillway", "Spillway drain", "Water", PrefabShape.Pipe, 300, 300, 200, new Color(0.62f, 0.62f, 0.60f),
+            "a concrete funnel with a drain in its throat: water that reaches it runs away; fill it with dirt to plug it")
+            with { Template = "water_source", Settings = WaterSettings(-60, 0) },
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a street drain: water that reaches it runs away (the game's openable grate with a sink under it, intensity -40)"),
         G("clogged_drain", "Clogged drain", "Water", PrefabShape.Box, 80, 80, 25, new Color(0.40f, 0.30f, 0.18f),
             "a drain blocked with leaves and mud (the game's mud drain): the player clears it, then it drains the water around it. Size estimated; not yet checked in game from this editor"),
@@ -188,10 +191,9 @@ public static class Prefabs
         G("fir_large", "Fir", "Decoration", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f), "15 m"),
         G("bush", "Bush", "Decoration", PrefabShape.Sphere, 150, 150, 100, Green),
         G("storage_pipe", "Storage pipe", "More props", PrefabShape.Pipe, 100, 100, 300, Steel),
-        // the game's hollow concrete pipe mesh painted like a wall, fixed in place: water runs through it
-        new Prefab("wall_pipe", "Wall pipe (water through)", "Build", PrefabKind.Game, PrefabShape.Pipe, new Vector3(200, 50, 50),
-                   BlocksWater: false, Template: "concrete_pipe", Color: new Color(0.62f, 0.62f, 0.60f), Hint: "hollow, water runs through; fixed in place; scale it to any size")
-            { UnitSize = new Vector3(430, 129, 127) },
+        // built from wall slabs (Slabs.cs): hollow for the player, any wall material, scales per axis; the water sim ignores it
+        new Prefab("wall_pipe", "Wall pipe", "Build", PrefabKind.Mesh, PrefabShape.Pipe, new Vector3(200, 60, 60), BlocksWater: false,
+                   Hint: "hollow, made of wall slabs: walk through it, paint it, scale each side; water is not stopped by it"),
         G("copper_pipe", "Copper pipe", "More props", PrefabShape.Pipe, 12, 12, 50, new Color(0.75f, 0.45f, 0.25f)),
         G("townsquare_light", "Town square lamp", "More lights", PrefabShape.Lamp, 35, 285, 125, Dark, "a street lamp arm with its head; hangs on walls (its mount against the wall)") with { WallMount = true, MountBackPlusY = true },
         G("street_light", "City street light", "More lights", PrefabShape.Lamp, 75, 145, 1085, Dark, "tall city street light (10.8 m)"),

@@ -395,7 +395,9 @@ public class SceneExporter
         foreach (var g in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal))
             actors.Add(GoalArea(measureTemplate.DeepClone(), g, goalNo++));
         int n = 0;
-        foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh))
+        foreach (var o in Objects.Where(o => DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
+            foreach (var sa in SlabActors(o, $"Editor_{o.PrefabId}_{n++}")) actors.Add(sa);
+        foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && !DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
         {
             actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
             if (o.PrefabId == "ladder")
@@ -802,15 +804,6 @@ public class SceneExporter
             ["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
         };
         if (p.TextKey != null) a[p.TextKey] = o.Text ?? p.DefaultText;
-        if (p.Id == "wall_pipe" && a["ComponentsTree"] is JsonObject wp)
-        {   // like the editor's walls: movable without gravity (stays where it is), in the chosen wall material
-            wp["Gravity"] = false;
-            wp["Materials"] = new JsonArray(new JsonObject
-            {
-                ["Class"] = "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceConstant'",
-                ["Material"] = $"/Script/Engine.MaterialInstanceConstant'{DrainSimMapEditor.Objects.Prefabs.Material(o.Material ?? p.Material).Path}'",
-            });
-        }
         // copper pipe: invisible in game; a tiny movable object with gravity most likely fell through the ground
         if (p.Id == "copper_pipe" && a["ComponentsTree"] is JsonObject cpp) cpp["Gravity"] = false;
         if (o.Settings != null)
@@ -854,6 +847,24 @@ public class SceneExporter
         }
         a["AttachedActors"] = kids;
         return a;
+    }
+
+    /// <summary>A hollow slab piece (wall pipe, spillway funnel) as one cube actor per slab, in the object's material
+    /// (the funnel: concrete). FluxHide: the water sim ignores the slabs (a heightfield cannot see inside a pipe).</summary>
+    static System.Collections.Generic.IEnumerable<JsonObject> SlabActors(Objects.PlacedObject o, string name)
+    {
+        var (ax, ay, az) = o.UnrealAxes();
+        string mat = DrainSimMapEditor.Objects.Prefabs.Material(o.Prefab.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh ? o.Material : "concrete").Path;
+        int k = 0;
+        foreach (var sl in DrainSimMapEditor.Objects.Slabs.Of(o.PrefabId, o.Size))
+        {
+            var c = o.Position + ax * sl.Centre.X + ay * sl.Centre.Y + az * sl.Centre.Z;
+            Vector3 W(Vector3 v) => ax * v.X + ay * v.Y + az * v.Z;
+            var a = Cube($"{name}_{k++}", c.X, c.Y, c.Z, sl.Size.X, sl.Size.Y, sl.Size.Z, mat);
+            var q = DrainSimMapEditor.Objects.Slabs.Quat(W(sl.X), W(sl.Y), W(sl.Z));
+            a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+            yield return a;   // Cube() already tags FluxHide
+        }
     }
 
     static string NewGuid() => Guid.NewGuid().ToString("N").ToUpperInvariant();

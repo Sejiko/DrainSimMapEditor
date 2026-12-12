@@ -65,8 +65,29 @@ public partial class EditorScreen
         bool ok3 = !early && late && !_moving && selNow;
         GD.Print(ok3 ? "PASS move: a press selects at once (arrows), only a 250 ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
         ok &= ok3;
-        var wpp = PutAt("wall_pipe", -200, 400); wpp.Position = wpp.Position with { Z = wpp.Position.Z + 60 };
+        // slab pieces: the quaternion helper agrees with the objects' own rotation
+        bool quatOk = true;
+        var rng = new System.Random(3);
+        for (int i = 0; i < 20; i++)
+        {
+            var t = PlacedObject.Create(Prefabs.Get("block"), Vector3.Zero);
+            t.Yaw = rng.Next(-180, 180); t.Pitch = rng.Next(-89, 89); t.Roll = rng.Next(-180, 180);
+            var (qx, qy, qz) = t.UnrealAxes(); var q1 = Slabs.Quat(qx, qy, qz); var q0 = t.UnrealQuat();
+            double dot = Mathf.Abs((float)(q1.x * q0.x + q1.y * q0.y + q1.z * q0.z + q1.w * q0.w));
+            quatOk &= dot > 0.9999;
+        }
+        GD.Print(quatOk ? "PASS slab rotation = object rotation" : "FAIL slab rotation differs from the object's");
+        ok &= quatOk;
+        var wpp = PutAt("wall_pipe", -200, 400); wpp.Size = new Vector3(300, 160, 100); wpp.Position = wpp.Position with { Z = (float)g + 50 };
+        var spw = PutAt("spillway", 300, 900);
         _objects.Rebuild(); SetTool(Tool.Select); Look(-450, 650, g + 160, -45, -15); await Frames(); await Shot("wall_pipe");
+        Look(300, 500, g + 450, 90, -45); await Frames(); await Shot("spillway");
+        // aiming into the funnel reaches the ground inside (dirt can go in), not a lid
+        Look(300, 900, g + 600, 90, -89); await Frames(4);
+        var inside = SurfaceAt(_aimOverride.Value);
+        bool open = inside is Vector3 iv && iv.Z < g + 30;
+        GD.Print(open ? "PASS spillway: aiming inside reaches its throat" : $"FAIL spillway: aim inside hit {inside} (ground {g})");
+        ok &= open;
         GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
         GetTree().Quit(ok ? 0 : 1);
     }
