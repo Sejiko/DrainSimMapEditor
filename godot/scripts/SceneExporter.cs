@@ -41,6 +41,7 @@ public class SceneExporter
     {
         Directory.CreateDirectory(dir);
         string prefix = Path.Combine(dir, name);
+        BackUp(dir, name);
         int columns = WriteVoxels(prefix + "_voxel.sav");
         WriteImages(prefix);
         WriteJson(prefix + ".json");
@@ -55,6 +56,28 @@ public class SceneExporter
             Minimap.SaveJpg(prefix + "_minimap.jpg", 0.9f);
         }
         return $"{name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Count} spheres ({columns} columns), base world {Level}";
+    }
+
+    /// <summary>Files one export writes (after the scene name).</summary>
+    static readonly string[] Suffixes = { ".json", "_voxel.sav", "_Ground.exr", "_Height.exr", "_Velocity.exr", "_Thumbnail.jpg", "_minimap.jpg" };
+    const int BackupsToKeep = 30;
+
+    /// <summary>Copy the scene's existing files to user://export_backups/&lt;name&gt;_&lt;time&gt;/ (outside the game folder) before
+    /// they are overwritten; only the newest BackupsToKeep backups are kept.</summary>
+    static void BackUp(string dir, string name)
+    {
+        var existing = Directory.GetFiles(dir, name + "*").Where(f =>
+        {
+            string rest = Path.GetFileName(f).Substring(name.Length);
+            return Suffixes.Contains(rest);
+        }).ToList();
+        if (existing.Count == 0) return;
+        string root = ProjectSettings.GlobalizePath("user://export_backups");
+        string target = Path.Combine(root, $"{name}_{DateTime.Now:yyyyMMdd_HHmmss_fff}");
+        Directory.CreateDirectory(target);
+        foreach (var f in existing) File.Copy(f, Path.Combine(target, Path.GetFileName(f)), overwrite: true);
+        foreach (var old in Directory.GetDirectories(root).OrderByDescending(Directory.GetCreationTimeUtc).Skip(BackupsToKeep))
+            Directory.Delete(old, recursive: true);
     }
 
     int WriteVoxels(string path)

@@ -30,6 +30,13 @@ public class LevelProject
     public bool Superflat;
     public DateTime Created = DateTime.Now, Modified = DateTime.Now;
     public DateTime? LastExported;
+    /// <summary>Scene name of the last export (null in projects saved before it was recorded).</summary>
+    public string ExportedScene;
+    /// <summary>True when the scene `name` in the game was written by this project (old projects: any exported one counts).</summary>
+    public bool WroteScene(string name) => LastExported != null && (ExportedScene == null || ExportedScene == name);
+    /// <summary>Entries the editor could not read (e.g. an unknown prefab); written back unchanged so a save never deletes them.</summary>
+    readonly List<JsonNode> _unreadObjects = new(), _unreadAreas = new(), _unreadSpheres = new(), _unreadWater = new();
+    public int UnreadCount => _unreadObjects.Count + _unreadAreas.Count + _unreadSpheres.Count + _unreadWater.Count;
     /// <summary>Stamp the small "Made with DrainSimMapEditor" badge into the exported thumbnail.</summary>
     public bool Badge = true;
     /// <summary>Editor camera: Godot position, yaw and pitch in radians.</summary>
@@ -113,6 +120,7 @@ public class LevelProject
             Created = ParseDate((string)root["created"]) ?? DateTime.Now,
             Modified = ParseDate((string)root["modified"]) ?? File.GetLastWriteTime(System.IO.Path.Combine(folder, LevelFile)),
             LastExported = ParseDate((string)root["last_exported"]),
+            ExportedScene = (string)root["exported_scene"],
             Badge = (bool?)root["badge"] ?? true,
         };
         if (root["camera"] is JsonArray cam && cam.Count == 5) p.Camera = cam.Select(v => (float)v).ToArray();
@@ -120,18 +128,27 @@ public class LevelProject
         {
             if (dirt["areas"] is JsonArray areas)
                 foreach (var a in areas)
-                    p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false));
+                    Read(a, p._unreadAreas, () => p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false)));
             if (dirt["spheres"] is JsonArray spheres)
                 foreach (var s in spheres)
-                    p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0));
+                    Read(s, p._unreadSpheres, () => p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0)));
         }
         if (root["water"] is JsonArray water)
             foreach (var w in water)
-                p.Water.Add(new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"]));
+                Read(w, p._unreadWater, () => p.Water.Add(new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"])));
         if (root["objects"] is JsonArray objs)
             foreach (var o in objs)
-                try { p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)); }
-                catch (Exception e) { Godot.GD.PrintErr($"Skipping an object in {folder}: {e.Message}"); }
+                Read(o, p._unreadObjects, () => p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)));
+
+        void Read(JsonNode node, List<JsonNode> unread, Action add)
+        {
+            try { add(); }
+            catch (Exception e)
+            {
+                Godot.GD.PrintErr($"Kept an unreadable entry in {folder} as it is: {e.Message}");
+                if (node != null) unread.Add(node.DeepClone());
+            }
+        }
         return p;
     }
 
@@ -148,6 +165,7 @@ public class LevelProject
             if (a.Column) o["column"] = true;
             areas.Add(o);
         }
+        foreach (var u in _unreadAreas) areas.Add(u.DeepClone());
         var spheres = new JsonArray();
         foreach (var s in Spheres)
         {
@@ -155,6 +173,7 @@ public class LevelProject
             if (s.Stroke > 0) o["s"] = s.Stroke;   // spheres of one brush stroke
             spheres.Add(o);
         }
+        foreach (var u in _unreadSpheres) spheres.Add(u.DeepClone());
         var root = new JsonObject
         {
             ["format"] = FormatVersion,
@@ -167,9 +186,11 @@ public class LevelProject
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },
-            ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).ToArray()),
-            ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level }).ToArray()),
+            ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).Concat(_unreadObjects.Select(u => u.DeepClone())).ToArray()),
+            ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level })
+                .Concat(_unreadWater.Select(u => u.DeepClone())).ToArray()),
         };
+        if (ExportedScene != null) root["exported_scene"] = ExportedScene;
         if (LastExported.HasValue) root["last_exported"] = LastExported.Value.ToString("o", CultureInfo.InvariantCulture);
         if (Camera != null) root["camera"] = new JsonArray(Camera.Select(v => (JsonNode)v).ToArray());
 
@@ -178,7 +199,7 @@ public class LevelProject
         {
             string backups = System.IO.Path.Combine(Folder, BackupDir);
             Directory.CreateDirectory(backups);
-            File.Copy(LevelPath, System.IO.Path.Combine(backups, $"level_{DateTime.Now:yyyyMMdd_HHmmss}.json"), overwrite: true);
+            File.Copy(LevelPath, System.IO.Path.Combine(backups, $"level_{DateTime.Now:yyyyMMdd_HHmmss_fff}.json"), overwrite: true);
             foreach (var old in Directory.GetFiles(backups, "level_*.json").OrderByDescending(f => f).Skip(keepBackups))
                 File.Delete(old);
         }
@@ -195,6 +216,7 @@ public class LevelProject
         copy.Title = newTitle;
         copy.Created = DateTime.Now;
         copy.LastExported = null;
+        copy.ExportedScene = null;
         Directory.CreateDirectory(copy.Folder);
         if (File.Exists(ThumbnailPath)) File.Copy(ThumbnailPath, copy.ThumbnailPath);
         if (HasPreview) File.Copy(PreviewPath, copy.PreviewPath);

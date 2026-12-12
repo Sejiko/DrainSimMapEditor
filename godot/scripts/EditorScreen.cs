@@ -564,7 +564,14 @@ public partial class EditorScreen : Node3D
         if (what == NotificationWMCloseRequest && !_project.IsTemporary)
         {
             try { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
-            catch (Exception err) { GD.PrintErr("Save on close failed: " + err.Message); }
+            catch (Exception err)
+            {   // keep the window open: quitting now would lose the work
+                GD.PrintErr("Save on close failed: " + err.Message);
+                Fail("Saving failed: " + err.Message, false);
+                Confirm(_ui, "Saving failed", $"The level could not be saved:\n{err.Message}\n\nClose anyway and lose the changes since the last save?", "Close without saving",
+                    () => GetTree().Quit());
+                return;
+            }
             GetTree().Quit();
         }
     }
@@ -671,7 +678,7 @@ public partial class EditorScreen : Node3D
         }
         string hint = $"In DrainSim: Level editor > Load > \"{name}\".";
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
-        if (!quit && done == null && exists && _project.LastExported == null)   // "Finish level" lists this in its checks instead
+        if (!quit && done == null && exists && !_project.WroteScene(name))   // "Finish level" lists this in its checks instead
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
                 () => _ = Export(dir, name, hint, quit, markExported: true, done));
         else _ = Export(dir, name, hint, quit, markExported: true, done);
@@ -758,12 +765,13 @@ public partial class EditorScreen : Node3D
         bool ok = false;
         ShowStatus("Exporting...");
         _status.AddThemeColorOverride("font_color", UiTheme.Muted);
-        // the picture chosen in "Finish level", else the current view
-        Image thumb = _project.HasPreview ? Image.LoadFromFile(_project.PreviewPath) : await Capture(new Vector2I(1920, 1080));
-        if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
-        var minimap = await CaptureMinimap();
         try
         {
+            // the picture chosen in "Finish level", else the current view
+            Image thumb = _project.HasPreview ? Image.LoadFromFile(_project.PreviewPath) : null;
+            if (thumb == null || thumb.IsEmpty()) thumb = await Capture(new Vector2I(1920, 1080));
+            if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
+            var minimap = await CaptureMinimap();
             var ex = new SceneExporter { Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             ShowStatus($"Exported {msg}.\n{hint}");
@@ -772,6 +780,7 @@ public partial class EditorScreen : Node3D
             if (markExported && !_project.IsTemporary)
             {
                 _project.LastExported = DateTime.Now;
+                _project.ExportedScene = name;
                 await SaveProject();
             }
             ok = true;
