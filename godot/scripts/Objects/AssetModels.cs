@@ -32,7 +32,8 @@ public static class AssetModels
     /// turn. Hide: model nodes left out (name contains). Tint: recolour (replaces the model's colours). Paint: colour for
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
-                bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, System.Func<Vector3, bool> Clip = null,
+                (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? Morph = null, Dictionary<string, Color> Recolor = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -72,6 +73,12 @@ public static class AssetModels
         // the town square lamp: the game's is the street light's arm with its head, hung on a wall; the file is a whole street
         // light, so its pole is cut off below the arm's clamp (triangles under 12.25 m in the file's units)
         ["townsquare_light"] = new(NoTip: true, Clip: v => v.Z > 1225),
+        // the farm tanks: one of the two tanks of "Elevated Water Tank" each (left: tank 2, right: tank 3), the upright drum
+        // laid flat on its stand and made longer, the stands coloured like the game's (green wood, red steel)
+        ["water_depot_2"] = new(NoTip: true, Keep: a => a.End.X < 0, Morph: (a => a.Size.Y < 0.8f, LayDrum),
+            Recolor: new() { ["WaterTankMetal"] = new Color(0.33f, 0.40f, 0.22f), ["WaterTankCylinder"] = new Color(0.72f, 0.72f, 0.70f) }),
+        ["water_depot_3"] = new(NoTip: true, ModelOf: "water_depot_2", Keep: a => a.Position.X > 0, Morph: (a => a.Size.Y < 0.8f, LayDrum),
+            Recolor: new() { ["WaterTankMetal.001"] = new Color(0.62f, 0.18f, 0.14f), ["WaterTankCylinder.001"] = new Color(0.72f, 0.72f, 0.70f) }),
         ["drainsim_street_light"] = new(NoTip: true, Turn: 180),   // its arm pointed the wrong way on placement
         ["water_depot"] = new(NoTip: true),
         ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
@@ -168,7 +175,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep); ClipAll(probe, look.Clip); MorphAll(probe, look.Morph, id);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -176,7 +183,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep); ClipAll(copy, look.Clip); MorphAll(copy, look.Morph, id); Recolor(copy, look.Recolor, id);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -251,6 +258,81 @@ public static class AssetModels
                 if (OS.HasEnvironment("DSME_MODEL_DEBUG")) GD.Print($"[models] stand {name}: arm {dir} -> {want}");
             }
         }
+    }
+
+    /// <summary>An upright drum (axis along y, in its mesh's units) laid on its side along x and made 1.8x longer, its
+    /// bottom kept where it was.</summary>
+    static Vector3 LayDrum(Vector3 v, Aabb a)
+    {
+        var c = a.GetCenter();
+        return new Vector3(c.X + (v.Y - c.Y) * 1.8f, c.Y - (v.X - c.X), v.Z);
+    }
+
+    static readonly Dictionary<(Mesh, string), Mesh> _morphed = new();
+
+    /// <summary>Look.Morph: moves the vertices of the meshes whose box passes (unbound from their skeleton: they are
+    /// drawn as they are in the file).</summary>
+    static void MorphAll(Node root, (System.Func<Aabb, bool> Which, System.Func<Vector3, Aabb, Vector3> To)? morph, string id)
+    {
+        if (morph is not var (which, to)) return;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
+        {   // drawn as in the file, not through the skeleton (the changed mesh has no bone weights)
+            mi.Skin = null; mi.Skeleton = new NodePath();
+            // the rig's turn and scale lived in the skin's bind pose: place the mesh straight in the model's space
+            var chain = Transform3D.Identity;
+            for (Node n = mi.GetParent(); n != null && n != root; n = n.GetParent()) if (n is Node3D n3) chain = n3.Transform * chain;
+            mi.Transform = chain.AffineInverse();
+        }
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList())
+        {
+            if (mi.Mesh is not ArrayMesh am) continue;
+            var box = am.GetAabb();
+            if (!which(box)) continue;
+            if (!_morphed.TryGetValue((am, id), out var outMesh))
+            {
+                var m = new ArrayMesh();
+                for (int sIdx = 0; sIdx < am.GetSurfaceCount(); sIdx++)
+                {
+                    var mdt = new MeshDataTool();
+                    if (mdt.CreateFromSurface(am, sIdx) != Error.Ok) continue;
+                    var st = new SurfaceTool();
+                    st.Begin(Mesh.PrimitiveType.Triangles);
+                    for (int f = 0; f < mdt.GetFaceCount(); f++)
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int v = mdt.GetFaceVertex(f, k);
+                            st.SetUV(mdt.GetVertexUV(v));
+                            st.AddVertex(to(mdt.GetVertex(v), box));
+                        }
+                    st.GenerateNormals();
+                    st.SetMaterial(am.SurfaceGetMaterial(sIdx));
+                    st.Commit(m);
+                }
+                _morphed[(am, id)] = outMesh = m;
+            }
+            mi.Mesh = outMesh;
+        }
+    }
+
+    static readonly Dictionary<(string, string), Material> _recolored = new();
+
+    /// <summary>Look.Recolor: per prefab colours for the model's materials by name (a copy each, so two prefabs can share a
+    /// file with different colours).</summary>
+    static void Recolor(Node root, Dictionary<string, Color> colors, string id)
+    {
+        if (colors == null) return;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
+            for (int i = 0; i < (mi.Mesh?.GetSurfaceCount() ?? 0); i++)
+                if (mi.Mesh.SurfaceGetMaterial(i) is BaseMaterial3D m && colors.TryGetValue(m.ResourceName, out var col))
+                {
+                    if (!_recolored.TryGetValue((id, m.ResourceName), out var copy))
+                    {
+                        var dup = (BaseMaterial3D)m.Duplicate();
+                        dup.AlbedoColor = col;
+                        _recolored[(id, m.ResourceName)] = copy = dup;
+                    }
+                    mi.SetSurfaceOverrideMaterial(i, copy);
+                }
     }
 
     static readonly Dictionary<Mesh, Mesh> _clipped = new();

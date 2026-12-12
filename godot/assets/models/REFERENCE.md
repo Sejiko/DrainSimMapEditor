@@ -53,6 +53,7 @@ Every CC-BY model needs its credit line wherever the editor is shipped.
 | tv | [PSX Flat Screen TV](https://sketchfab.com/3d-models/psx-flat-screen-tv-1a6db811760344f6a8e64be01e4d8f09) | Tomitos | CC-BY 4.0 |  |
 | utility_box | [Electrical cabinet](https://sketchfab.com/3d-models/electrical-cabinet-e25417f2da1e4308ba4fcd3eda740b33) | pinokio21 | CC-BY 4.0 | paint red |
 | water_depot | [Water Tower - 4096px²](https://sketchfab.com/3d-models/water-tower-4096px2-45f37e782e49402688550402b72e02a3) | Mark Peters | CC-BY 4.0 |  |
+| water_depot_2, water_depot_3 | [Elevated Water Tank](https://sketchfab.com/3d-models/elevated-water-tank-eef364d3ced24dd6bf7f819b807d99ee) | Eveston - Elite Big Speakerman - Hugo | CC-BY 4.0 | one tank each, drum laid flat, stand recoloured |
 | water_vacuum | [Vacuum Cleaner](https://sketchfab.com/3d-models/vacuum-cleaner-ff52b849a1c84e7d89a9319977a6cdbc) | Rescue3D Assets | CC-BY 4.0 |  |
 | wheelbarrow | [Rusted Wheelbarrow](https://sketchfab.com/3d-models/rusted-wheelbarrow-09fb4ec7b6134f13a765c5f540b4a982) | Anna Rymarczyk | CC-BY 4.0 |  |
 | windmill | [Windmill](https://sketchfab.com/3d-models/windmill-eb5dd21563cb49de9428e26a1fb6b510) | SomeGuyUsingBlender | CC-BY 4.0 |  |

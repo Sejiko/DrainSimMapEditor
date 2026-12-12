@@ -717,6 +717,20 @@
     "downloadable": true,
     "tris": 4692
    }
+  ],
+  "water_depot_2": [
+   {
+    "src": "Sketchfab",
+    "uid": "eef364d3ced24dd6bf7f819b807d99ee",
+    "use": "",
+    "note": "one of its two tanks, the drum laid flat",
+    "name": "Elevated Water Tank",
+    "author": "Eveston - Elite Big Speakerman - Hugo",
+    "license": "CC-BY 4.0",
+    "url": "https://sketchfab.com/3d-models/elevated-water-tank-eef364d3ced24dd6bf7f819b807d99ee",
+    "downloadable": true,
+    "tris": 2588
+   }
   ]
  },
  "drawn_in_editor": [

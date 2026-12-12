@@ -45,6 +45,7 @@ Then tell Claude, who checks the files and ticks them off.
 - [x] `tv/` — [PSX Flat Screen TV](https://sketchfab.com/3d-models/psx-flat-screen-tv-1a6db811760344f6a8e64be01e4d8f09) (Tomitos)
 - [x] `utility_box/` — [Electrical cabinet](https://sketchfab.com/3d-models/electrical-cabinet-e25417f2da1e4308ba4fcd3eda740b33) (pinokio21)
 - [x] `water_depot/` — [Water Tower - 4096px²](https://sketchfab.com/3d-models/water-tower-4096px2-45f37e782e49402688550402b72e02a3) (Mark Peters)
+- [x] `water_depot_2/` — [Elevated Water Tank](https://sketchfab.com/3d-models/elevated-water-tank-eef364d3ced24dd6bf7f819b807d99ee) (Eveston - Elite Big Speakerman - Hugo); also used for Water tank 3
 - [x] `water_vacuum/` — [Vacuum Cleaner](https://sketchfab.com/3d-models/vacuum-cleaner-ff52b849a1c84e7d89a9319977a6cdbc) (Rescue3D Assets)
 - [x] `wheelbarrow/` — [Rusted Wheelbarrow](https://sketchfab.com/3d-models/rusted-wheelbarrow-09fb4ec7b6134f13a765c5f540b4a982) (Anna Rymarczyk)
 - [x] `windmill/` — [Windmill](https://sketchfab.com/3d-models/windmill-eb5dd21563cb49de9428e26a1fb6b510) (SomeGuyUsingBlender)
