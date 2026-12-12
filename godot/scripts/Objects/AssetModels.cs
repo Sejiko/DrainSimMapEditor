@@ -32,7 +32,7 @@ public static class AssetModels
     /// turn. Hide: model nodes left out (name contains). Tint: recolour (replaces the model's colours). Paint: colour for
     /// a model without any. Stack: copies on top up to the box's height. ModelOf: use another prefab's model.</summary>
     record Look(Part[] Parts = null, Fit Fit = Fit.Uniform, float Turn = 0, Vector3? Pre = null, string Orient = null,
-                bool NoTip = false, string Hide = null, bool Stand = false, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
+                bool NoTip = false, string Hide = null, bool Stand = false, System.Func<Aabb, bool> Keep = null, Color? Tint = null, Color? Paint = null, bool Stack = false, string ModelOf = null);
 
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
@@ -69,6 +69,12 @@ public static class AssetModels
         ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
         // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
         ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 180),   // faced backwards
+        // the town square lamp's file is a whole street light (pole, arm, head): only the lamp head, in the arm's far top
+        // end of the box (the drawn arm in ObjectLayer.Details is not used once a model shows); head meshes found by their
+        // bounds in the file (x < 1.7 m at the far end, above 15 m)
+        ["townsquare_light"] = new(NoTip: true, Keep: a => a.End.X < 170 && a.Position.Z > 1500,
+            Parts: new[] { new Part(0, Y0: 0.55f, Z1: 0.4f) }),
+        ["drainsim_street_light"] = new(NoTip: true, Turn: 180),   // its arm pointed the wrong way on placement
         ["water_depot"] = new(NoTip: true),
         ["storage_pipe"] = new(Fit: Fit.Stretch), ["copper_pipe"] = new(Fit: Fit.Stretch),
         ["bulldozer"] = new(Fit: Fit.Stretch), ["flood_lights"] = new(Fit: Fit.Stretch),
@@ -164,7 +170,7 @@ public static class AssetModels
         if (!_bounds.TryGetValue((file, id), out var b))
         {
             var probe = packed.Instantiate<Node3D>();
-            Strip(probe, look.Hide);
+            Strip(probe, look.Hide); KeepOnly(probe, look.Keep);
             b = Bounds(probe, new Transform3D(pre, Vector3.Zero), exact: pre != Basis.Identity);
             probe.Free();
             _bounds[(file, id)] = b;
@@ -172,7 +178,7 @@ public static class AssetModels
         if (b.Size.LengthSquared() < 1e-8f) return null;
         var group = new Node3D();
         var copy = packed.Instantiate<Node3D>();
-        Strip(copy, look.Hide);
+        Strip(copy, look.Hide); KeepOnly(copy, look.Keep);
         if (look.Stand) StandPose(copy);
         // turn it: a fixed turn from the review (Orient), else 90° steps so its proportions match the region; then the
         // review's extra yaw (Turn) and the part's; then scale to fit inside it
@@ -247,6 +253,14 @@ public static class AssetModels
                 if (OS.HasEnvironment("DSME_MODEL_DEBUG")) GD.Print($"[models] stand {name}: arm {dir} -> {want}");
             }
         }
+    }
+
+    /// <summary>Look.Keep: removes the meshes whose own box (in the file's units) does not pass.</summary>
+    static void KeepOnly(Node root, System.Func<Aabb, bool> keep)
+    {
+        if (keep == null) return;
+        foreach (var mi in root.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList())
+            if (mi.Mesh == null || !keep(mi.Mesh.GetAabb())) { mi.GetParent().RemoveChild(mi); mi.Free(); }
     }
 
     /// <summary>Removes the model nodes whose name contains `name` (Look.Hide).</summary>

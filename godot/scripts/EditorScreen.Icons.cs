@@ -13,6 +13,11 @@ public partial class EditorScreen
 {
     /// <summary>Icons cropped from a screenshot in a map instead (the 7 m x 16 cm storage pipe is a hairline when rendered
     /// whole): left alone here.</summary>
+    static readonly string[] TurnedIcons = { "ladder", "utility_box" };
+    static readonly string[] DiagonalIcons = { "wrench", "rake", "shovel", "squeegee" };
+
+    static readonly string[] HeadDownIcons = { "rake", "shovel", "squeegee" };
+
     static readonly string[] FromMapShot = { "storage_pipe" };
 
     async void RenderIconsAndQuit(string dir)
@@ -40,6 +45,7 @@ public partial class EditorScreen
             var o = PlacedObject.Create(p, Vector3.Zero);
             var look = _objects.BuildLook(o);
             look.Transform = Transform3D.Identity;
+            if (TurnedIcons.Contains(p.Id)) look.RotateY(Mathf.Pi);   // their front was turned away
             foreach (var b in look.FindChildren("*", nameof(StaticBody3D), true, false)) b.QueueFree();
             vp.AddChild(look);
             PrepareIcon(p.Id, look);
@@ -47,7 +53,7 @@ public partial class EditorScreen
             var box = Bounds(look);
             if (box.Size.LengthSquared() < 1e-6f) { vp.RemoveChild(look); look.Free(); continue; }
             // seen from the front-left above (the game's front is +X in Godot local, its left is -Z)
-            var dirv = (p.Id == "storage_pipe" ? new Vector3(1f, 0.55f, -0.3f) : new Vector3(1f, 0.75f, -0.85f)).Normalized();
+            var dirv = (p.Id == "climb_rungs" ? new Vector3(1f, 0.12f, -0.6f) : new Vector3(1f, 0.75f, -0.85f)).Normalized();   // the rungs seen almost level: straight up
             // fit the box's corners into the view (a long thin object fills the picture, not a sphere around it)
             var fwd = -dirv; var right = fwd.Cross(Vector3.Up).Normalized(); var up = right.Cross(fwd);
             float t = Mathf.Tan(Mathf.DegToRad(cam.Fov / 2)), d = 0;
@@ -60,6 +66,16 @@ public partial class EditorScreen
             d *= 1.06f;
             cam.LookAtFromPosition(box.GetCenter() + dirv * d, box.GetCenter());
             cam.Near = 0.01f; cam.Far = d * 4 + 10;
+            if (DiagonalIcons.Contains(p.Id))
+            {   // long hand tools: roll the view so the tool's length runs to the top right corner, all alike
+                var axis = box.Size.X >= box.Size.Y && box.Size.X >= box.Size.Z ? Vector3.Right : box.Size.Y >= box.Size.Z ? Vector3.Up : Vector3.Back;
+                var cb = cam.GlobalBasis;
+                float ang = Mathf.Atan2(axis.Dot(cb.Y), axis.Dot(cb.X));                  // the length's angle on screen
+                float want = Mathf.Pi / 4;
+                float turn = Mathf.Wrap(want - ang, -Mathf.Pi / 2, Mathf.Pi / 2);         // either end may point up
+                if (HeadDownIcons.Contains(p.Id)) turn += Mathf.Pi;                        // their head came out at the bottom
+                cam.RotateObjectLocal(Vector3.Back, -turn);
+            }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             RenderingServer.ForceDraw(false); RenderingServer.ForceDraw(false);
             var img = vp.GetTexture().GetImage();
@@ -72,7 +88,7 @@ public partial class EditorScreen
     }
 
     /// <summary>Per-icon fixes: the player start shows the worker only (no spawn pad), the truck spawn and spot light
-    /// leave out their see-through parts (free floor square, light cone), the town square lamp (an arm only) gets a pole.</summary>
+    /// leave out their see-through parts (free floor square, light cone).</summary>
     static void PrepareIcon(string id, Node3D look)
     {
         var meshes = look.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().ToList();
@@ -82,18 +98,6 @@ public partial class EditorScreen
             foreach (var m in meshes)
                 if (m.MaterialOverride is BaseMaterial3D bm && bm.Transparency != BaseMaterial3D.TransparencyEnum.Disabled
                     || m.MaterialOverride is ShaderMaterial) m.Visible = false;
-        if (id == "townsquare_light")
-        {
-            var b = Bounds(look);
-            float top = b.End.Y, h = 2.2f;   // a short pole: the arm stays big
-            // at the arm's end nearest the pivot (the arm runs along its box's longer side)
-            bool alongX = b.Size.X >= b.Size.Z;
-            float lo = alongX ? b.Position.X : b.Position.Z, hi = alongX ? b.End.X : b.End.Z, end = Mathf.Abs(lo) < Mathf.Abs(hi) ? lo : hi;
-            float other = alongX ? b.GetCenter().Z : b.GetCenter().X;
-            var at = alongX ? new Vector3(end, top - h / 2, other) : new Vector3(other, top - h / 2, end);
-            look.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.07f, BottomRadius = 0.1f, Height = h, RadialSegments = 16 },
-                Position = at, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.35f, 0.37f, 0.40f), Metallic = 0.5f, Roughness = 0.5f } });
-        }
     }
 
     static Aabb Bounds(Node3D root)
