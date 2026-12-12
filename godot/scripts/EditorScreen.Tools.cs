@@ -302,7 +302,7 @@ public partial class EditorScreen
         keys.Add(("Del", "delete the selection"));
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
-        keys.Add(("F2", $"box markers {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
+        keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
 
@@ -445,6 +445,8 @@ public partial class EditorScreen
     PanelContainer _markerLegend;
 
     /// <summary>F2: the box markers (ObjectLayer.BoxMarkers) and their colour legend, bottom left.</summary>
+    Label _fpsLabel;
+
     void ToggleBoxMarkers()
     {
         ObjectLayer.BoxMarkers = !ObjectLayer.BoxMarkers;
@@ -468,8 +470,19 @@ public partial class EditorScreen
             _hud.AddChild(_markerLegend);
         }
         _markerLegend.Visible = ObjectLayer.BoxMarkers;
+        if (_fpsLabel == null)
+        {   // the frame rate, top middle (F2 together with the box markers)
+            _fpsLabel = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center };
+            _fpsLabel.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+            _fpsLabel.Position = new Vector2(-60, 12); _fpsLabel.CustomMinimumSize = new Vector2(120, 0);
+            _fpsLabel.AddThemeFontSizeOverride("font_size", 20);
+            _fpsLabel.AddThemeColorOverride("font_outline_color", Colors.Black);
+            _fpsLabel.AddThemeConstantOverride("outline_size", 6);
+            _hud.AddChild(_fpsLabel);
+        }
+        _fpsLabel.Visible = ObjectLayer.BoxMarkers;
         UpdateKeymap();
-        ShowStatus($"Box markers {(ObjectLayer.BoxMarkers ? "on: the game's box of each object, coloured by side" : "off")}   (F2)");
+        ShowStatus($"Box markers and FPS {(ObjectLayer.BoxMarkers ? "on: the game's box of each object, coloured by side" : "off")}   (F2)");
     }
 
     void ToggleSnap()
@@ -1744,6 +1757,7 @@ public partial class EditorScreen
         UpdateGhost(); Prof("ghost", sw); sw.Restart();
         UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
         UpdateMove();
+        if (_fpsLabel?.Visible == true) _fpsLabel.Text = $"{Engine.GetFramesPerSecond():0} FPS";
         UpdateSphereStroke();
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
         UpdateSelectBox();

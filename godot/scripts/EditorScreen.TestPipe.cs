@@ -84,10 +84,15 @@ public partial class EditorScreen
         Look(300, 500, g + 450, 90, -45); await Frames(); await Shot("spillway");
         // aiming into the funnel reaches the ground inside (dirt can go in), not a lid
         Look(300, 900, g + 600, 90, -89); await Frames(4);
+        _aimOverride = GetViewport().GetVisibleRect().Size / 2;
         var inside = SurfaceAt(_aimOverride.Value);
         bool open = inside is Vector3 iv && iv.Z < g + 30;
         GD.Print(open ? "PASS spillway: aiming inside reaches its throat" : $"FAIL spillway: aim inside hit {inside} (ground {g})");
         ok &= open;
+        ToggleBoxMarkers(); await Frames(30); await Shot("fps");
+        bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
+        GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");
+        ok &= fpsOk;
         GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
         GetTree().Quit(ok ? 0 : 1);
     }
