@@ -1811,5 +1811,5 @@ Product owner's picks (Sketchfab candidates in the scratchpad `barn1/sel.json`; 
 
 - **Prefab icons** (2026-12-12): `--render-icons res://assets/icons` (with `--open <project>`) renders every prefab's editor
   look to `godot/assets/icons/<id>.png` (EditorScreen.Icons.cs); PrefabIcon draws those, falls back to the drawn pictures.
-  Re-run after model changes. Weak ones: player_start / truck_spawn small (pad / free area in frame), storage_pipe thin.
+  Re-run after model changes. storage_pipe.png is cropped from a showcase screenshot (--cam -1450,-3420,-3110,18,-16) and skipped by the renderer.
   `--prefab-menu` opens the prefab menu (for --ui-shot).

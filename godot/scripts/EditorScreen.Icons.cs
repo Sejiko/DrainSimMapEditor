@@ -11,6 +11,10 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
+    /// <summary>Icons cropped from a screenshot in a map instead (the 7 m x 16 cm storage pipe is a hairline when rendered
+    /// whole): left alone here.</summary>
+    static readonly string[] FromMapShot = { "storage_pipe" };
+
     async void RenderIconsAndQuit(string dir)
     {
         for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -31,7 +35,7 @@ public partial class EditorScreen
         int n = 0;
         foreach (var p in Prefabs.All)
         {
-            if (p.IsDirt || p.Kind == PrefabKind.WaterFill) continue;
+            if (p.IsDirt || p.Kind == PrefabKind.WaterFill || FromMapShot.Contains(p.Id)) continue;
             GD.Print($"[icons] {p.Id}");
             var o = PlacedObject.Create(p, Vector3.Zero);
             var look = _objects.BuildLook(o);
@@ -43,7 +47,7 @@ public partial class EditorScreen
             var box = Bounds(look);
             if (box.Size.LengthSquared() < 1e-6f) { vp.RemoveChild(look); look.Free(); continue; }
             // seen from the front-left above (the game's front is +X in Godot local, its left is -Z)
-            var dirv = (p.Id == "storage_pipe" ? new Vector3(1f, 0.55f, -0.3f) : new Vector3(1f, 0.75f, -0.85f)).Normalized();   // the long pipe seen more from its end
+            var dirv = (p.Id == "storage_pipe" ? new Vector3(1f, 0.55f, -0.3f) : new Vector3(1f, 0.75f, -0.85f)).Normalized();
             // fit the box's corners into the view (a long thin object fills the picture, not a sphere around it)
             var fwd = -dirv; var right = fwd.Cross(Vector3.Up).Normalized(); var up = right.Cross(fwd);
             float t = Mathf.Tan(Mathf.DegToRad(cam.Fov / 2)), d = 0;
