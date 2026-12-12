@@ -33,6 +33,7 @@ public partial class WorldPreview : Control
         var center = Fill(new CenterContainer());
         AddChild(center);
         var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Panel, UiTheme.Accent with { A = 0.8f }, 12, 2, 14, 12));   // same blue frame as the dialogs
         center.AddChild(panel);
         var box = VBox(10);
         panel.AddChild(box);
