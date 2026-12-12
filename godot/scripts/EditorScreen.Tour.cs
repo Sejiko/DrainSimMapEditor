@@ -16,7 +16,7 @@ public partial class EditorScreen
         ("Actions: hold E",
          "Hold E for Map settings, Clear dirt, Test in game and Finish level.\nCtrl+Z / Ctrl+Y undo and redo. Esc opens the menu (save, exit)."),
         ("What a level needs",
-         "The bar under the top-left panel shows what is still missing.\nWater is required: DrainSim only loads a level with water.\nF1 shows all keys."),
+         "NEEDS, at the top of the top-left panel, shows what is still missing.\nWater is required: DrainSim only loads a level with water.\nF1 shows all keys."),
     };
 
     void ShowTour(int card = 0)

@@ -133,18 +133,21 @@ public partial class EditorScreen
     }
 
     bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
-    HFlowContainer _needsBar;
+    HBoxContainer _needsBar;
     Node3D _beacons;
 
     void BuildRequired()
     {
-        // inside the top-left panel, under the level's name (it floated on its own under the panel)
+        // the top section of the top-left panel: a "NEEDS" header and the chips in one line, a line under them
         var box = (VBoxContainer)_topLeft.GetChild(0);
-        _needsBar = new HFlowContainer();
-        _needsBar.AddThemeConstantOverride("h_separation", 6);
-        _needsBar.AddThemeConstantOverride("v_separation", 6);
-        box.AddChild(_needsBar);
-        box.MoveChild(_needsBar, 1);
+        var header = Lbl("NEEDS  (what the level must have)", "HeaderSmall");
+        header.AddThemeFontSizeOverride("font_size", 14);
+        _needsBar = new HBoxContainer();
+        _needsBar.AddThemeConstantOverride("separation", 6);
+        var sep = new HSeparator();
+        box.AddChild(header); box.MoveChild(header, 0);
+        box.AddChild(_needsBar); box.MoveChild(_needsBar, 1);
+        box.AddChild(sep); box.MoveChild(sep, 2);
         _beacons = new Node3D { Name = "Beacons" };
         AddChild(_beacons);
         UpdateRequired();
@@ -160,11 +163,11 @@ public partial class EditorScreen
         {
             var col = done ? UiTheme.Ok : required ? UiTheme.Error : UiTheme.Warning;
             var chip = new PanelContainer { TooltipText = tip, MouseFilter = Control.MouseFilterEnum.Pass };
-            chip.AddThemeStyleboxOverride("panel", UiTheme.Box(col with { A = done ? 0.10f : 0.18f }, col with { A = 0.7f }, 6, 1, 8, 4));
+            chip.AddThemeStyleboxOverride("panel", UiTheme.Box(col with { A = done ? 0.10f : 0.18f }, col with { A = 0.7f }, 6, 1, 6, 3));
             var row = HBox(6);
-            row.AddChild(new NeedGlyph(p?.Id ?? "", col) { CustomMinimumSize = new Vector2(24, 24), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+            row.AddChild(new NeedGlyph(p?.Id ?? "", col) { CustomMinimumSize = new Vector2(20, 20), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
             var l = Lbl((done ? "✓ " : "") + shortName);
-            l.AddThemeFontSizeOverride("font_size", 17);
+            l.AddThemeFontSizeOverride("font_size", 15);
             l.AddThemeColorOverride("font_color", col);
             l.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             row.AddChild(l);
