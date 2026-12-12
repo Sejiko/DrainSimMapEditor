@@ -95,7 +95,7 @@ public static class PaintMaterials
         }
         if (material == "lightblue")
         {   // shines like a neon sign in game: lit from inside, with the editor's soft glow (Environment glow) around it
-            m.EmissionEnabled = true; m.Emission = new Color(0.35f, 0.65f, 1f); m.EmissionEnergyMultiplier = 0.55f;
+            m.EmissionEnabled = true; m.Emission = new Color(0.55f, 1f, 0.98f); m.EmissionEnergyMultiplier = 1.15f;   // near-white cyan like the game
         }
         return m;
     }
