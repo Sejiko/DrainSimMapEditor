@@ -1486,7 +1486,7 @@ public partial class EditorScreen
         if (_props == null) return;
         foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
         _fields.Clear();
-        var sel = _objects.Selected.ToList();
+        var sel = PropsObjects();
         _props.Visible = sel.Count > 0;
         if (!_props.Visible) { _propsDialog?.Hide(); return; }
         var box = VBox(6);
@@ -1572,6 +1572,12 @@ public partial class EditorScreen
             box.AddChild(water);
         }
         AddSelectionButtons(box);
+        if (sel.Any(x => x.Locked))
+        {   // shown, not editable, until it is unlocked
+            LockFields(box);
+            var l = Lbl("Locked: unlock it to change these.", "Muted"); l.AddThemeColorOverride("font_color", UiTheme.Warning);
+            box.AddChild(l); box.MoveChild(l, 0);
+        }
     }
 
     void Row3(VBoxContainer box, string label, string key, Vector3 v, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")

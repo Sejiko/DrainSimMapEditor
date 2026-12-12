@@ -250,7 +250,8 @@ public partial class EditorScreen : Node3D
         _ui = new CanvasLayer { Name = "Hud" };
         AddChild(_ui);
         // dialogs under the CanvasLayer do not inherit the window's theme: give every one the blue theme
-        _ui.ChildEnteredTree += n => { if (n is Window w && w.Theme == null) w.Theme = UiTheme.Shared; };
+        // (and a see-through window background: its square corners showed under the rounded panel)
+        _ui.ChildEnteredTree += n => { if (n is Window w) { if (w.Theme == null) w.Theme = UiTheme.Shared; w.TransparentBg = true; } };
         _hud = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Theme = UiTheme.Shared });
         _ui.AddChild(_hud);
 

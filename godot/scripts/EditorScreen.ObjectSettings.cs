@@ -15,6 +15,9 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     AcceptDialog _propsDialog;
+    /// <summary>A locked object shown in the dialog (read only); null: the dialog shows the selection.</summary>
+    System.Collections.Generic.List<PlacedObject> _propsTarget;
+    System.Collections.Generic.List<PlacedObject> PropsObjects() => _propsTarget ?? _objects.Selected.ToList();
 
     void BuildObjectSettings()
     {
@@ -22,17 +25,20 @@ public partial class EditorScreen
         // one way out: the X in the title bar (or Esc); no Close button at the bottom
         _propsDialog.GetOkButton().Visible = false;
         _propsDialog.AddChild(_props);
-        _propsDialog.VisibilityChanged += () => { if (!_propsDialog.Visible) GetViewport().GuiReleaseFocus(); };
+        _propsDialog.VisibilityChanged += () => { if (!_propsDialog.Visible) { GetViewport().GuiReleaseFocus(); _propsTarget = null; } };
         _ui.AddChild(_propsDialog);
     }
 
     void OpenObjectSettings()
     {
-        var aimed = PickObject(AimPoint());
-        if (aimed != null && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
-        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object and press E for its settings."); return; }
+        var hit = Ray(AimPoint(), ObjectLayer.PickLayer);
+        var aimed = hit.Count > 0 ? _objects.AnyObjectOf(hit["rid"].AsRid()) : null;
+        // a locked object is shown, not selected (a selection could be moved with the gizmo)
+        _propsTarget = aimed is { Locked: true } ? new() { aimed } : null;
+        if (aimed is { Locked: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
+        if (_propsTarget == null && _objects.Selected.Count == 0) { ShowStatus("Aim at an object and press E for its settings."); return; }
         UpdateProps();
-        var sel = _objects.Selected.ToList();
+        var sel = PropsObjects();
         _propsDialog.Title = sel.Count == 1 ? $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings" : $"{sel.Count} objects: settings";
         _propsDialog.ResetSize();
         _propsDialog.PopupCentered();
@@ -68,15 +74,42 @@ public partial class EditorScreen
         box.AddChild(Gap(4));
         box.AddChild(Section("EDITOR"));
         var row = HBox(8);
-        row.AddChild(Btn("Hide", () => HideOrLockSelection(true)));
-        row.AddChild(Btn("Lock", () => HideOrLockSelection(false)));
+        var objs = PropsObjects();
+        bool locked = objs.Any(o => o.Locked);
+        var hide = Btn("Hide", () => HideOrLockSelection(true)); hide.Disabled = locked; row.AddChild(hide);
+        row.AddChild(locked ? Btn("Unlock", () => UnlockShown(objs)) : Btn("Lock", () => HideOrLockSelection(false)));
         var del = Btn("Delete", () => { _propsDialog.Hide(); DeleteSelection(); });
         del.AddThemeColorOverride("font_color", UiTheme.Error);
+        del.Disabled = locked;
         row.AddChild(del);
         box.AddChild(row);
         var note = Lbl("Hide: not drawn in the editor, still in the game (Alt+H shows all again). Lock: clicks pass through it.", "Muted");
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart; note.CustomMinimumSize = new Vector2(420, 0);
         box.AddChild(note);
+    }
+
+    /// <summary>Unlock the objects shown in the dialog; it stays open with the inputs enabled again.</summary>
+    void UnlockShown(System.Collections.Generic.List<PlacedObject> objs)
+    {
+        Remember();
+        foreach (var o in objs) o.Locked = false;
+        _propsTarget = null;
+        _objects.Rebuild(); ObjectsChanged();
+        _objects.SetSelection(objs);
+        UpdateProps();
+        ShowStatus($"Unlocked {objs.Count} object{(objs.Count == 1 ? "" : "s")}.");
+    }
+
+    /// <summary>Locked: every field in the dialog read only (the Unlock button stays).</summary>
+    void LockFields(Control root)
+    {
+        foreach (var n in root.FindChildren("*", "", true, false))
+            switch (n)
+            {
+                case SpinBox sp: sp.Editable = false; break;
+                case LineEdit le when le.GetParent() is not SpinBox: le.Editable = false; break;
+                case CheckBox cb: cb.Disabled = true; break;
+            }
     }
 
     /// <summary>A small section header with a line, for the settings dialog.</summary>

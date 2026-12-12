@@ -102,6 +102,8 @@ public partial class ObjectLayer : Node3D
         if (_nodes.TryGetValue(o, out var e)) e.Node.Transform = o.GodotTransform();
     }
 
+    /// <summary>The object of a collider, locked ones included (E opens a locked object's settings, read only).</summary>
+    public PlacedObject AnyObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) && !o.Hidden ? o : null;
     public PlacedObject ObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) && !o.Hidden && !o.Locked ? o : null;
 
     public Rid[] BodiesOf(IEnumerable<PlacedObject> objects) =>

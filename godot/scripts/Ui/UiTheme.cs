@@ -72,10 +72,18 @@ public static class UiTheme
         // dialog windows: the blue panel and an accent frame instead of Godot's grey
         foreach (var wt in new[] { "Window", "AcceptDialog", "ConfirmationDialog" })
         {
-            var frame = Box(Panel, Accent with { A = 0.8f }, 10, 2, 10, 10);
-            frame.ContentMarginTop = 40; frame.ExpandMarginTop = 36;   // the title bar sits in the frame
+            // the frame reaches 6 px past the window on every side: the window's own content is square, and only a frame
+            // around it can show rounded corners
+            StyleBoxFlat Frame(Color edge)
+            {
+                var f = Box(Panel, edge, 12, 2, 10, 10);
+                f.ContentMarginTop = 40; f.ExpandMarginTop = 36 + 6;   // the title bar sits in the frame
+                f.ExpandMarginLeft = f.ExpandMarginRight = f.ExpandMarginBottom = 6;
+                return f;
+            }
+            var frame = Frame(Accent with { A = 0.8f });
             t.SetStylebox("embedded_border", wt, frame);
-            var dim = Box(Panel, Border, 10, 2, 10, 10); dim.ContentMarginTop = 40; dim.ExpandMarginTop = 36;
+            var dim = Frame(Border);
             t.SetStylebox("embedded_unfocused_border", wt, dim);
             t.SetConstant("title_height", wt, 36);
             t.SetColor("title_color", wt, Text);

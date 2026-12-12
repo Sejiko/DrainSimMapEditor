@@ -65,6 +65,18 @@ public partial class EditorScreen
         _Input(new InputEventKey { Keycode = Key.E, Pressed = true }); await Frames();
         Check("E aimed at nothing opens nothing", !_propsDialog.Visible, "");
 
+        // a locked object: E still opens it, read only; Unlock enables the fields
+        b.Locked = true; _objects.Rebuild(); await Frames();
+        _aimOverride = Screen(0, 0);
+        _Input(new InputEventKey { Keycode = Key.E, Pressed = true }); await Frames();
+        var spins = _props.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().ToList();
+        bool readOnly = _propsDialog.Visible && spins.Count > 0 && spins.All(x => !x.Editable) && !_objects.Selected.Contains(b);
+        var unlock = _props.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(x => x.Text == "Unlock");
+        unlock?.EmitSignal(BaseButton.SignalName.Pressed); await Frames();
+        bool editable = !b.Locked && _props.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().All(x => x.Editable);
+        _propsDialog.Hide();
+        Check("E on a locked object: read-only settings, Unlock enables them", readOnly && editable, $"open/readonly {readOnly}, unlock button {unlock != null}, after {editable}");
+
         GD.Print(fails == 0 ? "CONTROLS ALL PASS" : $"CONTROLS {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);
     }
