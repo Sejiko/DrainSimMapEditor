@@ -36,13 +36,13 @@ public partial class EditorScreen
                      string okText, string cancelText, System.Action onOk)
     {
         AcceptDialog d = cancelText == null ? new AcceptDialog() : new ConfirmationDialog { CancelButtonText = cancelText };
-        d.Title = ""; d.OkButtonText = okText; d.Theme = UiTheme.Shared; d.MinSize = new Vector2I(560, 0); d.Borderless = true;
+        d.Title = ""; d.OkButtonText = okText; d.Theme = UiTheme.Shared; d.MinSize = new Vector2I(560, 0); d.Borderless = true; d.Transparent = true; d.TransparentBg = true;
         var outer = new PanelContainer();
-        outer.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Panel, tone, 10, 2, 0, 0));
+        outer.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Panel, tone, 14, 2, 0, 0));
         var box = VBox(0);
         outer.AddChild(box);
         var head = new PanelContainer();
-        head.AddThemeStyleboxOverride("panel", UiTheme.Box(tone with { A = 0.18f }, null, 8, 0, 18, 12));
+        head.AddThemeStyleboxOverride("panel", UiTheme.Box(tone with { A = 0.18f }, null, 12, 0, 18, 12));
         var hrow = HBox(12);
         var mark = Lbl("!"); mark.AddThemeFontSizeOverride("font_size", 26); mark.AddThemeColorOverride("font_color", tone);
         var ht = Lbl(title, "HeaderSmall"); ht.AddThemeFontSizeOverride("font_size", 22); ht.AddThemeColorOverride("font_color", tone);
@@ -74,9 +74,31 @@ public partial class EditorScreen
             col.AddChild(row);
         }
         if (note != null) col.AddChild(Rich($"[i]{note}[/i]", UiTheme.Muted.ToHtml()));
+        // our own rounded buttons, bottom right inside the frame (the dialog's own row is hidden)
+        var buttons = HBox(10);
+        buttons.Alignment = BoxContainer.AlignmentMode.End;
+        Button Btn(string text, bool main, System.Action act)
+        {
+            var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(110, 0) };
+            b.AddThemeFontSizeOverride("font_size", 16);
+            var bg = main ? tone with { A = 0.25f } : UiTheme.PanelRaised;
+            var edge = main ? tone : UiTheme.Border;
+            b.AddThemeStyleboxOverride("normal", UiTheme.Box(bg, edge, 14, 2, 18, 7));
+            b.AddThemeStyleboxOverride("hover", UiTheme.Box(bg.Lightened(0.15f), edge.Lightened(0.2f), 14, 2, 18, 7));
+            b.AddThemeStyleboxOverride("pressed", UiTheme.Box(bg.Darkened(0.2f), edge, 14, 2, 18, 7));
+            b.AddThemeColorOverride("font_color", main ? tone.Lightened(0.25f) : UiTheme.Text);
+            b.Pressed += () => { d.Hide(); d.QueueFree(); act?.Invoke(); };
+            buttons.AddChild(b);
+            return b;
+        }
+        if (cancelText != null) Btn(cancelText, false, null);
+        Btn(okText, true, onOk);
+        col.AddChild(buttons);
         d.AddChild(outer);
-        d.Confirmed += () => { d.QueueFree(); onOk?.Invoke(); };
-        d.Canceled += () => d.QueueFree();
+        d.GetOkButton().Visible = false;
+        d.GetOkButton().GetParent<Control>().Visible = false;   // the whole row, or its height stays as a dark strip
+        if (d is ConfirmationDialog cd) cd.GetCancelButton().Visible = false;
+        d.Canceled += () => d.QueueFree();   // Esc / closing
         d.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());   // only our own framed panel shows
         AddChild(d);
         d.PopupCentered(new Vector2I(580, 10));
