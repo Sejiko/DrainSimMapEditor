@@ -443,7 +443,7 @@ public partial class PrefabMenu : Control
     public Action<string> MaterialChosen;
     /// <summary>The Advanced switch changed (the editor saves it in the settings).</summary>
     public Action<bool> AdvancedChanged;
-    readonly CheckButton _advanced;
+    readonly Button _advanced;
     public Prefab HoveredPrefab;
     readonly LineEdit _search;
     readonly VBoxContainer _groups;
@@ -486,11 +486,21 @@ public partial class PrefabMenu : Control
         _material.ItemSelected += i => { MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id); Build(); };
         head.AddChild(_material);
         col.AddChild(head);
-        _advanced = new CheckButton { Text = "Advanced", FocusMode = FocusModeEnum.None,
+        _advanced = new Button { Text = "Advanced", ToggleMode = true, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(140, 0),
                                       TooltipText = "Show more groups: extra building shapes, stronger pumps, vehicles and buildings, more props and lights" };
         _advanced.Toggled += on => { if (!on && Array.IndexOf(Prefabs.Groups, _group) < 0) _group = Prefabs.Groups[0]; Build(); AdvancedChanged?.Invoke(on); };
+        // a framed toggle left of the search: plain when off, accent filled with a tick when on
+        _advanced.AddThemeFontSizeOverride("font_size", 18);
+        _advanced.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.PanelRaised, UiTheme.Accent with { A = 0.7f }, 8, 2, 14, 6));
+        _advanced.AddThemeStyleboxOverride("hover", UiTheme.Box(UiTheme.PanelRaised.Lightened(0.1f), UiTheme.Hover, 8, 2, 14, 6));
+        _advanced.AddThemeStyleboxOverride("pressed", UiTheme.Box(UiTheme.Accent with { A = 0.35f }, UiTheme.Accent, 8, 2, 14, 6));
+        _advanced.AddThemeStyleboxOverride("hover_pressed", UiTheme.Box(UiTheme.Accent with { A = 0.45f }, UiTheme.Hover, 8, 2, 14, 6));
+        _advanced.AddThemeColorOverride("font_color", UiTheme.Text);
+        _advanced.AddThemeColorOverride("font_pressed_color", Colors.White);
+        _advanced.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
+        _advanced.Toggled += on => _advanced.Text = on ? "✓ Advanced" : "Advanced";
         head.AddChild(_advanced);
-        head.MoveChild(_advanced, _search.GetIndex() + 1);   // right after the search
+        head.MoveChild(_advanced, _search.GetIndex());   // left of the search
 
         var body = HBox(16);
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -550,7 +560,7 @@ public partial class PrefabMenu : Control
         if (Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) _advanced.ButtonPressed = true;
         if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) { _group = g; _search.Text = ""; Build(); }
     }
-    public bool Advanced { get => _advanced.ButtonPressed; set => _advanced.SetPressedNoSignal(value); }
+    public bool Advanced { get => _advanced.ButtonPressed; set { _advanced.SetPressedNoSignal(value); _advanced.Text = value ? "✓ Advanced" : "Advanced"; } }
     /// <summary>Show a material chosen elsewhere (the paint tool).</summary>
     public void SetMaterial(string id) => _material.Select(id == null ? 0 : Array.FindIndex(Prefabs.Materials, m => m.Id == id) + 1);
     public void Close() { Visible = false; HoveredPrefab = null; _search.ReleaseFocus(); }
