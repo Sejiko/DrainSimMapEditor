@@ -17,18 +17,17 @@ public partial class EditorScreen
     /// <summary>What counts as water for the level: standing water, a water source or a flood inflow (the broken pipe /
     /// faucet does not pour in game).</summary>
     static readonly string[] WaterIds = { "water_source", "flood_inflow" };
-    /// <summary>The needs not met yet, each with why the level needs it (for the test slot hint).</summary>
+    /// <summary>The needs not met yet, each with what it is (for the test slot hint). Water is checked apart: without it
+    /// DrainSim does not load the level at all.</summary>
     System.Collections.Generic.List<string> MissingNeeds()
     {
-        var why = new System.Collections.Generic.Dictionary<string, string>
+        var what = new System.Collections.Generic.Dictionary<string, string>
         {
-            ["player_start"] = "Player start: where you appear. Without it you start somewhere on the map, maybe far away or inside something.",
-            ["truck_spawn"] = "Truck spawn: the van with the pump and all tools. Without it you have nothing to drain with.",
-            ["goal_area"] = "Goal area: the mission is won when the water in it is drained. Without it the level can never be finished.",
+            ["player_start"] = "Player start: where you appear in the level.",
+            ["truck_spawn"] = "Truck spawn: where the van with the pump and tools stands.",
+            ["goal_area"] = "Goal area: the area you drain to finish the level.",
         };
-        var list = Required.Where(r => !_objects.Objects.Any(o => o.PrefabId == r.Id)).Select(r => why[r.Id]).ToList();
-        if (!HasWater()) list.Add("Water: standing water, a water source or a flood inflow. Without it there is nothing to drain (the broken pipe does not pour in game).");
-        return list;
+        return Required.Where(r => !_objects.Objects.Any(o => o.PrefabId == r.Id)).Select(r => what[r.Id]).ToList();
     }
 
     bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
