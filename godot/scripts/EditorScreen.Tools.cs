@@ -1572,10 +1572,10 @@ public partial class EditorScreen
             box.AddChild(water);
         }
         AddSelectionButtons(box);
-        if (sel.Any(x => x.Locked))
-        {   // shown, not editable, until it is unlocked
+        if (sel.Any(x => x.Locked || x.Hidden))
+        {   // shown, not editable, until it is unlocked / shown again
             LockFields(box);
-            var l = Lbl("Locked: unlock it to change these.", "Muted"); l.AddThemeColorOverride("font_color", UiTheme.Warning);
+            var l = Lbl(sel.Any(x => x.Locked) ? "Locked: unlock it to change these." : "Hidden: unhide it to change these.", "Muted"); l.AddThemeColorOverride("font_color", UiTheme.Warning);
             box.AddChild(l); box.MoveChild(l, 0);
         }
     }

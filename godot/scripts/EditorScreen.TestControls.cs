@@ -77,6 +77,16 @@ public partial class EditorScreen
         _propsDialog.Hide();
         Check("E on a locked object: read-only settings, Unlock enables them", readOnly && editable, $"open/readonly {readOnly}, unlock button {unlock != null}, after {editable}");
 
+        // a hidden object (no colliders): E still finds it; Unhide shows it again
+        c.Hidden = true; _objects.Rebuild(); await Frames();
+        _aimOverride = Screen(200, 0);
+        _Input(new InputEventKey { Keycode = Key.E, Pressed = true }); await Frames();
+        bool hOpen = _propsDialog.Visible && _props.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().All(x => !x.Editable);
+        var unhide = _props.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(x => x.Text == "Unhide");
+        unhide?.EmitSignal(BaseButton.SignalName.Pressed); await Frames();
+        _propsDialog.Hide();
+        Check("E on a hidden object: read-only settings, Unhide shows it", hOpen && unhide != null && !c.Hidden, $"open {hOpen}, unhide {unhide != null}, hidden {c.Hidden}");
+
         GD.Print(fails == 0 ? "CONTROLS ALL PASS" : $"CONTROLS {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);
     }

@@ -13,6 +13,7 @@ public partial class ObjectLayer : Node3D
     /// <summary>Physics layer of placed objects (layer 1 = ground and dirt).</summary>
     public const uint PickLayer = 1u << 1;
 
+
     public readonly List<PlacedObject> Objects = new();
     public readonly HashSet<PlacedObject> Selected = new();
     /// <summary>One drawn object: its node, the look it was built for, its pick colliders and meshes (for the glow).</summary>
@@ -73,7 +74,7 @@ public partial class ObjectLayer : Node3D
             foreach (var g in e.Geometry)
             {
                 if (!IsInstanceValid(g)) continue;
-                g.Transparency = o.Hidden ? 0.93f : 0f;
+                g.Transparency = o.Hidden ? 0.97f : 0f;
                 g.CastShadow = o.Hidden ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
             }
             foreach (var r in e.Bodies) PhysicsServer3D.BodySetCollisionLayer(r, o.Hidden ? 0 : PickLayer);
@@ -115,7 +116,7 @@ public partial class ObjectLayer : Node3D
     }
 
     /// <summary>The object of a collider, locked ones included (E opens a locked object's settings, read only).</summary>
-    public PlacedObject AnyObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) && !o.Hidden ? o : null;
+    public PlacedObject AnyObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) ? o : null;
     public PlacedObject ObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) && !o.Hidden && !o.Locked ? o : null;
 
     public Rid[] BodiesOf(IEnumerable<PlacedObject> objects) =>

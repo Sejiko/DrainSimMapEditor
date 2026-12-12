@@ -31,17 +31,48 @@ public partial class EditorScreen
 
     void OpenObjectSettings()
     {
-        var hit = Ray(AimPoint(), ObjectLayer.PickLayer);
+        var at = AimPoint();
+        var hit = Ray(at, ObjectLayer.PickLayer);
         var aimed = hit.Count > 0 ? _objects.AnyObjectOf(hit["rid"].AsRid()) : null;
+        // hidden objects have no colliders (everything passes through them): their boxes are tested here
+        var from = _camera.ProjectRayOrigin(at); var dir = _camera.ProjectRayNormal(at);
+        float best = hit.Count > 0 ? from.DistanceTo(hit["position"].AsVector3()) : 200f;
+        foreach (var o in _objects.Objects.Where(x => x.Hidden))
+        {
+            var inv = o.GodotTransform().AffineInverse();
+            var off = o.ScaledOffset; var c = new Vector3(off.X / 100, off.Z / 100, off.Y / 100);
+            var box = new Aabb(c - o.GodotSize / 2, o.GodotSize);
+            if (RayBox(inv * from, inv.Basis * dir, box) is float t)
+            {
+                float d = from.DistanceTo(o.GodotTransform() * (inv * from + inv.Basis * dir * t));
+                if (d < best) { best = d; aimed = o; }
+            }
+        }
         // a locked object is shown, not selected (a selection could be moved with the gizmo)
-        _propsTarget = aimed is { Locked: true } ? new() { aimed } : null;
-        if (aimed is { Locked: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
+        _propsTarget = aimed is { Locked: true } or { Hidden: true } ? new() { aimed } : null;
+        if (aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
         if (_propsTarget == null && _objects.Selected.Count == 0) { ShowStatus("Aim at an object and press E for its settings."); return; }
         UpdateProps();
         var sel = PropsObjects();
         _propsDialog.Title = sel.Count == 1 ? $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings" : $"{sel.Count} objects: settings";
         _propsDialog.ResetSize();
         _propsDialog.PopupCentered();
+    }
+
+    /// <summary>Where a ray first enters a box (slab test), as the ray parameter; null when it misses.</summary>
+    static float? RayBox(Vector3 o, Vector3 d, Aabb b)
+    {
+        float t0 = 0, t1 = float.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            float lo = b.Position[i], hi = b.End[i];
+            if (Mathf.Abs(d[i]) < 1e-8f) { if (o[i] < lo || o[i] > hi) return null; continue; }
+            float a = (lo - o[i]) / d[i], c = (hi - o[i]) / d[i];
+            if (a > c) (a, c) = (c, a);
+            t0 = Mathf.Max(t0, a); t1 = Mathf.Min(t1, c);
+            if (t0 > t1) return null;
+        }
+        return t0;
     }
 
     /// <summary>Hide or lock the selection (E dialog).</summary>
@@ -75,12 +106,12 @@ public partial class EditorScreen
         box.AddChild(Section("EDITOR"));
         var row = HBox(8);
         var objs = PropsObjects();
-        bool locked = objs.Any(o => o.Locked);
-        var hide = Btn("Hide", () => HideOrLockSelection(true)); hide.Disabled = locked; row.AddChild(hide);
-        row.AddChild(locked ? Btn("Unlock", () => UnlockShown(objs)) : Btn("Lock", () => HideOrLockSelection(false)));
+        bool locked = objs.Any(o => o.Locked), hidden = objs.Any(o => o.Hidden);
+        row.AddChild(hidden ? Btn("Unhide", () => UnlockShown(objs, unhide: true)) : DisabledIf(Btn("Hide", () => HideOrLockSelection(true)), locked));
+        row.AddChild(locked ? Btn("Unlock", () => UnlockShown(objs)) : DisabledIf(Btn("Lock", () => HideOrLockSelection(false)), hidden));
         var del = Btn("Delete", () => { _propsDialog.Hide(); DeleteSelection(); });
         del.AddThemeColorOverride("font_color", UiTheme.Error);
-        del.Disabled = locked;
+        del.Disabled = locked || hidden;
         row.AddChild(del);
         box.AddChild(row);
         var note = Lbl("Hide: not drawn in the editor, still in the game (Alt+H shows all again). Lock: clicks pass through it.", "Muted");
@@ -89,15 +120,18 @@ public partial class EditorScreen
     }
 
     /// <summary>Unlock the objects shown in the dialog; it stays open with the inputs enabled again.</summary>
-    void UnlockShown(System.Collections.Generic.List<PlacedObject> objs)
+    static Button DisabledIf(Button b, bool off) { b.Disabled = off; return b; }
+
+    void UnlockShown(System.Collections.Generic.List<PlacedObject> objs, bool unhide = false)
     {
         Remember();
-        foreach (var o in objs) o.Locked = false;
+        foreach (var o in objs) { if (unhide) o.Hidden = false; else o.Locked = false; }
+        if (objs.Any(o => o.Locked || o.Hidden)) { _objects.Rebuild(); ObjectsChanged(); UpdateProps(); return; }   // still locked or hidden: stays read only
         _propsTarget = null;
         _objects.Rebuild(); ObjectsChanged();
         _objects.SetSelection(objs);
         UpdateProps();
-        ShowStatus($"Unlocked {objs.Count} object{(objs.Count == 1 ? "" : "s")}.");
+        ShowStatus($"{(unhide ? "Showing" : "Unlocked")} {objs.Count} object{(objs.Count == 1 ? "" : "s")}.");
     }
 
     /// <summary>Locked: every field in the dialog read only (the Unlock button stays).</summary>
