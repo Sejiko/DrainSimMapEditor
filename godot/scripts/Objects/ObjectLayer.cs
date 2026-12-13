@@ -401,6 +401,13 @@ void fragment() { ALBEDO = ink.rgb; }
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 });
                 Part(new BoxMesh { Size = size }, c0, zm, null, editorOnly: true);
+                if (p.Id == "water_sink")
+                {   // the drained area: the oval inside the box, on its floor
+                    var disc = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 0.02f, RadialSegments = 48 },
+                        MaterialOverride = Mat(color.Darkened(0.3f)), Scale = new Vector3(size.X, 1, size.Z), Position = c0 + new Vector3(0, -size.Y / 2 + 0.02f, 0),
+                        Layers = DirtAreas.EditorOnlyLayer };
+                    target.AddChild(disc);
+                }
                 var em = Mat(color with { A = 1 });
                 float e = 0.03f;
                 for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2)   // the 12 edges

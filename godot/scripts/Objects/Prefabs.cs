@@ -140,8 +140,12 @@ public static class Prefabs
         G("flood_inflow", "Flood inflow", "Water", PrefabShape.Glow, 400, 400, 100, new Color(0.20f, 0.45f, 0.85f),
             "holds a round area at a water level (Level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
             with { Template = "water_source", Settings = InflowSettings(150) },
-        G("water_sink", "Water drain", "Water", PrefabShape.Glow, 100, 100, 100, new Color(0.15f, 0.25f, 0.55f), "removes water around it by itself (negative intensity), no player needed", lift: 0)
-            with { Template = "water_source", Settings = WaterSettings(-40, 0) },
+        // a box you scale like a hitbox; the game drains the oval inside it (its source patch is round, sized by the scale:
+        // asset-survey.md, 2026-12-10), so it never reaches past the box. Actor scale = size / 1 m (the template's Y scale is 3).
+        new Prefab("water_sink", "Water drain", "Water", PrefabKind.Game, PrefabShape.Zone, new Vector3(200, 200, 100),
+                   Template: "water_source", Color: new Color(0.15f, 0.25f, 0.55f),
+                   Hint: "drains the oval inside its box by itself (negative intensity): scale the box to the area")
+            { Settings = WaterSettings(-40, 0), UnitSize = new Vector3(100, 300, 100) },
         G("spillway", "Spillway drain", "Water", PrefabShape.Pipe, 300, 300, 200, new Color(0.62f, 0.62f, 0.60f),
             "a concrete funnel with a drain in its throat: water that reaches it runs away; fill it with dirt to plug it")
             with { Template = "water_source", Settings = WaterSettings(-60, 0) },

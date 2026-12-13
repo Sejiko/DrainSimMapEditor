@@ -773,7 +773,7 @@ public class SceneExporter
     /// A placed game object from templates/objects.json: new ids, the object's location and rotation, scale = template scale
     /// times size / default size. Attached actors (generator outlets, pump hoses) keep their offset in the object's frame.
     /// </summary>
-    static JsonObject GameActor(Objects.PlacedObject o, string name)
+    internal static JsonObject GameActor(Objects.PlacedObject o, string name)
     {
         _templates ??= JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/objects.json"))!.AsObject();
         var p = o.Prefab;

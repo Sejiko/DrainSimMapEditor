@@ -153,6 +153,17 @@ public partial class EditorScreen
             ok &= zOk;
             _aimOverride = GetViewport().GetVisibleRect().Size / 2;
         }
+        // the drain: a box scaled like a hitbox; exported scale = size / 1 m
+        {
+            var dr = PutAt("water_sink", 2500, 2500); dr.Size = new Vector3(400, 200, 100);
+            dr.Position = dr.Position with { Z = (float)g + 50 };
+            _objects.Rebuild(); SetTool(Tool.Select); Look(2500, 1900, g + 500, 90, -45); await Frames(); await Shot("drain");
+            var ja = SceneExporter.GameActor(dr, "t")!["Transform"]!["scale3D"]!;
+            double sx = (double)ja["x"], sy = (double)ja["y"];
+            bool dOk = System.Math.Abs(sx - 4) < 1e-6 && System.Math.Abs(sy - 2) < 1e-6;
+            GD.Print(dOk ? "PASS drain box 4 x 2 m exports scale 4 x 2" : $"FAIL drain scale {sx} x {sy}");
+            ok &= dOk;
+        }
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");
