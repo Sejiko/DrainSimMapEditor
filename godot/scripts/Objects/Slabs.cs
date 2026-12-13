@@ -65,6 +65,23 @@ public static class Slabs
         return list;
     }
 
+    /// <summary>The water drain's round patches inside its box (uu, own axes, from the box centre): circles as wide as
+    /// the box's short side in a row along the long side, the end ones touching the box's ends, close enough (at most
+    /// half a circle apart) that the strip between them is covered too. None reaches past the box.</summary>
+    public static List<(Vector2 At, float D)> DrainCircles(Vector3 size)
+    {
+        bool alongX = size.X >= size.Y;
+        float len = alongX ? size.X : size.Y, d = Mathf.Max(1, alongX ? size.Y : size.X);
+        int n = len <= d * 1.01f ? 1 : Mathf.CeilToInt((len - d) / (d * 0.5f)) + 1;
+        var list = new List<(Vector2, float)>();
+        for (int i = 0; i < n; i++)
+        {
+            float t = n == 1 ? 0 : -(len - d) / 2 + (len - d) * i / (n - 1);
+            list.Add((alongX ? new Vector2(t, 0) : new Vector2(0, t), d));
+        }
+        return list;
+    }
+
     /// <summary>Rotation of a frame (columns x, y, z in Unreal space) as Unreal's quaternion (x, y, z, w).</summary>
     public static (double x, double y, double z, double w) Quat(Vector3 x, Vector3 y, Vector3 z)
     {

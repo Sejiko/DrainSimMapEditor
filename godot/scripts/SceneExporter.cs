@@ -412,6 +412,18 @@ public class SceneExporter
                     if (GameActor(core, $"Editor_rung_core_{n++}") is JsonObject rc) actors.Add(rc);
                 continue;
             }
+            if (o.PrefabId == "water_sink")
+            {   // one round drain per circle inside the box (the game's patch is round)
+                var (dx, dy, _) = o.UnrealAxes();
+                foreach (var (at, d) in DrainSimMapEditor.Objects.Slabs.DrainCircles(o.Size))
+                {
+                    var c = o.Clone();
+                    c.Size = new Vector3(d, d, o.Size.Z);
+                    c.Position = o.Position + dx * at.X + dy * at.Y;
+                    if (GameActor(c, $"Editor_water_sink_{n++}") is JsonObject da) actors.Add(da);
+                }
+                continue;
+            }
             if (GameActor(o, $"Editor_{o.PrefabId}_{n++}") is JsonObject ga)
             {
                 actors.Add(ga);

@@ -402,11 +402,15 @@ void fragment() { ALBEDO = ink.rgb; }
                 });
                 Part(new BoxMesh { Size = size }, c0, zm, null, editorOnly: true);
                 if (p.Id == "water_sink")
-                {   // the drained area: the oval inside the box, on its floor
-                    var disc = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 0.02f, RadialSegments = 48 },
-                        MaterialOverride = Mat(color.Darkened(0.3f)), Scale = new Vector3(size.X, 1, size.Z), Position = c0 + new Vector3(0, -size.Y / 2 + 0.02f, 0),
-                        Layers = DirtAreas.EditorOnlyLayer };
-                    target.AddChild(disc);
+                {   // the drained area: round patches inside the box, on its floor (exported one drain each)
+                    foreach (var (at2, d) in Slabs.DrainCircles(o.Size))
+                    {
+                        var disc = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = d / 200, BottomRadius = d / 200, Height = 0.02f, RadialSegments = 48 },
+                            MaterialOverride = Mat(color.Darkened(0.3f) with { A = 0.6f }), Position = c0 + new Vector3(at2.X / 100, -size.Y / 2 + 0.02f, at2.Y / 100),
+                            Layers = DirtAreas.EditorOnlyLayer };
+                        if (disc.MaterialOverride is StandardMaterial3D dm) dm.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+                        target.AddChild(disc);
+                    }
                 }
                 var em = Mat(color with { A = 1 });
                 float e = 0.03f;
