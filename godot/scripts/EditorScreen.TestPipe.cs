@@ -41,6 +41,19 @@ public partial class EditorScreen
         bool ok = _ghost != null && Mathf.Abs(_ghost.Position.X - h0.Value.X) < 1 && Mathf.Abs(_ghost.Position.Z - h0.Value.Z) < 1;
         var keep = _ghost.Clone(); _objects.Objects.Add(keep); _objects.Rebuild();
         Look(-400, -500, g + 250, 45, -15); await Frames(); SetTool(Tool.Select); await Frames(); await Shot("pipe_place");
+        // a pipe section placed on open ground (upright as it comes, and laid down)
+        foreach (var pitch in new[] { 0f, 90f })
+        {
+            var ps = PlacedObject.Create(Prefabs.Get("pipe"), Vector3.Zero); ps.Pitch = pitch;
+            Hold(ps.Prefab, ps); SetTool(Tool.Place);
+            Look(-1500, 1500, g + 300, 0, -30); await Frames(); UpdateGhost(); await Frames();
+            int n0 = _objects.Objects.Count;
+            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value }); await Frames();
+            _testLeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value }); await Frames(); _testLeftHeld = null;
+            bool onGround = _objects.Objects.Count == n0 + 1;
+            GD.Print(onGround ? $"PASS pipe section (pitch {pitch}) placed on the ground" : $"FAIL pipe section (pitch {pitch}): {n0} -> {_objects.Objects.Count}, ghost {_ghost?.Position}, status {_status.Text}");
+            ok &= onGround;
+        }
         // the concrete pipe (a game object, its pivot at the bottom) laid across the wall the same way
         var cp = PlacedObject.Create(Prefabs.Get("concrete_pipe"), Vector3.Zero); cp.Yaw = 0;
         Hold(cp.Prefab, cp); SetTool(Tool.Place);
@@ -100,10 +113,12 @@ public partial class EditorScreen
         _testLeftHeld = true; Btn(true); _testLeftHeld = false; Btn(false); await Frames();
         var anchor = GizmoCentre();
         bool atClick = hitPt is Vector3 hp && anchor.DistanceTo(hp) < 1 && anchor.DistanceTo(blk.Position) > 10;
-        UpdateGizmo(); _hotHandle = 0; StartGizmoDrag(); FeedGizmoDrag(new Vector2(200, 0)); await Frames();
+        UpdateGizmo();
+        var arrow = _handles.First(h => h.Axis == 0); _aimOverride = arrow.Screen[1]; UpdateGizmo();   // aim at the red arrow's tip
+        _hotHandle = _handles.FindIndex(h => h.Axis == 0); bool dragging = StartGizmoDrag(); FeedGizmoDrag(new Vector2(200, 0)); await Frames();
         bool stays = GizmoCentre().DistanceTo(anchor) < 0.01f && blk.Position.DistanceTo(new Vector3(1500, 0, blk.Position.Z)) > 10;
         EndGizmoDrag();
-        bool okG = atClick && stays;
+        bool okG = atClick && stays && dragging;
         GD.Print(okG ? "PASS gizmo at the clicked point, stays there while dragging" : $"FAIL gizmo anchor: at click {atClick} ({anchor} vs {hitPt}), stays {stays} (object {blk.Position})");
         ok &= okG;
         _gizmoAnchor = null; SetTool(Tool.Move); _objects.SetSelection(new[] { blk });
@@ -120,6 +135,24 @@ public partial class EditorScreen
         bool kept = Enumerable.Range(0, 3).All(k => axAfter[k].DistanceTo(axBefore[k]) < 1e-3f);
         GD.Print(kept ? "PASS gizmo arrows keep their ends until the next click" : "FAIL gizmo arrows flipped without a click");
         ok &= kept;
+        // zoop: a quick click places one wall even when the aim moved; held 0.3 s the row grows
+        {
+            _objects.Objects.Clear(); _objects.Rebuild(); _objects.SetSelection(new PlacedObject[0]); await Frames();
+            Hold(Prefabs.Get("wall")); SetTool(Tool.Place);
+            Look(-2000, -2000, g + 300, 0, -20); await Frames();
+            _aimOverride = GetViewport().GetVisibleRect().Size / 2; UpdateGhost(); await Frames();
+            _testZoopNow = false; _testLeftHeld = true;
+            StartZoop();
+            Look(-2000, -2000, g + 300, 0, -8); await Frames(); UpdateZoop();   // the aim ran far along the row at once
+            int quick = _zoopRow?.Count ?? 0;
+            await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); UpdateZoop();
+            int heldN = _zoopRow?.Count ?? 0;
+            _testLeftHeld = false; EndZoop(); _testLeftHeld = null;
+            bool zOk = quick == 1 && heldN > 1;
+            GD.Print(zOk ? $"PASS zoop: a quick click is one piece, held 0.3 s a row ({heldN})" : $"FAIL zoop: quick {quick}, held {heldN}");
+            ok &= zOk;
+            _aimOverride = GetViewport().GetVisibleRect().Size / 2;
+        }
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");

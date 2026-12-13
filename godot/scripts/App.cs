@@ -59,7 +59,7 @@ public partial class App : Node
             DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
         }
 
-        if (Arg(args, "--shot") == null && Arg(args, "--size") == null && !Engine.IsEmbeddedInEditor())
+        if (Arg(args, "--shot") == null && Arg(args, "--size") == null && !Engine.IsEmbeddedInEditor() && !args.Any(a => a.StartsWith("--test")))
         {   // the Game tab places it; the window manager places a new window itself, so again once it is shown
             PlaceWindow();
             GetTree().CreateTimer(0.3).Timeout += PlaceWindow;

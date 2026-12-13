@@ -12,7 +12,7 @@ public partial class EditorScreen
     async void TestRound2AndQuit(string dir)
     {
         System.IO.Directory.CreateDirectory(dir);
-        int fails = 0;
+        int fails = 0; _testZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         async Task Shot(string name)

@@ -290,6 +290,7 @@ public partial class EditorScreen
         {
             var h = _handles[i];
             float d = float.MaxValue;
+            if (h.Screen.Length == 2 && h.Screen[0].DistanceTo(h.Screen[1]) < 20) continue;   // pointing at the player: too short to grab
             if (h.Screen.Length == 1) d = aim.DistanceTo(h.Screen[0]) - 4;   // centre cube: a bit easier to hit
             else for (int j = 0; j + 1 < h.Screen.Length; j++) d = Mathf.Min(d, SegDist(aim, h.Screen[j], h.Screen[j + 1]));
             if (d < bestD) { bestD = d; best = i; }
@@ -372,6 +373,9 @@ public partial class EditorScreen
     bool StartGizmoDrag()
     {
         if (!GizmoTool || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
+        // the gizmo's middle belongs to the object (after a click the gizmo sits under the crosshair, and a short arrow
+        // pointing at the player took the next press there)
+        if (_tool != Tool.Rotate && !Behind(GizmoCentre()) && Screen(GizmoCentre()).DistanceTo(AimPoint()) < 24) return false;
         var h = _handles[_hotHandle];
         Remember();
         _dragHandle = _hotHandle;
@@ -791,7 +795,12 @@ public partial class EditorScreen
         _zoopStart = _ghost.Clone();
         _zoopAxis = -1; _zoopCount = 0;
         _zoopRow = new List<PlacedObject> { _zoopStart.Clone() };
+        _zoopStartMs = Time.GetTicksMsec();
     }
+
+    ulong _zoopStartMs;
+    bool? _testZoopNow;   // test runs: skip the hold time
+    const ulong ZoopDelayMs = 300;   // a row only after holding this long: a quick click places exactly one piece
 
     /// <summary>
     /// The row from the press point towards the cursor, along the piece's length, width or height (ramps climb), in pieces:
@@ -803,6 +812,13 @@ public partial class EditorScreen
     void UpdateZoop()
     {
         if (_zoopStart == null) return;
+        if (Time.GetTicksMsec() - _zoopStartMs < ZoopDelayMs && _testZoopNow != true)
+        {   // too soon for a row: just the one piece
+            _zoopRow = new List<PlacedObject> { _zoopStart.Clone() }; _zoopCount = 0; _zoopAxis = -1;
+            _objects.ShowGhosts(_zoopRow, true);
+            _placeHint = "Hold and pull along the length, the width or up for a row, or let go for one";
+            return;
+        }
         var s = _zoopStart;
         var (ax, ay, az) = s.UnrealAxes();
         var steps = new[] { ax * s.Size.X, ay * s.Size.Y, az * s.Size.Z };
