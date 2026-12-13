@@ -170,6 +170,38 @@ public partial class EditorScreen
             double raise = double.IsNaN(a.Raise) ? _dirt.RaiseUu : a.Raise;
             Check("dirt: flying up while sweeping raises it to the corner's height", _dirt.Areas.Count == areas0 + 1 && raise > 400,
                   $"raise {raise:0} uu (default {_dirt.RaiseUu:0})");
+            _aimOverride = centre;
+            // released while looking at ground more than 5 m away: the corner stays 5 m ahead in the air, the dirt rises
+            // (it followed the far ground and came out a flat sheet)
+            {
+                int n0 = _dirt.Areas.Count;
+                Look(3000, -1200, G0 + 250, 90, -60); await Frames(3);
+                _aimOverride = Screen(new Vector3(3000, -1080, (float)G0));
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+                Look(3000, -1200, G0 + 250, 90, -12); await Frames(3);   // ground about 12 m ahead
+                _aimOverride = centre; await Frames(2);
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
+                await Frames(2);
+                var fa = _dirt.Areas.Count > n0 ? _dirt.Areas[^1] : default;
+                double fr = double.IsNaN(fa.Raise) ? _dirt.RaiseUu : fa.Raise;
+                Check("dirt: looking at far ground while sweeping still makes a volume (corner 5 m ahead)", _dirt.Areas.Count == n0 + 1 && fr > 100,
+                      $"raise {fr:0} uu");
+            }
+            // the wheel while sweeping sets the height: 4 steps up from 0.5 m = 2.5 m
+            {
+                int n1 = _dirt.Areas.Count;
+                Look(4000, -1200, G0 + 250, 90, -60); await Frames(3);
+                _aimOverride = Screen(new Vector3(4000, -1080, (float)G0));
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+                _aimOverride = Screen(new Vector3(4200, -900, (float)G0)); await Frames(2);
+                for (int i = 0; i < 4; i++) OnWheel(1);
+                await Frames(2);
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value });
+                await Frames(2);
+                var wa = _dirt.Areas.Count > n1 ? _dirt.Areas[^1] : default;
+                Check("dirt: the wheel while sweeping sets the height (4 steps: 2.5 m)", _dirt.Areas.Count == n1 + 1 && Math.Abs(wa.Raise - 250) < 1,
+                      $"raise {wa.Raise:0} uu, tool {_tool}");
+            }
             _aimOverride = centre; SetTool(Tool.Select);
             // the sphere brush: holding still keeps painting and builds up; + / - change its size
             {

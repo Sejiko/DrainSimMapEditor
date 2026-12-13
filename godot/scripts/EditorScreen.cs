@@ -469,7 +469,7 @@ public partial class EditorScreen : Node3D
             var v = GroundVoxel(PointerPosition(mb.Position));
             if (mb.Pressed)
             {
-                if (v is Vector2I start && DirtAreas.Inside(start)) { _dirtCornerZ = double.NaN; _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
+                if (v is Vector2I start && DirtAreas.Inside(start)) { _dirtCornerZ = double.NaN; _dirtWheelRaise = double.NaN; _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
                 else ShowStatus("Dirt only fits inside the red border (the 153.6 m build area).");
             }
             else if (_dragStart.HasValue)
@@ -490,11 +490,23 @@ public partial class EditorScreen : Node3D
     /// 5 m ahead along the cursor ray (so it also works aiming at the sky or far away).</summary>
     Vector2I DirtCorner(Vector2 screen)
     {
-        var p = WaterReach(screen);
+        var p = DirtReach(screen);
         _dirtCornerZ = p.Y * 100;
         return DirtAreas.VoxelAt(p);
     }
-    double _dirtCornerZ = double.NaN;   // uu: height of the sweep's far corner (the dirt rises to it, like water)
+    /// <summary>The dirt sweep's far corner: the aimed surface when it is closer than 5 m, else the point 5 m ahead
+    /// along the cursor ray, so looking over the ground (or up) raises the dirt to that height (Godot coordinates). The
+    /// water box follows the aimed ground at any distance instead (WaterReach).</summary>
+    Vector3 DirtReach(Vector2 screen)
+    {
+        var from = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
+    }
+    double _dirtCornerZ = double.NaN;
+    double _dirtWheelRaise = double.NaN;   // uu: the height set with the wheel during this sweep (NaN: not used)   // uu: height of the sweep's far corner (the dirt rises to it, like water)
 
     /// <summary>A dirt rectangle for the current tool: flat area, or quick-to-dig columns of the chosen height.</summary>
     DirtAreas.Area MakeDirt(Vector2I a, Vector2I b)
@@ -502,9 +514,12 @@ public partial class EditorScreen : Node3D
         var area = DirtAreas.MakeArea(a, b);
         if (_tool == Tool.DirtColumn) area = area with { Column = true };   // a block: straight sides, digs away quickly
         // the top rises to the far corner's height when that is higher than the usual 0.5 m (fly up while sweeping)
-        if (double.IsNaN(_dirtCornerZ)) return area;
-        double raise = _dirtCornerZ - _dirt.SurfaceUu(a.X, a.Y);
-        return raise > _dirt.RaiseUu ? area with { Raise = Math.Min(raise, Formats.GameUnits.MaxTopZ - _dirt.SurfaceUu(a.X, a.Y)) } : area;
+        double limit = Formats.GameUnits.MaxTopZ - _dirt.SurfaceUu(a.X, a.Y);
+        // the wheel's height while sweeping, else (or when flying up reaches higher) the far corner's height
+        double raise = double.IsNaN(_dirtCornerZ) ? double.NaN : _dirtCornerZ - _dirt.SurfaceUu(a.X, a.Y);
+        if (!double.IsNaN(_dirtWheelRaise)) return area with { Raise = Math.Min(double.IsNaN(raise) ? _dirtWheelRaise : Math.Max(raise, _dirtWheelRaise), limit) };
+        if (double.IsNaN(raise)) return area;
+        return raise > _dirt.RaiseUu ? area with { Raise = Math.Min(raise, limit) } : area;
     }
 
     /// <summary>Where the user aims: the crosshair while the mouse is captured, else the mouse.</summary>

@@ -281,7 +281,7 @@ public partial class EditorScreen
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
             case Tool.Duplicate: keys.Add(("Left (hold)", "copy what you aim at and move the copy")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
-            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
+            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Wheel (sweeping)", "dirt height, 0.5 m steps")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
@@ -718,6 +718,13 @@ public partial class EditorScreen
         if (_tool == Tool.Rotate && !ax && !ay) { ax = _rotateAxis == 2; ay = _rotateAxis == 1; }
         if (_tool == Tool.Scale && !ax && !ay && !az) { ax = _scaleAxis == 1; ay = _scaleAxis == 2; az = _scaleAxis == 3; }
         // dirt, like the paint gun: the wheel switches the mode (area / sphere / block); + / - set the sphere's size
+        if (_dragStart.HasValue && _tool is Tool.Dirt or Tool.DirtColumn)
+        {   // while sweeping: the wheel sets the dirt's height in 0.5 m steps (shown live)
+            _dirtWheelRaise = Math.Clamp((double.IsNaN(_dirtWheelRaise) ? _dirt.RaiseUu : _dirtWheelRaise) + dir * 50, 10, 2000);
+            UpdateCrosshair();
+            ShowStatus($"Dirt height {_dirtWheelRaise / 100:0.0} m (wheel)");
+            return;
+        }
         if (_tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)
         {
             int i = Array.IndexOf(DirtModes, _tool);
