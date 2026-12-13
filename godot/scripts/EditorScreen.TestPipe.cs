@@ -160,8 +160,11 @@ public partial class EditorScreen
             _objects.Rebuild(); SetTool(Tool.Select); Look(2500, 1900, g + 500, 90, -45); await Frames(); await Shot("drain");
             var circles = Slabs.DrainCircles(dr.Size);
             bool inBox = circles.All(c => System.Math.Abs(c.At.X) + c.D / 2 <= 200.01f && System.Math.Abs(c.At.Y) + c.D / 2 <= 100.01f);
-            bool dOk = circles.Count == 3 && circles.All(c => System.Math.Abs(c.D - 200) < 0.01f) && inBox;
-            GD.Print(dOk ? "PASS drain box 4 x 2 m: 3 circles of 2 m, all inside the box" : $"FAIL drain circles {string.Join(", ", circles)}");
+            bool touch = circles.Count == 2 && System.Math.Abs(circles[1].At.X - circles[0].At.X - circles[0].D) < 0.01f;
+            var odd = Slabs.DrainCircles(new Vector3(500, 200, 100));   // 5 x 2 m: 3 circles of 1.67 m, touching
+            bool oddOk = odd.Count == 3 && odd.All(c => System.Math.Abs(c.D - 500f / 3) < 0.01f) && System.Math.Abs(odd[1].At.X - odd[0].At.X - odd[0].D) < 0.01f;
+            bool dOk = touch && inBox && oddOk;
+            GD.Print(dOk ? "PASS drain: circles touch, never overlap, all inside the box (4 x 2 m: 2; 5 x 2 m: 3)" : $"FAIL drain circles {string.Join(", ", circles)} / {string.Join(", ", odd)}");
             ok &= dOk;
         }
         ToggleBoxMarkers(); await Frames(30); await Shot("fps");

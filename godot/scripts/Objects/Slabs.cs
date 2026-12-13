@@ -65,18 +65,19 @@ public static class Slabs
         return list;
     }
 
-    /// <summary>The water drain's round patches inside its box (uu, own axes, from the box centre): circles as wide as
-    /// the box's short side in a row along the long side, the end ones touching the box's ends, close enough (at most
-    /// half a circle apart) that the strip between them is covered too. None reaches past the box.</summary>
+    /// <summary>The water drain's round patches inside its box (uu, own axes, from the box centre): a row along the long
+    /// side, touching each other and the box's ends without overlapping; as wide as the short side, or a little smaller so
+    /// that a whole number of them fits. None reaches past the box.</summary>
     public static List<(Vector2 At, float D)> DrainCircles(Vector3 size)
     {
         bool alongX = size.X >= size.Y;
-        float len = alongX ? size.X : size.Y, d = Mathf.Max(1, alongX ? size.Y : size.X);
-        int n = len <= d * 1.01f ? 1 : Mathf.CeilToInt((len - d) / (d * 0.5f)) + 1;
+        float len = Mathf.Max(1, alongX ? size.X : size.Y), side = Mathf.Max(1, alongX ? size.Y : size.X);
+        int n = Mathf.Max(1, Mathf.CeilToInt(len / side - 0.01f));
+        float d = Mathf.Min(side, len / n);
         var list = new List<(Vector2, float)>();
         for (int i = 0; i < n; i++)
         {
-            float t = n == 1 ? 0 : -(len - d) / 2 + (len - d) * i / (n - 1);
+            float t = -len / 2 + d * (i + 0.5f) + (len - d * n) / 2;
             list.Add((alongX ? new Vector2(t, 0) : new Vector2(0, t), d));
         }
         return list;
