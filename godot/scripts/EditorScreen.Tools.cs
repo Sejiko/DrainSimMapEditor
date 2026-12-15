@@ -1674,8 +1674,10 @@ public partial class EditorScreen
             _fields[$"{key}{i}"] = s;
             bool full = key == "s";   // sizes show their whole name (Width / Depth / Height) in the gizmo's axis colours
             var axis = Lbl(full || names[i].Length <= 1 ? names[i] : names[i][..1], "Muted");   // drag it left / right to change the value
-            axis.CustomMinimumSize = new Vector2(full ? 50 : 12, 0);
-            if (full) { axis.AddThemeColorOverride("font_color", SizeAxisColors[i]); s.CustomMinimumSize = new Vector2(72, 0); }
+            axis.CustomMinimumSize = new Vector2(52, 0);   // one label column for every row, so the fields line up
+            axis.HorizontalAlignment = HorizontalAlignment.Right;
+            s.CustomMinimumSize = new Vector2(72, 0);
+            if (full) axis.AddThemeColorOverride("font_color", SizeAxisColors[i]);
             DragToChange(axis, s);
             row.AddChild(axis);
             row.AddChild(s);

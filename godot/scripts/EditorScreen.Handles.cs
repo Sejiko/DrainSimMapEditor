@@ -781,11 +781,12 @@ public partial class EditorScreen
     List<PlacedObject> _zoopRow;
     int _zoopAxis = -1;   // -1 none yet, 0 along the piece's X (width), 1 Y (depth), 2 Z (height)
     int _zoopCount;       // pieces added after the first (signed), kept until the pull clearly passes the next step
-    const float ZoopSwitchPx = 48;      // another axis takes over only when its line passes this much closer to the cursor
-    const float ZoopStart = 1.1f;       // pull (in pieces from the first one's middle) that adds the first copy on a lying axis
-    const float ZoopStartUp = 1.4f;     // the same upwards: stacking needs a clear pull, not a slightly raised aim
-    const float ZoopSwitchPull = 1.6f;  // an axis that takes over from another must be pulled this far
-    const float ZoopStepKeep = 0.25f;   // the row grows or shrinks only this far past a step (no flicker at the edge)
+    const float ZoopSwitchPx = 80;      // another axis takes over only when its line passes this much closer to the cursor
+    const float ZoopStart = 1.4f;       // pull (in pieces from the first one's middle) that adds the first copy on a lying axis
+    const float ZoopStartUp = 1.7f;     // the same upwards: stacking needs a clear pull, not a slightly raised aim
+    const float ZoopSwitchPull = 2.0f;  // an axis that takes over from another must be pulled this far
+    const float ZoopStepAt = 0.4f;     // a further copy once the pull is this far into the next piece
+    const float ZoopStepKeep = 0.35f;   // the row grows or shrinks only this far past a step (no flicker at the edge)
 
     bool CanZoop => _template != null && IsPiece(_template);
 
@@ -800,7 +801,7 @@ public partial class EditorScreen
 
     ulong _zoopStartMs;
     bool? _testZoopNow;   // test runs: skip the hold time
-    const ulong ZoopDelayMs = 300;   // a row only after holding this long: a quick click places exactly one piece
+    const ulong ZoopDelayMs = 400;   // a row only after holding this long: a quick click places exactly one piece
 
     /// <summary>
     /// The row from the press point towards the cursor, along the piece's width, depth or height (ramps climb), in pieces:
@@ -875,13 +876,13 @@ public partial class EditorScreen
         if (best >= 0)
         {
             float pull = Mathf.Abs(pieces[best]);
-            // the first copy at the axis's start pull, then one more each time the pull is 10% into the next piece
-            int raw = pull < Start(best) ? 0 : Mathf.Max(1, (int)Mathf.Floor(pull - 0.1f));
+            // the first copy at the axis's start pull, then one more each time the pull is 40% into the next piece
+            int raw = pull < Start(best) ? 0 : Mathf.Max(1, (int)Mathf.Floor(pull - ZoopStepAt));
             int keep = Mathf.Abs(_zoopCount);
             // hold the current count until the pull is clearly past the next (or previous) step
             if (Mathf.Sign(pieces[best]) == Mathf.Sign(_zoopCount) && keep > 0 && Mathf.Abs(raw - keep) == 1)
             {
-                float edge = raw > keep ? keep + 1.1f : keep == 1 ? Start(best) : keep + 0.1f;   // the pull where raw changed
+                float edge = raw > keep ? keep + 1 + ZoopStepAt : keep == 1 ? Start(best) : keep + ZoopStepAt;   // the pull where raw changed
                 if (Mathf.Abs(pull - edge) < ZoopStepKeep) raw = keep;
             }
             n = Mathf.Clamp((int)Mathf.Sign(pieces[best]) * Mathf.Max(raw, 0), -19, 19);
