@@ -25,7 +25,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 2.3 | [Brush lift](02-3-brush-lift.md) | feature | ready | medium | 2.1, 2.2 |
 | 3.1 | [Held wall faces the player](03-1-wall-faces-player.md) | feature | done (awaiting PO test) | medium | - |
 | 3.2 | [Grid and size mismatch](03-2-grid-object-size-mismatch.md) | investigation + fix | done (option A; awaiting PO test) | high | 00-b |
-| 3.3 | [Green grid spikes](03-3-grid-spikes.md) | feature | done (awaiting PO test) | medium | 00-b |
+| 3.3 | [Green grid spikes](03-3-grid-spikes.md) | feature | done; water edges confirmed in game | medium | 00-b |
 | 4.1 | [Width / Depth / Height labels](04-1-dimension-labels.md) | fix (UI) | ready | low effort | - |
 | 4.2 | [Dialog close button](04-2-dialog-close-button.md) | fix (theme) | ready | low effort | - |
 | 4.3 | [Map rename](04-3-map-rename.md) | feature (UI) | done (awaiting PO test) | medium | - |

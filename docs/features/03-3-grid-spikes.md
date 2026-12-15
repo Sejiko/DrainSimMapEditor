@@ -74,3 +74,9 @@
 - Debug (product owner wants to verify which dots a sweep used): every water sweep that fills writes its two snapped dots
   (metres), the columns and the level to the status line, stdout (`water-dots:`) and `water-dots.log` in the project
   folder (`EditorScreen.LogWaterDots`). Remove once 10 is done.
+- Round 6: dot radius **0.5 m**. Faster rebuild: a dot casts only its own ray on open ground; the 4 probes around it run
+  only when that ray lands on a piece (face lines). Measured: 8-35 dots in 1-2 ms per rebuild (only when the aimed dot
+  changes).
+- **Played (product owner, 2026-12-15):** FeatureTests water swept exactly corner dot to corner dot (logged
+  (-39.60, -24.00) to (-20.25, -0.60) m, 2 m deep): **perfectly still**. Swept one dot (15 cm) inside: slight ripples.
+  The 15 cm water dots on the wall faces are the right grid; keep the wall-face dots.

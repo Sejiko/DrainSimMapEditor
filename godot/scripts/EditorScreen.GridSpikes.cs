@@ -12,7 +12,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    const float SpikeRadiusUu = 150, DotRadiusUu = 2.5f;
+    const float SpikeRadiusUu = 50, DotRadiusUu = 2.5f;
     static readonly Color DirtSpike = new(0.35f, 1f, 0.35f), WaterSpike = new(0.55f, 1f, 0.8f);
 
     MultiMeshInstance3D _spikes;
@@ -27,7 +27,7 @@ public partial class EditorScreen
     {
         var space = GetWorld3D().DirectSpaceState;
         float? foot = null;
-        foreach (var (ox, oy) in Probes)
+        foreach (var (ox, oy) in Probes)   // the spot first: on open ground that is the only ray (fast while dragging)
         {
             var from = WorldCoords.FromUnreal(x + ox, y + oy, aimZ + 400);
             using var q = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 10, 1u | ObjectLayer.PickLayer);
@@ -36,6 +36,7 @@ public partial class EditorScreen
             float z = hit["position"].AsVector3().Y * 100;
             var rid = hit["rid"].AsRid();
             if (_objects.ObjectOf(rid) != null && rid != aimTop || z > aimZ + 50) continue;   // on a wall or piece
+            if (ox == 0 && oy == 0) return z;   // the spot itself is open ground: no probes needed
             if (foot is not float lo || z < lo) foot = z;
         }
         return foot;

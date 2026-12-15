@@ -277,6 +277,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Water edges: corner dots confirmed in game (2026-12-15)
+Water swept from wall-corner dot to wall-corner dot (15 cm water dots) starts **perfectly still**; one dot inside makes
+slight ripples. Grid dots: 0.5 m radius, water snap on every 15 cm dot, `water-dots.log` debug per sweep (remove after 10).
+
 ### 3.3 grid spikes (2026-12-15)
 Green poles on the dirt (30 cm) / water (15 cm) cell corners around the aim with the dirt and water tools; F3 shows them in
 every tool. New picture flag `--tool NAME`. Round 2: no spikes on walls, 1.5 m radius, sweeps snap to spikes (Snap on),
