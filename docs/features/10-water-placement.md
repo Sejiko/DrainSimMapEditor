@@ -102,3 +102,13 @@ iteration which map).
 ## Open questions
 - Were the edge bodies in `shattered_wall` / `last_reservoir` intended? Which map showed the corner water?
 - Approve the pixel model and `level.json` format 2?
+
+## Findings from FeatureTests (2026-12-15)
+- **The water pixel is 15 uu, not 15.36** (`GameUnits.CapturePixel`; measured from the game's own capture). With 15.36 the
+  water landed squeezed towards the map centre (dry gap on far walls, water over near walls).
+- Walls on the 15 cm grid (60 cm thick, 405 cm long) now get **no dry margin**: played in game, 2.5 m of water touching all
+  four walls started **perfectly still** (product owner). Off-grid or turned pieces keep the margin.
+- **Editor drawing is off, export is right:** the editor draws water per 30 cm voxel column, so where a wall face cuts a
+  column (FeatureTests' +X wall at -2025, column -2040..-2010) the editor shows water 15 cm *inside* the wall, while the
+  game (15 cm pixels, wall pixels excluded) stops it at the face. Fix for this feature: draw the water on the 15 cm pixels,
+  clipped at the wall faces exactly as `SceneExporter.WriteImages` does (small version: clip only the drawn mesh).

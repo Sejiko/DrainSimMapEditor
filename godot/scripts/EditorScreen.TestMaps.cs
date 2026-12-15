@@ -149,10 +149,10 @@ public partial class EditorScreen
             if (pool)
             {   // low walls around the row and its hint areas, 30 cm of water inside
                 double px0 = x0 - 300, px1 = x - gap + 300, py0 = y - 450, py1 = y + rowW + 300;
-                Piece("wall", px0, py0, px1, py0, 60, 61.44);
-                Piece("wall", px0, py1, px1, py1, 60, 61.44);
-                Piece("wall", px0, py0, px0, py1, 60, 61.44);
-                Piece("wall", px1, py0, px1, py1, 60, 61.44);
+                Piece("wall", px0, py0, px1, py0, 60, 60);
+                Piece("wall", px0, py1, px1, py1, 60, 60);
+                Piece("wall", px0, py0, px0, py1, 60, 60);
+                Piece("wall", px1, py0, px1, py1, 60, 60);
                 _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(px0) + 2, VoxOf(py0) + 2), new Vector2I(VoxOf(px1) - 2, VoxOf(py1) - 2), 30));
             }
             y = ids[0] == "barn_5" ? yBack : y + rowW + (pool ? 1100 : 800);

@@ -43,7 +43,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   The product owner usually runs it inside the Godot editor's Game tab (embedded: no fullscreen, so F11 only explains how).
 - App flags: `--screen start|setup|browser|create`, `--open FOLDER`, `--create-level "Title:N"` (+ `--superflat`),
   `--projects DIR` (a folder *of* projects; also stops settings.json from being written) and `--scenes DIR` (this run only),
-  `--level N` / `--dirt x0,y0,x1,y1[,raise]` / `--sphere x,y,z,r` (temporary level), `--export-scene NAME`,
+  `--level N` / `--dirt x0,y0,x1,y1[,raise]` / `--sphere x,y,z,r` (temporary level), `--fill-water x,y,depth` (Water tool fill at an Unreal spot, saved; runs before `--export-scene`), `--export-scene NAME`,
   `--export-test-slot`, `--test-slot ID`.
 - Pictures: `--shot out.png [--size WxH] [--cam x,y,z,yaw,pitch] [--shot-ui]`, `--ui-shot out.png`, `--tab [--tab-group G]`,
   `--wheel [--wheel-at x,y]`, `--select N [--move-tool|--scale-tool]`, `--object-settings`, `--prefab-menu`, `--finish`,
@@ -92,7 +92,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 | `<name>_minimap.jpg` | 1024² top-down map (without one the game shows an old picture) |
 
 - **Coordinates:** 1 voxel = 30 uu; voxel (0,0) = world (0,0); voxel z 0 = world z -3195; default dirt surface voxel z 0.304
-  (world about -3186). EXR pixel = 511.5 + world / 15.36 (about ±7860 uu, image y grows with world +Y). Capture value =
+  (world about -3186). EXR pixel = 511.5 + world / 15 (±7680 uu = the voxel world, image y grows with world +Y; was 15.36 until 2026-12-15, see Latest work). Capture value =
   world z + 1741; `Ground.exr` stores 4491 − capture. Minimap pixel = 511.5 − world / 29.297 on both axes (+X left, +Y up).
 - **Build area:** dirt, digging and standing water only work in the 153.6 m square in the middle (voxel world 512 x 30 uu);
   the base world's landscape spans ±25200 uu. The editor draws a red border. The dirt square is smaller than the voxel grid
@@ -114,9 +114,9 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - Start state = Pools 2 format: dry pixel `Height` = ground; wet pixel `Height` = ground + depth + 9, `Velocity.B` = depth.
   The game builds the start water from **its own ground + B** and ignores our `_Ground.exr` as ground. Rejected: flat-base dry
   Height, moat style (depth 0), timed sources pouring from above.
-- The water grid is 15.36 cm. Deep water passes 30 cm walls and thin blockers: defaults are Wall 60 cm thick, Water blocker
+- The water grid is 15 cm (was taken as 15.36 cm until 2026-12-15). Deep water passes 30 cm walls and thin blockers: defaults are Wall 60 cm thick, Water blocker
   1 m x 4 m (Finish warns below that). Wall faces off the grid or turned make the start spill; Snap puts water-blocking
-  pieces turned in 90° steps on the grid (`EditorScreen.WaterGrid.cs`; wall 399.36 x 61.44 x 300, floor 399.36² x 20).
+  pieces turned in 90° steps on the grid (`EditorScreen.WaterGrid.cs`; wall 405 x 60 x 300, floor 405² x 20: whole 15 cm pixels).
 - **Volume limit:** one basin 52.2 x 52.2 m, 50 m deep (about 136,000 m³) started without spikes (`WaterLayer.VolumeLimitM3`;
   warning after fills and in Finish). Unknown whether the limit is per body or per level.
 - **Water source** `BP_DS_WaterSource`: Mode 0/1/2 = Add/Set/Adjust (`BE_FluxMode`), box area from its scale. Add spreads from a
@@ -230,7 +230,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - **Export water images** (`SceneExporter.WriteImages`), each rule from an in-game finding: ground per pixel = landscape
   (dry landscape pixels 100 uu lower, `LandDrop`, against films on slopes) or dirt + DirtLift; water-blocking pieces raise
   the ground to their top (`RasterTop`, bottom-up; a piece only "hangs" if its bottom is above nearby standing water); pixels
-  under a piece get the water surface on the inner side; **dry margin next to every piece reaching over the surface = a fifth
+  under a piece get the water surface on the inner side; **no margin at pieces on the water grid (water touches their face, 2026-12-15; not yet played); dry margin next to every other piece reaching over the surface = a fifth
   of the deepest water within ~3 m (min 46 cm, max 5 m)** (a 1 m gap exploded, 2 m held); turned pieces keep a 2-px dry
   strip; wet/dry decided per pixel.
 
@@ -277,6 +277,18 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Water pixel is 15 uu, not 15.36 (2026-12-15)
+FeatureTests (22 walls, 2.5 m of water) showed the water shifted in game: dry gap along two walls, water over the other two.
+Our export was symmetric (4 px margin each side). The game's own capture of that scene (it rewrites the EXRs on load) put
+all four wall bands exactly where pixel = 511.5 + world / **15.0** puts them; 15.36 missed each by 3-6 px, growing with the
+distance from the map centre (probably also bigDam's water on its dam walls). `GameUnits.CapturePixel` = 15.0; the water
+grid is 15 cm, default sizes wall 400 x 60 x 300, floor 400², dam wall 400 x 60, ladder 180 x 60. Existing levels with
+399.36 walls are now slightly off the grid (Finish warns). In game the water then kept an even 60 cm gap (the exporter's dry
+margin). Product owner: the water must reach the wall. So pieces exactly on the grid (`SceneExporter.OnPixelGrid`) get **no
+dry margin**; off-grid or turned pieces keep it. Defaults wall 405 x 60, floor 405² (Snap rounded 400 to 405 anyway).
+FeatureTests' walls moved onto the grid and refilled (before: scratchpad copy). **Not yet played**: the margin was once
+needed against start spills, which may have been the 15.36 error.
+
 ### 3.2 grid decision and size readout (2026-12-15)
 Product owner chose 00-b option A (water grid for water-holding pieces; may be revisited). Snapping already followed it;
 added the water-grid size note (E dialog) and Scale hint. The visible grid is still missing (3.3).

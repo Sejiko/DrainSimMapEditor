@@ -165,7 +165,7 @@ public class SceneExporter
 		double pa0 = GameUnits.WorldToPixel(PitX0 * GameUnits.Voxel), pa1 = GameUnits.WorldToPixel(PitY0 * GameUnits.Voxel);
 		double pb0 = GameUnits.WorldToPixel(PitX1 * GameUnits.Voxel), pb1 = GameUnits.WorldToPixel(PitY1 * GameUnits.Voxel);
 
-		// dirt tops per pixel (pixels are 15.36 uu, voxels 30 uu)
+		// dirt tops per pixel (pixels are 15 uu, voxels 30 uu)
 		// the ground per pixel: the base world's landscape where there is one (with the flat
 		// base floor everywhere, on hills Velocity.B said ~17 m of water where 1 m stood and the game threw spikes)
 		var top = new double[n];
@@ -239,6 +239,17 @@ public class SceneExporter
 		if (Objects != null)
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
 				RasterTop(o, top, s, mark: Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f ? turned : null, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
+		// pieces whose edges lie on the game's water pixels (15 uu) and that are turned in 90° steps: the water touches their
+		// faces (product owner 2026-12-15: "the water edge should align with the wall edge"). The dry margin below is kept
+		// only for the others (turned or off the grid), where it was found to be needed.
+		var offGridTop = new double[n];
+		Array.Fill(offGridTop, double.MinValue);
+		if (Objects != null)
+		{
+			var scratch = (double[])top.Clone();
+			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
+				RasterTop(o, scratch, s, pieceTop: offGridTop, levelPx: levelPx);
+		}
 		// water blockers keep water out per image pixel (a per-voxel check left a dry 15 cm strip in front of
 		// walls whose face cut through a voxel)
 		var blockTop = (double[])top.Clone();
@@ -261,7 +272,7 @@ public class SceneExporter
 				if (d > 0 && blockTop[i] < GameUnits.Capture(level) && pieceTop[i] < GameUnits.Capture(level)) d0[i] = d;
 			}
 			near = MaxFilter(d0, s, NearDeepPx);
-			pieceDist = ChebyshevDistance(s, i => pieceTop[i] > double.MinValue);
+			pieceDist = ChebyshevDistance(s, i => offGridTop[i] > double.MinValue);
 			turnedDist = ChebyshevDistance(s, i => turned[i]);
 		}
 
@@ -285,8 +296,9 @@ public class SceneExporter
 				// surface. The export counted such a piece as hanging (water below it), but the game's water has one height
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
 				if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
-				// a dry margin (MarginFor) next to every piece that reaches over the surface; the water fills it at the start.
-				if (depth > 0 && pieceDist[i] <= MarginFor(near[i]) && NearPiece(pieceTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
+				// a dry margin (MarginFor) next to every piece off the water grid that reaches over the surface; the water
+				// fills it at the start. Pieces on the grid get none: the water starts at their face.
+				if (depth > 0 && pieceDist[i] <= MarginFor(near[i]) && NearPiece(offGridTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
 			}
 			ground[i] = (float)(GameUnits.GroundBase - g);
 			// dry: the start surface is the ground, except on the landscape: there it starts 1 m below it (where
@@ -584,6 +596,17 @@ public class SceneExporter
 			o[y * s + x] = m;
 		}
 		return o;
+	}
+
+	/// <summary>Upright, turned in 90° steps, every edge on the water pixels' edges (multiples of 15 uu, within 1 uu).</summary>
+	static bool OnPixelGrid(DrainSimMapEditor.Objects.PlacedObject o)
+	{
+		if (Math.Abs(o.Pitch) > 0.01f || Math.Abs(o.Roll) > 0.01f || Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f) return false;
+		bool swap = Mathf.PosMod(Mathf.RoundToInt(o.Yaw / 90f), 2) == 1;
+		double sx = swap ? o.Size.Y : o.Size.X, sy = swap ? o.Size.X : o.Size.Y, g = GameUnits.CapturePixel;
+		double cx = o.Position.X, cy = o.Position.Y;   // building pieces pivot at their centre
+		bool On(double v) => Math.Abs(v - Math.Round(v / g) * g) < 1;
+		return On(cx - sx / 2) && On(cx + sx / 2) && On(cy - sy / 2) && On(cy + sy / 2);
 	}
 
 	static int MarginFor(double depthUu)

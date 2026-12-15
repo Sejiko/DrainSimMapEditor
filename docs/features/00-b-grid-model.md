@@ -70,3 +70,7 @@ Which grid should building pieces use when Snap is on?
 ## Decision (product owner, 2026-12-15)
 **A: the water grid.** Water-holding building pieces keep their edges and sizes on the 15.36 cm water grid; everything
 else keeps the 0.5 m snap. The product owner noted this **may be revisited later** if it does not work out.
+
+## Correction (2026-12-15)
+The water grid is **15 cm**, not 15.36 cm: measured from the game's own capture of FeatureTests (see handoff, "Water pixel
+is 15 uu"). `GameUnits.CapturePixel` = 15.0; default pieces are 400 x 60 cm again.

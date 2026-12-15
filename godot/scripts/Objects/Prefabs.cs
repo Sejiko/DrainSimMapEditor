@@ -117,10 +117,10 @@ public static class Prefabs
     {
         // ---- Build: the level editor's basic shapes
         // 60 cm: in game 30 cm walls let deep water through (a 2.5 m deep house drained empty)
-        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), Hint: "4 m long, 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
-        new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 399.36f, 20), Hint: "4 x 4 m slab"),
+        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "4.05 m long (27 water pixels), 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
+        new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 405, 20), Hint: "4.05 x 4.05 m slab (on the water grid)"),
         new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
-        new("ladder", "Ladder", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(184.32f, 61.44f, 850), "rock",
+        new("ladder", "Ladder", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(180, 60, 850), "rock",
             Hint: "a narrow wall with dirt balls to climb on one side (walk into the next ball and press Space); a small dirt blocker cube in each ball keeps a foothold if the shovel digs the ball"),
         new("ramp", "Ramp", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
         new("pillar", "Pillar", "Build", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
@@ -154,7 +154,7 @@ public static class Prefabs
             "a drain blocked with leaves and mud (the game's mud drain): the player clears it, then it drains the water around it. Size estimated; not yet checked in game from this editor"),
         G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it with the wrench; sticks to walls, pipes and the ground") with { Sticks = true },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
-        new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(399.36f, 61.44f, 300), "soil",
+        new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), "soil",
             Hint: "a wall that a Dam breach (Helpers) opens when its countdown ends; build the dam from these") { ExtraTags = new[] { "BreachActor" } },
         G("grate_cover", "Grate cover", "More props", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
         // ---- Gameplay

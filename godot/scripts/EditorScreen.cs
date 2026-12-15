@@ -18,6 +18,7 @@ namespace DrainSimMapEditor;
 ///   --dirt x0,y0,x1,y1[,raise]  add a dirt area in voxel coordinates, optional raise above ground in uu (repeatable)
 ///   --sphere x,y,z,r       add a dirt ball, voxel coordinates and radius (repeatable)
 ///   --game DIR             DrainSim install folder
+///   --fill-water X,Y,DEPTH fill water (Water tool fill) at Unreal X,Y with DEPTH uu, save; with --export-scene then export
 ///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
 ///   --box-corners          with an export: thin posts on the corners of each game object's box
 /// </summary>
@@ -131,6 +132,7 @@ public partial class EditorScreen : Node3D
         SceneExporter.BoxCorners = args.Contains("--box-corners");   // corner posts on each game object's box in the export
         if (App.Arg(args, "--shot") is string shot) TakeShotAndQuit(shot, App.Arg(args, "--size"));
         else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
+        else if (App.Arg(args, "--fill-water") is string fw) FillWaterThenExport(fw, App.Arg(args, "--export-scene"));
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
         if (args.Contains("--esc")) ToggleEscMenu(true);
         if (args.Contains("--prefab-menu")) OpenMenu();
@@ -696,6 +698,20 @@ public partial class EditorScreen : Node3D
 
     // ---------------------------------------------------------------- export
     /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
+    /// <summary>`--fill-water x,y,depth` (uu; dev aid): the Water tool's fill at that spot, saved to the project; then
+    /// `--export-scene NAME` when given, else quits.</summary>
+    async void FillWaterThenExport(string arg, string scene)
+    {
+        var v = arg.Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // colliders in place
+        _waterDepth = v.Length > 2 ? v[2] : 50;
+        int before = _water.Bodies.Count;
+        FillWater(DirtAreas.VoxelAt(WorldCoords.FromUnreal((float)v[0], (float)v[1], (float)_dirt.SurfaceUu(0, 0))));
+        GD.Print($"fill-water: {_water.Bodies.Count - before} bodies added, {_water.VolumeM3():0} m³; status '{_status.Text}'");
+        if (_water.Bodies.Count > before) { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
+        if (scene != null) ExportScene(scene, quit: true); else GetTree().Quit();
+    }
+
     void ExportScene(string name, bool quit, Action<bool> done = null)
     {
         string dir = Settings.ScenesDir;

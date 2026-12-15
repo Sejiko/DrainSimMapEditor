@@ -29,9 +29,9 @@ public static class GameUnits
     public const double MaxTopVoxel = 250.0;
     public static double MaxTopZ => Z0 + MaxTopVoxel * Voxel;
 
-    /// <summary>Water-sim capture images: 1024 x 1024 pixels, pixel = 511.5 + world / 15.36.</summary>
+    /// <summary>Water-sim capture images: 1024 x 1024 pixels, pixel = 511.5 + world / 15 (1024 x 15 uu = the 153.6 m voxel world; measured from the game's own capture of FeatureTests 2026-12-15: four wall bands fit 15.0 exactly, 15.36 missed each by 3-6 px).</summary>
     public const int CaptureSize = 1024;
-    public const double CapturePixel = 15.36;
+    public const double CapturePixel = 15.0;
     public static double WorldToPixel(double w) => 511.5 + w / CapturePixel;
     public static double PixelToWorld(double p) => (p - 511.5) * CapturePixel;
     /// <summary>Capture value of a height (Height.exr stores this; Ground.exr stores 4491 - this).</summary>

@@ -333,7 +333,7 @@ public partial class EditorScreen
                                    && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100));
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
         if (thin > 0) list.Add(new(Severity.Warning, $"{thin} wall(s) next to standing water are thinner than 60 cm: in game the water can leak through. Make them at least 60 cm thick."));
-        // walls and floors at standing water whose edges are off the game's 15.36 cm water grid, or turned: in game the water
+        // walls and floors at standing water whose edges are off the game's 15 cm water grid, or turned: in game the water
         // ran over them at the start
         int offGrid = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && !OnWaterGrid(o)
             && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2

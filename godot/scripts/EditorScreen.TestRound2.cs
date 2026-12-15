@@ -297,7 +297,7 @@ public partial class EditorScreen
         _objects.Objects.Clear();
         bool ssnapW = _snap; _snap = true;
         Hold(Prefabs.Get("wall"));
-        var sw1 = _template.Clone(); sw1.Yaw = 0; _template.Yaw = 0; _followYaw = null; sw1.Position = new Vector3(184.32f, 30.72f, (float)G0 + sw1.Size.Z / 2); AlignToWaterGrid(sw1, size: true);
+        var sw1 = _template.Clone(); sw1.Yaw = 0; _template.Yaw = 0; _followYaw = null; sw1.Position = new Vector3(180f, 30f, (float)G0 + sw1.Size.Z / 2); AlignToWaterGrid(sw1, size: true);
         _objects.Objects.Add(sw1); _objects.Rebuild(); await Frames();
         var swTop = sw1.Position + new Vector3(37, 4, sw1.Size.Z / 2);   // off-centre on the top face
         Look(swTop.X - 150, swTop.Y, swTop.Z + 250, 0, -60); await Frames();
@@ -315,9 +315,9 @@ public partial class EditorScreen
         // after a zoop, the next wall still snaps to the end of the row (it did not)
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
         Look(0, -600, G0 + 900, 0, -70); await Frames();
-        var zs = new Vector3(184.32f, 30.72f, (float)G0); _aimOverride = Screen(zs); UpdateGhost();
+        var zs = new Vector3(180f, 30f, (float)G0); _aimOverride = Screen(zs); UpdateGhost();
         StartZoop();
-        _aimOverride = Screen(zs + new Vector3(2.3f * 399.36f, 0, 0)); UpdateZoop(); EndZoop(); await Frames();
+        _aimOverride = Screen(zs + new Vector3(2.3f * 400f, 0, 0)); UpdateZoop(); EndZoop(); await Frames();
         var last = _objects.Objects.OrderBy(o => o.Position.X).Last();
         var endAim = last.Position + new Vector3(last.Size.X / 2 - 15, 0, last.Size.Z / 2);
         Look(endAim.X - 300, endAim.Y - 300, endAim.Z + 400, 45, -50); await Frames();
@@ -328,12 +328,12 @@ public partial class EditorScreen
               sg3 == null ? $"{_objects.Objects.Count} walls, no ghost" : $"{_objects.Objects.Count} walls, last {last.Position}, ghost {sg3.Position}");
         SetTool(Tool.Select); _objects.Objects.Clear(); _objects.Rebuild(); _snap = ssnapW; _aimOverride = centre;
 
-        // water grid: wall edges land on the game's 15.36 cm water grid, at 0° and 90°; a 45° wall is left alone
+        // water grid: wall edges land on the game's 15 cm water grid, at 0° and 90°; a 45° wall is left alone
         bool snapWas = _snap; _snap = true;
         var wg = PlacedObject.Create(Prefabs.Get("wall"), new Vector3(123.4f, 77.7f, (float)G0 + 150));
-        wg.Size = new Vector3(405, 58, 300);
+        wg.Size = new Vector3(407, 58, 300);
         AlignToWaterGrid(wg, size: true);
-        Check("water grid: wall at 0° on the grid", OnWaterGrid(wg) && Mathf.Abs(wg.Size.X - 399.36f) < 0.01f && Mathf.Abs(wg.Size.Y - 61.44f) < 0.01f, $"{wg.Position} {wg.Size}");
+        Check("water grid: wall at 0° on the grid", OnWaterGrid(wg) && Mathf.Abs(wg.Size.X - 405f) < 0.01f && Mathf.Abs(wg.Size.Y - 60f) < 0.01f, $"{wg.Position} {wg.Size}");
         wg.Yaw = 90; wg.Position = new Vector3(531.1f, -212.9f, wg.Position.Z);
         AlignToWaterGrid(wg, size: false);
         Check("water grid: wall at 90° on the grid", OnWaterGrid(wg), $"{wg.Position}");

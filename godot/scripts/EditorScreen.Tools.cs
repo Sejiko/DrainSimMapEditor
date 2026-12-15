@@ -1591,8 +1591,8 @@ public partial class EditorScreen
             if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Goal || o.Prefab?.Shape == PrefabShape.Zone && o.Prefab.Kind == PrefabKind.Game)
                 Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05, "Width", "Depth", "Height");
             if (OnWaterGrid(o))
-            {   // 3.2: the odd sizes (3.99 m) are whole 15.36 cm water-grid steps, not a rounding error; exported as shown
-                var wg = Lbl($"Width {o.Size.X / 100:0.0000} m, depth {o.Size.Y / 100:0.0000} m: sized to the game's 15.36 cm water grid (calm water needs it).", "Muted");
+            {   // 3.2: sizes in whole 15 cm water-grid steps; exported as shown
+                var wg = Lbl($"Width {o.Size.X / 100:0.0000} m, depth {o.Size.Y / 100:0.0000} m: sized to the game's 15 cm water grid (calm water needs it).", "Muted");
                 wg.AutowrapMode = TextServer.AutowrapMode.WordSmart; wg.CustomMinimumSize = new Vector2(400, 0);
                 box.AddChild(wg);
             }
