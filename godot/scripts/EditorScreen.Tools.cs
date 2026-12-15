@@ -83,7 +83,7 @@ public partial class EditorScreen
     /// <summary>Tools that drag a dirt rectangle (area or block).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
     bool ToolMenusOpen => (_menu?.Visible ?? false) || OpenRing != null;
-    float AngleStep => _snap ? 5f : 1f;
+    float AngleStep => _snap ? 10f : 1f;   // product owner 2026-12-15: 10° with Snap (5° felt slow)
 
     // ---------------------------------------------------------------- setup
     void BuildTools()
@@ -167,7 +167,7 @@ public partial class EditorScreen
         "Dirt" => "Flat dirt area\n(brush and block: Tab > Dirt)",
         "Duplicate" => "Hold left on an object: the\ncopy moves like with Move",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
-        "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 5° steps\nand edge snapping on / off",
+        "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 10° steps\nand edge snapping on / off",
         "Paint" => "Paint building pieces:\nwheel picks, click paints",
         _ => "",
     };
@@ -488,7 +488,7 @@ public partial class EditorScreen
     void ToggleSnap()
     {
         _snap = !_snap;
-        ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 5° steps, edge snapping" : "off")}   (G)");
+        ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 10° steps, edge snapping" : "off")}   (G)");
         UpdateKeymap();
     }
 
@@ -744,7 +744,7 @@ public partial class EditorScreen
             if (_tool == Tool.Rotate)
             {
                 int axis = ax ? 2 : ay ? 1 : 0;
-                Turn(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 5°   // around the fixed world directions, like the gizmo's rings
+                Turn(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 10°   // around the fixed world directions, like the gizmo's rings
             }
             else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal)
             {

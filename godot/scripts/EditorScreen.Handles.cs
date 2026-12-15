@@ -451,9 +451,9 @@ public partial class EditorScreen
 
     /// <summary>
     /// The turn (degrees, around the fixed direction `axis`) to apply to `o` with Snap: the turned angle lands on a
-    /// multiple of 5°. Wheel (`wheelDir` ±1): the next multiple in that direction (3° -> 5° -> 10°, back 3° -> 0°);
+    /// multiple of the step (10°). Wheel (`wheelDir` ±1): the next multiple in that direction (3° -> 10° -> 20°, back 3° -> 0°);
     /// drag (`wheelDir` 0): start + `amount` rounded. Pitch / roll of a tilted object whose other angles are not on 90°
-    /// steps (compound angles) keep relative 5° steps. Snap off: 1° (wheel) or the exact amount.
+    /// steps (compound angles) keep relative steps. Snap off: 1° (wheel) or the exact amount.
     /// </summary>
     float SnapTurn(PlacedObject o, int axis, float amount, int wheelDir)
     {
@@ -468,7 +468,7 @@ public partial class EditorScreen
         if (axis != 0 && !square || Mathf.Abs(Mathf.Abs(slope) - 1) > 0.05f)
             return wheelDir != 0 ? wheelDir * AngleStep : Mathf.Snapped(amount, AngleStep);   // compound angle: relative steps
         float u0 = a0[k] / slope;   // the turned angle, counted in the turn's direction
-        float u1 = wheelDir > 0 ? Mathf.Floor(u0 / 5 + 1e-3f) * 5 + 5 : wheelDir < 0 ? Mathf.Ceil(u0 / 5 - 1e-3f) * 5 - 5 : Mathf.Snapped(u0 + amount, 5);
+        float u1 = wheelDir > 0 ? Mathf.Floor(u0 / AngleStep + 1e-3f) * AngleStep + AngleStep : wheelDir < 0 ? Mathf.Ceil(u0 / AngleStep - 1e-3f) * AngleStep - AngleStep : Mathf.Snapped(u0 + amount, AngleStep);
         return u1 - u0;
     }
 

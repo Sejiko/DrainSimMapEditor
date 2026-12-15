@@ -454,9 +454,9 @@ public partial class EditorScreen
             bool snap5 = _snap; _snap = true;
             other.Yaw = 3; OnWheel(1); float w1 = other.Yaw; OnWheel(1); float w2 = other.Yaw;
             other.Yaw = 3; OnWheel(-1); float w3 = other.Yaw;
-            Check("rotate: with Snap the wheel lands on multiples of 5°", Mathf.Abs(w1 - 5) < 0.01f && Mathf.Abs(w2 - 10) < 0.01f && Mathf.Abs(Wrap(w3)) < 0.01f, $"{w1} {w2} {w3}");
+            Check("rotate: with Snap the wheel lands on multiples of 10°", Mathf.Abs(w1 - 10) < 0.01f && Mathf.Abs(w2 - 20) < 0.01f && Mathf.Abs(Wrap(w3)) < 0.01f, $"{w1} {w2} {w3}");
             other.Yaw = 0; other.Pitch = 3; Turn(other, 1, SnapTurn(other, 1, 0, 1));
-            Check("rotate: pitch on a square piece lands on 5° too", Mathf.Abs(Mathf.Abs(other.Pitch) - 5) < 0.01f || Mathf.Abs(other.Pitch) < 0.01f, $"pitch {other.Pitch}");
+            Check("rotate: pitch on a square piece lands on 10° too", Mathf.Abs(Mathf.Abs(other.Pitch) - 10) < 0.01f || Mathf.Abs(other.Pitch) < 0.01f, $"pitch {other.Pitch}");
             other.Pitch = 0; _snap = snap5;
         }
 
