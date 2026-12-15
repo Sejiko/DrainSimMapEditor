@@ -69,6 +69,7 @@ public static class UiTheme
         t.SetColor("font_color", "Muted", Muted);
         t.SetFontSize("font_size", "Muted", 16);
 
+        const int CloseH = 30, CloseV = 26;
         // dialog windows: the blue panel and an accent frame instead of Godot's grey
         foreach (var wt in new[] { "Window", "AcceptDialog", "ConfirmationDialog" })
         {
@@ -88,6 +89,9 @@ public static class UiTheme
             t.SetConstant("title_height", wt, 36);
             t.SetColor("title_color", wt, Text);
             t.SetFontSize("title_font_size", wt, 19);
+            // the X: centred in the 36 px title bar, as far from the visible frame's right edge as the content from its left
+            t.SetConstant("close_h_offset", wt, CloseH);
+            t.SetConstant("close_v_offset", wt, CloseV);
         }
         t.SetStylebox("panel", "AcceptDialog", Box(Panel, null, 0, 0, 18, 14));
         t.SetStylebox("panel", "ConfirmationDialog", Box(Panel, null, 0, 0, 18, 14));
@@ -164,10 +168,6 @@ public static class UiTheme
         t.SetStylebox("hover", "PopupMenu", Box(Accent with { A = 0.25f }, null, 4, 0, 6, 4));
         t.SetColor("font_hover_color", "PopupMenu", Colors.White);
         t.SetStylebox("panel", "PopupPanel", Box(PanelRaised, Border, 8, 1, 12, 10));
-        t.SetStylebox("embedded_border", "Window", WithExpand(Box(Panel, Border, 8, 1, 8, 8), 30));
-        t.SetStylebox("embedded_unfocused_border", "Window", WithExpand(Box(Panel, Border, 8, 1, 8, 8), 30));
-        t.SetColor("title_color", "Window", Text);
-        t.SetStylebox("panel", "AcceptDialog", Box(Panel, null, 0, 0, 16, 14));
         t.SetStylebox("panel", "TooltipPanel", Box(PanelRaised, Border, 4, 1, 8, 5));
         t.SetColor("font_color", "TooltipLabel", Text);
 
