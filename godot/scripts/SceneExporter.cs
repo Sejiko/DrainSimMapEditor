@@ -251,14 +251,15 @@ public class SceneExporter
 			var scratch = (double[])top.Clone();
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
 			{
-				if (Square(o))
-				{   // off the grid but turned in 90° steps (product owner 2026-12-16: as close as possible): no margin, only the
-					// pixels the piece partly covers stay dry (grown by just under half a pixel each side: at most one pixel)
-					var grown = o.Clone();
-					grown.Size = new Vector3(o.Size.X + (float)GameUnits.CapturePixel - 0.1f, o.Size.Y + (float)GameUnits.CapturePixel - 0.1f, o.Size.Z);
-					RasterTop(grown, scratch, s, pieceTop: partialTop, levelPx: levelPx);
-				}
-				else RasterTop(o, scratch, s, pieceTop: offGridTop, levelPx: levelPx);   // turned: the dry margin stays
+				// off the grid (product owner 2026-12-16: as close as possible, at any angle): no margin, only the pixels the
+				// piece partly covers stay dry. Each side grows by a half pixel's reach along that side's normal (7.5 uu at
+				// 90° steps, up to 10.6 at 45°), so a pixel square touching the piece has its centre inside the grown piece.
+				var (ax, ay, _) = o.UnrealAxes();
+				float px = (float)GameUnits.CapturePixel;
+				var grown = o.Clone();
+				grown.Size = new Vector3(o.Size.X + px * (Math.Abs(ax.X) + Math.Abs(ax.Y)) - 0.1f,
+				                         o.Size.Y + px * (Math.Abs(ay.X) + Math.Abs(ay.Y)) - 0.1f, o.Size.Z);
+				RasterTop(grown, scratch, s, pieceTop: partialTop, levelPx: levelPx);
 			}
 		}
 		// water blockers keep water out per image pixel (a per-voxel check left a dry 15 cm strip in front of
@@ -299,10 +300,7 @@ public class SceneExporter
 				double level = levelPx[i];
 				depth = double.IsNaN(level) ? 0 : Math.Max(0, GameUnits.Capture(level) - g);   // to the same surface, over the true ground
 				if (depth > 0 && blockTop[i] >= GameUnits.Capture(level)) depth = 0;   // inside a water blocker
-				// the game draws turned walls on its own pixels, so water we put next
-				// to one partly lands on its top (here up to 11 m) and pours down as curtains. A dry strip of 2 pixels (30 cm)
-				// along turned pieces only; the water fills it at the start. Pieces in 90° steps keep no strip.
-				if (depth > 0 && turnedDist[i] <= 2) depth = 0;
+				// (the 30 cm strip along turned pieces is gone: product owner 2026-12-16, partly covered pixels only, at any angle)
 				// no water under or inside a piece that reaches over the
 				// surface. The export counted such a piece as hanging (water below it), but the game's water has one height
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.

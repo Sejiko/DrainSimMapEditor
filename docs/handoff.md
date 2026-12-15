@@ -278,6 +278,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 ### Water height limit found; off-grid walls; no depth cap (2026-12-16)
+- 2026-12-16: export dry rule unified: every water-holding piece off the 15 cm grid, at any angle, keeps only the pixels it partly covers dry (the 46 cm+ margin and the 30 cm strip at turned pieces are gone). The strip was added because the game put water on turned walls' tops and it poured down as curtains: check turned walls in game. Dam map (projects/dam): 46 floor blocks from a picture, table heights −24 m (45 m dam top → 21 m, under the water ceiling).
 - **DrainSim's water sees no ground above about 21 m world height.** The game's own capture of shattered_wall kept every
   piece top up to 21.15 m and lost every one from 22.9 m up (it saw the landscape under them), so water on Shattered Dam
   Wall's 35.6 m basin floor fell through in the playtest. `GameUnits.WaterCeilingZ` = 2115; Finish warns about water-holding
