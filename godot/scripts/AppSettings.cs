@@ -27,6 +27,8 @@ public class AppSettings
     public bool FlyAlongView;
     /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>
     public float FlySpeedMin = 5f, FlySpeedMax = 40f;
+    /// <summary>How far an aimed surface counts as the dirt sweep's corner (m); beyond it the corner is 5 m ahead in the air.</summary>
+    public float DirtReachM = 40f;
     public float Fov = 90f;               // like the game's setting: horizontal on a 16:9 screen
     /// <summary>Screen to open the window on (-1 = the main screen).</summary>
     public int Screen = -1;
@@ -80,6 +82,7 @@ public class AppSettings
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
                 s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool();
                 s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
+                s.DirtReachM = Mathf.Clamp((float)Num("dirt_reach", s.DirtReachM), 5, 200);
                 s.FlySpeedMax = Mathf.Max(s.FlySpeedMin, (float)Num("fly_speed_max", s.FlySpeedMax));
                 s.Fov = (float)Num("fov", s.Game.GameFov() ?? s.Fov);
                 s.Screen = (int)Num("screen", -1);
@@ -114,6 +117,7 @@ public class AppSettings
             ["tour_seen"] = TourSeen,
             ["fly_speed_min"] = FlySpeedMin,
             ["fly_speed_max"] = FlySpeedMax,
+            ["dirt_reach"] = DirtReachM,
             ["fov"] = Fov,
             ["screen"] = Screen,
             ["last_screen"] = LastScreen,

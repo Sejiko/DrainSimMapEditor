@@ -155,6 +155,25 @@ public partial class EditorScreen
             SetTool(Tool.Select);
         }
 
+        // Dirt area: aimed ground 20 m away is the far corner (reach 40 m, was 5 m)
+        {
+            SetTool(Tool.Dirt);
+            Look(0, -1200, G0 + 250, 90, -30); await Frames(3);
+            int areas0 = _dirt.Areas.Count;
+            _aimOverride = Screen(new Vector3(0, -1080, (float)G0));
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+            await Frames(2);
+            _aimOverride = Screen(new Vector3(0, 920, (float)G0));
+            _UnhandledInput(new InputEventMouseMotion { Position = _aimOverride.Value }); await Frames(2);
+            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value });
+            await Frames(2);
+            var a = _dirt.Areas.Count > areas0 ? _dirt.Areas[^1] : default;
+            float alongM = (a.Y1 - a.Y0 + 1) * 0.3f;
+            Check("dirt: a sweep to ground 20 m away reaches it", _dirt.Areas.Count == areas0 + 1 && alongM >= 19, $"{alongM:0.0} m, area {a.X0},{a.Y0} .. {a.X1},{a.Y1}");
+            _aimOverride = centre;
+            SetTool(Tool.Select);
+        }
+
         // Dirt area: flying up while sweeping raises the dirt to the far corner's height (like water)
         {
             SetTool(Tool.Dirt);
@@ -171,8 +190,7 @@ public partial class EditorScreen
             Check("dirt: flying up while sweeping raises it to the corner's height", _dirt.Areas.Count == areas0 + 1 && raise > 400,
                   $"raise {raise:0} uu (default {_dirt.RaiseUu:0})");
             _aimOverride = centre;
-            // released while looking at ground more than 5 m away: the corner stays 5 m ahead in the air, the dirt rises
-            // (it followed the far ground and came out a flat sheet)
+            // released while looking at ground about 12 m away
             {
                 int n0 = _dirt.Areas.Count;
                 Look(3000, -1200, G0 + 250, 90, -60); await Frames(3);
@@ -184,8 +202,10 @@ public partial class EditorScreen
                 await Frames(2);
                 var fa = _dirt.Areas.Count > n0 ? _dirt.Areas[^1] : default;
                 double fr = double.IsNaN(fa.Raise) ? _dirt.RaiseUu : fa.Raise;
-                Check("dirt: looking at far ground while sweeping still makes a volume (corner 5 m ahead)", _dirt.Areas.Count == n0 + 1 && fr > 100,
-                      $"raise {fr:0} uu");
+                // 1.1 (2026-12-15): ground within the dirt reach (40 m) is the corner, at the normal height (the wheel raises it)
+                float farM = (fa.Y1 - fa.Y0 + 1) * 0.3f;
+                Check("dirt: looking at ground 12 m ahead while sweeping reaches it (dirt reach)", _dirt.Areas.Count == n0 + 1 && farM >= 9 && fr > 0,
+                      $"{farM:0.0} m, raise {fr:0} uu");
             }
             // the wheel while sweeping sets the height: 4 steps up from 0.5 m = 2.5 m
             {

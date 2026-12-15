@@ -1742,6 +1742,8 @@ public partial class EditorScreen
                 Tool.Place => _placeHint ?? "",
                 Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide   ·   + / - size",
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
+                Tool.Dirt or Tool.DirtColumn when _dragStart.HasValue && _sweptDirt is DirtAreas.Area sa =>
+                    $"{(sa.X1 - sa.X0 + 1) * 0.3:0.0} x {(sa.Y1 - sa.Y0 + 1) * 0.3:0.0} m, {(double.IsNaN(_dirtWheelRaise) ? (double.IsNaN(sa.Raise) ? _dirt.RaiseUu : sa.Raise) : _dirtWheelRaise) / 100:0.0} m high   ·   wheel: height",
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",

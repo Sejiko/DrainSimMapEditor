@@ -74,6 +74,7 @@ public partial class SetupScreen : Control
         Row(controls, "", along, null);
         SliderRow(controls, "Fly speed at start", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
         SliderRow(controls, "Fly speed after 3.5 s", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s   (speeds up while you keep moving)");
+        SliderRow(controls, "Dirt sweep reach", 5, 200, 1, _s.DirtReachM, v => _s.DirtReachM = (float)v, v => $"{v:0} m   (how far aimed ground counts as the dirt area's corner)");
         float? gameFov = _s.Game.GameFov();
         SliderRow(controls, "Field of view", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v,
             v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
@@ -223,6 +224,7 @@ public partial class SetupScreen : Control
         _app.Settings.FlyAlongView = _s.FlyAlongView;
         _app.Settings.TestSlot = _s.TestSlot;
         _app.Settings.FlySpeedMin = _s.FlySpeedMin;
+        _app.Settings.DirtReachM = _s.DirtReachM;
         _app.Settings.FlySpeedMax = Math.Max(_s.FlySpeedMin, _s.FlySpeedMax);
         _app.Settings.Fov = _s.Fov;
         _app.Settings.UiScale = _s.UiScale;

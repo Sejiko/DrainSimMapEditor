@@ -483,7 +483,7 @@ public partial class EditorScreen : Node3D
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseMotion mm && _dragStart.HasValue)
-            _dirt.ShowPreview(MakeDirt(_dragStart.Value, DirtCorner(PointerPosition(mm.Position))));
+            _dirt.ShowPreview(_sweptDirt = MakeDirt(_dragStart.Value, DirtCorner(PointerPosition(mm.Position))));
     }
 
     /// <summary>Dirt sweep: the far corner, like the water box: the aimed surface when closer than 5 m, else the point
@@ -494,17 +494,18 @@ public partial class EditorScreen : Node3D
         _dirtCornerZ = p.Y * 100;
         return DirtAreas.VoxelAt(p);
     }
-    /// <summary>The dirt sweep's far corner: the aimed surface when it is closer than 5 m, else the point 5 m ahead
+    /// <summary>The dirt sweep's far corner: the aimed surface when it is closer than the dirt reach (setting, 40 m), else the point 5 m ahead
     /// along the cursor ray, so looking over the ground (or up) raises the dirt to that height (Godot coordinates). The
     /// water box follows the aimed ground at any distance instead (WaterReach).</summary>
     Vector3 DirtReach(Vector2 screen)
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * WaterReachM);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * Settings.DirtReachM);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
     }
+    DirtAreas.Area? _sweptDirt;   // the sweep's current area (crosshair hint)
     double _dirtCornerZ = double.NaN;
     double _dirtWheelRaise = double.NaN;   // uu: the height set with the wheel during this sweep (NaN: not used)   // uu: height of the sweep's far corner (the dirt rises to it, like water)
 
