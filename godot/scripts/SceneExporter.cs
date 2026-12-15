@@ -258,7 +258,7 @@ public class SceneExporter
 				float px = (float)GameUnits.CapturePixel;
 				var grown = o.Clone();
 				grown.Size = new Vector3(o.Size.X + px * (Math.Abs(ax.X) + Math.Abs(ax.Y)) - 0.1f,
-				                         o.Size.Y + px * (Math.Abs(ay.X) + Math.Abs(ay.Y)) - 0.1f, o.Size.Z);
+										 o.Size.Y + px * (Math.Abs(ay.X) + Math.Abs(ay.Y)) - 0.1f, o.Size.Z);
 				RasterTop(grown, scratch, s, pieceTop: partialTop, levelPx: levelPx);
 			}
 		}

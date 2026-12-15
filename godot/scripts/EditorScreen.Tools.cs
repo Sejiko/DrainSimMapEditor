@@ -1141,9 +1141,8 @@ public partial class EditorScreen
     void FillWater(Vector2I start)
     {
         if (!DirtAreas.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
-        var (rects, cells, leaks) = ComputeFill(start, 40000, rays: 5);
-        if (leaks) { ShowStatus("The water would run away here (no walls all around). Close the gaps, or sweep a rectangle instead."); return; }
-        if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
+        var (rects, cells, leaks) = ComputeFill(start, 1 << 20, rays: 5);   // no limit: the whole map at most
+                if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
         _water.Bodies.AddRange(rects);
         _water.Rebuild();
@@ -1236,7 +1235,8 @@ public partial class EditorScreen
         {
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!DirtAreas.Inside(c) || wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }
+            if (!DirtAreas.Inside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
+            if (wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }   // only too big to work out (the preview)
             if (_dirt.SurfaceUu(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
             if (blocked == rays) continue;
@@ -1853,7 +1853,7 @@ public partial class EditorScreen
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
-                Tool.Water when _fillLeaks => "No walls all around here: a click would run out   ·   sweep a rectangle instead",
+                Tool.Water when _fillLeaks => "A big area (too big to preview): a click fills it up to the walls and the map edge",
                 Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
                 Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",
                 _ => "",
