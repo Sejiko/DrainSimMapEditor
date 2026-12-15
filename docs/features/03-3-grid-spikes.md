@@ -71,3 +71,6 @@
   dots on odd 15 cm lines (FeatureTests' +X wall face) can be reached. A swept rectangle covers the 30 cm water columns it
   touches (`WaterCornerCells`); the export stops the water at wall faces per pixel. Wall-face dots stay drawn; the product
   owner tests in game whether water placed from them works.
+- Debug (product owner wants to verify which dots a sweep used): every water sweep that fills writes its two snapped dots
+  (metres), the columns and the level to the status line, stdout (`water-dots:`) and `water-dots.log` in the project
+  folder (`EditorScreen.LogWaterDots`). Remove once 10 is done.

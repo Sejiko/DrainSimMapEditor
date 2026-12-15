@@ -65,6 +65,26 @@ public partial class EditorScreen
         return _waterEnd;
     }
 
+    /// <summary>Debug (product owner 2026-12-15, to check which dots a sweep used against the export): the two snapped water
+    /// dots of the sweep just made, in metres, also appended to water-dots.log in the project folder with the columns and
+    /// the level. Returns the short text for the status line.</summary>
+    string LogWaterDots(WaterLayer.Body box)
+    {
+        double g = Formats.GameUnits.CapturePixel / 100, v = Formats.GameUnits.Voxel / 100;
+        string D(Vector2I c) => $"({c.X * g:0.00}, {c.Y * g:0.00})";
+        Vector2I? end = _waterEnd is Vector3 e ? WaterCornerOf(e) : null;
+        string text = _waterStartCorner is Vector2I c0
+            ? $"dots {D(c0)} to {(end is Vector2I c1 ? D(c1) : "?")} m"
+            : "no snap (Snap off): columns only";
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}  ->  columns x {box.X0}..{box.X1} ({box.X0 * v:0.00}..{(box.X1 + 1) * v:0.00} m), "
+                    + $"y {box.Y0}..{box.Y1} ({box.Y0 * v:0.00}..{(box.Y1 + 1) * v:0.00} m), level {box.Level / 100:0.00} m";
+        GD.Print("water-dots: " + line);
+        if (!_project.IsTemporary)
+            try { System.IO.File.AppendAllText(System.IO.Path.Combine(_project.Folder, "water-dots.log"), line + System.Environment.NewLine); }
+            catch (Exception err) { GD.PrintErr("water-dots.log: " + err.Message); }
+        return text;
+    }
+
     /// <summary>The swept rectangle's columns (inclusive) and the column the fill starts from (inside it).</summary>
     (Vector2I A, Vector2I B, Vector2I Start)? SweptWaterCells(Vector2 screen)
     {
@@ -638,7 +658,8 @@ public partial class EditorScreen
                         {
                             Remember();
                             _water.Bodies.AddRange(rects);
-                            ShowStatus($"Filled {filled * 0.09:0.0} m² inside the box; walls and higher ground stop the water." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                            string dots = LogWaterDots(box);
+                            ShowStatus($"Filled {filled * 0.09:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                         }
                         _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
                     }
