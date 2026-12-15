@@ -659,6 +659,7 @@ public partial class EditorScreen
                             Remember();
                             _water.Bodies.AddRange(rects);
                             string dots = LogWaterDots(box);
+                            if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
                             ShowStatus($"Filled {filled * 0.09:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                         }
                         _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
@@ -689,7 +690,7 @@ public partial class EditorScreen
                     if (_tool == Tool.Water)
                     {
                         if (AimedWater(at) is { } wb)
-                        { _waterDepth = Math.Clamp(Math.Round((wb.Body.Level - _water.LowestGround(wb.Body)) / 10) * 10, 10, 500); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
+                        { _waterDepth = Math.Clamp(Math.Round((wb.Body.Level - _water.LowestGround(wb.Body)) / 10) * 10, 10, Formats.GameUnits.MaxTopZ - Formats.GameUnits.Z0); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
                         return true;
                     }
                     if (PickObject(at) is PlacedObject src && src.Prefab != null) Hold(src.Prefab, src);
@@ -804,7 +805,9 @@ public partial class EditorScreen
 
         if (_tool == Tool.Water)
         {   // also while sweeping: the box is flat, the wheel sets how deep it fills
-            _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
+            double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
+            _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, Formats.GameUnits.MaxTopZ - Formats.GameUnits.Z0);   // no 5 m cap (product owner)
+            _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
             if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
             return;
         }

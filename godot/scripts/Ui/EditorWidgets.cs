@@ -707,7 +707,7 @@ public partial class WaterHowTo : Control
         float cx = w * 2.5f;
         DrawRect(new Rect2(cx - 50, 44, 100, 34), water);
         DrawLine(new Vector2(cx + 60, 44), new Vector2(cx + 60, 78), Colors.White, 2);
-        DrawString(font, new Vector2(cx + 66, 66), $"{Depth:0} cm", HorizontalAlignment.Left, -1, 14, Colors.White);
+        DrawString(font, new Vector2(cx + 66, 66), (Depth >= 200 ? $"{Depth / 100:0.#} m" : $"{Depth:0} cm"), HorizontalAlignment.Left, -1, 14, Colors.White);
         DrawString(font, new Vector2(cx - 50, 34), "Wheel: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
         Caption(2, "Right click on water", "removes it");
     }

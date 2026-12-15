@@ -37,6 +37,10 @@ public static class GameUnits
     /// <summary>Capture value of a height (Height.exr stores this; Ground.exr stores 4491 - this).</summary>
     public static double Capture(double z) => z + 1741.0;
     public const double GroundBase = 4491.0;
+    /// <summary>Highest ground (world z, uu) DrainSim's water sees. The game's own capture of shattered_wall (2026-12-16)
+    /// kept every piece top up to 21.15 m and lost every one from 22.9 m up (walls at 35-45 m, a basin floor at 35.6 m: it
+    /// saw the landscape below them), so water on a floor above this falls through. The true limit lies in 21.15..22.9 m.</summary>
+    public const double WaterCeilingZ = 2115;
 
     /// <summary>Voxel value of default flat ground at voxel height z for a surface at voxel height `surface`
     /// (negative = solid, positive = air; zero crossing at surface + 0.304).</summary>

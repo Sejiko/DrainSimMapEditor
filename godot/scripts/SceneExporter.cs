@@ -244,11 +244,22 @@ public class SceneExporter
 		// only for the others (turned or off the grid), where it was found to be needed.
 		var offGridTop = new double[n];
 		Array.Fill(offGridTop, double.MinValue);
+		var partialTop = new double[n];   // pixels partly under an off-grid piece in 90° steps
+		Array.Fill(partialTop, double.MinValue);
 		if (Objects != null)
 		{
 			var scratch = (double[])top.Clone();
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
-				RasterTop(o, scratch, s, pieceTop: offGridTop, levelPx: levelPx);
+			{
+				if (Square(o))
+				{   // off the grid but turned in 90° steps (product owner 2026-12-16: as close as possible): no margin, only the
+					// pixels the piece partly covers stay dry (grown by just under half a pixel each side: at most one pixel)
+					var grown = o.Clone();
+					grown.Size = new Vector3(o.Size.X + (float)GameUnits.CapturePixel - 0.1f, o.Size.Y + (float)GameUnits.CapturePixel - 0.1f, o.Size.Z);
+					RasterTop(grown, scratch, s, pieceTop: partialTop, levelPx: levelPx);
+				}
+				else RasterTop(o, scratch, s, pieceTop: offGridTop, levelPx: levelPx);   // turned: the dry margin stays
+			}
 		}
 		// water blockers keep water out per image pixel (a per-voxel check left a dry 15 cm strip in front of
 		// walls whose face cut through a voxel)
@@ -296,6 +307,7 @@ public class SceneExporter
 				// surface. The export counted such a piece as hanging (water below it), but the game's water has one height
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
 				if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
+				if (depth > 0 && partialTop[i] >= GameUnits.Capture(level)) depth = 0;   // partly under an off-grid wall
 				// a dry margin (MarginFor) next to every piece off the water grid that reaches over the surface; the water
 				// fills it at the start. Pieces on the grid get none: the water starts at their face.
 				if (depth > 0 && pieceDist[i] <= MarginFor(near[i]) && NearPiece(offGridTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
@@ -597,6 +609,10 @@ public class SceneExporter
 		}
 		return o;
 	}
+
+	/// <summary>Upright and turned in 90° steps (its faces run along the pixel rows and columns).</summary>
+	static bool Square(DrainSimMapEditor.Objects.PlacedObject o) =>
+		Math.Abs(o.Pitch) <= 0.01f && Math.Abs(o.Roll) <= 0.01f && Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) <= 0.01f;
 
 	/// <summary>Upright, turned in 90° steps, every edge on the water pixels' edges (multiples of 15 uu, within 1 uu).</summary>
 	static bool OnPixelGrid(DrainSimMapEditor.Objects.PlacedObject o)

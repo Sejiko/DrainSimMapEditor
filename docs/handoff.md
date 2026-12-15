@@ -231,7 +231,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   (dry landscape pixels 100 uu lower, `LandDrop`, against films on slopes) or dirt + DirtLift; water-blocking pieces raise
   the ground to their top (`RasterTop`, bottom-up; a piece only "hangs" if its bottom is above nearby standing water); pixels
   under a piece get the water surface on the inner side; **no margin at pieces on the water grid (water touches their face, 2026-12-15; not yet played); dry margin next to every other piece reaching over the surface = a fifth
-  of the deepest water within ~3 m (min 46 cm, max 5 m)** (a 1 m gap exploded, 2 m held); turned pieces keep a 2-px dry
+  of the deepest water within ~3 m (min 46 cm, max 5 m)** only at turned pieces; off-grid pieces in 90° steps: only partly covered pixels dry (a 1 m gap exploded, 2 m held); turned pieces keep a 2-px dry
   strip; wet/dry decided per pixel.
 
 ### Models
@@ -277,6 +277,15 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Water height limit found; off-grid walls; no depth cap (2026-12-16)
+- **DrainSim's water sees no ground above about 21 m world height.** The game's own capture of shattered_wall kept every
+  piece top up to 21.15 m and lost every one from 22.9 m up (it saw the landscape under them), so water on Shattered Dam
+  Wall's 35.6 m basin floor fell through in the playtest. `GameUnits.WaterCeilingZ` = 2115; Finish warns about water-holding
+  pieces at standing water reaching above it, and the water tool warns after a sweep on a floor that high.
+- Export: off-grid walls in 90° steps get no dry margin any more, only the pixels they partly cover stay dry (gap under
+  15 cm; Shattered Dam top basin: 5-10 cm). Turned walls keep the margin.
+- Water wheel: no 5 m cap (10 cm steps to 2 m, 50 cm to 10 m, then 1 m).
+
 ### Shattered Dam Wall: top basin sweep gave one column (2026-12-15)
 Its walls are 1 m thick with faces 5 cm off the 15 cm water grid, so the dot next to a face lies just inside the wall; the
 sweep started from that partly-wall column, which gets wet but never spreads (the "thin walls still hold" rule), so the box
