@@ -19,6 +19,7 @@ namespace DrainSimMapEditor;
 ///   --sphere x,y,z,r       add a dirt ball, voxel coordinates and radius (repeatable)
 ///   --game DIR             DrainSim install folder
 ///   --fill-water X,Y,DEPTH fill water (Water tool fill) at Unreal X,Y with DEPTH uu, save; with --export-scene then export
+///   --tool NAME            start with that tool (Dirt, DirtColumn, DirtSphere, DirtBlob, Water, Select, ...; for pictures)
 ///   --export-scene NAME    export into the level editor's SaveScenes folder as NAME and quit
 ///   --box-corners          with an export: thin posts on the corners of each game object's box
 /// </summary>
@@ -177,6 +178,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-climb")) TestClimbAndQuit();
         if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0]), float.Parse(xy[1]))); } else _wheel.Feed(new Vector2(60, -60)); }
         if (args.Contains("--box-markers")) ToggleBoxMarkers();
+        if (App.Arg(args, "--tool") is string tn && System.Enum.TryParse<Tool>(tn, true, out var tl)) SetTool(tl);   // pictures with a tool held
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }

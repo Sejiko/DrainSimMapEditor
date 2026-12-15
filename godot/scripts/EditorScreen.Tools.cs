@@ -317,6 +317,7 @@ public partial class EditorScreen
         keys.Add(("Del", "delete the selection"));
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
+        keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -551,6 +552,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
+            if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
             if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
             if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
             {
@@ -1808,7 +1810,8 @@ public partial class EditorScreen
         UpdateSphereStroke();
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
         UpdateSelectBox();
-        UpdateGizmo(); Prof("gizmo", sw);
+        UpdateGizmo(); Prof("gizmo", sw); sw.Restart();
+        UpdateSpikes(); Prof("grid spikes", sw);
         UpdatePositionBubble();
         SyncPropsNumbers();
     }

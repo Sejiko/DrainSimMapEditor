@@ -46,7 +46,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   `--level N` / `--dirt x0,y0,x1,y1[,raise]` / `--sphere x,y,z,r` (temporary level), `--fill-water x,y,depth` (Water tool fill at an Unreal spot, saved; runs before `--export-scene`), `--export-scene NAME`,
   `--export-test-slot`, `--test-slot ID`.
 - Pictures: `--shot out.png [--size WxH] [--cam x,y,z,yaw,pitch] [--shot-ui]`, `--ui-shot out.png`, `--tab [--tab-group G]`,
-  `--wheel [--wheel-at x,y]`, `--select N [--move-tool|--scale-tool]`, `--object-settings`, `--prefab-menu`, `--finish`,
+  `--wheel [--wheel-at x,y]`, `--select N [--move-tool|--scale-tool]`, `--tool NAME`, `--object-settings`, `--prefab-menu`, `--finish`,
   `--tutorial-page N`, `--esc`, `--map-settings`, `--box-markers` (F2: object boxes coloured by side + frame rate).
 - Dev aids: `--render-icons res://assets/icons` (then run `icon_touchup.py` again: a render overwrites the touch-ups),
   `--fps-probe SECONDS`, `--box-corners` (black posts on each game object's box in the export), `DSME_MODEL_DEBUG=1`
@@ -277,6 +277,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 3.3 grid spikes (2026-12-15)
+Green poles on the dirt (30 cm) / water (15 cm) cell corners around the aim with the dirt and water tools; F3 shows them in
+every tool. New picture flag `--tool NAME`. Open: water radius may be too dense (feature file).
+
 ### 4.3 map rename (2026-12-15)
 Rename button on each browser card and "Rename level…" in Map settings (full rename: title, folder, scene name; saves
 first). New self-test `rename` in `run_tests.sh`. Waits for the product owner's test.

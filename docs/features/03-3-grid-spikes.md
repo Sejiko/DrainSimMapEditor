@@ -31,3 +31,14 @@
 - A water rectangle's and a dirt area's edges in the editor fall exactly on poles (after 00-b / 10).
 - No frame-time change on bigDam 2x (`--fps-probe`).
 - Not visible in `--shot` pictures or exported thumbnails.
+
+## Done (2026-12-15)
+- `EditorScreen.GridSpikes.cs`: green poles, 1 m tall, 1.5 cm thick, on the cell **corners** within 3 m of the aim,
+  standing on the surface below (one downward ray each, starting 1.5 m above the aimed height). Dirt tools: 30 cm voxel
+  grid (green); Water tool: 15 cm water-pixel grid (mint; 15 cm since the 15.36 correction). The aimed cell's four corners
+  are white; the rest fade towards the edge. Rebuilt only when the aimed cell changes; editor-only layer.
+- F3: spikes in every tool (the grid of the last dirt / water tool); in the full key list.
+- `--tool NAME` start flag for pictures with a tool held.
+- bigDam 2x `--fps-probe 8`: 180 FPS with and without (worst frame 7.6 -> 11 ms, the one rebuild).
+- To decide with the product owner: the water grid at 3 m is dense (~1,250 poles) and hides the ground up close;
+  a smaller water radius (e.g. 1.5 m) may read better.
