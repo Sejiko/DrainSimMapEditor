@@ -45,24 +45,24 @@ public partial class WaterLayer : Node3D
 	public double VolumeM3()
 	{
 		var grid = LevelGrid();
-		int min = DirtAreas.MinVoxel, w = GridWidth;
+		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
 		double cell = GameUnits.Voxel / 100 * GameUnits.Voxel / 100, sum = 0;
 		for (int i = 0; i < grid.Length; i++)
 			if (!double.IsNaN(grid[i])) sum += (grid[i] - Dirt.SurfaceUu(min + i % w, min + i / w)) / 100 * cell;
 		return sum;
 	}
 
-	static int GridWidth => DirtAreas.MaxVoxel - DirtAreas.MinVoxel + 1;
+	static int GridWidth => DirtAreas.WaterMaxVoxel - DirtAreas.WaterMinVoxel + 1;
 
 	/// <summary>LevelAt for every column of the build area at once (row-major from MinVoxel; NaN where dry).</summary>
 	public double[] LevelGrid()
 	{
-		int min = DirtAreas.MinVoxel, w = GridWidth;
+		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
 		var grid = new double[w * w];
 		Array.Fill(grid, double.NaN);
 		foreach (var b in Bodies)
-			for (int y = Math.Max(b.Y0, min); y <= Math.Min(b.Y1, DirtAreas.MaxVoxel); y++)
-			for (int x = Math.Max(b.X0, min); x <= Math.Min(b.X1, DirtAreas.MaxVoxel); x++)
+			for (int y = Math.Max(b.Y0, min); y <= Math.Min(b.Y1, DirtAreas.WaterMaxVoxel); y++)
+			for (int x = Math.Max(b.X0, min); x <= Math.Min(b.X1, DirtAreas.WaterMaxVoxel); x++)
 			{
 				int i = (y - min) * w + x - min;
 				if (b.Level > Dirt.SurfaceUu(x, y) && !(grid[i] >= b.Level)) grid[i] = b.Level;
@@ -73,8 +73,8 @@ public partial class WaterLayer : Node3D
 	/// <summary>A column's level from a LevelGrid (NaN when dry or outside the build area).</summary>
 	public static double LevelIn(double[] grid, int vx, int vy)
 	{
-		int min = DirtAreas.MinVoxel, w = GridWidth;
-		if (vx < min || vy < min || vx > DirtAreas.MaxVoxel || vy > DirtAreas.MaxVoxel) return double.NaN;
+		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
+		if (vx < min || vy < min || vx > DirtAreas.WaterMaxVoxel || vy > DirtAreas.WaterMaxVoxel) return double.NaN;
 		return grid[(vy - min) * w + vx - min];
 	}
 
@@ -102,7 +102,7 @@ public partial class WaterLayer : Node3D
 	/// (the swept box's top corner: on a slope the water reaches the point the player aims at).</summary>
 	public Body MakeBody(Vector2I a, Vector2I b, double depth, double top = double.MinValue)
 	{
-		var r = DirtAreas.MakeArea(a, b);
+		var r = DirtAreas.MakeWaterArea(a, b);
 		var body = new Body(r.X0, r.Y0, r.X1, r.Y1, 0);
 		return body with { Level = Math.Max(LowestGround(body) + depth, top) };
 	}

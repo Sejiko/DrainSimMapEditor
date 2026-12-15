@@ -54,7 +54,10 @@ public partial class EditorScreen
         Check("remove water", _water.Bodies.Count == 0, $"bodies {_water.Bodies.Count}");
         _objects.Objects.Remove(gapWall); _objects.Rebuild(); await Frames();
         FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
-        Check("open room refuses", _water.Bodies.Count == 0, _status.Text);
+        // product owner 2026-12-16: no refusal; the map edge holds the water (the whole 153.6 m map, up to the red border)
+        Check("open room fills up to the map edge", _water.Bodies.Count > 0 && _water.Bodies.Max(b => b.X1) == DirtAreas.WaterMaxVoxel
+              && _water.Bodies.Min(b => b.X0) == DirtAreas.WaterMinVoxel, _status.Text);
+        _water.Bodies.Clear(); _water.Rebuild();
 
         // ---- gizmo: move along X
         _objects.Objects.Clear(); _objects.Rebuild();

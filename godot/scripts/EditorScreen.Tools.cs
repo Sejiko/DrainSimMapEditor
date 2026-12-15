@@ -632,7 +632,7 @@ public partial class EditorScreen
                 var wv = GroundVoxel(at);
                 if (mb.Pressed)
                 {
-                    if (wv is Vector2I w0 && DirtAreas.Inside(w0))
+                    if (wv is Vector2I w0 && DirtAreas.WaterInside(w0))
                     {
                         _waterStart = w0;
                         _waterEnd = null;
@@ -1140,7 +1140,7 @@ public partial class EditorScreen
     /// would run out of the map or spread too far (no walls around).</summary>
     void FillWater(Vector2I start)
     {
-        if (!DirtAreas.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
+        if (!DirtAreas.WaterInside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         var (rects, cells, leaks) = ComputeFill(start, 1 << 20, rays: 5);   // no limit: the whole map at most
                 if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
@@ -1235,7 +1235,7 @@ public partial class EditorScreen
         {
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!DirtAreas.Inside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
+            if (!DirtAreas.WaterInside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
             if (wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }   // only too big to work out (the preview)
             if (_dirt.SurfaceUu(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
@@ -1280,7 +1280,7 @@ public partial class EditorScreen
     void UpdateFillPreview()
     {
         if (_tool != Tool.Water || _waterStart.HasValue || ToolMenusOpen) { if (_fillPreviewAt != null) { _fillPreviewAt = null; _fillLeaks = false; _water.ShowPreviewMany(null); } return; }
-        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; return; }
+        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.WaterInside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; return; }
         ulong now = Time.GetTicksMsec();
         if (_fillPreviewAt == v) return;
         // still inside what the last search covered, at the same ground height: same answer, no new search (it lagged)

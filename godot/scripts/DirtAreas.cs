@@ -113,6 +113,14 @@ void fragment() {
     /// <summary>Render layer of editor-only helpers (map border, drag preview): pictures and exports leave it out.</summary>
     public const uint EditorOnlyLayer = 1u << 1;
 
+    /// <summary>Water reaches the red border itself (the game's water image covers all ±7680 uu); only dirt keeps EdgeMargin.</summary>
+    public static int WaterMinVoxel => -GameUnits.HalfVoxels;
+    public static int WaterMaxVoxel => GameUnits.HalfVoxels - 1;
+    public static bool WaterInside(Vector2I v) => v.X >= WaterMinVoxel && v.X <= WaterMaxVoxel && v.Y >= WaterMinVoxel && v.Y <= WaterMaxVoxel;
+    public static Area MakeWaterArea(Vector2I a, Vector2I b) =>
+        new(Math.Clamp(Math.Min(a.X, b.X), WaterMinVoxel, WaterMaxVoxel), Math.Clamp(Math.Min(a.Y, b.Y), WaterMinVoxel, WaterMaxVoxel),
+            Math.Clamp(Math.Max(a.X, b.X), WaterMinVoxel, WaterMaxVoxel), Math.Clamp(Math.Max(a.Y, b.Y), WaterMinVoxel, WaterMaxVoxel));
+
     public static int MinVoxel => -GameUnits.HalfVoxels + EdgeMargin;
     public static int MaxVoxel => GameUnits.HalfVoxels - 1 - EdgeMargin;
 
@@ -123,22 +131,24 @@ void fragment() {
     /// The map border: a red wall around the build area (the dirt square), strong at the ground and fading out upwards,
     /// following the ground of the landscape (null: flat). Outside it dirt, digging and water do not work (red).
     /// </summary>
-    public static MeshInstance3D BoundsFrame(Landscape land, float height = 6f)
+    public static MeshInstance3D BoundsFrame(Landscape land)
     {
         double half = GameUnits.HalfWorld;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         const int n = 96;
         var bottom = Ui.UiTheme.Error with { A = 0.8f };
-        var top = Ui.UiTheme.Error with { A = 0f };
+        var top = Ui.UiTheme.Error with { A = 0.12f };   // up to the water ceiling, see-through
         Vector3 P(double x, double y)
         {
             double z = Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);
             return new Vector3((float)(x / 100), (float)(z / 100) + 0.05f, (float)(y / 100));
         }
+        // the top edge: the game's water ceiling (water above it falls through), at least 6 m over the ground
+        Vector3 Up(Vector3 p) => new(p.X, Math.Max((float)(GameUnits.WaterCeilingZ / 100), p.Y + 6), p.Z);
         void V(Vector3 p, Color c) { st.SetColor(c); st.AddVertex(p); }
         var corners = new[] { (-half, -half), (half, -half), (half, half), (-half, half) };
-        var up = new Vector3(0, height, 0);
+        
         for (int c = 0; c < 4; c++)
         {
             var (x0, y0) = corners[c]; var (x1, y1) = corners[(c + 1) % 4];
@@ -147,8 +157,9 @@ void fragment() {
                 double t0 = (double)i / n, t1 = (double)(i + 1) / n;
                 var a = P(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0);
                 var b = P(x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1);
-                V(a, bottom); V(b, bottom); V(b + up, top);
-                V(a, bottom); V(b + up, top); V(a + up, top);
+                var bt = Up(b); var at = Up(a);
+                V(a, bottom); V(b, bottom); V(bt, top);
+                V(a, bottom); V(bt, top); V(at, top);
             }
         }
         return new MeshInstance3D
