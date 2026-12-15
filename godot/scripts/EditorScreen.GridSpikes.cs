@@ -70,8 +70,8 @@ public partial class EditorScreen
         if (aim is not Vector3 at) { if (_spikes != null) _spikes.Visible = false; _spikeCell = null; return; }
         float g = _spikesWater ? (float)GameUnits.CapturePixel : (float)GameUnits.Voxel;
         var cell = (_spikesWater, Mathf.FloorToInt(at.X / g), Mathf.FloorToInt(at.Y / g));
-        float vox = (float)GameUnits.Voxel;   // the snap spike: the voxel corner nearest the aim (sweeps snap to it with Snap on)
-        var snapAt = new Vector2(Mathf.Round(at.X / vox) * vox, Mathf.Round(at.Y / vox) * vox);
+        // the snap dot: the dot of this grid nearest the aim (dirt: 30 cm corners, water: every 15 cm dot)
+        var snapAt = new Vector2(Mathf.Round(at.X / g) * g, Mathf.Round(at.Y / g) * g);
         if (_spikes == null)
         {
             var mat = new StandardMaterial3D

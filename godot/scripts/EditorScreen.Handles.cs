@@ -1036,7 +1036,8 @@ public partial class EditorScreen
         Vector3 SnapPoint(Vector3 godot, Vector2I cell)
         {   // on the ground under the snap point, like the dots (aiming at a wall face, the hit is up the wall: the circle
             // floated there and looked one dot off)
-            var p = _snap ? new Vector3(Mathf.Round(godot.X * 100 / vox) * vox, Mathf.Round(godot.Z * 100 / vox) * vox, godot.Y * 100)
+            float wg = (float)Formats.GameUnits.CapturePixel;   // every water dot (15 cm) can be snapped to
+            var p = _snap ? new Vector3(Mathf.Round(godot.X * 100 / wg) * wg, Mathf.Round(godot.Z * 100 / wg) * wg, godot.Y * 100)
                           : new Vector3((cell.X + 0.5f) * vox, (cell.Y + 0.5f) * vox, godot.Y * 100);
             return DotFoot(p.X, p.Y, p.Z, aimTop) is float z ? p with { Z = z } : p;
         }
@@ -1070,7 +1071,8 @@ public partial class EditorScreen
         Cube(G(new Vector3(0, 0, -100000)), 0.001f, white);   // (an empty surface is an error: one tiny cube far below)
         if (_waterStart is Vector2I s0)
         {
-            var sp = _waterStartCorner is Vector2I c0 ? new Vector3(c0.X * vox, c0.Y * vox, (float)_waterStartZ) : new Vector3((s0.X + 0.5f) * vox, (s0.Y + 0.5f) * vox, (float)_waterStartZ);
+            float wg = (float)Formats.GameUnits.CapturePixel;
+            var sp = _waterStartCorner is Vector2I c0 ? new Vector3(c0.X * wg, c0.Y * wg, (float)_waterStartZ) : new Vector3((s0.X + 0.5f) * vox, (s0.Y + 0.5f) * vox, (float)_waterStartZ);
             Circle(sp, red);
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, DirtAreas.VoxelAt(r)), red);

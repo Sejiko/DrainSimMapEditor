@@ -67,3 +67,7 @@
 - Round 4: the water circle is red. Dots on a wall's face line or corner stay (any probe on open ground keeps the dot, at
   the exact corner), so sweeps can start at the inner corner. Limit until feature 10: water snaps to 30 cm corners, so a
   wall face on an odd 15 cm line (FeatureTests' +X wall at -2025) has no water snap point on it.
+- Round 5: the water circle snaps to **every** water dot (15 cm, `WaterCornerOf`), not only the 30 cm corners, so the
+  dots on odd 15 cm lines (FeatureTests' +X wall face) can be reached. A swept rectangle covers the 30 cm water columns it
+  touches (`WaterCornerCells`); the export stops the water at wall faces per pixel. Wall-face dots stay drawn; the product
+  owner tests in game whether water placed from them works.

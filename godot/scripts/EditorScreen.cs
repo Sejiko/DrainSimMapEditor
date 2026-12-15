@@ -590,6 +590,21 @@ public partial class EditorScreen : Node3D
     static Vector2I CornerOf(Vector3 godot) =>
         new(Mathf.RoundToInt(godot.X * 100 / (float)Formats.GameUnits.Voxel), Mathf.RoundToInt(godot.Z * 100 / (float)Formats.GameUnits.Voxel));
 
+    /// <summary>The water dot (15 cm water-pixel corner) nearest a Godot point: corner (i, j) lies at Unreal (15 i, 15 j).</summary>
+    static Vector2I WaterCornerOf(Vector3 godot) =>
+        new(Mathf.RoundToInt(godot.X * 100 / (float)Formats.GameUnits.CapturePixel), Mathf.RoundToInt(godot.Z * 100 / (float)Formats.GameUnits.CapturePixel));
+
+    /// <summary>The voxel columns a rectangle between two water dots covers (water is still kept per 30 cm column until
+    /// feature 10; the export stops it at wall faces per 15 cm pixel).</summary>
+    static (Vector2I A, Vector2I B) WaterCornerCells(Vector2I c0, Vector2I c1)
+    {
+        double g = Formats.GameUnits.CapturePixel, v = Formats.GameUnits.Voxel;
+        int Lo(int a, int b) => (int)Math.Floor(Math.Min(a, b) * g / v + 1e-6);
+        int Hi(int a, int b) => (int)Math.Ceiling(Math.Max(a, b) * g / v - 1e-6) - 1;
+        int x0 = Lo(c0.X, c1.X), y0 = Lo(c0.Y, c1.Y);
+        return (new Vector2I(x0, y0), new Vector2I(Math.Max(Hi(c0.X, c1.X), x0), Math.Max(Hi(c0.Y, c1.Y), y0)));
+    }
+
     /// <summary>The columns between two voxel corners (inclusive cells; at least one column each way).</summary>
     static (Vector2I A, Vector2I B) CornerCells(Vector2I c0, Vector2I c1)
     {

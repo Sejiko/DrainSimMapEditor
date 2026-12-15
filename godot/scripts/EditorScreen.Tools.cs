@@ -51,7 +51,7 @@ public partial class EditorScreen
         return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
     }
 
-    Vector2I? _waterStartCorner;   // with Snap: the sweep runs from spike to spike (voxel corners)
+    Vector2I? _waterStartCorner;   // with Snap: the sweep runs from water dot to water dot (15 cm corners, WaterCornerOf)
     Vector3? _waterEnd;            // Godot: the last aimed ground corner (aiming at the sky keeps it)
 
     /// <summary>Water sweep, like the select box: the far corner is the aimed ground (any distance); aiming at the sky keeps
@@ -71,9 +71,9 @@ public partial class EditorScreen
         if (_waterStart is not Vector2I s0) return null;
         if (WaterGroundCorner(screen) is not Vector3 end) return (s0, s0, s0);
         if (_waterStartCorner is not Vector2I c0) return (s0, DirtAreas.VoxelAt(end), s0);
-        var c1 = CornerOf(end);
-        var (a, b) = CornerCells(c0, c1);
-        return (a, b, new Vector2I(c1.X >= c0.X ? a.X : b.X, c1.Y >= c0.Y ? a.Y : b.Y));   // the column at the start spike
+        var c1 = WaterCornerOf(end);
+        var (a, b) = WaterCornerCells(c0, c1);
+        return (a, b, new Vector2I(c1.X >= c0.X ? a.X : b.X, c1.Y >= c0.Y ? a.Y : b.Y));   // the column at the start dot
     }
 
     /// <summary>The box being swept: the flat rectangle, filled to the wheel's depth over the lowest ground in it.</summary>
@@ -616,7 +616,7 @@ public partial class EditorScreen
                     {
                         _waterStart = w0;
                         _waterEnd = null;
-                        _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? CornerOf(wp) : null;   // snap: on the nearest spike
+                        _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
                         var sh = Ray(at, uint.MaxValue);
                         _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _dirt.SurfaceUu(w0.X, w0.Y);
                     }
