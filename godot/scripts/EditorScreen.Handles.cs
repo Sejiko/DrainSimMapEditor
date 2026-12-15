@@ -1037,6 +1037,7 @@ public partial class EditorScreen
             : new Vector3((cell.X + 0.5f) * vox, (cell.Y + 0.5f) * vox, godot.Y * 100);
         var cam = _camera.GlobalPosition;
         var white = new Color(1, 1, 1, 0.95f);
+        var red = new Color(0.95f, 0.3f, 0.25f, 0.95f);   // the circle (product owner: red)
         var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
         void Circle(Vector3 p, Color col)
         {
@@ -1065,14 +1066,14 @@ public partial class EditorScreen
         if (_waterStart is Vector2I s0)
         {
             var sp = _waterStartCorner is Vector2I c0 ? new Vector3(c0.X * vox, c0.Y * vox, (float)_waterStartZ) : new Vector3((s0.X + 0.5f) * vox, (s0.Y + 0.5f) * vox, (float)_waterStartZ);
-            Circle(sp, HotColor);
+            Circle(sp, red);
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
-            if (_waterEnd is Vector3 r) Circle(SnapPoint(r, DirtAreas.VoxelAt(r)), white);
+            if (_waterEnd is Vector3 r) Circle(SnapPoint(r, DirtAreas.VoxelAt(r)), red);
         }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
             var p = SnapPoint(gp, v);
-            Circle(p, white);
+            Circle(p, red);
             Level(p, WaterStartGround(v) + _waterDepth);
         }
         _gizmoMesh.SurfaceEnd();

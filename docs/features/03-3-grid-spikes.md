@@ -64,3 +64,6 @@
 - Water marker: a white circle (12 cm) around the snapped point (nearest 30 cm corner with Snap, else the aimed column's
   centre) and a blue 30 cm square at the water's height there; while sweeping, a circle at the start and the far corner.
   The red ring and stick are gone (the hint text still says when a click would run out).
+- Round 4: the water circle is red. Dots on a wall's face line or corner stay (any probe on open ground keeps the dot, at
+  the exact corner), so sweeps can start at the inner corner. Limit until feature 10: water snaps to 30 cm corners, so a
+  wall face on an odd 15 cm line (FeatureTests' +X wall at -2025) has no water snap point on it.
