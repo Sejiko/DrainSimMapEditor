@@ -546,7 +546,7 @@ public partial class EditorScreen
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",
             Tool.Rotate => GizmoPrimary is PlacedObject r ? $"{_lastTurn:+0;-0}°   (yaw {r.Yaw:0}°, pitch {r.Pitch:0}°, roll {r.Roll:0}°)" : $"{_lastTurn:+0;-0}°",
-            _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m" : "",
+            _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m{(_snap && OnWaterGridShape(p) ? "   (water grid: 15.36 cm steps)" : "")}" : "",
         };
     }
 

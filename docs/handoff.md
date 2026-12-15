@@ -277,6 +277,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 3.2 grid decision and size readout (2026-12-15)
+Product owner chose 00-b option A (water grid for water-holding pieces; may be revisited). Snapping already followed it;
+added the water-grid size note (E dialog) and Scale hint. The visible grid is still missing (3.3).
+
 ### 3.1 held piece faces the player (2026-12-15)
 Implemented (`FollowView` in `EditorScreen.Tools.cs`); the old pick-time rule put the wall's length along the view and is
 fixed. Fronted objects (fridge, water vacuum) now start 90° differently; not checked in game. Waits for the product

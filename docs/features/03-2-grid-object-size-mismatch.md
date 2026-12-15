@@ -43,3 +43,11 @@ expect.
 
 ## Open question
 - Decision A/B/C in 00-b (which grid building pieces use).
+
+## Done (2026-12-15, option A)
+- Placing, Move (arrows and free move), Scale and zoop already put water-holding pieces' edges on the water grid
+  (`AlignToWaterGrid`); checked, no code change needed there. Other objects keep the 0.5 m pivot snap (option A).
+- E dialog: a piece on the water grid gets a note under Size with the exact width / depth (4 decimals) and "sized to the
+  game's 15.36 cm water grid". Scale hint: "(water grid: 15.36 cm steps)" while Snap is on.
+- Not done here: drawing the water grid (that is 3.3, spikes); the superflat 1 m lines still do not match it.
+- Not checked: the probe map in DrainSim's editor.

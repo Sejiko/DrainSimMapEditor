@@ -66,3 +66,7 @@ Which grid should building pieces use when Snap is on?
 ## Acceptance criteria
 - One module owns all grid maths; no other `/ 30`, `* 15.36`, `Snapped(…, 50)` scattered in tools.
 - The probe map result is written down; conflict 3 is either fixed or ruled out with evidence.
+
+## Decision (product owner, 2026-12-15)
+**A: the water grid.** Water-holding building pieces keep their edges and sizes on the 15.36 cm water grid; everything
+else keeps the 0.5 m snap. The product owner noted this **may be revisited later** if it does not work out.
