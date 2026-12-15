@@ -1032,9 +1032,14 @@ public partial class EditorScreen
     {
         if (_tool != Tool.Water || ToolMenusOpen || GroundVoxel(AimPoint()) is not Vector2I v) return;
         float vox = (float)Formats.GameUnits.Voxel;
-        Vector3 SnapPoint(Vector3 godot, Vector2I cell) => _snap
-            ? new Vector3(Mathf.Round(godot.X * 100 / vox) * vox, Mathf.Round(godot.Z * 100 / vox) * vox, godot.Y * 100)
-            : new Vector3((cell.X + 0.5f) * vox, (cell.Y + 0.5f) * vox, godot.Y * 100);
+        var aimTop = AimedTop(AimPoint());
+        Vector3 SnapPoint(Vector3 godot, Vector2I cell)
+        {   // on the ground under the snap point, like the dots (aiming at a wall face, the hit is up the wall: the circle
+            // floated there and looked one dot off)
+            var p = _snap ? new Vector3(Mathf.Round(godot.X * 100 / vox) * vox, Mathf.Round(godot.Z * 100 / vox) * vox, godot.Y * 100)
+                          : new Vector3((cell.X + 0.5f) * vox, (cell.Y + 0.5f) * vox, godot.Y * 100);
+            return DotFoot(p.X, p.Y, p.Z, aimTop) is float z ? p with { Z = z } : p;
+        }
         var cam = _camera.GlobalPosition;
         var white = new Color(1, 1, 1, 0.95f);
         var red = new Color(0.95f, 0.3f, 0.25f, 0.95f);   // the circle (product owner: red)
