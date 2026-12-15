@@ -46,10 +46,28 @@ public partial class App : Node
         else if (what == NotificationApplicationFocusIn) Engine.MaxFps = 0;
     }
 
+    /// <summary>A self-test flag (`--test-build`, `--test-round1`, ...) that may run sped up. `--test-slot` is the test-slot
+    /// export, not a test; walk, climb and fly measure time in frames (jump peak after 90 physics frames, a key held for
+    /// N frames), so they keep the normal rate.</summary>
+    public static bool IsSelfTest(string arg) => arg.StartsWith("--test-") && !arg.StartsWith("--test-slot")
+        && arg is not ("--test-walk" or "--test-climb" or "--test-fly");
+
+    /// <summary>Self-tests mostly wait for physics frames (fixed at 60 a second): run physics TestTicks times a second
+    /// and draw without vsync, so the same frame waits pass sooner (round 2: 9 s -> 4 s). Movement scales with the step,
+    /// and the tests' timed waits (zoop hold, grab delay) use real time, so the checks still see the same behaviour.</summary>
+    static void SpeedUpSelfTest()
+    {
+        Engine.PhysicsTicksPerSecond = TestTicks;
+        Engine.MaxPhysicsStepsPerFrame = 32;
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+    }
+    const int TestTicks = 600;
+
     public override void _Ready()
     {
         Settings = AppSettings.Load();
         var args = OS.GetCmdlineUserArgs();
+        if (args.Any(IsSelfTest)) SpeedUpSelfTest();
         if (Arg(args, "--projects") is string pd) Settings.ProjectsDirRunOverride = pd;
         if (Arg(args, "--game") is string g) Settings.GameDir = g;
         if (Arg(args, "--scenes") is string sd) Settings.ScenesDirOverride = sd;
