@@ -6,7 +6,7 @@ namespace DrainSimMapEditor;
 
 /// <summary>
 /// Box select (Select tool), like the standing-water box: hold left and sweep; the box's far corner follows the cursor
-/// (the aimed surface, at most 5 m ahead) and a see-through box shows it. Letting go selects every object whose position
+/// (the aimed surface; aiming at the sky keeps the last one) and a see-through box shows it. Letting go selects every object whose position
 /// lies inside the box's ground rectangle, at any height. A click without sweeping selects the aimed object.
 /// </summary>
 public partial class EditorScreen
@@ -18,6 +18,7 @@ public partial class EditorScreen
     void StartSelectBox(Vector2 at)
     {
         _selStart = WaterReach(at);   // the same reach rule as the corner it is compared with
+        _selLast = null;
         _selStartScreen = at; _selStartCam = _camera.GlobalTransform;
     }
 
@@ -27,12 +28,25 @@ public partial class EditorScreen
     (Vector3 Min, Vector3 Max)? SelectRect(Vector2 at)
     {
         if (_selStart is not Vector3 a || SelectIsClick(at)) return null;
-        var b = WaterReach(at);
+        var b = SelectCorner(at);
         var min = new Vector3(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y), Mathf.Min(a.Z, b.Z));
         var max = new Vector3(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y), Mathf.Max(a.Z, b.Z));
         if (max.X - min.X < 0.3f && max.Z - min.Z < 0.3f) return null;   // a click: the aim did not move
         return (min, max);
     }
+
+    /// <summary>The box's far corner: the aimed surface; aiming at the sky keeps the last aimed ground (the 5 m-ahead point
+    /// the water box uses jumped back towards the camera when looking up, and the box flipped over).</summary>
+    Vector3 SelectCorner(Vector2 at)
+    {
+        var from = _camera.ProjectRayOrigin(at);
+        var dir = _camera.ProjectRayNormal(at);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (hit.Count > 0) return (_selLast = hit["position"].AsVector3()).Value;
+        return _selLast ?? from + dir * WaterReachM;
+    }
+    Vector3? _selLast;
 
     void EndSelectBox(Vector2 at, bool same)
     {
