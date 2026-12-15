@@ -82,6 +82,10 @@ public partial class BrowserScreen : Control
         title.CustomMinimumSize = new Vector2(170, 0);
         var row = HBox(4);
         row.AddChild(title);
+        var rename = Btn("Rename", () => OnMenu(p, 2), "FlatButton");   // 4.3: renaming was hidden in the ••• menu
+        rename.TooltipText = "Rename (the folder and scene name follow the title)";
+        rename.FocusMode = FocusModeEnum.None;
+        row.AddChild(rename);
         row.AddChild(Spacer());
         var menu = new MenuButton { Text = "•••", Flat = true, TooltipText = "More" };
         var pop = menu.GetPopup();

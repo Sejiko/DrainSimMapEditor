@@ -38,3 +38,13 @@ Did not know renaming exists. So the gap is discoverability, plus renaming from 
 ## Tests
 - Self-test on a copy in a temp `--projects` folder: rename an open level, save, reload, check title,
   folder, `Id`, `SceneName`.
+
+## Done (2026-12-15)
+- Browser card: a "Rename" button next to the title (the ✎ glyph is not in the UI font), same prompt as the ••• entry.
+- Map settings: under Title "Title only. Folder and scene name: <name>" and a **Rename level…** button
+  (`EditorScreen.RenameLevel`): saves, `LevelProject.Rename` moves the folder, then the HUD title / folder line and the
+  window title update. Every project path is derived from `Folder`, so autosave, thumbnail, preview and backups follow.
+  After renaming an exported level the status says the old scene stays in DrainSim and the next export writes the new one.
+- Finish text points to Map settings > Rename level.
+- Self-test `./run_tests.sh rename` (on a copy of the "test" level): folder, scene name, HUD, reload with same Id, paths.
+- Not done: renaming / deleting the old exported scene files (touches game files; ask first).

@@ -160,6 +160,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--take-photo")) TakePhotoAndQuit();
         if (args.Contains("--test-fly")) TestFlyAndQuit();
         if (args.Contains("--test-controls")) TestControlsAndQuit();
+        if (args.Contains("--test-rename")) TestRenameAndQuit();
         if (args.Contains("--test-water-sweep")) TestWaterSweepAndQuit();
         if (args.Contains("--test-dirt-delete")) TestDirtDeleteAndQuit();
         if (App.Arg(args, "--test-pipe") is string tpp) TestPipeAndQuit(tpp);
@@ -271,7 +272,8 @@ public partial class EditorScreen : Node3D
         title.CustomMinimumSize = new Vector2(350, 0);
         _titleLabel = title;
         box.AddChild(title);
-        box.AddChild(Lbl(BaseWorlds.Get(_project.BaseWorld).Name + (_project.IsTemporary ? "   ·   temporary level" : $"   ·   projects/{_project.Name}"), "Muted"));
+        _folderLabel = Lbl(FolderLine, "Muted");
+        box.AddChild(_folderLabel);
         // fly / walk badge (Map settings: E menu)
         var modeRow = HBox(8);
         _modeIcon = new ModeIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };

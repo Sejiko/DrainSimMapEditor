@@ -72,7 +72,7 @@ public partial class EditorScreen
         var title = Lbl(_project.Title, "HeaderMedium");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         b.AddChild(title);
-        b.AddChild(Lbl($"Scene name in DrainSim's level editor: {SceneName}   (rename the level in the level browser to change it)", "Muted"));
+        b.AddChild(Lbl($"Scene name in DrainSim's level editor: {SceneName}   (Map settings > Rename level changes it)", "Muted"));
 
         // description
         b.AddChild(Gap(2));

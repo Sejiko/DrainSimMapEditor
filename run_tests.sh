@@ -1,14 +1,14 @@
 #!/bin/bash
 # Runs the editor's self-tests (the --test-* flags with PASS / FAIL checks) side by side, each in its own Godot window.
 # Usage: ./run_tests.sh [--no-build] [test ...]      e.g. ./run_tests.sh round1 build
-# Tests: round1 round2 build pipe delete wheel controls water-sweep dirt-delete (default: all of them).
+# Tests: round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename (default: all of them).
 # Logs and screenshots go to $DSME_TEST_OUT (default: a new folder under /tmp). delete and wheel run on a copy of
 # the "test" level from the projects folder in settings.json (or $DSME_TEST_MAP); without it they are skipped.
 # Exit code: 0 when every test passed.
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 GODOT=${GODOT:-$REPO/tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64}
-ALL="round1 round2 build pipe delete wheel controls water-sweep dirt-delete"
+ALL="round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename"
 
 build=1
 tests=()
@@ -42,7 +42,7 @@ run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.t
   mkdir -p "$d/projects"
   case $t in
     round1|round2|build|pipe) args=(--level 0 "--test-$t" "$d/shots") ;;
-    delete|wheel) cp -r "$map" "$d/map"; args=(--open "$d/map" "--test-$t") ;;
+    delete|wheel|rename) cp -r "$map" "$d/map"; args=(--open "$d/map" "--test-$t") ;;
     *) args=(--level 0 "--test-$t") ;;
   esac
   local s=$(date +%s.%N)
@@ -54,7 +54,7 @@ run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.t
 ran=()
 for t in "${tests[@]}"; do
   case " $ALL " in *" $t "*) ;; *) echo "unknown test: $t (known: $ALL)"; exit 2 ;; esac
-  if [[ $t == delete || $t == wheel ]] && [ ! -f "$map/level.json" ]; then
+  if [[ $t == delete || $t == wheel || $t == rename ]] && [ ! -f "$map/level.json" ]; then
     echo "$t: skipped (no test level at '$map'; set DSME_TEST_MAP to a level folder)"; continue
   fi
   run "$t" &

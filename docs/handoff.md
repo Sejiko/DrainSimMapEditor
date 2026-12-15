@@ -59,7 +59,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 
 ### Tests
 - **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the nine PASS/FAIL self-tests side by side, each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete`. One line per
+  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
@@ -277,6 +277,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 4.3 map rename (2026-12-15)
+Rename button on each browser card and "Rename level…" in Map settings (full rename: title, folder, scene name; saves
+first). New self-test `rename` in `run_tests.sh`. Waits for the product owner's test.
+
 ### Water pixel is 15 uu, not 15.36 (2026-12-15)
 FeatureTests (22 walls, 2.5 m of water) showed the water shifted in game: dry gap along two walls, water over the other two.
 Our export was symmetric (4 px margin each side). The game's own capture of that scene (it rewrites the EXRs on load) put

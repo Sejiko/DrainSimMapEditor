@@ -1,3 +1,4 @@
+using System;
 using DrainSimMapEditor.Ui;
 using Godot;
 using static DrainSimMapEditor.Ui.Widgets;
@@ -11,7 +12,31 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     Control _mapPanel;
-    Label _titleLabel;
+    Label _titleLabel, _folderLabel;
+    string FolderLine => BaseWorlds.Get(_project.BaseWorld).Name + (_project.IsTemporary ? "   ·   temporary level" : $"   ·   projects/{_project.Name}");
+
+    /// <summary>4.3: the full rename (title, folder, scene name) of the open level; saves first. Every path is derived
+    /// from the project folder, so only the labels and the window title need updating.</summary>
+    void RenameLevel(string t)
+    {
+        string oldScene = SceneName;
+        bool exported = _project.LastExported.HasValue;
+        try
+        {
+            CopyToProject();
+            _project.Rename(t);   // moves the folder when the name changes, saves level.json
+            _dirty = false; _lastSave = DateTime.Now;
+        }
+        catch (Exception e) { ShowStatus("Rename failed: " + e.Message); return; }
+        _titleLabel.Text = _project.Title;
+        _folderLabel.Text = FolderLine;
+        DisplayServer.WindowSetTitle($"DrainSim Map Editor - {_project.Title}");
+        UpdateSavedLabel();
+        if (MapSettingsOpen) OpenMapSettings();
+        ShowStatus(SceneName == oldScene ? $"Renamed to \"{_project.Title}\"."
+            : exported ? $"Renamed. DrainSim's editor still has the old scene \"{oldScene}\"; the next export writes \"{SceneName}\"."
+            : $"Renamed. Folder and scene name: {SceneName}.");
+    }
 
     bool MapSettingsOpen => _mapPanel?.Visible ?? false;
 
@@ -41,7 +66,17 @@ public partial class EditorScreen
         var title = new LineEdit { Text = _project.Title, MaxLength = 60 };
         title.TextChanged += t => { if (t.Trim().Length == 0) return; _project.Title = t.Trim(); _titleLabel.Text = _project.Title; _dirty = true; UpdateSavedLabel(); };
         box.AddChild(title);
-        if (!_project.IsTemporary) box.AddChild(Lbl($"The project folder stays projects/{_project.Name}.", "Muted"));
+        if (!_project.IsTemporary)
+        {
+            var rrow = HBox(10);
+            var note = Lbl($"Title only. Folder and scene name: {_project.Name}", "Muted");
+            note.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; note.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            rrow.AddChild(note);
+            var rb = Btn("Rename level…", () => Prompt(this, "Rename level", "New title (the folder and scene name follow it):", _project.Title, "Rename", RenameLevel));
+            rb.TooltipText = "Title, project folder and the scene name in DrainSim's level editor";
+            rrow.AddChild(rb);
+            box.AddChild(rrow);
+        }
 
         box.AddChild(Lbl("Description"));
         var desc = new TextEdit { Text = _project.Description, CustomMinimumSize = new Vector2(0, 90), WrapMode = TextEdit.LineWrappingMode.Boundary,
