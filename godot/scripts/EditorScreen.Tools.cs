@@ -1566,7 +1566,7 @@ public partial class EditorScreen
             Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
             Row3(box, "Turn (°)", "r", new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
             if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Goal || o.Prefab?.Shape == PrefabShape.Zone && o.Prefab.Kind == PrefabKind.Game)
-                Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05);
+                Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05, "Width", "Depth", "Height");
         }
         if (sel.Count == 1 && o.Prefab?.Kind == PrefabKind.Goal)
         {   // the game shows it as the goal's location ("Goal 1" when empty)
@@ -1656,6 +1656,8 @@ public partial class EditorScreen
         }
     }
 
+    static readonly Color[] SizeAxisColors = { new(1f, 0.45f, 0.45f), new(0.5f, 0.9f, 0.5f), new(0.5f, 0.65f, 1f) };
+
     void Row3(VBoxContainer box, string label, string key, Vector3 v, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")
     {
         var row = HBox(4);
@@ -1670,8 +1672,10 @@ public partial class EditorScreen
             s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
             spins[i] = s;
             _fields[$"{key}{i}"] = s;
-            var axis = Lbl(names[i].Length > 1 ? names[i][..1] : names[i], "Muted");   // drag it left / right to change the value
-            axis.CustomMinimumSize = new Vector2(12, 0);
+            bool full = key == "s";   // sizes show their whole name (Width / Depth / Height) in the gizmo's axis colours
+            var axis = Lbl(full || names[i].Length <= 1 ? names[i] : names[i][..1], "Muted");   // drag it left / right to change the value
+            axis.CustomMinimumSize = new Vector2(full ? 50 : 12, 0);
+            if (full) { axis.AddThemeColorOverride("font_color", SizeAxisColors[i]); s.CustomMinimumSize = new Vector2(72, 0); }
             DragToChange(axis, s);
             row.AddChild(axis);
             row.AddChild(s);

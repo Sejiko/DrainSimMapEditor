@@ -24,7 +24,7 @@ public partial class EditorScreen
     int _scaleAxis;    // 0 all, 1 X, 2 Y, 3 Z
     int _rotateAxis;   // 0 yaw, 1 pitch, 2 roll
     bool _moveWorldAxes;   // Move arrows along world X/Y/Z instead of the object's own axes
-    static readonly string[] ScaleAxisNames = { "all sides", "X (length)", "Y (width)", "Z (height)" };
+    static readonly string[] ScaleAxisNames = { "all sides", "Width (X)", "Depth (Y)", "Height (Z)" };
     static readonly string[] RotateAxisNames = { "yaw (turn)", "pitch (tilt)", "roll" };
 
     /// <summary>Tool name with the axis for Scale and Rotate.</summary>
@@ -499,7 +499,7 @@ public partial class EditorScreen
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",
             Tool.Rotate => $"{(_snap ? Mathf.Snapped(amount, AngleStep) : amount):+0;-0}°",
-            _ => GizmoPrimary is PlacedObject p ? $"{p.Size.X / 100:0.00} x {p.Size.Y / 100:0.00} x {p.Size.Z / 100:0.00} m" : "",
+            _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m" : "",
         };
     }
 
@@ -779,7 +779,7 @@ public partial class EditorScreen
     // zoop: hold left while placing a building piece and pull
     PlacedObject _zoopStart;
     List<PlacedObject> _zoopRow;
-    int _zoopAxis = -1;   // -1 none yet, 0 along the piece's X (length), 1 Y (width), 2 Z (height)
+    int _zoopAxis = -1;   // -1 none yet, 0 along the piece's X (width), 1 Y (depth), 2 Z (height)
     int _zoopCount;       // pieces added after the first (signed), kept until the pull clearly passes the next step
     const float ZoopSwitchPx = 48;      // another axis takes over only when its line passes this much closer to the cursor
     const float ZoopStart = 1.1f;       // pull (in pieces from the first one's middle) that adds the first copy on a lying axis
@@ -803,7 +803,7 @@ public partial class EditorScreen
     const ulong ZoopDelayMs = 300;   // a row only after holding this long: a quick click places exactly one piece
 
     /// <summary>
-    /// The row from the press point towards the cursor, along the piece's length, width or height (ramps climb), in pieces:
+    /// The row from the press point towards the cursor, along the piece's width, depth or height (ramps climb), in pieces:
     /// for the lying axes where the cursor meets the ground plane under the first piece, for the upright one the point of
     /// its line closest to the cursor ray. The axis whose line passes
     /// nearest the cursor on screen wins, among those pulled at least 60% into the next piece. It is not locked: another
@@ -816,7 +816,7 @@ public partial class EditorScreen
         {   // too soon for a row: just the one piece
             _zoopRow = new List<PlacedObject> { _zoopStart.Clone() }; _zoopCount = 0; _zoopAxis = -1;
             _objects.ShowGhosts(_zoopRow, true);
-            _placeHint = "Hold and pull along the length, the width or up for a row, or let go for one";
+            _placeHint = "Hold and pull along the width, the depth or up for a row, or let go for one";
             return;
         }
         var s = _zoopStart;
@@ -895,8 +895,8 @@ public partial class EditorScreen
             _zoopRow.Add(c);
         }
         _objects.ShowGhosts(_zoopRow, true);
-        string dir = best switch { 0 => "along its length", 1 => "across", 2 => "upwards", _ => "" };
-        _placeHint = _zoopRow.Count > 1 ? $"Zoop: {_zoopRow.Count} pieces {dir}, let go to place" : "Pull along the length, the width or up for a row, or let go for one";
+        string dir = best switch { 0 => "along its width", 1 => "along its depth", 2 => "upwards", _ => "" };
+        _placeHint = _zoopRow.Count > 1 ? $"Zoop: {_zoopRow.Count} pieces {dir}, let go to place" : "Pull along the width, the depth or up for a row, or let go for one";
     }
 
     /// <summary>Where along the line p + t·u (t in units of u) the ray from + s·dir passes closest, for s &gt; 0;
