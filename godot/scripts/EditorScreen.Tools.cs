@@ -164,7 +164,7 @@ public partial class EditorScreen
         "Move" => "Drag the arrows, or hold\nleft where you grab it and look",
         "Rotate" => "Drag a ring, or aim\nand scroll the wheel",
         "Scale" => "Drag a handle, or aim\nand scroll the wheel",
-        "Dirt" => "Flat dirt area\n(sphere and column: Tab > Dirt)",
+        "Dirt" => "Flat dirt area\n(brush and block: Tab > Dirt)",
         "Duplicate" => "Hold left on an object: the\ncopy moves like with Move",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
         "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 5° steps\nand edge snapping on / off",
@@ -185,7 +185,7 @@ public partial class EditorScreen
         _toolLabel.Text = t switch
         {
             Tool.Place => $"Placing: {_template?.Prefab?.Name}",
-            Tool.DirtSphere => "Tool: Dirt sphere",
+            Tool.DirtSphere => "Tool: Dirt brush",
             Tool.DirtBlob => "Tool: Dirt blob",
             Tool.DirtColumn => "Tool: Dirt block",
             Tool.Water => "Tool: Standing water",
@@ -281,10 +281,10 @@ public partial class EditorScreen
             case Tool.Delete: keys.Add(("Left click", "delete what you aim at (object, dirt, water)")); break;
             case Tool.Duplicate: keys.Add(("Left (hold)", "copy what you aim at and move the copy")); break;
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
-            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Wheel (sweeping)", "dirt height, 0.5 m steps")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
-            case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
-            case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
-            case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / sphere / block / blob")); break;
+            case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Wheel (sweeping)", "dirt height, 0.5 m steps")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
+            case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
+            case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
+            case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); break;
         }
@@ -548,7 +548,7 @@ public partial class EditorScreen
             {   // the brush size (the wheel switches the dirt mode)
                 int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
                 _sphereRadius = Math.Clamp(_sphereRadius + d, 2, 30);
-                ShowStatus($"Sphere size {_sphereRadius * 0.3:0.0} m");
+                ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
@@ -685,7 +685,7 @@ public partial class EditorScreen
     bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water or Tool.Paint || _moving;
 
     static readonly Tool[] DirtModes = { Tool.Dirt, Tool.DirtSphere, Tool.DirtColumn, Tool.DirtBlob };
-    static string DirtModeName(Tool t) => t switch { Tool.DirtSphere => "Sphere", Tool.DirtColumn => "Block", Tool.DirtBlob => "Blob", _ => "Area" };
+    static string DirtModeName(Tool t) => t switch { Tool.DirtSphere => "Brush", Tool.DirtColumn => "Block", Tool.DirtBlob => "Blob", _ => "Area" };
 
     /// <summary>Take the next (dir 1) or previous (-1) filled hotbar slot in hand.</summary>
     void ScrollHotbar(int dir)
@@ -1511,7 +1511,7 @@ public partial class EditorScreen
         return area >= 0 ? (Terrain.Area, area) : (Terrain.None, -1);
     }
 
-    static string TerrainName(Terrain k) => k switch { Terrain.Water => "water", Terrain.Ball => "dirt sphere", Terrain.Area => "dirt area", _ => "" };
+    static string TerrainName(Terrain k) => k switch { Terrain.Water => "water", Terrain.Ball => "brush dirt", Terrain.Area => "dirt area", _ => "" };
 
     /// <summary>Remove the dirt or water under the crosshair. True when something was removed.</summary>
     bool RemoveAimedTerrain(Vector2 screen)
@@ -1734,7 +1734,7 @@ public partial class EditorScreen
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
                 Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
                 Tool.Place => _placeHint ?? "",
-                Tool.DirtSphere => $"Hold: paint dirt, sphere {_sphereRadius * 0.6:0.0} m wide   ·   + / - size",
+                Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide   ·   + / - size",
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>

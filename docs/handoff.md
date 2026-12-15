@@ -220,7 +220,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   **Duplicate:** holding left on an object makes a copy beside it that moves like with Move. **Delete:** a click removes
   the aimed object (or the water / dirt in front of it).
 - **Dirt** (wheel switches modes): Area and Block (swept; the corner reaches at most 5 m ahead; the wheel sets the height in
-  0.5 m steps while sweeping), Sphere (spline stroke placed on release; holding still builds up; + / - size), Blob (one ball,
+  0.5 m steps while sweeping), Brush (spline stroke placed on release; holding still builds up; + / - size), Blob (one ball,
   B sinks it). Delete / right click removes the aimed water, ball / stroke or area.
 - **Water:** a click fills the enclosed room (flood fill over voxel columns, stops at water-blocking pieces; refuses at the
   map edge or 40,000 cells; live preview); a sweep makes a fill clipped to a box whose corner follows the aimed ground at any

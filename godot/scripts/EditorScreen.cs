@@ -399,7 +399,7 @@ public partial class EditorScreen : Node3D
         void Act(string text, Action a) { var b = Btn(text, () => { ToggleEscMenu(false); a(); }); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; acts.AddChild(b); }
         Act("Show all hidden", () => ShowOrUnlockAll(true));
         Act("Unlock all", () => ShowOrUnlockAll(false));
-        Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt areas and spheres? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
+        Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt (areas, blocks, brush strokes, blobs)? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
         Act("Show the tour", () => ShowTour());
         box.AddChild(acts);
         box.AddChild(Gap(4));

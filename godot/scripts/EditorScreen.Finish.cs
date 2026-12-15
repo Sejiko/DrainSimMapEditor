@@ -291,12 +291,12 @@ public partial class EditorScreen
         if (_dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0)
             list.Add(new(Severity.Warning, "No diggable dirt placed yet."));
         else
-            list.Add(new(Severity.Ok, $"Diggable dirt: {_dirt.Areas.Count} area(s), {_dirt.Spheres.Count} sphere(s)."));
+            list.Add(new(Severity.Ok, $"Diggable dirt: {_dirt.Areas.Count} area(s), {_dirt.Spheres.Where(s => s.Stroke > 0).Select(s => s.Stroke).Distinct().Count()} brush stroke(s), {_dirt.Spheres.Count(s => s.Stroke == 0)} blob(s)."));
 
         int floating = _dirt.Spheres.Count(sp =>
             sp.Z - sp.R > GameUnits.WorldZToVoxel(_dirt.GroundUu((int)Math.Floor(sp.X), (int)Math.Floor(sp.Y))) + 1.0);
         if (floating > 0)
-            list.Add(new(Severity.Warning, $"{floating} dirt sphere(s) float above the ground. Dug from below, connected dirt above collapses (game rule)."));
+            list.Add(new(Severity.Warning, $"{floating} bits of brush dirt or blobs float above the ground. Dug from below, connected dirt above collapses (game rule)."));
 
         bool hasStart = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.PlayerStart);
         bool hasTruck = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.TruckSpawn);

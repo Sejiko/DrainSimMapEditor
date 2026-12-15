@@ -47,7 +47,7 @@ left of that view (north). The **Properties panel** shows positions in metres. I
 | Drain grate | (-6, 5) | |
 | Player blocker | A line at X = -35, Y -20 to +20 | 3 m high (behind the start) |
 | Dirt mound | X -18 to -10, Y 9 to 15 | two dirt areas stacked: the second one smaller (X -16.5 to -11.5, Y 10.5 to 13.5) |
-| Dirt spheres | (-20, -7), (-17, -7), (-14, -7) | default size (1.8 m) |
+| Dirt brush dabs | (-20, -7), (-17, -7), (-14, -7) | default size (1.8 m) |
 | Dirt column wall | X -10 to +10, at Y -12 | 1.5 m high, about 1 m thick |
 | Traffic cones | Y = -15, X = -8, -4, 0, 4, 8 | 4 m apart |
 | Road closed sign | (-13, -15) | turned 90° |
@@ -265,7 +265,7 @@ climb. Let go to place them all.
 **Tool: Dirt area** (toolbelt "Dirt", or the Dirt group). **Hold left and sweep** a rectangle over the ground. It adds
 50 cm of dirt on top of what is already there, so a second sweep over the first makes a step.
 
-**Tool: Dirt sphere** (Dirt group). **Left click** places a ball of dirt. The **wheel** changes its size.
+**Tool: Dirt brush** (Dirt group). **Left click** places a ball of dirt. The **wheel** changes its size.
 
 **Tool: Dirt column** (Dirt group). **Hold left and sweep**: a quick-to-dig wall, where one dig removes a whole column.
 The **wheel** sets the height in 0.5 m steps (default 2 m).
@@ -275,7 +275,7 @@ aim at. **Clear dirt** (top left panel) removes all dirt. Ctrl+Z brings it back.
 
 **Do:**
 1. Sweep a dirt area from (-18, 9) to (-10, 15), then a smaller one on top of it (X -16.5 to -11.5, Y 10.5 to 13.5).
-2. Place three **dirt spheres** at the default size, at (-20, -7), (-17, -7) and (-14, -7).
+2. Place three **dirt brush dabs** at the default size, at (-20, -7), (-17, -7) and (-14, -7).
 3. Sweep a **dirt column** wall, **1.5 m** high and about 1 m thick, from (-10, -12) to (10, -12).
 4. Press **Clear dirt**, then Ctrl+Z.
 
@@ -337,7 +337,7 @@ exit. **Map settings** (also the button in the top panel) holds the title, descr
 - The water source starts after about 30 s.
 - The leak sprays, and the wrench fixes it.
 - The generator on the platform stays dry.
-- The dirt mound, the spheres and the column wall can be dug.
+- The dirt mound, the brush dirt and the column wall can be dug.
 - The goal completes once the room is pumped dry.
 
 Then open **Finish level** and go through it once. You don't need to publish.

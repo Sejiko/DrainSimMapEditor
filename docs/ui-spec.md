@@ -66,7 +66,7 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
 
 - **Toolbelt wheel:** select / multi-select, move (follows the crosshair on surfaces, wheel pushes/pulls,
   X/Y/Z lock), rotate (wheel in 5° steps with Snap, 1° without, Alt free), scale (wheel uniform, X/Y/Z per axis), duplicate, delete,
-  snap (grid, angle, surface), align to ground, dirt (sphere/box brush add/remove, area, dirt wall),
+  snap (grid, angle, surface), align to ground, dirt (brush/box add/remove, area, dirt wall),
   water (sources, fill a basin to a level), goal area (measure volume with a target level), measure tape.
 - **Prefab menu (Tab):** groups in a sidebar on the left, the group's prefabs on the right, search over all; point + 1-9 puts one
   on the hotbar. Later: recent and favourites.
@@ -74,7 +74,7 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   | Group | Contents |
   |---|---|
   | Building | wall, floor, slab, block, cylinder, stairs, concrete pipe, container, pallets |
-  | Dirt | dirt area, dirt sphere, dirt wall |
+  | Dirt | dirt area, dirt brush, dirt wall |
   | Water | water source, outlet, grate/drain (each variant), water blocker, hydrant, fountain |
   | Goals | measure area |
   | Machines & tools | pump, generator, bucket, wrench, rake, utility box |

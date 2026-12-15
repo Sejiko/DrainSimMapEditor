@@ -132,7 +132,7 @@ public static class Prefabs
             { MeshOverride = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/SM_Plane.SM_Plane'" },
         // ---- Dirt
         new("dirt", "Dirt area", "Dirt", PrefabKind.DirtArea, PrefabShape.Dirt, Vector3.Zero, Hint: "flat dirt the player can dig: hold left and sweep over the ground"),
-        new("dirt_sphere", "Dirt sphere", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "a brush like the game editor's: hold to paint dirt where you aim, it builds up; + / - change the size"),
+        new("dirt_sphere", "Dirt brush", "Dirt", PrefabKind.DirtSphere, PrefabShape.Sphere, Vector3.Zero, Hint: "sphere brush like the game editor's: hold to paint dirt where you aim, it builds up; + / - change the size"),
         new("dirt_column", "Dirt block", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "a block of dirt with straight sides that digs away quickly; sweep it like an area, fly up to raise it"),
         // ---- Water
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
