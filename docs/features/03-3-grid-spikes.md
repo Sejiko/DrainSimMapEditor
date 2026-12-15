@@ -1,0 +1,33 @@
+# 03-3 Green grid spikes for dirt and water
+
+- **Source:** Fixes.md 3.3 "Grid Indicators for Dirt and Water" (+ product owner note on 10: "green spikes on
+  water pixels")
+- **Type:** feature
+- **Priority:** medium (helps verify 07-2 and 10)
+- **Depends on:** 00-b (which point of a cell is the true grid position: edge or centre)
+
+## Product owner decisions (2026-12-15)
+- Spikes on the **dirt grid** (one per 30 cm voxel) and on the **water grid** (one per 15.36 cm water pixel).
+- **Both** ways to show them: on by default while a dirt or water tool is held, and a toggle key that shows
+  them in any tool.
+
+## Design
+- Thin green vertical poles, about **1 m** tall, standing on the surface (ground, dirt or floor top) at each
+  grid position around the aim point.
+- Dirt tools (Area, Block, Brush, Blob): voxel grid. Water tool: water-pixel grid. Toggle in another tool:
+  the grid of the last dirt/water tool, or both in two greens (decide while building).
+- Radius about 3 m around the aimed point, fading out towards the edge (dirt about 20 x 20 poles, water about
+  40 x 40). The aimed cell's poles are brighter.
+- Grid positions: cell **edges** (the corners where cells meet), because area and water edges sit there. If
+  00-b finds the exported dirt edges at cell centres, use what the game does and fix the editor first.
+- Toggle key **F3** (F1 key list and F2 box markers exist; F3 is free). Listed in the full key list.
+- Drawn with one `MultiMeshInstance3D` per grid, unshaded, editor-only render layer
+  (`DirtAreas.EditorOnlyLayer`), never in pictures or exports. Rebuilt only when the aimed cell changes.
+- Optional later: the 0.5 m object grid while placing/moving with Snap (3.2).
+
+## Acceptance criteria
+- Dirt tool: poles every 0.30 m on the surface around the aim; water tool: every 0.1536 m.
+- F3 shows/hides them in any tool; leaving a dirt/water tool hides the default ones.
+- A water rectangle's and a dirt area's edges in the editor fall exactly on poles (after 00-b / 10).
+- No frame-time change on bigDam 2x (`--fps-probe`).
+- Not visible in `--shot` pictures or exported thumbnails.

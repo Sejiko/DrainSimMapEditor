@@ -30,6 +30,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 | `godot/` | the editor (Godot 4 .NET project, main scene `scenes/App.tscn`) |
 | `run_tests.sh` | runs the self-tests (see "Tests") |
 | `tools/` | local Godot 4.7.2 .NET download (SHA-512 checked); git-ignored |
+| `docs/features/` | one feature file per point of `Fixes.md` (2026-12-15 round), index and decisions in its `README.md` |
 | `docs/` | this file, `ui-spec.md` (UI plan, phases 1-4), `asset-survey.md`, `map-creation-test.md` (product owner's by-hand test, 13 steps), `test-findings.md` and `ux-issues.md` (open lists), `test-slot-workshop.md`, `feedback-round-1.md` |
 | `python/` | local-only helpers, git-ignored: `models_manifest.py`, `fetch_models.py`, `barn_markers.py` |
 | `../DrainSimMapEditor-dev/` | **outside the repo, never published:** Python prototype and format modules, pak readers (`pak_index.py`, `mesh_vertices.py`, `measure_prefabs.py`, `bp_bounds2.py`, `extract_landscapes.py`, `extract_object_templates.py`, `make_preview_cards.py`), the game bridge (`python/bridge/`), `icon_touchup.py`, Barns backups, in-game previews |
@@ -276,6 +277,19 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Fixes.md round planned (2026-12-15)
+The product owner's `Fixes.md` (12 sections; removed after the split) is turned into feature files in `docs/features/`, one per
+point, plus two shared foundations: 00-a one aim query for all tools, 00-b one grid module. Nothing implemented
+yet. Findings worth knowing before touching the code:
+- Suspected **half-voxel shift**: exported dirt areas may sit 15 cm towards -X/-Y of where the editor draws them
+  (`AreaDistance` edges at X0-0.5..X1+0.5 vs the mesh at X0..X1+1). Not yet checked in game (00-b, 07-2).
+- Locked objects keep their colliders and **block** clicks to what is behind them; `PickObject` ignores dirt, so
+  objects behind dirt can be picked (08).
+- Water is edited per 30 cm voxel column but exported per 15.36 cm pixel, with a different ground model and
+  invisible dry margins (10). The product owner wants water exactly on the water grid.
+- The Rotate gizmo is drawn at the visual centre but turns objects about their pivot (09).
+- Order, decisions of the day and open decisions: `docs/features/README.md`.
+
 ### Faster self-tests (2026-12-15)
 `run_tests.sh` and the self-test speed-up (see "Tests"). Same results as before at 60 ticks; the two `--test-wheel`
 failures and the broken `--test-tools` were there before.
