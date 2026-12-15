@@ -32,6 +32,19 @@ public partial class EditorScreen
         var r0 = await TapQ();
         Check("Q opens the toolbelt at the start", r0.StartsWith("open True"), r0);
 
+        // 3.1: the held wall's length lies across the view (broad side to the player) until the wheel turns it
+        Hold(Objects.Prefabs.Get("wall"));
+        foreach (float deg in new[] { 0f, 90f, 180f, 270f, 44f, 46f })
+        {
+            _camera.Set(_camera.GlobalPosition, Mathf.DegToRad(deg), Mathf.DegToRad(-30)); await Frames(2);
+            var fwd = -_camera.GlobalBasis.Z; var view = new Vector3(fwd.X, fwd.Z, 0).Normalized();   // Unreal X/Y
+            float along = Mathf.Abs(_template.UnrealAxes().X.Dot(view));
+            Check($"held wall faces the view at camera yaw {deg}°", along < 0.75f, $"|X·view| {along:0.00}, yaw {_template.Yaw}");
+        }
+        float y0 = _template.Yaw; OnWheel(1); await Frames(1); float y1 = _template.Yaw;
+        _camera.Set(_camera.GlobalPosition, Mathf.DegToRad(135), Mathf.DegToRad(-30)); await Frames(3);
+        Check("a wheel turn fixes the held wall's turn", Mathf.IsEqualApprox(_template.Yaw, y1) && !Mathf.IsEqualApprox(y0, y1), $"{y0} -> {y1} -> {_template.Yaw}");
+        _camera.Set(WorldCoords.FromUnreal(-600, 0, GroundAt(0, 0) + 400), WorldCoords.YawFromUnreal(0), Mathf.DegToRad(-30));
         Hold(Objects.Prefabs.Get("wall"));
         await Frames(4);
         _aimOverride = centre;

@@ -249,12 +249,27 @@ public partial class EditorScreen
         }
         _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
         if (like == null && _placeMaterial != null && p.Kind == PrefabKind.Mesh) _template.Material = _placeMaterial;
-        if (like == null) _template.Yaw = _camera != null ? Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f - 90f : 0;
+        _followYaw = null;
+        if (like == null) { _template.Yaw = ViewYaw(); _followYaw = _template.Yaw; }   // 3.1: follows the view until turned
         _tool = Tool.Place;
         _objects.SetSelection(Array.Empty<PlacedObject>());
         SetTool(Tool.Place);
         _hotbar.Active = Array.IndexOf(_hotbar.Ids, p.Id);
         _hotbar.Refresh();
+    }
+
+    /// <summary>
+    /// 3.1: a freshly picked piece keeps its broad side (its length, Unreal X) across the view, in 90° steps. While
+    /// `_followYaw` equals the template's yaw the piece follows the camera; any other change of the yaw (the wheel, a test,
+    /// a taken prefab) fixes the turn until a prefab is picked again.
+    /// </summary>
+    float? _followYaw;
+    float ViewYaw() => _camera != null ? Mathf.PosMod(Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f, 360) : 0;
+    void FollowView()
+    {
+        if (_template == null || _followYaw is not float f) return;
+        if (!Mathf.IsEqualApprox(_template.Yaw, f) || _zoopStart != null) { _followYaw = null; return; }
+        _template.Yaw = ViewYaw(); _followYaw = _template.Yaw;
     }
 
     // ---------------------------------------------------------------- keymap
@@ -269,7 +284,7 @@ public partial class EditorScreen
             case Tool.Place:
                 keys.Add(("Left click", CanZoop ? "place  (hold and pull: a row)" : "place"));
                 if (_template?.PrefabId == "ramp") { keys.Add(("Wheel", "tilt 5°")); keys.Add(("Z + wheel", $"turn {AngleStep:0}°")); }
-                else keys.Add(("Wheel", $"turn {AngleStep:0}°"));
+                else keys.Add(("Wheel", _followYaw != null ? $"turn {AngleStep:0}° (fixes the turn; until then it faces you)" : $"turn {AngleStep:0}°"));
                 keys.Add(("Right click", "stop placing"));
                 break;
             case Tool.Move:
@@ -712,6 +727,7 @@ public partial class EditorScreen
         {
             if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
             else _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
+            if (_followYaw != null) { _followYaw = null; UpdateKeymap(); }   // 3.1: the wheel fixes the turn
             return;
         }
         if (_tool == Tool.Select && _selStart != null)
@@ -852,6 +868,7 @@ public partial class EditorScreen
         if (_zoopStart != null && !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left))) EndZoop();
         if (_zoopStart != null && _tool == Tool.Place) { UpdateZoop(); return; }
         if (_tool != Tool.Place || _template == null || ToolMenusOpen) { _snapEdge = null; if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
+        FollowView();
         var at = AimPoint();   // the crosshair (or the mouse when it is free; tests set it)
         if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
         _snapEdge = null;

@@ -523,7 +523,7 @@ public partial class EditorScreen
 
         // zoop: along the length, then upwards (the axis is not locked by the first pull)
         _objects.Objects.Clear(); _objects.Rebuild(); _objects.SetSelection(Array.Empty<PlacedObject>());
-        Hold(Prefabs.Get("wall")); _template.Yaw = 0;
+        Hold(Prefabs.Get("wall")); _template.Yaw = 0; _followYaw = null;
         Look(-300, -1800, G0 + 600, 75, -15); await Frames();
         var zs = new Vector3(0, -600, (float)G0);
         _aimOverride = Screen(zs); UpdateGhost();
@@ -573,7 +573,7 @@ public partial class EditorScreen
         // face snapping on a wall's long side: a block at the aimed spot, in 0.5 m steps from the wall's corner
         _objects.Objects.Clear();
         var wall = PutAt("wall", 0, 4500); _objects.Rebuild();
-        Hold(Prefabs.Get("block")); _template.Yaw = 0;
+        Hold(Prefabs.Get("block")); _template.Yaw = 0; _followYaw = null;
         var wc = wall.Position;
         var aimW = wc + new Vector3(120, -wall.Size.Y / 2, -20);
         Look(aimW.X, aimW.Y - 400, aimW.Z + 100, 90, -10); await Frames();

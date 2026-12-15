@@ -96,7 +96,7 @@ public partial class EditorScreen
 
         // zoop of a wall: any axis; sideways (across its thickness) gives thin copies, then along its length a row
         Hold(Prefabs.Get("wall"));
-        _template.Yaw = 0;
+        _template.Yaw = 0; _followYaw = null;
         Look(0, -6000, G0 + 600, 0, -89); await Frames(); UpdateGhost();
         StartZoop();
         var wz = _zoopStart.Position;
@@ -297,7 +297,7 @@ public partial class EditorScreen
         _objects.Objects.Clear();
         bool ssnapW = _snap; _snap = true;
         Hold(Prefabs.Get("wall"));
-        var sw1 = _template.Clone(); sw1.Yaw = 0; _template.Yaw = 0; sw1.Position = new Vector3(184.32f, 30.72f, (float)G0 + sw1.Size.Z / 2); AlignToWaterGrid(sw1, size: true);
+        var sw1 = _template.Clone(); sw1.Yaw = 0; _template.Yaw = 0; _followYaw = null; sw1.Position = new Vector3(184.32f, 30.72f, (float)G0 + sw1.Size.Z / 2); AlignToWaterGrid(sw1, size: true);
         _objects.Objects.Add(sw1); _objects.Rebuild(); await Frames();
         var swTop = sw1.Position + new Vector3(37, 4, sw1.Size.Z / 2);   // off-centre on the top face
         Look(swTop.X - 150, swTop.Y, swTop.Z + 250, 0, -60); await Frames();

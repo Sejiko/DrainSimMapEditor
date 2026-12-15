@@ -38,3 +38,12 @@ turns it with the wheel; from then on its turn is fixed until a prefab is picked
 ## Tests
 - Self-test: hold a wall, set camera yaw to the six angles above, check the ghost's X axis against the view;
   scroll once and turn the camera, check the yaw is unchanged.
+
+## Done (2026-12-15)
+- `_followYaw` / `ViewYaw()` / `FollowView()` in `EditorScreen.Tools.cs`. Any change to the held yaw that the follow logic
+  did not make (wheel, a test, a taken prefab) stops the following; the wheel also refreshes the key list.
+- Check of step 3 found the old rule wrong: `- 90` put the wall's length **along** the view. Now
+  `round(-cameraYaw / 90) * 90`; the side facing the player is the piece's +Y side. Fronted objects (`GameYaw`: fridge,
+  water vacuum) now face 90° differently than before; not checked in game.
+- Self-test in `--test-wheel` (six camera yaws, then a wheel turn fixes the turn). Its two failures
+  (duplicate a cone, captured zoop) were already failing on 148d118.

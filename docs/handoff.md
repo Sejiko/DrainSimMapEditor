@@ -208,7 +208,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   read-only); Esc menu: Map settings, Test in game, Finish, Show all hidden, Unlock all, Clear dirt, tour; F1 full key list,
   H hides it; Ctrl+Z / Ctrl+Y (undo keeps the selection); Del; F11 fullscreen; box select in the Select tool.
 - **Placing:** snap 0.5 m; edge, corner, stack and face snapping for building pieces; placing on a wall's side centres on the
-  aimed spot; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 5° with Snap, 1° without.
+  aimed spot; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 10° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
   Sticking objects (leak, spot/point light, plates, rungs), standing ones (cones), wall-mounted ones (switch box; town square
   lamp with its +Y face on the wall).
 - **Move / Rotate / Scale:** a press on an object selects it, holding 250 ms grabs it (the grabbed point stays under the
@@ -277,6 +277,11 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 3.1 held piece faces the player (2026-12-15)
+Implemented (`FollowView` in `EditorScreen.Tools.cs`); the old pick-time rule put the wall's length along the view and is
+fixed. Fronted objects (fridge, water vacuum) now start 90° differently; not checked in game. Waits for the product
+owner's test. Tests: all pass except the two known `--test-wheel` failures.
+
 ### Fixes.md round planned (2026-12-15)
 The product owner's `Fixes.md` (12 sections; removed after the split) is turned into feature files in `docs/features/`, one per
 point, plus two shared foundations: 00-a one aim query for all tools, 00-b one grid module. Nothing implemented

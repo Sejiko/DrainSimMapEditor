@@ -121,7 +121,7 @@ public partial class EditorScreen
         await Frames();
         _aimOverride = Screen(high - ax * 20);
         Hold(Prefabs.Get("ramp"));
-        _template.Pitch = 0; _template.Yaw = 90;   // turned differently: the snap takes the target's turn
+        _template.Pitch = 0; _template.Yaw = 90; _followYaw = null;   // turned differently: the snap takes the target's turn
         var ghost = _template.Clone();
         ghost.Position = high;
         bool snapped = SnapToPiece(ghost, high - ax * 20);

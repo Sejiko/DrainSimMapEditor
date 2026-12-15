@@ -23,7 +23,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 2.1 | [Rename to Dirt brush](02-1-rename-dirt-brush.md) | fix (text) | ready | low effort | - |
 | 2.2 | [Brush lands on the floor](02-2-brush-placement-hint.md) | bug | **reproduce first** | high | (00-a) |
 | 2.3 | [Brush lift](02-3-brush-lift.md) | feature | ready | medium | 2.1, 2.2 |
-| 3.1 | [Held wall faces the player](03-1-wall-faces-player.md) | feature | ready | medium | - |
+| 3.1 | [Held wall faces the player](03-1-wall-faces-player.md) | feature | done (awaiting PO test) | medium | - |
 | 3.2 | [Grid and size mismatch](03-2-grid-object-size-mismatch.md) | investigation + fix | after 00-b | high | 00-b |
 | 3.3 | [Green grid spikes](03-3-grid-spikes.md) | feature | ready (edge/centre from 00-b) | medium | 00-b |
 | 4.1 | [Width / Depth / Height labels](04-1-dimension-labels.md) | fix (UI) | ready | low effort | - |
