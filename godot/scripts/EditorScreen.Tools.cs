@@ -51,17 +51,38 @@ public partial class EditorScreen
         return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
     }
 
-    /// <summary>The box being swept: from the start column to the cursor's reach point; the water fills it up to its higher
-    /// corner, and at least the wheel's depth over the lowest ground in it.</summary>
-    WaterLayer.Body? SweptWater(Vector2 screen)
+    Vector2I? _waterStartCorner;   // with Snap: the sweep runs from spike to spike (voxel corners)
+    Vector3? _waterEnd;            // Godot: the last aimed ground corner (aiming at the sky keeps it)
+
+    /// <summary>Water sweep, like the select box: the far corner is the aimed ground (any distance); aiming at the sky keeps
+    /// the last one. The rectangle is flat; the wheel sets the depth over its lowest ground (no longer the corner's height).</summary>
+    Vector3? WaterGroundCorner(Vector2 screen)
+    {
+        var from = _camera.ProjectRayOrigin(screen);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (hit.Count > 0) _waterEnd = hit["position"].AsVector3();
+        return _waterEnd;
+    }
+
+    /// <summary>The swept rectangle's columns (inclusive) and the column the fill starts from (inside it).</summary>
+    (Vector2I A, Vector2I B, Vector2I Start)? SweptWaterCells(Vector2 screen)
     {
         if (_waterStart is not Vector2I s0) return null;
-        var end = WaterReach(screen);
-        var v = DirtAreas.VoxelAt(end);
-        double top = Math.Max(_waterStartZ, end.Y * 100);
+        if (WaterGroundCorner(screen) is not Vector3 end) return (s0, s0, s0);
+        if (_waterStartCorner is not Vector2I c0) return (s0, DirtAreas.VoxelAt(end), s0);
+        var c1 = CornerOf(end);
+        var (a, b) = CornerCells(c0, c1);
+        return (a, b, new Vector2I(c1.X >= c0.X ? a.X : b.X, c1.Y >= c0.Y ? a.Y : b.Y));   // the column at the start spike
+    }
+
+    /// <summary>The box being swept: the flat rectangle, filled to the wheel's depth over the lowest ground in it.</summary>
+    WaterLayer.Body? SweptWater(Vector2 screen)
+    {
+        if (SweptWaterCells(screen) is not var (a, b, s0)) return null;
         // started on a floor above the dirt (a raised basin): the depth counts from that floor, not from the dirt under it
-        if (_waterStartZ > _dirt.SurfaceUu(s0.X, s0.Y) + 5) top = Math.Max(top, _waterStartZ + _waterDepth);
-        return _water.MakeBody(s0, v, _waterDepth, top);
+        double top = _waterStartZ > _dirt.SurfaceUu(s0.X, s0.Y) + 5 ? _waterStartZ + _waterDepth : double.MinValue;
+        return _water.MakeBody(a, b, _waterDepth, top);
     }
     // move drag
     bool _moving;
@@ -594,6 +615,8 @@ public partial class EditorScreen
                     if (wv is Vector2I w0 && DirtAreas.Inside(w0))
                     {
                         _waterStart = w0;
+                        _waterEnd = null;
+                        _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? CornerOf(wp) : null;   // snap: on the nearest spike
                         var sh = Ray(at, uint.MaxValue);
                         _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _dirt.SurfaceUu(w0.X, w0.Y);
                     }
@@ -602,19 +625,20 @@ public partial class EditorScreen
                 else if (_waterStart.HasValue)
                 {
                     // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
-                    var d = (DirtAreas.VoxelAt(WaterReach(at)) - _waterStart.Value).Abs();
+                    var cells = SweptWaterCells(at).Value;
+                    var d = (cells.B - cells.A).Abs();
                     if (d.X <= 1 && d.Y <= 1) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
                     else
                     {
                         // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
                         var box = SweptWater(at).Value;
-                        var (rects, cells, _) = ComputeFill(_waterStart.Value, int.MaxValue, rays: 5, clip: box);
-                        if (cells == 0) ShowStatus("No water here: the start is above the box's water surface or inside a wall.");
+                        var (rects, filled, _) = ComputeFill(cells.Start, int.MaxValue, rays: 5, clip: box);
+                        if (filled == 0) ShowStatus("No water here: the start is above the box's water surface or inside a wall.");
                         else
                         {
                             Remember();
                             _water.Bodies.AddRange(rects);
-                            ShowStatus($"Filled {cells * 0.09:0.0} m² inside the box; walls and higher ground stop the water." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                            ShowStatus($"Filled {filled * 0.09:0.0} m² inside the box; walls and higher ground stop the water." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                         }
                         _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
                     }
@@ -757,7 +781,12 @@ public partial class EditorScreen
             return;
         }
 
-        if (_tool == Tool.Water) { _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip(); return; }
+        if (_tool == Tool.Water)
+        {   // also while sweeping: the box is flat, the wheel sets how deep it fills
+            _waterDepth = Math.Clamp(_waterDepth + dir * 10, 10, 500); _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
+            if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
+            return;
+        }
         // the aimed object wins over a selection it is not part of (scrolling at one object turned another, selected one)
         var aimedObj = PickObject(AimPoint());
         var targets = aimedObj != null && !_objects.Selected.Contains(aimedObj) ? new List<PlacedObject> { aimedObj } : Targets();

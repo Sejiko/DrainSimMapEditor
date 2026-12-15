@@ -1045,11 +1045,11 @@ public partial class EditorScreen
             {
                 float t = i * Mathf.Tau / 32;
                 var q = G(p + new Vector3(Mathf.Cos(t), Mathf.Sin(t), 0) * size);
-                if (i > 0) Line(prev, q, 4 * wpp, col, cam);
+                if (i > 0) Line(prev, q, 2 * wpp, col, cam);
                 prev = q;
             }
-            Line(G(p), G(p + new Vector3(0, 0, (float)_waterDepth)), 4 * wpp, col, cam);
-            Cube(G(p + new Vector3(0, 0, (float)_waterDepth)), 5 * wpp, col);
+            Line(G(p), G(p + new Vector3(0, 0, (float)_waterDepth)), 2 * wpp, col, cam);
+            Cube(G(p + new Vector3(0, 0, (float)_waterDepth)), 3 * wpp, col);
         }
         Vector3 Spot(Vector2I c) => new((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)GroundOf(c) + 2);
         if (Behind(Spot(v))) return;   // (an empty surface is an error)
@@ -1057,12 +1057,14 @@ public partial class EditorScreen
         var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
         if (_waterStart is Vector2I s0)
         {
-            Marker(s0, HotColor, 40);
-            var r = WaterReach(AimPoint());   // the box corner: the cursor, 5 m ahead
-            var rp = new Vector3(r.X * 100, r.Z * 100, r.Y * 100);
-            if (!Behind(rp)) Cube(G(rp), 8 * WorldPerPixel(G(rp)), blue);
+            Marker(s0, HotColor, 15);
+            if (_waterEnd is Vector3 r)   // the box corner on the aimed ground
+            {
+                var rp = new Vector3(r.X * 100, r.Z * 100, r.Y * 100);
+                if (!Behind(rp)) Cube(G(rp), 4 * WorldPerPixel(G(rp)), blue);
+            }
         }
-        else Marker(v, _fillLeaks ? new Color(0.95f, 0.35f, 0.3f) : blue, 40);
+        else Marker(v, _fillLeaks ? new Color(0.95f, 0.35f, 0.3f) : blue, 15);   // small: the spikes show the grid
         _gizmoMesh.SurfaceEnd();
     }
 

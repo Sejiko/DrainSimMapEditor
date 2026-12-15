@@ -12,13 +12,13 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    const float SpikeRadiusUu = 300, SpikeHeightUu = 100;
+    const float SpikeRadiusUu = 150, SpikeHeightUu = 100;
     static readonly Color DirtSpike = new(0.35f, 1f, 0.35f), WaterSpike = new(0.55f, 1f, 0.8f);
 
     MultiMeshInstance3D _spikes;
     bool _spikesToggled;     // F3
     bool _spikesWater;       // the grid last used: water pixels (true) or dirt voxels
-    (bool Water, int X, int Y)? _spikeCell;
+    (bool Water, int X, int Y, Vector2 Snap, bool On)? _spikeCell;
 
     bool DirtTool => _tool is Tool.Dirt or Tool.DirtColumn or Tool.DirtSphere or Tool.DirtBlob;
 
@@ -40,6 +40,8 @@ public partial class EditorScreen
         if (aim is not Vector3 at) { if (_spikes != null) _spikes.Visible = false; _spikeCell = null; return; }
         float g = _spikesWater ? (float)GameUnits.CapturePixel : (float)GameUnits.Voxel;
         var cell = (_spikesWater, Mathf.FloorToInt(at.X / g), Mathf.FloorToInt(at.Y / g));
+        float vox = (float)GameUnits.Voxel;   // the snap spike: the voxel corner nearest the aim (sweeps snap to it with Snap on)
+        var snapAt = new Vector2(Mathf.Round(at.X / vox) * vox, Mathf.Round(at.Y / vox) * vox);
         if (_spikes == null)
         {
             var mat = new StandardMaterial3D
@@ -56,14 +58,15 @@ public partial class EditorScreen
             AddChild(_spikes);
         }
         _spikes.Visible = true;
-        if (_spikeCell == cell) return;
-        _spikeCell = cell;
+        var key = (cell.Item1, cell.Item2, cell.Item3, snapAt, _snap);
+        if (_spikeCell == key) return;
+        _spikeCell = key;
 
         int r = Mathf.CeilToInt(SpikeRadiusUu / g);
         var mm = _spikes.Multimesh;
         mm.InstanceCount = (2 * r + 2) * (2 * r + 2);
         var space = GetWorld3D().DirectSpaceState;
-        float top = at.Z + 150;   // from a little above the aim, so a roof above does not catch the ray
+        float top = at.Z + 400;   // above the aim: a wall's top catches the ray and that pole is left out (no spikes on walls)
         int n = 0;
         var colour = _spikesWater ? WaterSpike : DirtSpike;
         for (int iy = -r; iy <= r + 1; iy++)
@@ -77,8 +80,9 @@ public partial class EditorScreen
             var hit = space.IntersectRay(q);
             if (hit.Count == 0) continue;
             var foot = hit["position"].AsVector3();
+            if (foot.Y * 100 > at.Z + 50) continue;   // on a wall or another piece above the aimed surface
             mm.SetInstanceTransform(n, new Transform3D(Basis.Identity, foot + Vector3.Up * (SpikeHeightUu / 200)));
-            bool aimed = ix is 0 or 1 && iy is 0 or 1;
+            bool aimed = _snap && Mathf.Abs(x - snapAt.X) < 1 && Mathf.Abs(y - snapAt.Y) < 1;
             float fade = 1 - d / SpikeRadiusUu;
             mm.SetInstanceColor(n, aimed ? Colors.White with { A = 1 } : colour with { A = 0.25f + 0.65f * fade });
             n++;

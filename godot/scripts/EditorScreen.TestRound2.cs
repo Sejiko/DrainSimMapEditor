@@ -390,27 +390,29 @@ public partial class EditorScreen
         SelectAt(cAim, false, same: true);
         Check("ctrl+click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
-        // water sweep: aimed at the sky, the box corner is 5 m ahead in the air; water rises to the higher corner
+        // water sweep (product owner 2026-12-15): a flat rectangle between aimed ground points, like the select box; the
+        // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner
         SetTool(Tool.Water);
         _water.Bodies.Clear(); _waterDepth = 10;
-        Look(5000, -5000, G0 + 200, 0, 5); await Frames();
+        bool snapWas2 = _snap; _snap = true;
+        Look(5000, -5000, G0 + 300, 0, -25); await Frames();
         void Mouse(Vector2 at, bool down)
         {
             _aimOverride = at;
             HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
         }
-        var groundAt = Screen(new Vector3(5400, -5000, (float)G0));
-        Mouse(groundAt, true); await Frames();
         var mid = GetViewport().GetVisibleRect().Size / 2;
-        _aimOverride = mid; UpdateHoverAndHint(); await Frames();
-        var reach = WaterReach(mid);
+        float gs = (float)_dirt.SurfaceUu(180, -170);   // the collision surface (aiming at G0 landed a corner further)
+        Mouse(Screen(new Vector3(5400, -5100, gs)), true); await Frames();
+        _aimOverride = Screen(new Vector3(5700, -4800, gs)); UpdateHoverAndHint(); await Frames();
+        OnWheel(1); OnWheel(1); await Frames();   // 10 -> 30 cm while sweeping
+        Look(5000, -5000, G0 + 300, 0, 30); _aimOverride = mid; await Frames();   // now aiming at the sky
         Mouse(mid, false); await Frames();
         var sb = _water.Bodies.Count == 1 ? _water.Bodies[0] : default;
-        double wantLevel = reach.Y * 100, reachX = reach.X * 100;
-        Check("water sweep: corner 5 m ahead in the air, water up to it",
-            _water.Bodies.Count == 1 && Math.Abs(sb.Level - wantLevel) < 2 && Math.Abs(wantLevel - (G0 + 200 + 500 * Math.Sin(Mathf.DegToRad(5)))) < 3
-            && sb.X0 == VoxOf(5400) && sb.X1 == (int)Math.Floor(reachX / Formats.GameUnits.Voxel),
-            $"{_water.Bodies.Count} bodies, level {sb.Level - G0:0} want {wantLevel - G0:0}, x {sb.X0}..{sb.X1} want {VoxOf(5400)}..{Math.Floor(reachX / Formats.GameUnits.Voxel)}");
+        Check("water sweep: flat box from spike to spike, the sky keeps the ground corner, the wheel sets the depth",
+            _water.Bodies.Count == 1 && sb.X0 == 180 && sb.X1 == 189 && sb.Y0 == -170 && sb.Y1 == -161 && Math.Abs(sb.Level - (_dirt.SurfaceUu(180, -170) + 30)) < 2,
+            $"{_water.Bodies.Count} bodies, x {sb.X0}..{sb.X1} want 180..189, y {sb.Y0}..{sb.Y1} want -170..-161, depth {sb.Level - _dirt.SurfaceUu(180, -170):0} want 30");
+        _snap = snapWas2;
         // the same sweep with a wall across the box: water only on the start's side (a dam at an angle in a valley)
         _water.Bodies.Clear();
         Piece("wall", 5460, -5400, 5460, -4600, 300, 60); _objects.Rebuild(); await Frames();

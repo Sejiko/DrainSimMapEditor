@@ -158,12 +158,12 @@ public partial class EditorScreen
         // Dirt area: aimed ground 20 m away is the far corner (reach 40 m, was 5 m)
         {
             SetTool(Tool.Dirt);
-            Look(0, -1200, G0 + 250, 90, -30); await Frames(3);
+            Look(300, -1200, G0 + 250, 90, -30); await Frames(3);   // beside the previous test's tall strip at x = 0
             int areas0 = _dirt.Areas.Count;
-            _aimOverride = Screen(new Vector3(0, -1080, (float)G0));
+            _aimOverride = Screen(new Vector3(300, -1080, (float)G0));
             _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
             await Frames(2);
-            _aimOverride = Screen(new Vector3(0, 920, (float)G0));
+            _aimOverride = Screen(new Vector3(300, 920, (float)G0));
             _UnhandledInput(new InputEventMouseMotion { Position = _aimOverride.Value }); await Frames(2);
             _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value });
             await Frames(2);

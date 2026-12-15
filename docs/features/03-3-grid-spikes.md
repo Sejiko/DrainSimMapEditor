@@ -42,3 +42,16 @@
 - bigDam 2x `--fps-probe 8`: 180 FPS with and without (worst frame 7.6 -> 11 ms, the one rebuild).
 - To decide with the product owner: the water grid at 3 m is dense (~1,250 poles) and hides the ground up close;
   a smaller water radius (e.g. 1.5 m) may read better.
+
+## Product owner round (2026-12-15)
+- No spikes on walls: each pole's ray starts 4 m above the aim; a foot more than 0.5 m above the aimed surface (a wall
+  or piece top) is left out.
+- Radius 1.5 m for both grids.
+- **Snap to spike** (with Snap, G): dirt area / block and water sweeps run from the spike nearest the press to the spike
+  nearest the far corner (voxel corners; `CornerOf`, `CornerCells`, `SweptDirt`, `SweptWaterCells`). The white spike is the
+  one a sweep would snap to. Water spikes are 15 cm but water bodies are still per voxel (feature 10), so water snaps to
+  every second spike (the 30 cm corners).
+- Water sweep like the select box: the far corner is the aimed ground (sky keeps the last one), the rectangle is flat,
+  and the wheel sets the depth while sweeping (status "Water depth"). The old rule (water rises to the far corner's
+  height, 5 m ahead in the sky) is gone.
+- Water aim indicator smaller: ring 15 cm (was 40), lines 2 px (was 4), sweep corner cube on the ground.

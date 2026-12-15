@@ -223,8 +223,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   0.5 m steps while sweeping), Brush (spline stroke placed on release; holding still builds up; + / - size), Blob (one ball,
   B sinks it). Delete / right click removes the aimed water, ball / stroke or area.
 - **Water:** a click fills the enclosed room (flood fill over voxel columns, stops at water-blocking pieces; refuses at the
-  map edge or 40,000 cells; live preview); a sweep makes a fill clipped to a box whose corner follows the aimed ground at any
-  distance. Water drain = a box scaled like a hitbox with touching round patches inside, exported one drain each. Wall pipe
+  map edge or 40,000 cells; live preview); a sweep makes a fill clipped to a flat box whose corner follows the aimed ground at any
+  distance (sky keeps the last corner; wheel = depth; with Snap spike to spike). Water drain = a box scaled like a hitbox with touching round patches inside, exported one drain each. Wall pipe
   (hollow, made of wall slabs) and Spillway drain (slab funnel with a drain in its throat) are new; not yet tried in game.
 - **Needs** (player start, truck spawn, goal) in the top panel; Test in game refuses without water and lists what is missing.
 - **Export water images** (`SceneExporter.WriteImages`), each rule from an in-game finding: ground per pixel = landscape
@@ -279,7 +279,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ## Latest work
 ### 3.3 grid spikes (2026-12-15)
 Green poles on the dirt (30 cm) / water (15 cm) cell corners around the aim with the dirt and water tools; F3 shows them in
-every tool. New picture flag `--tool NAME`. Open: water radius may be too dense (feature file).
+every tool. New picture flag `--tool NAME`. Round 2: no spikes on walls, 1.5 m radius, sweeps snap to spikes (Snap on),
+water sweep is a flat ground rectangle with the wheel setting the depth, smaller water aim marker.
 
 ### 4.3 map rename (2026-12-15)
 Rename button on each browser card and "Rename level…" in Map settings (full rename: title, folder, scene name; saves

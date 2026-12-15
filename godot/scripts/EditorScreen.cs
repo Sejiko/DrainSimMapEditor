@@ -475,30 +475,40 @@ public partial class EditorScreen : Node3D
             var v = GroundVoxel(PointerPosition(mb.Position));
             if (mb.Pressed)
             {
-                if (v is Vector2I start && DirtAreas.Inside(start)) { _dirtCornerZ = double.NaN; _dirtWheelRaise = double.NaN; _dragStart = start; _dirt.ShowPreview(MakeDirt(start, start)); }
+                if (v is Vector2I start && DirtAreas.Inside(start))
+                {
+                    _dirtCornerZ = double.NaN; _dirtWheelRaise = double.NaN; _dragStart = start;
+                    _dragStartCorner = _snap && GroundPoint(PointerPosition(mb.Position)) is Vector3 gp ? CornerOf(gp) : null;   // snap: on the nearest spike
+                    _dirt.ShowPreview(MakeDirt(start, start));
+                }
                 else ShowStatus("Dirt only fits inside the red border (the 153.6 m build area).");
             }
             else if (_dragStart.HasValue)
             {
-                var end = DirtCorner(PointerPosition(mb.Position));
+                var swept = SweptDirt(PointerPosition(mb.Position));
                 _dirt.ShowPreview(null);
-                _dirt.Add(MakeDirt(_dragStart.Value, end));   // the far corner may lie outside: it stops at the frame
+                _dirt.Add(swept);   // the far corner may lie outside: it stops at the frame
                 _dragStart = null;
                 ShowStatus("");
             }
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseMotion mm && _dragStart.HasValue)
-            _dirt.ShowPreview(_sweptDirt = MakeDirt(_dragStart.Value, DirtCorner(PointerPosition(mm.Position))));
+            _dirt.ShowPreview(_sweptDirt = SweptDirt(PointerPosition(mm.Position)));
     }
 
     /// <summary>Dirt sweep: the far corner, like the water box: the aimed surface when closer than 5 m, else the point
     /// 5 m ahead along the cursor ray (so it also works aiming at the sky or far away).</summary>
-    Vector2I DirtCorner(Vector2 screen)
+    Vector2I? _dragStartCorner;   // with Snap: the sweep runs from spike to spike (voxel corners), not from cell to cell
+
+    /// <summary>The dirt being swept from the start to where the cursor reaches (DirtReach); with Snap from the start
+    /// spike to the spike nearest the far corner.</summary>
+    DirtAreas.Area SweptDirt(Vector2 screen)
     {
         var p = DirtReach(screen);
         _dirtCornerZ = p.Y * 100;
-        return DirtAreas.VoxelAt(p);
+        if (_dragStartCorner is Vector2I c0) { var (a, b) = CornerCells(c0, CornerOf(p)); return MakeDirt(a, b); }
+        return MakeDirt(_dragStart.Value, DirtAreas.VoxelAt(p));
     }
     /// <summary>The dirt sweep's far corner: the aimed surface when it is closer than the dirt reach (setting, 40 m), else the point 5 m ahead
     /// along the cursor ray, so looking over the ground (or up) raises the dirt to that height (Godot coordinates). The
@@ -556,21 +566,35 @@ public partial class EditorScreen : Node3D
         // (no X for water: sweeping works anywhere; the ring marker turns red where a click would run out)
         bool blocked = (DirtMode || _tool is Tool.DirtSphere or Tool.DirtBlob) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
         _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the red border");
-        if (_dragStart.HasValue) _dirt.ShowPreview(MakeDirt(_dragStart.Value, DirtCorner(center)));
+        if (_dragStart.HasValue) _dirt.ShowPreview(SweptDirt(center));
     }
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
-    Vector2I? GroundVoxel(Vector2 screen)
+    Vector2I? GroundVoxel(Vector2 screen) => GroundPoint(screen) is Vector3 p ? DirtAreas.VoxelAt(p) : null;
+
+    /// <summary>The aimed surface (Godot coordinates): any hit, else the default dirt surface plane.</summary>
+    Vector3? GroundPoint(Vector2 screen)
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
         using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        if (hit.Count > 0) return DirtAreas.VoxelAt(hit["position"].AsVector3());
+        if (hit.Count > 0) return hit["position"].AsVector3();
         float y = (float)(Formats.GameUnits.DefaultSurfaceZ / 100);
         if (Mathf.Abs(dir.Y) < 1e-4f) return null;
         float t = (y - from.Y) / dir.Y;
-        return t > 0 ? DirtAreas.VoxelAt(from + dir * t) : null;
+        return t > 0 ? from + dir * t : null;
+    }
+
+    /// <summary>The voxel corner (a grid spike) nearest a Godot point: corner (i, j) lies at Unreal (30 i, 30 j).</summary>
+    static Vector2I CornerOf(Vector3 godot) =>
+        new(Mathf.RoundToInt(godot.X * 100 / (float)Formats.GameUnits.Voxel), Mathf.RoundToInt(godot.Z * 100 / (float)Formats.GameUnits.Voxel));
+
+    /// <summary>The columns between two voxel corners (inclusive cells; at least one column each way).</summary>
+    static (Vector2I A, Vector2I B) CornerCells(Vector2I c0, Vector2I c1)
+    {
+        int x0 = Math.Min(c0.X, c1.X), x1 = Math.Max(c0.X, c1.X) - 1, y0 = Math.Min(c0.Y, c1.Y), y1 = Math.Max(c0.Y, c1.Y) - 1;
+        return (new Vector2I(x0, y0), new Vector2I(Math.Max(x1, x0), Math.Max(y1, y0)));
     }
 
     public override void _Process(double delta)
