@@ -806,9 +806,15 @@ public partial class EditorScreen
         if (_tool == Tool.Water)
         {   // also while sweeping: the box is flat, the wheel sets how deep it fills
             double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
-            _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, Formats.GameUnits.MaxTopZ - Formats.GameUnits.Z0);   // no 5 m cap (product owner)
+            // at most up to the game's water ceiling (product owner 2026-12-16): the surface stops at WaterCeilingZ over the
+            // ground under the sweep's start (or the aim)
+            double ground = _waterStart != null ? _waterStartZ
+                : GroundVoxel(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
+            double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
+            _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
             _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
-            if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
+            if (_waterDepth >= cap && dir > 0) ShowStatus($"Water depth {_waterDepth / 100:0.0} m: the surface is at the water ceiling ({Formats.GameUnits.WaterCeilingZ / 100:0.##} m), the game sees no ground above it");
+            else if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
             return;
         }
         // the aimed object wins over a selection it is not part of (scrolling at one object turned another, selected one)
