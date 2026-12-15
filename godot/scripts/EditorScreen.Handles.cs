@@ -785,6 +785,7 @@ public partial class EditorScreen
     const float ZoopStart = 1.1f;       // pull (in pieces from the first one's middle) that adds the first copy on a lying axis
     const float ZoopStartUp = 1.4f;     // the same upwards: stacking needs a clear pull, not a slightly raised aim
     const float ZoopSwitchPull = 1.6f;  // an axis that takes over from another must be pulled this far
+    const float ZoopPxPerPiece = 25;   // screen pixels of cursor travel per extra piece, at least
     const float ZoopStepKeep = 0.25f;   // the row grows or shrinks only this far past a step (no flicker at the edge)
 
     bool CanZoop => _template != null && IsPiece(_template);
@@ -884,6 +885,9 @@ public partial class EditorScreen
                 float edge = raw > keep ? keep + 1.1f : keep == 1 ? Start(best) : keep + 0.1f;   // the pull where raw changed
                 if (Mathf.Abs(pull - edge) < ZoopStepKeep) raw = keep;
             }
+            // looking along an axis (a wall's thin depth seen from its broad side) a few pixels cover metres of ground:
+            // never more pieces than the cursor has moved on screen allows
+            if (!Behind(s.Position)) raw = Mathf.Min(raw, (int)(Screen(s.Position).DistanceTo(at) / ZoopPxPerPiece));
             n = Mathf.Clamp((int)Mathf.Sign(pieces[best]) * Mathf.Max(raw, 0), -19, 19);
         }
         _zoopCount = n;
