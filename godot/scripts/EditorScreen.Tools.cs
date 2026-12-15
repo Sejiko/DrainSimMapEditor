@@ -711,7 +711,7 @@ public partial class EditorScreen
         if (_tool == Tool.Place && _template != null)
         {
             if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
-            else _template.Yaw = Mathf.PosMod(_template.Yaw + dir * AngleStep, 360);
+            else _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
             return;
         }
         if (_tool == Tool.Paint) { ChoosePaint(_paintIndex - dir); return; }
@@ -743,8 +743,8 @@ public partial class EditorScreen
         {
             if (_tool == Tool.Rotate)
             {
-                float d = dir * AngleStep;
-                Turn(o, ax ? 2 : ay ? 1 : 0, d);   // around the fixed world directions, like the gizmo's rings
+                int axis = ax ? 2 : ay ? 1 : 0;
+                Turn(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 5°   // around the fixed world directions, like the gizmo's rings
             }
             else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal)
             {

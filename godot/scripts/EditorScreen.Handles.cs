@@ -449,6 +449,29 @@ public partial class EditorScreen
         SetAngles(o, R(ax), R(ay), R(az));
     }
 
+    /// <summary>
+    /// The turn (degrees, around the fixed direction `axis`) to apply to `o` with Snap: the turned angle lands on a
+    /// multiple of 5°. Wheel (`wheelDir` ±1): the next multiple in that direction (3° -> 5° -> 10°, back 3° -> 0°);
+    /// drag (`wheelDir` 0): start + `amount` rounded. Pitch / roll of a tilted object whose other angles are not on 90°
+    /// steps (compound angles) keep relative 5° steps. Snap off: 1° (wheel) or the exact amount.
+    /// </summary>
+    float SnapTurn(PlacedObject o, int axis, float amount, int wheelDir)
+    {
+        if (!_snap) return wheelDir != 0 ? wheelDir * AngleStep : amount;
+        var probe = o.Clone();
+        Turn(probe, axis, 1);
+        float[] a0 = { o.Yaw, o.Pitch, o.Roll }, a1 = { probe.Yaw, probe.Pitch, probe.Roll };
+        int k = 0; float slope = 0;
+        for (int i = 0; i < 3; i++) { float d = Mathf.Wrap(a1[i] - a0[i], -180, 180); if (Mathf.Abs(d) > Mathf.Abs(slope)) { slope = d; k = i; } }
+        bool square = true;
+        for (int i = 0; i < 3; i++) if (i != k && Mathf.Abs(Mathf.Wrap(a0[i], -45, 45)) > 0.01f) square = false;
+        if (axis != 0 && !square || Mathf.Abs(Mathf.Abs(slope) - 1) > 0.05f)
+            return wheelDir != 0 ? wheelDir * AngleStep : Mathf.Snapped(amount, AngleStep);   // compound angle: relative steps
+        float u0 = a0[k] / slope;   // the turned angle, counted in the turn's direction
+        float u1 = wheelDir > 0 ? Mathf.Floor(u0 / 5 + 1e-3f) * 5 + 5 : wheelDir < 0 ? Mathf.Ceil(u0 / 5 - 1e-3f) * 5 - 5 : Mathf.Snapped(u0 + amount, 5);
+        return u1 - u0;
+    }
+
     /// <summary>Yaw / pitch / roll (degrees) from an object's three axes (the inverse of `PlacedObject.UnrealAxes`).</summary>
     static void SetAngles(PlacedObject o, Vector3 ax, Vector3 ay, Vector3 az)
     {
@@ -459,6 +482,8 @@ public partial class EditorScreen
         else { roll = 0; yaw = Mathf.Atan2(-ay.X, ay.Y); }   // straight up or down: the turn goes into the yaw
         o.Pitch = Wrap(Mathf.RadToDeg(pitch)); o.Yaw = Wrap(Mathf.RadToDeg(yaw)); o.Roll = Wrap(Mathf.RadToDeg(roll));
     }
+
+    float _lastTurn;
 
     void FeedGizmoDrag(Vector2 relative)
     {
@@ -486,7 +511,8 @@ public partial class EditorScreen
                     break;
                 case Tool.Rotate:
                     o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll;
-                    Turn(o, h.Axis, _snap ? Mathf.Snapped(amount, AngleStep) : amount);
+                    _lastTurn = SnapTurn(o, h.Axis, amount, 0);
+                    Turn(o, h.Axis, _lastTurn);
                     break;
                 case Tool.Scale when o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal:
                     if (h.Axis == 3)
@@ -519,7 +545,7 @@ public partial class EditorScreen
         _crosshair.Hint = _tool switch
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",
-            Tool.Rotate => $"{(_snap ? Mathf.Snapped(amount, AngleStep) : amount):+0;-0}°",
+            Tool.Rotate => GizmoPrimary is PlacedObject r ? $"{_lastTurn:+0;-0}°   (yaw {r.Yaw:0}°, pitch {r.Pitch:0}°, roll {r.Roll:0}°)" : $"{_lastTurn:+0;-0}°",
             _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m" : "",
         };
     }
