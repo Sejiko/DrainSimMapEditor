@@ -248,14 +248,17 @@ public partial class EditorScreen
                 var (u, v) = Perp(axes[k]);
                 var rgc = gc + dir * len / 100 * RingAt;
                 OLine(gc, gc + dir * len / 100 * (RingAt - RingR), thick * 0.8f, col, camPos);   // the axis
-                Vector3 prev = default;
-                for (int i = 0; i <= 48; i++)
+                var ring = new Vector3[48];
+                for (int i = 0; i < 48; i++)
                 {
                     float t = i * Mathf.Tau / 48;
-                    var p = rgc + GDir(u * Mathf.Cos(t) + v * Mathf.Sin(t)).Normalized() * len / 100 * RingR;
-                    if (i > 0) OLine(prev, p, thick * (hot ? 1.6f : 1f), col, camPos);
-                    prev = p;
+                    ring[i] = rgc + GDir(u * Mathf.Cos(t) + v * Mathf.Sin(t)).Normalized() * len / 100 * RingR;
                 }
+                // one closed strip with shared corners, the whole outline first and the colour over it: no dark ticks,
+                // doubled blends or notches at the joints
+                float rw = thick * (hot ? 1.6f : 1f);
+                RingStrip(ring, rw * 1.9f, OutlineColor with { A = col.A * 0.75f }, camPos);
+                RingStrip(ring, rw, col, camPos);
                 continue;
             }
             var tip = gc + dir * len / 100;
@@ -316,6 +319,24 @@ public partial class EditorScreen
     {
         var side = (b - a).Cross(cam - a).Normalized() * (w / 2);
         Tri(a - side, a + side, b + side, col); Tri(a - side, b + side, b - side, col);
+    }
+
+    /// <summary>A closed loop as one camera-facing strip; each corner faces the camera with its neighbours' mean direction.</summary>
+    void RingStrip(Vector3[] pts, float w, Color col, Vector3 cam)
+    {
+        int n = pts.Length;
+        var l = new Vector3[n]; var r = new Vector3[n];
+        for (int i = 0; i < n; i++)
+        {
+            var tan = (pts[(i + 1) % n] - pts[(i + n - 1) % n]).Normalized();
+            var side = tan.Cross(cam - pts[i]).Normalized() * (w / 2);
+            l[i] = pts[i] - side; r[i] = pts[i] + side;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i + 1) % n;
+            Tri(l[i], r[i], r[j], col); Tri(l[i], r[j], l[j], col);
+        }
     }
 
     static readonly Color OutlineColor = new(0.05f, 0.07f, 0.1f);
