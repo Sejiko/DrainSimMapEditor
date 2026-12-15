@@ -413,7 +413,20 @@ public partial class EditorScreen
             _water.Bodies.Count == 1 && sb.X0 == 180 && sb.X1 == 189 && sb.Y0 == -170 && sb.Y1 == -161 && Math.Abs(sb.Level - (_dirt.SurfaceUu(180, -170) + 30)) < 2,
             $"{_water.Bodies.Count} bodies, x {sb.X0}..{sb.X1} want 180..189, y {sb.Y0}..{sb.Y1} want -170..-161, depth {sb.Level - _dirt.SurfaceUu(180, -170):0} want 30");
         _snap = snapWas2;
-        // the same sweep with a wall across the box: water only on the start's side (a dam at an angle in a valley)
+        {   // Shattered Dam Wall: a wall face 3 cm off the water grid; the sweep's first dot lies just inside the wall, so its
+            // column is partly wall. The box came out as that one column; the fill now starts from the nearest free column.
+            _water.Bodies.Clear();
+            Piece("wall", 7052, -5000, 7052, -4000, 300, 100); _objects.Rebuild(); await Frames();   // face at x 7002
+            var c0 = new Vector2I(467, -333); var c1 = new Vector2I(440, -300);   // dots (70.05, -49.95) and (66.00, -45.00) m
+            var (wa, wb) = WaterCornerCells(c0, c1);
+            var wst = new Vector2I(wb.X, wa.Y);
+            var wbox = new WaterLayer.Body(wa.X, wa.Y, wb.X, wb.Y, _dirt.SurfaceUu(wa.X, wa.Y) + 50);
+            var (_, wcells, _) = ComputeFill(wst, int.MaxValue, rays: 5, clip: wbox);
+            int want = (wb.X - wa.X + 1) * (wb.Y - wa.Y + 1);
+            Check("water sweep: a first dot just inside a wall still fills the box", wcells >= want - (wb.Y - wa.Y + 1), $"{wcells} of {want} columns, start {wst}");
+            _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
+        }
+        // the same sweep with a wall across the box        // the same sweep with a wall across the box: water only on the start's side (a dam at an angle in a valley)
         _water.Bodies.Clear();
         Piece("wall", 5460, -5400, 5460, -4600, 300, 60); _objects.Rebuild(); await Frames();
         Look(5000, -5000, G0 + 200, 0, -10); await Frames();

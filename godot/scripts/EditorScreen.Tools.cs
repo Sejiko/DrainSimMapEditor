@@ -1196,8 +1196,28 @@ public partial class EditorScreen
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null)
     {
         _blockerIndex = BlockerIndex();
-        try { return ComputeFillInner(start, maxCells, rays, clip); }
+        try
+        {
+            if (clip is WaterLayer.Body box) start = FreeStart(start, box, rays);
+            return ComputeFillInner(start, maxCells, rays, clip);
+        }
         finally { _blockerIndex = null; }
+    }
+
+    /// <summary>A box sweep starts at the column of its first dot. With the dot on (or just inside) a wall face that column is
+    /// partly wall: it gets wet but does not spread, and the whole box came out as one column (Shattered Dam Wall, walls
+    /// 5 cm off the water grid). So the fill starts from the nearest column in the box that no wall touches and whose ground
+    /// is below the surface (within 10 columns; else the given one).</summary>
+    Vector2I FreeStart(Vector2I start, WaterLayer.Body box, int rays)
+    {
+        bool Free(Vector2I c) => c.X >= box.X0 && c.X <= box.X1 && c.Y >= box.Y0 && c.Y <= box.Y1
+            && _dirt.SurfaceUu(c.X, c.Y) < box.Level && WaterBlockedRays(c, box.Level, rays) == 0;
+        if (Free(start)) return start;
+        for (int r = 1; r <= 10; r++)
+            for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && Free(start + new Vector2I(dx, dy))) return start + new Vector2I(dx, dy);
+        return start;
     }
 
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip)

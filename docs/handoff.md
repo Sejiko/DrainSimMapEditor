@@ -277,6 +277,14 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Shattered Dam Wall: top basin sweep gave one column (2026-12-15)
+Its walls are 1 m thick with faces 5 cm off the 15 cm water grid, so the dot next to a face lies just inside the wall; the
+sweep started from that partly-wall column, which gets wet but never spreads (the "thin walls still hold" rule), so the box
+became one column. Box sweeps now start from the nearest wall-free column in the box (`FreeStart`); the same sweep fills
+the basin (29,262 columns). Level: on a raised floor the surface is the floor top + the wheel depth, and the wheel stops
+at 5 m (10-500 cm), so there is no fixed 53 m maximum. Open: walls off the water grid still leave water 5 cm short of
+their faces (put them on the grid with Snap for flush water).
+
 ### Water edges: corner dots confirmed in game (2026-12-15)
 Water swept from wall-corner dot to wall-corner dot (15 cm water dots) starts **perfectly still**; one dot inside makes
 slight ripples. Grid dots: 0.5 m radius, water snap on every 15 cm dot, `water-dots.log` debug per sweep (remove after 10).
