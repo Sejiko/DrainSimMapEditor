@@ -286,7 +286,7 @@ public partial class EditorScreen
             case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
-            default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); break;
+            default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
@@ -682,7 +682,7 @@ public partial class EditorScreen
         return false;
     }
 
-    bool WheelUsedByTool() => _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water or Tool.Paint || _moving;
+    bool WheelUsedByTool() => _tool == Tool.Select && _selStart != null || _tool is Tool.Place or Tool.Rotate or Tool.Scale or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water or Tool.Paint || _moving;
 
     static readonly Tool[] DirtModes = { Tool.Dirt, Tool.DirtSphere, Tool.DirtColumn, Tool.DirtBlob };
     static string DirtModeName(Tool t) => t switch { Tool.DirtSphere => "Brush", Tool.DirtColumn => "Block", Tool.DirtBlob => "Blob", _ => "Area" };
@@ -712,6 +712,12 @@ public partial class EditorScreen
         {
             if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
             else _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
+            return;
+        }
+        if (_tool == Tool.Select && _selStart != null)
+        {   // sweeping a select box: the wheel sets its height
+            _selHeight = Mathf.Clamp(_selHeight + dir * 0.5f, 0.5f, 50);
+            ShowStatus($"Box height {_selHeight:0.0} m (wheel)");
             return;
         }
         if (_tool == Tool.Paint) { ChoosePaint(_paintIndex - dir); return; }
@@ -1733,6 +1739,8 @@ public partial class EditorScreen
                 Tool.Rotate => name != null ? $"Scroll to turn the {name}" : _objects.Selected.Count > 0 ? "Scroll to turn the selection" : "Aim at an object",
                 Tool.Scale => name != null ? $"Scroll to resize the {name}" : _objects.Selected.Count > 0 ? "Scroll to resize the selection" : "Aim at an object",
                 Tool.Move => name != null ? $"Hold left to move the {name}" : "Aim at an object",
+                Tool.Select when _selStart != null && SelectRect(AimPoint()) is var (smin, smax) =>
+                    $"{smax.X - smin.X:0.0} x {smax.Z - smin.Z:0.0} m, {_selHeight:0.0} m high   ·   wheel: height",
                 Tool.Select => name != null ? $"Click to select the {name}" : "",
                 Tool.Duplicate => name != null ? $"Hold left to copy and move the {name}" : "Aim at an object",
                 Tool.Delete => name != null ? $"Click to delete the {name}"
