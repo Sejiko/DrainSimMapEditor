@@ -1025,46 +1025,56 @@ public partial class EditorScreen
         if (!_goalDrag) _goalHot = AimPoint().DistanceTo(_goalHandleScreen.Value) < 18;
     }
 
-    /// <summary>Water tool: a marker where the water starts from: a ring on the aimed column and a
-    /// stick up to the water level; while sweeping, the start corner too.</summary>
+    /// <summary>Water tool (product owner 2026-12-15): a circle around the snapped point (the spike a sweep starts from:
+    /// the nearest voxel corner with Snap, else the aimed column's centre) and a blue square at the height the water would
+    /// reach there. While sweeping: the start and the far corner each get a circle.</summary>
     void DrawWaterAim()
     {
         if (_tool != Tool.Water || ToolMenusOpen || GroundVoxel(AimPoint()) is not Vector2I v) return;
         float vox = (float)Formats.GameUnits.Voxel;
-        // the ground the water starts on: the aimed floor or piece when it lies above the dirt (a raised basin), else the dirt
-        double GroundOf(Vector2I c) => _waterStart == c ? Math.Max(_waterStartZ, _dirt.SurfaceUu(c.X, c.Y)) : c == v ? WaterStartGround(c) : _dirt.SurfaceUu(c.X, c.Y);
-        void Marker(Vector2I c, Color col, float size)
+        Vector3 SnapPoint(Vector3 godot, Vector2I cell) => _snap
+            ? new Vector3(Mathf.Round(godot.X * 100 / vox) * vox, Mathf.Round(godot.Z * 100 / vox) * vox, godot.Y * 100)
+            : new Vector3((cell.X + 0.5f) * vox, (cell.Y + 0.5f) * vox, godot.Y * 100);
+        var cam = _camera.GlobalPosition;
+        var white = new Color(1, 1, 1, 0.95f);
+        var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
+        void Circle(Vector3 p, Color col)
         {
-            double ground = GroundOf(c);
-            var p = new Vector3((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)ground + 2);
+            p.Z += 2;
             if (Behind(p)) return;
             float wpp = WorldPerPixel(G(p));
-            var cam = _camera.GlobalPosition;
             Vector3 prev = default;
             for (int i = 0; i <= 32; i++)
             {
                 float t = i * Mathf.Tau / 32;
-                var q = G(p + new Vector3(Mathf.Cos(t), Mathf.Sin(t), 0) * size);
+                var q = G(p + new Vector3(Mathf.Cos(t), Mathf.Sin(t), 0) * 12);
                 if (i > 0) Line(prev, q, 2 * wpp, col, cam);
                 prev = q;
             }
-            Line(G(p), G(p + new Vector3(0, 0, (float)_waterDepth)), 2 * wpp, col, cam);
-            Cube(G(p + new Vector3(0, 0, (float)_waterDepth)), 3 * wpp, col);
         }
-        Vector3 Spot(Vector2I c) => new((c.X + 0.5f) * vox, (c.Y + 0.5f) * vox, (float)GroundOf(c) + 2);
-        if (Behind(Spot(v))) return;   // (an empty surface is an error)
+        void Level(Vector3 p, double level)
+        {   // the water's surface there: a 30 cm blue square
+            var c = new Vector3(p.X, p.Y, (float)level);
+            if (Behind(c)) return;
+            float wpp = WorldPerPixel(G(c)), h = vox / 2;
+            var k = new[] { new Vector3(-h, -h, 0), new Vector3(h, -h, 0), new Vector3(h, h, 0), new Vector3(-h, h, 0) };
+            for (int i = 0; i < 4; i++) Line(G(c + k[i]), G(c + k[(i + 1) % 4]), 2 * wpp, blue, cam);
+        }
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        var blue = new Color(0.35f, 0.75f, 1f, 0.95f);
+        Cube(G(new Vector3(0, 0, -100000)), 0.001f, white);   // (an empty surface is an error: one tiny cube far below)
         if (_waterStart is Vector2I s0)
         {
-            Marker(s0, HotColor, 15);
-            if (_waterEnd is Vector3 r)   // the box corner on the aimed ground
-            {
-                var rp = new Vector3(r.X * 100, r.Z * 100, r.Y * 100);
-                if (!Behind(rp)) Cube(G(rp), 4 * WorldPerPixel(G(rp)), blue);
-            }
+            var sp = _waterStartCorner is Vector2I c0 ? new Vector3(c0.X * vox, c0.Y * vox, (float)_waterStartZ) : new Vector3((s0.X + 0.5f) * vox, (s0.Y + 0.5f) * vox, (float)_waterStartZ);
+            Circle(sp, HotColor);
+            if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
+            if (_waterEnd is Vector3 r) Circle(SnapPoint(r, DirtAreas.VoxelAt(r)), white);
         }
-        else Marker(v, _fillLeaks ? new Color(0.95f, 0.35f, 0.3f) : blue, 15);   // small: the spikes show the grid
+        else if (GroundPoint(AimPoint()) is Vector3 gp)
+        {
+            var p = SnapPoint(gp, v);
+            Circle(p, white);
+            Level(p, WaterStartGround(v) + _waterDepth);
+        }
         _gizmoMesh.SurfaceEnd();
     }
 

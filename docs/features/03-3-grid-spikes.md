@@ -55,3 +55,12 @@
   and the wheel sets the depth while sweeping (status "Water depth"). The old rule (water rises to the far corner's
   height, 5 m ahead in the sky) is gone.
 - Water aim indicator smaller: ring 15 cm (was 40), lines 2 px (was 4), sweep corner cube on the ground.
+
+## Product owner round 3 (2026-12-15)
+- **Dots, not poles:** 2.5 cm dots on the surface; the snap dot is white and twice the size.
+- Dots left on wall faces / corners (the spot itself missed the wall top and found its foot) are gone: each dot probes its
+  spot and 3 cm around it, and is left out when a probe lands on a placed object, unless that object's top is what you
+  aim at from above (a floor you build on).
+- Water marker: a white circle (12 cm) around the snapped point (nearest 30 cm corner with Snap, else the aimed column's
+  centre) and a blue 30 cm square at the water's height there; while sweeping, a circle at the start and the far corner.
+  The red ring and stick are gone (the hint text still says when a click would run out).

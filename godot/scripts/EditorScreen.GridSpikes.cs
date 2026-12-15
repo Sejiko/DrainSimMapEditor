@@ -5,20 +5,22 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// 3.3 grid spikes: thin green poles, 1 m tall, on the cell corners around the aimed point, standing on whatever surface is
+/// 3.3 grid spikes, drawn as dots (product owner: dots, not poles): small green dots on the cell corners around the aimed point, standing on whatever surface is
 /// there (ground, dirt, a floor's top). Dirt tools show the 30 cm voxel grid, the Water tool the 15 cm water-pixel grid
 /// (two greens). F3 shows them in every tool (the grid of the last dirt or water tool). Editor-only render layer: never in
 /// pictures or exports. Rebuilt only when the aimed cell changes.
 /// </summary>
 public partial class EditorScreen
 {
-    const float SpikeRadiusUu = 150, SpikeHeightUu = 100;
+    const float SpikeRadiusUu = 150, DotRadiusUu = 2.5f;
     static readonly Color DirtSpike = new(0.35f, 1f, 0.35f), WaterSpike = new(0.55f, 1f, 0.8f);
 
     MultiMeshInstance3D _spikes;
     bool _spikesToggled;     // F3
     bool _spikesWater;       // the grid last used: water pixels (true) or dirt voxels
     (bool Water, int X, int Y, Vector2 Snap, bool On)? _spikeCell;
+
+    static readonly (float, float)[] Probes = { (0, 0), (3, 3), (-3, 3), (3, -3), (-3, -3) };
 
     bool DirtTool => _tool is Tool.Dirt or Tool.DirtColumn or Tool.DirtSphere or Tool.DirtBlob;
 
@@ -49,7 +51,7 @@ public partial class EditorScreen
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = false,
             };
-            var pole = new BoxMesh { Size = new Vector3(0.015f, SpikeHeightUu / 100, 0.015f), Material = mat };
+            var pole = new SphereMesh { Radius = DotRadiusUu / 100, Height = DotRadiusUu / 50, RadialSegments = 8, Rings = 4, Material = mat };   // a dot (product owner: dots, not spikes)
             _spikes = new MultiMeshInstance3D
             {
                 Name = "GridSpikes", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -69,20 +71,32 @@ public partial class EditorScreen
         float top = at.Z + 400;   // above the aim: a wall's top catches the ray and that pole is left out (no spikes on walls)
         int n = 0;
         var colour = _spikesWater ? WaterSpike : DirtSpike;
+        // dots stay off placed objects (walls, their tops and edges), except the top of the object aimed at from above
+        var aimHit = Ray(AimPoint(), 1u | ObjectLayer.PickLayer);
+        Rid? aimTop = aimHit.Count > 0 && aimHit["normal"].AsVector3().Y > 0.7f ? aimHit["rid"].AsRid() : null;
         for (int iy = -r; iy <= r + 1; iy++)
         for (int ix = -r; ix <= r + 1; ix++)
         {
             float x = (cell.Item2 + ix) * g, y = (cell.Item3 + iy) * g;   // cell corners: where area and water edges sit
             float d = new Vector2(x - at.X, y - at.Y).Length();
             if (d > SpikeRadiusUu) continue;
-            var from = WorldCoords.FromUnreal(x, y, top);
-            using var q = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 10, 1u | ObjectLayer.PickLayer);
-            var hit = space.IntersectRay(q);
-            if (hit.Count == 0) continue;
-            var foot = hit["position"].AsVector3();
-            if (foot.Y * 100 > at.Z + 50) continue;   // on a wall or another piece above the aimed surface
-            mm.SetInstanceTransform(n, new Transform3D(Basis.Identity, foot + Vector3.Up * (SpikeHeightUu / 200)));
+            // the dot's spot and 3 cm around it: on a wall's face line (or corner) the spot itself misses the wall top and
+            // finds the ground at its foot, but a probe beside it lands on the top; any probe up there leaves the dot out
+            Vector3? foot = null; bool onPiece = false;
+            foreach (var (ox, oy) in Probes)
+            {
+                var from = WorldCoords.FromUnreal(x + ox, y + oy, top);
+                using var q = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 10, 1u | ObjectLayer.PickLayer);
+                var hit = space.IntersectRay(q);
+                if (hit.Count == 0) continue;
+                var p = hit["position"].AsVector3();
+                var rid = hit["rid"].AsRid();
+                if (_objects.ObjectOf(rid) != null && rid != aimTop || p.Y * 100 > at.Z + 50) { onPiece = true; break; }
+                if (ox == 0 && oy == 0) foot = p;
+            }
+            if (onPiece || foot is not Vector3 f) continue;
             bool aimed = _snap && Mathf.Abs(x - snapAt.X) < 1 && Mathf.Abs(y - snapAt.Y) < 1;
+            mm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(Vector3.One * (aimed ? 2 : 1)), f + Vector3.Up * 0.01f));
             float fade = 1 - d / SpikeRadiusUu;
             mm.SetInstanceColor(n, aimed ? Colors.White with { A = 1 } : colour with { A = 0.25f + 0.65f * fade });
             n++;
