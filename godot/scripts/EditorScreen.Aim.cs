@@ -115,15 +115,28 @@ public partial class EditorScreen
     int _cycle; string _cycleKey;
     static string CycleKey(List<PlacedObject> list) => string.Join("|", list.ConvertAll(o => o.GetHashCode()));
 
-    /// <summary>V: the next object under the crosshair (they stand at the same spot or behind each other).</summary>
+    /// <summary>The dirt / water behind the objects at the aim as part of the cycle key ("#" alone: none).</summary>
+    string TerrainCycleKey(Vector2 screen)
+    {
+        var (k, i) = AimedTerrain(screen);
+        return k == Terrain.None ? "#" : $"#{k}{i}";
+    }
+
+    /// <summary>V: the next object under the crosshair (they stand at the same spot or behind each other); after the
+    /// objects comes the dirt or water behind them (brush stroke, blob, water, dirt area: its blue box).</summary>
     void CycleAimedObject()
     {
-        var list = PickCandidates(AimPoint());
-        if (list.Count < 2) { ShowStatus(list.Count == 1 ? "Only one object here." : "No object here."); return; }
-        if (_cycleKey != CycleKey(list)) { _cycleKey = CycleKey(list); _cycle = 0; }
-        _cycle = (_cycle + 1) % list.Count;
-        var o = list[_cycle];
-        ShowStatus($"{_cycle + 1} of {list.Count} objects here: the {o.Prefab?.Name ?? o.PrefabId}   (V: next)");
+        var screen = AimPoint();
+        var list = PickCandidates(screen);
+        string tkey = TerrainCycleKey(screen);
+        var tp = tkey == "#" ? null : TerrainProxyAt(screen);
+        int total = list.Count + (tp != null ? 1 : 0);
+        if (total < 2) { ShowStatus(total == 1 ? "Only one piece here." : "Nothing here."); return; }
+        string key = CycleKey(list) + tkey;
+        if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
+        _cycle = (_cycle + 1) % total;
+        string name = _cycle < list.Count ? list[_cycle].Prefab?.Name ?? list[_cycle].PrefabId : tp.Name;
+        ShowStatus($"{_cycle + 1} of {total} pieces here: the {name}   (V: next)");
     }
 
     /// <summary>`exclude` plus the colliders of zone objects (goal area, glow): downward height probes pass through them.</summary>

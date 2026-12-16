@@ -90,4 +90,5 @@ for t in "${ran[@]}"; do
   [ "$verdict" != ok ] && grep -E '^FAIL|CRASHED|Exception' "$log" | head -5 | sed 's/^/    /'
 done
 printf "%d of %d failed, %.1f s in all. Logs: %s\n" "$failed" "${#ran[@]}" "$(echo "$(date +%s.%N) - $start" | bc)" "$OUT"
+grep -lq "llvmpipe" "$OUT"/*.log 2>/dev/null && echo "WARNING: Godot drew on llvmpipe (software, no GPU): tests run at low fps. NVIDIA driver/kernel module mismatch? nvidia-smi tells." 
 [ $failed = 0 ]

@@ -101,7 +101,7 @@ public partial class DirtAreas : Node3D
         _slab.MaterialOverride = _superflat ? GridFloor() : _slabMat;
     }
 
-    /// <summary>The superflat floor: grey with a 1 m grid and stronger 5 m lines (the plain grey gave no
+    /// <summary>The superflat floor: grey with the 15 cm water grid (PO: lines on the snap points), stronger 1.5 m and 7.5 m lines (the plain grey gave no
     /// sense of position or height).</summary>
     static ShaderMaterial GridFloor()
     {
@@ -113,8 +113,13 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float lines(vec2 p) { vec2 g = abs(fract(p - 0.5) - 0.5) / fwidth(p); return 1.0 - min(min(g.x, g.y), 1.0); }
 void fragment() {
     vec3 c = vec3(0.50, 0.50, 0.49);
-    c = mix(c, c * 0.72, lines(wp.xz) * 0.7);
-    c = mix(c, vec3(0.22, 0.24, 0.26), lines(wp.xz / 5.0) * 0.85);
+    // on the water grid (15 cm, from the origin like Snapped): fine lines every cell, fading out where they would blur
+    // into grey, then every 10 cells (1.5 m) and every 50 (7.5 m)
+    vec2 f = wp.xz / 0.15;
+    float fine = clamp(1.6 - length(fwidth(f)) * 2.0, 0.0, 1.0);
+    c = mix(c, c * 0.82, lines(f) * 0.5 * fine);
+    c = mix(c, c * 0.70, lines(f / 10.0) * 0.75);
+    c = mix(c, vec3(0.22, 0.24, 0.26), lines(f / 50.0) * 0.85);
     ALBEDO = c;
     ROUGHNESS = 1.0;
 }",

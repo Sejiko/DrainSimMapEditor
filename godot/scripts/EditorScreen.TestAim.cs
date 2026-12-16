@@ -99,6 +99,21 @@ public partial class EditorScreen
             _objects.SetSelection(new PlacedObject[0]);
         }
 
+        // 7b) PO: V also reaches the dirt behind the objects (here a blob behind a block); a click then selects its blue box
+        {
+            _objects.Objects.Clear(); _objects.SetSelection(new PlacedObject[0]); _cycleKey = null;
+            var fb = PutAt("block", 600, 0); _objects.Rebuild();
+            _dirt.AddStroke(new System.Collections.Generic.List<DirtAreas.Sphere> { new DirtAreas.Sphere(1000 / Formats.GameUnits.Voxel, 0, Formats.GameUnits.WorldZToVoxel(fb.Position.Z + 50), 4) });
+            Look(0, 0, fb.Position.Z + 50, 0, 0); await Frames(4);
+            bool first = PickObject(mid) == fb;
+            KeyTap(Key.V); bool toDirt = PickObject(mid) == null && _status.Text.Contains("2 of 2");
+            SelectAt(mid, false); var selBox = _objects.Selected.FirstOrDefault() as TerrainProxy;
+            KeyTap(Key.V); bool back = PickObject(mid) == fb;
+            Check("V cycles from the block to the dirt blob behind it (click selects its box) and back", first && toDirt && selBox?.Kind == TerrainProxy.Kinds.Blob && back,
+                  $"first {first}, toDirt {toDirt}, box {selBox?.Kind}, back {back}, status '{_status.Text}'");
+            _objects.SetSelection(new PlacedObject[0]);
+        }
+
         // 8) PO: nothing could be placed in a goal area: a zone is pickable but no surface; a click inside places on the ground
         {
             _objects.Objects.Clear(); var gz = PutAt("goal_area", 1500, 0); _objects.Rebuild();

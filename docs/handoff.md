@@ -283,8 +283,13 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Frame cap with focus = the monitor refresh rate (180 Hz here; was 60), 20 in the background.
 - **Dirt and water editable (7.1):** strokes, blobs, water, dirt areas get a blue stand-in box (`TerrainProxy`) the gizmo /
   wheel / Delete work on, within the game's limits; locked axes show a padlock. See the 07-1 page "Result".
-  Outline dark blue (PO). **To do (PO 2026-12-16): V should also cycle through dirt / water at the spot** (today
-  `PickCandidates` holds objects only; strokes, blobs, water and areas need to join the list, nearest first).
+  Outline dark blue (PO). **V also cycles dirt / water (PO 2026-12-16, done):** after the objects at the spot comes the
+  stroke, blob, water or dirt area behind them (`TerrainCycleKey`; `PickObject` returns null on that step so
+  `SelectAt` takes its blue box). Test: --test-aim 7b. Object selection outline is now orange (PO). Superflat floor
+  lines lie on the 15 cm water grid (fine lines fade with distance; 1.5 m and 7.5 m lines stronger).
+  Slow tests (2026-12-16): Godot fell back to llvmpipe (NVIDIA kernel module 620.73 vs libraries 620.85, needs a
+  reboot / akmods rebuild); run_tests.sh now warns when a log shows llvmpipe.
+  Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval; 7.2 needs an in-game check.
 - Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,
   `WithZones`), so pieces land on the ground inside a goal area (PO: nothing could be placed there). V is in the
   object tools' key list: "objects on top of each other: aim at the next one".

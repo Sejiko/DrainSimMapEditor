@@ -344,7 +344,7 @@ public partial class EditorScreen
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
         if (_tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete or Tool.Duplicate)
-            keys.Add(("V", "objects on top of each other: aim at the next one"));
+            keys.Add(("V", "pieces at one spot (objects, then dirt / water): aim at the next one"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
         // short by default (the tool's own keys): it covered the needs bar and half a 1280 px screen. F1: everything.
         if (!_keymapFull) { _keymap.Show("Keys", keys, "F1: all keys   ·   E: settings of the aimed object"); return; }
@@ -890,8 +890,11 @@ public partial class EditorScreen
     {
         var list = PickCandidates(screen);
         if (list.Count == 0) return null;
-        if (_cycleKey != CycleKey(list)) { _cycleKey = CycleKey(list); _cycle = 0; }
-        return list[_cycle % list.Count];
+        string key = CycleKey(list) + TerrainCycleKey(screen);
+        if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
+        int total = list.Count + (key.EndsWith("#") ? 0 : 1);
+        int i = _cycle % total;
+        return i < list.Count ? list[i] : null;   // null: V cycled to the dirt / water behind (SelectAt takes its box)
     }
 
     /// <summary>Surface point under the crosshair (ground, dirt or objects) in Unreal uu, null when nothing is hit.</summary>
