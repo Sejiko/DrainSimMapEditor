@@ -278,8 +278,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 ### 9 Object midpoints (2026-12-16)
-- Every object shows a small cross in its axis colours at its visual centre (Position + TurnedOffset), on top, within 30 m;
-  hovered/selected ones full strength plus a yellow ring at the pivot when it is more than 1 cm away. F4 toggles (default on).
+- Every object shows a cross (36 px, 4 px thick, dark outline) in its axis colours at its visual centre (Position +
+  TurnedOffset), on top, within 40 m; hovered/selected ones full strength plus a yellow ring at the pivot when it is more
+  than 1 cm away. Always on, no key (PO: part of the default view; F4 toggle removed).
   `EditorScreen.Midpoints.cs`; editor-only layer, so `--shot` pictures do not show it (`--ui-shot` does).
 - PO decision: the Rotate rings and wheel turn about the **visual centre** (`TurnAboutCentre`); base-pivot objects no longer
   swing around their foot. Typed E-dialog angles stay the game's pivot values. Build test checks the centre stays put.
