@@ -50,11 +50,11 @@ public partial class EditorScreen
         // 4) PO: the hint said "delete the Goal area" but the click took the water around it: hint and click agree
         _objects.Objects.Clear();
         var goal = PutAt("goal_area", 2000, 0); _objects.Rebuild();
-        var gv = DirtAreas.VoxelAt(WorldCoords.FromUnreal(2000, 0, G0));
+        var gv = WaterLayer.CellAt(WorldCoords.FromUnreal(2000, 0, G0));
         int agree = 0, tries = 0; var bad = new System.Collections.Generic.List<string>();
         foreach (var (dx, dy, dz, pitch) in new[] { (-900.0, 0.0, 300.0, -15.0), (-600.0, 0.0, 500.0, -40.0), (-300.0, 0.0, 800.0, -70.0), (-1500.0, 0.0, 150.0, -5.0), (-500.0, 200.0, 250.0, -20.0) })
         {
-            _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(gv.X - 25, gv.Y - 25, gv.X + 25, gv.Y + 25, G0 + 60)); _water.Rebuild();
+            _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(gv.X - 50, gv.Y - 50, gv.X + 50, gv.Y + 50, G0 + 60)); _water.Rebuild();
             if (!_objects.Objects.Contains(goal)) { _objects.Objects.Add(goal); _objects.Rebuild(); }
             SetTool(Tool.Delete);
             Look(2000 + dx, dy, G0 + dz, 0, pitch); await Frames(3);
@@ -113,7 +113,7 @@ public partial class EditorScreen
                   $"first {first}, toDirt {toDirt}, box {selBox?.Kind}, back {back}, status '{_status.Text}'");
             // PO: water and dirt at one spot: V reaches both
             _objects.Objects.Clear(); _objects.Rebuild(); _objects.SetSelection(new PlacedObject[0]); _cycleKey = null;
-            _water.Bodies.Add(new WaterLayer.Body(28, -6, 39, 6, fb.Position.Z + 250)); _water.Rebuild();
+            _water.Bodies.Add(new WaterLayer.Body(56, -12, 79, 13, fb.Position.Z + 250)); _water.Rebuild();
             Look(0, 0, fb.Position.Z + 50, 0, 0); await Frames(4);
             var kinds = new System.Collections.Generic.List<TerrainProxy.Kinds?>();
             for (int n = 0; n < 2; n++) { SelectAt(mid, false); kinds.Add((_objects.Selected.FirstOrDefault() as TerrainProxy)?.Kind); KeyTap(Key.V); }
@@ -136,6 +136,24 @@ public partial class EditorScreen
             Check("a goal area is selectable, and a block placed inside it lands on the ground (not on the zone's top)", picks && placed != null && placed.Position.Z < gz.Position.Z + 150,
                   $"picks {picks}, placed {placed?.Position}, goal {gz.Position}, status '{_status.Text}'");
             SetTool(Tool.Select);
+        }
+
+        // 9) feature 10: the editor draws the placed water on the export's 15 cm pixels: a wall face at x -2025 cuts the voxel
+        // column -2040..-2010; the drawn water must stop at the face (it ran 15 cm into the wall), as the export's does
+        {
+            _objects.Objects.Clear(); _water.Bodies.Clear();
+            var w = PutAt("wall", -1995, 0, 90); _objects.Rebuild();
+            double gz = _dirt.SurfaceUu(-70, 0);
+            _water.Bodies.Add(new WaterLayer.Body(-160, -6, -134, 7, gz + 100)); _water.Rebuild(); await Frames(2);
+            var (depth, _) = _water.Pixels();
+            int cs = Formats.GameUnits.CaptureSize, py = (int)Formats.GameUnits.WorldToPixel(0), last = -1;
+            for (int x = 0; x < cs; x++) if (depth[py * cs + x] > 0) last = x;
+            double wetEdge = (last - 511) * Formats.GameUnits.CapturePixel;
+            var aabb = (_water.FindChild("WaterPixels", false, false) as MeshInstance3D)?.Mesh?.GetAabb();
+            double drawnEdge = aabb is Aabb bb ? bb.End.X * 100 : double.NaN;
+            Check("placed water is drawn on the export's pixels and stops at a wall face that cuts a 30 cm column (x -2025)",
+                  System.Math.Abs(wetEdge + 2025) < 1 && System.Math.Abs(drawnEdge + 2025) < 1, $"export wet to {wetEdge}, drawn to {drawnEdge:0.#}, rebuild {_water.LastPixelMs:0} ms");
+            _water.Bodies.Clear(); _water.Rebuild(); _objects.Objects.Clear(); _objects.Rebuild();
         }
 
         _aimOverride = null;

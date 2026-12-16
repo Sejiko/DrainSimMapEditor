@@ -174,6 +174,16 @@ public class SceneExporter
 	}
 
 	/// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
+	/// <summary>The standing water the export writes, per 15 cm pixel (1024 x 1024, row = Unreal Y): depth (uu, 0 = dry; the
+	/// hidden pit left out) and the ground under it (world uu). The editor draws its water from this (feature 10: the
+	/// editor drew 30 cm columns, 15 cm inside wall faces the game's water stops at).</summary>
+	public (float[] Depth, double[] Ground) WaterPixels()
+	{
+		_keep = true; WriteImages(null); _keep = false;
+		return (_keptDepth, _keptGround);
+	}
+	bool _keep; float[] _keptDepth; double[] _keptGround;
+
 	void WriteImages(string prefix)
 	{
 		int s = GameUnits.CaptureSize, n = s * s;
@@ -247,7 +257,7 @@ public class SceneExporter
 			levelPx = new double[n];
 			for (int py = 0; py < s; py++)
 			for (int px = 0; px < s; px++)
-				levelPx[py * s + px] = WaterLayer.LevelIn(grid, (int)Math.Floor(GameUnits.PixelToWorld(px) / GameUnits.Voxel), (int)Math.Floor(GameUnits.PixelToWorld(py) / GameUnits.Voxel));
+				levelPx[py * s + px] = WaterLayer.LevelIn(grid, px - 512, py - 512);   // pixel p = water cell p - 512 (15 cm, feature 10)
 		}
 		// a piece only "hangs" (water passes below, a lintel) when its bottom is above the standing water around it; one
 		// reaching down into that water is solid ground to its top, as the game sees it
@@ -290,7 +300,7 @@ public class SceneExporter
 		// the deepest water within NearDeepPx of each pixel (before the margins): the dry margin at a wall follows the water
 		// near that wall, so a wall in a shallow pool or a shallow corner of a big lake keeps a small gap
 		double[] near = null;
-		int[] pieceDist = null, turnedDist = null;
+		int[] pieceDist = null;
 		if (levelPx != null)
 		{
 			var d0 = new double[n];
@@ -303,13 +313,14 @@ public class SceneExporter
 			}
 			near = MaxFilter(d0, s, NearDeepPx);
 			pieceDist = ChebyshevDistance(s, i => offGridTop[i] > double.MinValue);
-			turnedDist = ChebyshevDistance(s, i => turned[i]);
 		}
 
 		for (int py = 0; py < s; py++)
 		for (int px = 0; px < s; px++)
 		{
 			int i = py * s + px;
+			// the editor's drawing (_keep) needs only the standing water: dry pixels are skipped (most of the map)
+			if (_keep && (levelPx == null || double.IsNaN(levelPx[i]))) { ground[i] = (float)(GameUnits.GroundBase - top[i]); continue; }
 			bool wet = UsePit && px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
 			double g = wet ? floor : top[i];
 			double depth = wet ? PitDepth : 0;
@@ -334,6 +345,16 @@ public class SceneExporter
 			// slope and it spiked all over the map; the old flat floor was always below the hills)
 			height[i] = (float)(depth > 0 ? g + depth + 9 : land[i] && top[i] <= under[i] + 1 ? g - LandDrop : g);
 			vr[i] = 0.5f; vg[i] = 0.5f; vb[i] = (float)Math.Max(depth, 0);
+		}
+		if (_keep)
+		{
+			_keptDepth = (float[])vb.Clone(); _keptGround = new double[n];
+			for (int i = 0; i < n; i++) _keptGround[i] = GameUnits.GroundBase - ground[i] - 1741.0;   // back to world uu
+			if (UsePit)
+				for (int py = (int)pa1; py <= (int)pb1 + 1; py++)
+				for (int px = (int)pa0; px <= (int)pb0 + 1; px++)
+					if (px >= 0 && py >= 0 && px < s && py < s) _keptDepth[py * s + px] = 0;
+			return;
 		}
 		// the game rasterizes walls a little differently (its own pixel grid). Wherever we wrote a wall top
 		// as the start Height but the game sees floor, it spawned a column of water as high as the wall: water outside the
@@ -609,15 +630,23 @@ public class SceneExporter
 	static double[] MaxFilter(double[] a, int s, int r)
 	{
 		var t = new double[a.Length]; var o = new double[a.Length];
+		// only around the non-zero pixels (the water): over the whole 1024² map this took ~0.4 s, and the editor runs it
+		// on every water or dirt change (feature 10: it draws the export's water)
+		int bx0 = s, by0 = s, bx1 = -1, by1 = -1;
 		for (int y = 0; y < s; y++)
 		for (int x = 0; x < s; x++)
+			if (a[y * s + x] > 0) { bx0 = Math.Min(bx0, x); bx1 = Math.Max(bx1, x); by0 = Math.Min(by0, y); by1 = Math.Max(by1, y); }
+		if (bx1 < 0) return o;
+		bx0 = Math.Max(0, bx0 - r); by0 = Math.Max(0, by0 - r); bx1 = Math.Min(s - 1, bx1 + r); by1 = Math.Min(s - 1, by1 + r);
+		for (int y = by0; y <= by1; y++)
+		for (int x = bx0; x <= bx1; x++)
 		{
 			double m = 0;
 			for (int k = Math.Max(0, x - r); k <= Math.Min(s - 1, x + r); k++) m = Math.Max(m, a[y * s + k]);
 			t[y * s + x] = m;
 		}
-		for (int y = 0; y < s; y++)
-		for (int x = 0; x < s; x++)
+		for (int y = by0; y <= by1; y++)
+		for (int x = bx0; x <= bx1; x++)
 		{
 			double m = 0;
 			for (int k = Math.Max(0, y - r); k <= Math.Min(s - 1, y + r); k++) m = Math.Max(m, t[k * s + x]);
@@ -664,7 +693,9 @@ public class SceneExporter
 	{
 		const int Far = int.MaxValue / 2;
 		var d = new int[s * s];
-		for (int i = 0; i < d.Length; i++) d[i] = set(i) ? 0 : Far;
+		bool any = false;
+		for (int i = 0; i < d.Length; i++) { bool on = set(i); d[i] = on ? 0 : Far; any |= on; }
+		if (!any) return d;   // nothing set: every pixel is far (skips both passes)
 		for (int y = 0; y < s; y++)
 		for (int x = 0; x < s; x++)
 		{
@@ -732,14 +763,14 @@ public class SceneExporter
 		if (Water == null) return 0;
 		double hx = g.Size.X / 2, hy = g.Size.Y / 2, deep = 0;
 		var (ax, ay, _) = g.UnrealAxes();
-		for (double u = -hx; u <= hx; u += GameUnits.Voxel)
-		for (double w = -hy; w <= hy; w += GameUnits.Voxel)
+		for (double u = -hx; u <= hx; u += WaterLayer.CellUu)
+		for (double w = -hy; w <= hy; w += WaterLayer.CellUu)
 		{
 			var p = g.Position + ax * (float)u + ay * (float)w;
-			int vx = (int)Math.Floor(p.X / GameUnits.Voxel), vy = (int)Math.Floor(p.Y / GameUnits.Voxel);
+			int vx = (int)Math.Floor(p.X / WaterLayer.CellUu), vy = (int)Math.Floor(p.Y / WaterLayer.CellUu);
 			double level = Water.LevelAt(vx, vy);
 			if (double.IsNaN(level)) continue;
-			double groundZ = Water.Dirt.SurfaceUu(vx, vy);
+			double groundZ = Water.Ground(vx, vy);
 			if (!Superflat || groundZ > GameUnits.BaseFloorZ + 1) groundZ += GameUnits.DirtLift * GameUnits.Voxel;   // the dirt as the game builds it
 			deep = Math.Max(deep, level - groundZ);
 		}

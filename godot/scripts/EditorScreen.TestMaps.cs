@@ -13,6 +13,8 @@ namespace DrainSimMapEditor;
 ///   --build-practice      "Flooded workshop": the reference map of the map creation test (docs/map-creation-test.md)
 ///   --build-model-reference  the game's objects for the prefabs whose stand-in model is not chosen yet
 ///   --build-asset-gallery  every prefab with a chosen stand-in model, sorted by size
+///   --build-water-under  three walled basins with 1 m of water: bare ground, a brush blob, a floor piece (point 2 of
+///                        feature 10: does the game's water treat brush dirt and floors as ground?)
 ///   --build-open-models  the game's objects whose model is still open, numbered by black cubes
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
@@ -21,6 +23,8 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- shared helpers
     double GroundAt(double x, double y) => _dirt.SurfaceUu((int)Math.Floor(x / Formats.GameUnits.Voxel), (int)Math.Floor(y / Formats.GameUnits.Voxel));
     static int VoxOf(double uu) => (int)Math.Floor(uu / Formats.GameUnits.Voxel);
+    /// <summary>The 15 cm water cell of a coordinate (uu).</summary>
+    static int CellOf(double uu) => (int)Math.Floor(uu / WaterLayer.CellUu);
 
     PlacedObject PutAt(string id, double x, double y, double yaw = 0)
     {
@@ -53,6 +57,29 @@ public partial class EditorScreen
         await SaveProject();
         GD.Print($"{what}: {_objects.Objects.Count} objects, {areas} dirt areas, {_water.Bodies.Count} water bodies.");
         GetTree().Quit();
+    }
+
+    // ---------------------------------------------------------------- water over brush dirt and floors
+    /// <summary>`--build-water-under`: three basins of 6 x 6 m inside walls on the 15 cm grid, 1 m of water each, along X:
+    /// A bare ground (control), B a brush blob (1.2 m radius) in the middle, C a floor piece (4.05 m, 20 cm) in the middle.
+    /// In game: does the water stand on the blob and the floor (shallower there), or flow through them?</summary>
+    async void BuildWaterUnderAndQuit()
+    {
+        _objects.Objects.Clear(); _water.Bodies.Clear();
+        double V = Formats.GameUnits.Voxel;
+        for (int k = 0; k < 3; k++)
+        {
+            double x0 = k * 1200, y0 = 0, w = 600;
+            Piece("wall", x0 - 60, y0 - 30, x0 + w + 60, y0 - 30, 300, 60);
+            Piece("wall", x0 - 60, y0 + w + 30, x0 + w + 60, y0 + w + 30, 300, 60);
+            Piece("wall", x0 - 30, y0, x0 - 30, y0 + w, 300, 60);
+            Piece("wall", x0 + w + 30, y0, x0 + w + 30, y0 + w, 300, 60);
+            double g = GroundAt(x0 + w / 2, y0 + w / 2);
+            if (k == 1) _dirt.AddStroke(new List<DirtAreas.Sphere> { new((x0 + w / 2) / V, (y0 + w / 2) / V, Formats.GameUnits.WorldZToVoxel(g), 4) });
+            if (k == 2) PutAt("floor", x0 + w / 2 - 7.5, y0 + w / 2 - 7.5);
+            _water.Bodies.Add(new WaterLayer.Body((int)(x0 / WaterLayer.CellUu), (int)(y0 / WaterLayer.CellUu), (int)((x0 + w) / WaterLayer.CellUu) - 1, (int)((y0 + w) / WaterLayer.CellUu) - 1, g + 100));
+        }
+        await FinishTestMap("Water under", 1200, -900, GroundAt(0, 0) + 900, 90, -40);
     }
 
     // ---------------------------------------------------------------- gallery
@@ -153,7 +180,7 @@ public partial class EditorScreen
                 Piece("wall", px0, py1, px1, py1, 60, 60);
                 Piece("wall", px0, py0, px0, py1, 60, 60);
                 Piece("wall", px1, py0, px1, py1, 60, 60);
-                _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(px0) + 2, VoxOf(py0) + 2), new Vector2I(VoxOf(px1) - 2, VoxOf(py1) - 2), 30));
+                _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(px0) + 2, VoxOf(py0) + 2) * 2, new Vector2I(VoxOf(px1) - 2, VoxOf(py1) - 2) * 2 + Vector2I.One, 30));   // voxel corners -> 15 cm water cells
             }
             y = ids[0] == "barn_5" ? yBack : y + rowW + (pool ? 1100 : 800);
         }
@@ -421,7 +448,7 @@ public partial class EditorScreen
         Piece("player_blocker", -40, doorY[1] - DoorW / 2, -40, doorY[1] + DoorW / 2, DoorH, 60);
         // 3  water blocker in the doorway, 80 cm of water in its room
         Piece("water_blocker", 0, doorY[2] - DoorW / 2 - 20, 0, doorY[2] + DoorW / 2 + 20, H, 100);   // full height, 1 m thick (workshop maps use tall ones)
-        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[2] - Gap / 2) + 2), new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[2] + Gap / 2) - 2), 80));
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[2] - Gap / 2) + 2) * 2, new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[2] + Gap / 2) - 2) * 2 + Vector2I.One, 80));   // voxel corners -> 15 cm water cells
         // 4  dirt blocker (no-dig zone) through the doorway, 1.5 m each side: a 60 cm dirt mound inside it cannot be dug;
         //    the dirt pile in front (outside the zone) can, for comparison
         Piece("dirt_blocker", -150, doorY[3], 150, doorY[3], 200, DoorW + 40);
@@ -431,7 +458,7 @@ public partial class EditorScreen
         //    does not stop water), a drain grate outside
         Piece("hose_blocker", -150, doorY[4], 150, doorY[4], 250, DoorW + 40);
         Piece("wall", 0, doorY[4] - DoorW / 2, 0, doorY[4] + DoorW / 2, 40, T);
-        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[4] - Gap / 2) + 2), new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[4] + Gap / 2) - 2), 25));
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(doorY[4] - Gap / 2) + 2) * 2, new Vector2I(VoxOf(Depth) - 2, VoxOf(doorY[4] + Gap / 2) - 2) * 2 + Vector2I.One, 25));   // voxel corners -> 15 cm water cells
         PutAt("grate", -500, doorY[4]);
         // 6  hint area in the doorway
         var hint = Piece("hint_area", -100, doorY[5], 100, doorY[5], DoorH, DoorW);
@@ -506,7 +533,7 @@ public partial class EditorScreen
         Piece("wall", RX1, -RY, RX1, RY, RH, T);
         for (double y = -RY; y < RY - 1; y += 400)
             Piece("dam_wall", RX0, y, RX0, Math.Min(y + 400, RY), RH, 60);
-        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(RX0) + 2, VoxOf(-RY) + 2), new Vector2I(VoxOf(RX1) - 2, VoxOf(RY) - 2), 200));
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(RX0) + 2, VoxOf(-RY) + 2) * 2, new Vector2I(VoxOf(RX1) - 2, VoxOf(RY) - 2) * 2 + Vector2I.One, 200));   // voxel corners -> 15 cm water cells
         var breach = PutAt("dam_breach", RX0, 0);
         breach.Settings["BreachTime"] = 45;
 
@@ -560,7 +587,7 @@ public partial class EditorScreen
             Piece("wall", 0, -100, 0, 100, 50, T, 250),
         }) w.Material = "cement";
         Piece("water_blocker", 0, -120, 0, 120, H, 100);
-        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(-600 + T) + 1), new Vector2I(VoxOf(1000 - T) - 1, VoxOf(600 - T) - 1), 50));
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(T) + 1, VoxOf(-600 + T) + 1) * 2, new Vector2I(VoxOf(1000 - T) - 1, VoxOf(600 - T) - 1) * 2 + Vector2I.One, 50));   // voxel corners -> 15 cm water cells
 
         // platform with a ramp up from the west (the default 15° ramp, 4 m), generator on top
         var plat = Piece("block", 650, 400, 950, 400, 100, 300);

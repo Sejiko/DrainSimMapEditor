@@ -329,22 +329,22 @@ public partial class EditorScreen
             list.Add(new(Severity.Warning, $"{_objects.Objects.Count(o => o.Prefab == null)} object(s) of a kind this editor no longer has ({string.Join(", ", unknown)}): they are not exported."));
         // thin walls next to standing water: in game deep water gets through walls under 60 cm
         int thin = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && Mathf.Min(o.Size.X, o.Size.Y) < 55
-            && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100
-                                   && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100));
+            && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - 100 && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + 100
+                                   && o.Position.Y >= b.Y0 * WaterLayer.CellUu - 100 && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + 100));
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
         if (thin > 0) list.Add(new(Severity.Warning, $"{thin} wall(s) next to standing water are thinner than 60 cm: in game the water can leak through. Make them at least 60 cm thick."));
         // walls and floors at standing water whose edges are off the game's 15 cm water grid, or turned: in game the water
         // ran over them at the start
         int offGrid = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && !OnWaterGrid(o)
-            && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.Y >= b.Y0 * GameUnits.Voxel - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2));
+            && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.Y >= b.Y0 * WaterLayer.CellUu - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2));
         if (offGrid > 0) list.Add(new(Severity.Warning, $"{offGrid} wall(s) or floor(s) at standing water are off the game's water grid or turned: the water can splash over them when the level starts. Turn Snap on and move or scale them once (they then snap to the grid); keep walls at standing water straight (0°, 90°, 180°, 270°)."));
         // the game's water sees no ground above about 21 m (GameUnits.WaterCeilingZ): water on a floor up there falls through
         int high = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && o.Position.Z + o.Size.Z / 2 > GameUnits.WaterCeilingZ
-            && _water.Bodies.Any(b => o.Position.X >= b.X0 * GameUnits.Voxel - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.X <= (b.X1 + 1) * GameUnits.Voxel + Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.Y >= b.Y0 * GameUnits.Voxel - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.Y <= (b.Y1 + 1) * GameUnits.Voxel + Mathf.Max(o.Size.X, o.Size.Y) / 2));
+            && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + Mathf.Max(o.Size.X, o.Size.Y) / 2
+                                   && o.Position.Y >= b.Y0 * WaterLayer.CellUu - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + Mathf.Max(o.Size.X, o.Size.Y) / 2));
         if (high > 0) list.Add(new(Severity.Warning, $"{high} floor(s) or wall(s) at standing water reach above {GameUnits.WaterCeilingZ / 100:0} m height: DrainSim's water does not see anything higher (it falls through such a floor and passes such walls). Build basins lower."));
         if (thinBlockers > 0) list.Add(new(Severity.Warning, $"{thinBlockers} water blocker(s) thinner than 1 m: deep water can get past. Make them 1 m thick and as high as the walls."));
 

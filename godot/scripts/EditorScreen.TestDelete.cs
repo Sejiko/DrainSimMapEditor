@@ -111,9 +111,9 @@ public partial class EditorScreen
         int waterOk = 0, waterTries = 0; missed.Clear();
         foreach (var (tool, yaw, pitchDist) in new[] { (Tool.Delete, 0f, 0f), (Tool.Delete, 90f, 1f), (Tool.Water, 180f, 0f), (Tool.Water, 270f, 1f), (Tool.Select, 45f, 1f) })
         {
-            var v = DirtAreas.VoxelAt(WorldCoords.FromUnreal(floorAt.X, floorAt.Y, floorAt.Z));
+            var v = WaterLayer.CellAt(WorldCoords.FromUnreal(floorAt.X, floorAt.Y, floorAt.Z));
             _water.Bodies.Clear();
-            _water.Bodies.Add(new WaterLayer.Body(v.X - 10, v.Y - 10, v.X + 10, v.Y + 10, floorAt.Z + 80));   // 6 x 6 m, 80 cm deep
+            _water.Bodies.Add(new WaterLayer.Body(v.X - 20, v.Y - 20, v.X + 21, v.Y + 21, floorAt.Z + 80));   // 6 x 6 m, 80 cm deep
             _water.Rebuild(); await Frames();
             var surf = new Vector3(floorAt.X + 100, floorAt.Y + 50, floorAt.Z + 80);
             float r = pitchDist > 0 ? 1200 : 500, pitch = Mathf.DegToRad(pitchDist > 0 ? 12 : 45), yr = Mathf.DegToRad(yaw);
@@ -133,11 +133,11 @@ public partial class EditorScreen
 
         // 4) a pool: water over a floor slab; the delete tool aimed at the water takes the water, not the floor under it
         {
-            var v = DirtAreas.VoxelAt(WorldCoords.FromUnreal(floorAt.X, floorAt.Y, floorAt.Z));
+            var v = WaterLayer.CellAt(WorldCoords.FromUnreal(floorAt.X, floorAt.Y, floorAt.Z));
             _objects.Objects.Clear();
             var slab = PutAt("floor", floorAt.X + 100, floorAt.Y + 50); _objects.Rebuild();
             _water.Bodies.Clear();
-            _water.Bodies.Add(new WaterLayer.Body(v.X - 10, v.Y - 10, v.X + 10, v.Y + 10, floorAt.Z + 80));
+            _water.Bodies.Add(new WaterLayer.Body(v.X - 20, v.Y - 20, v.X + 21, v.Y + 21, floorAt.Z + 80));
             _water.Rebuild(); await Frames();
             var surf = new Vector3(floorAt.X + 100, floorAt.Y + 50, floorAt.Z + 80);
             LookAt(surf, 0); SetTool(Tool.Delete); await Frames(3);

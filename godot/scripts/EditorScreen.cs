@@ -71,6 +71,8 @@ public partial class EditorScreen : Node3D
         AddChild(_landscape);
         _dirt = new DirtAreas { Name = "Dirt", Landscape = _landscape };
         _water = new WaterLayer { Name = "Water", Dirt = _dirt };
+        // feature 10: the placed water is drawn from the export's own per-pixel water (15 cm, clipped at wall faces)
+        _water.Pixels = () => new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels();
         AddChild(_dirt);
         AddChild(_water);
         _camera = new FlyCamera
@@ -146,6 +148,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-showcase")) BuildShowcaseAndQuit();
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
+        if (args.Contains("--build-water-under")) BuildWaterUnderAndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-material-test")) BuildMaterialTestAndQuit();
         if (args.Contains("--build-model-reference")) BuildModelReferenceAndQuit();
@@ -595,6 +598,8 @@ public partial class EditorScreen : Node3D
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
     Vector2I? GroundVoxel(Vector2 screen) => GroundPoint(screen) is Vector3 p ? DirtAreas.VoxelAt(p) : null;
+    /// <summary>The 15 cm water cell under the crosshair's ground point.</summary>
+    Vector2I? GroundCell(Vector2 screen) => GroundPoint(screen) is Vector3 p ? WaterLayer.CellAt(p) : null;
 
     /// <summary>The aimed surface (Godot coordinates): any hit, else the default dirt surface plane.</summary>
     Vector3? GroundPoint(Vector2 screen)
@@ -620,11 +625,9 @@ public partial class EditorScreen : Node3D
     /// feature 10; the export stops it at wall faces per 15 cm pixel).</summary>
     static (Vector2I A, Vector2I B) WaterCornerCells(Vector2I c0, Vector2I c1)
     {
-        double g = Formats.GameUnits.CapturePixel, v = Formats.GameUnits.Voxel;
-        int Lo(int a, int b) => (int)Math.Floor(Math.Min(a, b) * g / v + 1e-6);
-        int Hi(int a, int b) => (int)Math.Ceiling(Math.Max(a, b) * g / v - 1e-6) - 1;
-        int x0 = Lo(c0.X, c1.X), y0 = Lo(c0.Y, c1.Y);
-        return (new Vector2I(x0, y0), new Vector2I(Math.Max(Hi(c0.X, c1.X), x0), Math.Max(Hi(c0.Y, c1.Y), y0)));
+        // water cells are 15 cm (feature 10): dot i is the edge between cells i - 1 and i
+        int x0 = Math.Min(c0.X, c1.X), y0 = Math.Min(c0.Y, c1.Y);
+        return (new Vector2I(x0, y0), new Vector2I(Math.Max(Math.Max(c0.X, c1.X) - 1, x0), Math.Max(Math.Max(c0.Y, c1.Y) - 1, y0)));
     }
 
     /// <summary>The columns between two voxel corners (inclusive cells; at least one column each way).</summary>
@@ -771,7 +774,7 @@ public partial class EditorScreen : Node3D
         for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // colliders in place
         _waterDepth = v.Length > 2 ? v[2] : 50;
         int before = _water.Bodies.Count;
-        FillWater(DirtAreas.VoxelAt(WorldCoords.FromUnreal((float)v[0], (float)v[1], (float)_dirt.SurfaceUu(0, 0))));
+        FillWater(WaterLayer.CellAt(WorldCoords.FromUnreal((float)v[0], (float)v[1], (float)_dirt.SurfaceUu(0, 0))));
         GD.Print($"fill-water: {_water.Bodies.Count - before} bodies added, {_water.VolumeM3():0} m³; status '{_status.Text}'");
         if (_water.Bodies.Count > before) { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
         if (scene != null) ExportScene(scene, quit: true); else GetTree().Quit();

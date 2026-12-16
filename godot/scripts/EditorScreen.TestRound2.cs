@@ -204,13 +204,13 @@ public partial class EditorScreen
         Piece("wall", 600, 400, 0, 400, 300, 60); Piece("wall", 0, 400, 0, 0, 300, 60);
         _objects.Rebuild(); await Frames();
         _waterDepth = 300;
-        FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
+        FillWater(new Vector2I(CellOf(300), CellOf(200)));
         int wx0 = int.MaxValue, wx1 = int.MinValue, wy0 = int.MaxValue, wy1 = int.MinValue;
-        for (int x = -3; x <= 22; x++) for (int y = -3; y <= 16; y++)
+        for (int x = -6; x <= 45; x++) for (int y = -6; y <= 33; y++)
             if (_water.DepthAt(x, y) > 1) { wx0 = Math.Min(wx0, x); wx1 = Math.Max(wx1, x); wy0 = Math.Min(wy0, y); wy1 = Math.Max(wy1, y); }
         double lvl = _water.Bodies.Count > 0 ? _water.Bodies[0].Level - G0 : 0;
-        // columns 1..18 and 1..12 hold water; 0, 19 and 13 are mostly wall
-        Check("brim: water reaches every wall", wx0 == 1 && wx1 == 18 && wy0 == 1 && wy1 == 12, $"x {wx0}..{wx1}, y {wy0}..{wy1}, level {lvl:0} cm, {_status.Text}");
+        // 15 cm cells 2..37 and 2..24 hold water: exactly the inner faces (30..570, 30..370 uu)
+        Check("brim: water reaches every wall", wx0 == 2 && wx1 == 37 && wy0 == 2 && wy1 == 24, $"x {wx0}..{wx1}, y {wy0}..{wy1}, level {lvl:0} cm, {_status.Text}");
         _water.Rebuild();
         Look(300, -500, G0 + 700, 90, -45); await Frames(); await Shot("water_brim");
         _waterDepth = 50;
@@ -357,7 +357,7 @@ public partial class EditorScreen
         _objects.Objects.Clear(); _objects.Rebuild(); _water.Bodies.Clear();
         _dirt.SetState(new[] { new DirtAreas.Area(VoxOf(5000), VoxOf(5000), VoxOf(5600), VoxOf(5600), 60) },
                        new[] { new DirtAreas.Sphere(VoxOf(6500) + 0.5, VoxOf(5300) + 0.5, Formats.GameUnits.WorldZToVoxel(G0) + 2, 6) });
-        _water.Bodies.Add(_water.MakeBody(new Vector2I(VoxOf(5000), VoxOf(6500)), new Vector2I(VoxOf(5600), VoxOf(7000)), 40));
+        _water.Bodies.Add(_water.MakeBody(new Vector2I(CellOf(5000), CellOf(6500)), new Vector2I(CellOf(5600), CellOf(7000)), 40));
         _water.Rebuild(); await Frames();
         SetTool(Tool.Delete);
         async Task<Vector2> AimDown(double x, double y) { Look(x, y, G0 + 900, 0, -89); await Frames(); centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre; return centre; }
@@ -410,8 +410,8 @@ public partial class EditorScreen
         Mouse(mid, false); await Frames();
         var sb = _water.Bodies.Count == 1 ? _water.Bodies[0] : default;
         Check("water sweep: flat box from spike to spike, the sky keeps the ground corner, the wheel sets the depth",
-            _water.Bodies.Count == 1 && sb.X0 == 180 && sb.X1 == 189 && sb.Y0 == -170 && sb.Y1 == -161 && Math.Abs(sb.Level - (_dirt.SurfaceUu(180, -170) + 30)) < 2,
-            $"{_water.Bodies.Count} bodies, x {sb.X0}..{sb.X1} want 180..189, y {sb.Y0}..{sb.Y1} want -170..-161, depth {sb.Level - _dirt.SurfaceUu(180, -170):0} want 30");
+            _water.Bodies.Count == 1 && sb.X0 == 360 && sb.X1 == 379 && sb.Y0 == -340 && sb.Y1 == -321 && Math.Abs(sb.Level - (_dirt.SurfaceUu(180, -170) + 30)) < 2,
+            $"{_water.Bodies.Count} bodies, x {sb.X0}..{sb.X1} want 360..379, y {sb.Y0}..{sb.Y1} want -340..-321, depth {sb.Level - _dirt.SurfaceUu(180, -170):0} want 30");
         _snap = snapWas2;
         {   // Shattered Dam Wall: a wall face 3 cm off the water grid; the sweep's first dot lies just inside the wall, so its
             // column is partly wall. The box came out as that one column; the fill now starts from the nearest free column.
@@ -420,7 +420,7 @@ public partial class EditorScreen
             var c0 = new Vector2I(467, -333); var c1 = new Vector2I(440, -300);   // dots (70.05, -49.95) and (66.00, -45.00) m
             var (wa, wb) = WaterCornerCells(c0, c1);
             var wst = new Vector2I(wb.X, wa.Y);
-            var wbox = new WaterLayer.Body(wa.X, wa.Y, wb.X, wb.Y, _dirt.SurfaceUu(wa.X, wa.Y) + 50);
+            var wbox = new WaterLayer.Body(wa.X, wa.Y, wb.X, wb.Y, _water.Ground(wa.X, wa.Y) + 50);
             var (_, wcells, _) = ComputeFill(wst, int.MaxValue, rays: 5, clip: wbox);
             int want = (wb.X - wa.X + 1) * (wb.Y - wa.Y + 1);
             Check("water sweep: a first dot just inside a wall still fills the box", wcells >= want - (wb.Y - wa.Y + 1), $"{wcells} of {want} columns, start {wst}");
@@ -434,26 +434,26 @@ public partial class EditorScreen
         _aimOverride = mid; await Frames();
         Mouse(mid, false); await Frames();
         int wxMax = _water.Bodies.Count > 0 ? _water.Bodies.Max(b => b.X1) : -1, wxMin = _water.Bodies.Count > 0 ? _water.Bodies.Min(b => b.X0) : -1;
-        Check("water sweep: a wall across the box stops the water", _water.Bodies.Count > 0 && Math.Abs(wxMin - VoxOf(5300)) <= 1 && wxMax <= VoxOf(5430),
-            $"{_water.Bodies.Count} bodies, x {wxMin}..{wxMax}, wall from voxel {VoxOf(5430)}, {_status.Text}");
+        Check("water sweep: a wall across the box stops the water", _water.Bodies.Count > 0 && Math.Abs(wxMin - CellOf(5300)) <= 2 && wxMax < CellOf(5430),
+            $"{_water.Bodies.Count} bodies, x {wxMin}..{wxMax}, wall face at cell {CellOf(5430)}, {_status.Text}");
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
         {   // a valley-sized box (60 x 60 m): how long the release takes
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var big = new WaterLayer.Body(VoxOf(-3000), VoxOf(-3000), VoxOf(3000), VoxOf(3000), G0 + 300);
-            var (_, bigCells, _) = ComputeFill(new Vector2I(VoxOf(0), VoxOf(0)), int.MaxValue, rays: 5, clip: big);
+            var big = new WaterLayer.Body(CellOf(-3000), CellOf(-3000), CellOf(3000), CellOf(3000), G0 + 300);
+            var (_, bigCells, _) = ComputeFill(new Vector2I(CellOf(0), CellOf(0)), int.MaxValue, rays: 5, clip: big);
             GD.Print($"INFO water sweep 60 x 60 m box: {bigCells} cells in {sw.ElapsedMilliseconds} ms");
-            Check("water sweep: a 60 x 60 m box fills in under 2 s", bigCells > 30000 && sw.ElapsedMilliseconds < 2000, $"{bigCells} cells, {sw.ElapsedMilliseconds} ms");
+            Check("water sweep: a 60 x 60 m box fills in under 2 s", bigCells > 120000 && sw.ElapsedMilliseconds < 2000, $"{bigCells} cells, {sw.ElapsedMilliseconds} ms");
         }
         _water.Bodies.Clear(); _water.Rebuild(); _waterDepth = 50;
         // standing water volume limit: 136,000 m³ played; 30 cm columns
         _water.Bodies.Clear();
-        _water.Bodies.Add(new WaterLayer.Body(0, 0, 9, 9, _dirt.SurfaceUu(0, 0) + 100));   // 3 x 3 m, 1 m deep
+        _water.Bodies.Add(new WaterLayer.Body(0, 0, 19, 19, _dirt.SurfaceUu(0, 0) + 100));   // 3 x 3 m, 1 m deep
         double v9 = _water.VolumeM3();
-        _water.Bodies.Add(new WaterLayer.Body(0, 0, 9, 9, _dirt.SurfaceUu(0, 0) + 100));   // the same again: counted once
+        _water.Bodies.Add(new WaterLayer.Body(0, 0, 19, 19, _dirt.SurfaceUu(0, 0) + 100));   // the same again: counted once
         double v9b = _water.VolumeM3();
-        _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-200, -200, -31, -31, G0 + 5000));   // 51 x 51 m, 50 m
+        _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-400, -400, -61, -61, G0 + 5000));   // 51 x 51 m, 50 m
         bool under = WaterVolumeWarning() == null;
-        _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-200, -200, -21, -21, G0 + 5000));   // 54 x 54 m, 50 m
+        _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-400, -400, -41, -41, G0 + 5000));   // 54 x 54 m, 50 m
         string over = WaterVolumeWarning();
         Check("water volume: 3 x 3 x 1 m = 9 m³ (overlap once); warning above 136,000 m³ only",
             Math.Abs(v9 - 9) < 0.01 && Math.Abs(v9b - 9) < 0.01 && under && over != null, $"{v9:0.00} / {v9b:0.00} m³, under ok {under}, over: {over}");

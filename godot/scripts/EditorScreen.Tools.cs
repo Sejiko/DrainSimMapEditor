@@ -65,13 +65,13 @@ public partial class EditorScreen
     /// the level. Returns the short text for the status line.</summary>
     string LogWaterDots(WaterLayer.Body box)
     {
-        double g = Formats.GameUnits.CapturePixel / 100, v = Formats.GameUnits.Voxel / 100;
+        double g = Formats.GameUnits.CapturePixel / 100, v = WaterLayer.CellUu / 100;
         string D(Vector2I c) => $"({c.X * g:0.00}, {c.Y * g:0.00})";
         Vector2I? end = _waterEnd is Vector3 e ? WaterCornerOf(e) : null;
         string text = _waterStartCorner is Vector2I c0
             ? $"dots {D(c0)} to {(end is Vector2I c1 ? D(c1) : "?")} m"
             : "no snap (Snap off): columns only";
-        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}  ->  columns x {box.X0}..{box.X1} ({box.X0 * v:0.00}..{(box.X1 + 1) * v:0.00} m), "
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}  ->  cells x {box.X0}..{box.X1} ({box.X0 * v:0.00}..{(box.X1 + 1) * v:0.00} m), "
                     + $"y {box.Y0}..{box.Y1} ({box.Y0 * v:0.00}..{(box.Y1 + 1) * v:0.00} m), level {box.Level / 100:0.00} m";
         GD.Print("water-dots: " + line);
         if (!_project.IsTemporary)
@@ -85,7 +85,7 @@ public partial class EditorScreen
     {
         if (_waterStart is not Vector2I s0) return null;
         if (WaterGroundCorner(screen) is not Vector3 end) return (s0, s0, s0);
-        if (_waterStartCorner is not Vector2I c0) return (s0, DirtAreas.VoxelAt(end), s0);
+        if (_waterStartCorner is not Vector2I c0) return (s0, WaterLayer.CellAt(end), s0);
         var c1 = WaterCornerOf(end);
         var (a, b) = WaterCornerCells(c0, c1);
         return (a, b, new Vector2I(c1.X >= c0.X ? a.X : b.X, c1.Y >= c0.Y ? a.Y : b.Y));   // the column at the start dot
@@ -400,9 +400,11 @@ public partial class EditorScreen
         return true;
     }
 
+    bool _waterStale;
     void ObjectsChanged()
     {
         _fillPreviewAt = null; _lastFillWetKeep = null; _lastFillSeenLeak = null;   // pieces changed: the fill preview searches again
+        _waterStale = _water.Bodies.Count > 0;   // the drawn water is the export's: walls cut it (redrawn once per frame at most)
         UpdateRequired();
         _dirty = true;
         UpdateSavedLabel();
@@ -645,16 +647,16 @@ public partial class EditorScreen
             if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _zoopStart != null) { EndZoop(); return true; }
             if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water)
             {
-                var wv = GroundVoxel(at);
+                var wv = GroundCell(at);
                 if (mb.Pressed)
                 {
-                    if (wv is Vector2I w0 && DirtAreas.WaterInside(w0))
+                    if (wv is Vector2I w0 && WaterLayer.Inside(w0))
                     {
                         _waterStart = w0;
                         _waterEnd = null;
                         _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
                         var sh = Ray(at, uint.MaxValue);
-                        _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _dirt.SurfaceUu(w0.X, w0.Y);
+                        _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _water.Ground(w0.X, w0.Y);
                     }
                     else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
                 }
@@ -663,7 +665,7 @@ public partial class EditorScreen
                     // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
                     var cells = SweptWaterCells(at).Value;
                     var d = (cells.B - cells.A).Abs();
-                    if (d.X <= 1 && d.Y <= 1) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
+                    if (d.X <= 2 && d.Y <= 2) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
                     else
                     {
                         // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
@@ -826,7 +828,7 @@ public partial class EditorScreen
             // at most up to the game's water ceiling (product owner 2026-12-16): the surface stops at WaterCeilingZ over the
             // ground under the sweep's start (or the aim)
             double ground = _waterStart != null ? _waterStartZ
-                : GroundVoxel(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
+                : GroundCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
             double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
             _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
             _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
@@ -936,7 +938,7 @@ public partial class EditorScreen
         {   // dirt or water: its box (blue); the same piece clicked again stays the same box
             o = _objects.Selected.OfType<TerrainProxy>().FirstOrDefault(x => SameTerrain(x, tp)) ?? tp;
             same = false;
-            ShowStatus($"Selected the {tp.Name}{(tp.CanTurn ? "" : tp.Kind is TerrainProxy.Kinds.Blob ? " (moves and scales evenly)" : " (moves and resizes in 30 cm columns, no turning)")}.");
+            ShowStatus($"Selected the {tp.Name}{(tp.CanTurn ? "" : tp.Kind is TerrainProxy.Kinds.Blob ? " (moves and scales evenly)" : (tp.Kind is TerrainProxy.Kinds.Water ? " (moves and resizes in 15 cm cells, no turning)" : " (moves and resizes in 30 cm columns, no turning)"))}.");
         }
         if (same && o != null)
         {   // every object of the same kind: same prefab, size and material
@@ -1216,7 +1218,7 @@ public partial class EditorScreen
     /// would run out of the map or spread too far (no walls around).</summary>
     void FillWater(Vector2I start)
     {
-        if (!DirtAreas.WaterInside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
+        if (!WaterLayer.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         var (rects, cells, leaks) = ComputeFill(start, 1 << 20, rays: 5);   // no limit: the whole map at most
                 if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
@@ -1289,9 +1291,9 @@ public partial class EditorScreen
     Vector2I FreeStart(Vector2I start, WaterLayer.Body box, int rays)
     {
         bool Free(Vector2I c) => c.X >= box.X0 && c.X <= box.X1 && c.Y >= box.Y0 && c.Y <= box.Y1
-            && _dirt.SurfaceUu(c.X, c.Y) < box.Level && WaterBlockedRays(c, box.Level, rays) == 0;
+            && _water.Ground(c.X, c.Y) < box.Level && WaterBlockedRays(c, box.Level, rays) == 0;
         if (Free(start)) return start;
-        for (int r = 1; r <= 10; r++)
+        for (int r = 1; r <= 20; r++)
             for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)
                 if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && Free(start + new Vector2I(dx, dy))) return start + new Vector2I(dx, dy);
@@ -1311,9 +1313,9 @@ public partial class EditorScreen
         {
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!DirtAreas.WaterInside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
+            if (!WaterLayer.Inside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
             if (wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }   // only too big to work out (the preview)
-            if (_dirt.SurfaceUu(c.X, c.Y) >= level) continue;
+            if (_water.Ground(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
             if (blocked == rays) continue;
             wet.Add(c);
@@ -1356,7 +1358,7 @@ public partial class EditorScreen
     void UpdateFillPreview()
     {
         if (_tool != Tool.Water || _waterStart.HasValue || ToolMenusOpen) { if (_fillPreviewAt != null) { _fillPreviewAt = null; _fillLeaks = false; _water.ShowPreviewMany(null); } return; }
-        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.WaterInside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; return; }
+        if (GroundCell(AimPoint()) is not Vector2I v || !WaterLayer.Inside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; return; }
         ulong now = Time.GetTicksMsec();
         if (_fillPreviewAt == v) return;
         // still inside what the last search covered, at the same ground height: same answer, no new search (it lagged)
@@ -1366,7 +1368,7 @@ public partial class EditorScreen
         if (now - _fillPreviewMs < 200) return;
         _fillPreviewAt = v; _fillPreviewMs = now;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (rects, cells, leaks) = ComputeFill(v, 2500, rays: 5);   // the same five rays as the fill: one ray slipped past walls on the grid lines
+        var (rects, cells, leaks) = ComputeFill(v, 10000, rays: 5);   // the same five rays as the fill: one ray slipped past walls on the grid lines
         Prof("preview: fill search", sw); sw.Restart();
         _lastFillLevel = level;
         _lastFillWetKeep = leaks ? null : _lastFillWet;
@@ -1382,8 +1384,8 @@ public partial class EditorScreen
     /// aims into this column (a floor piece), else the dirt.</summary>
     double WaterStartGround(Vector2I c)
     {
-        double dirt = _dirt.SurfaceUu(c.X, c.Y);
-        if (_aimOverride == null && GroundVoxel(AimPoint()) == c && SurfaceAt(AimPoint()) is Vector3 hit && hit.Z > dirt) return hit.Z;
+        double dirt = _water.Ground(c.X, c.Y);
+        if (_aimOverride == null && GroundCell(AimPoint()) == c && SurfaceAt(AimPoint()) is Vector3 hit && hit.Z > dirt) return hit.Z;
         return dirt;
     }
 
@@ -1396,7 +1398,7 @@ public partial class EditorScreen
     int WaterBlockedRays(Vector2I c, double level, int rays = 5)
     {
         var index = _blockerIndex ?? BlockerIndex();
-        float v = (float)Formats.GameUnits.Voxel, z = (float)level - 1;
+        float v = (float)WaterLayer.CellUu, z = (float)level - 1;
         int hits = 0;
         for (int k = 0; k < rays; k++)
         {
@@ -1422,7 +1424,7 @@ public partial class EditorScreen
         var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100); var dir = new Vector3(r.X, r.Z, r.Y);
         var solid = Ray(screen, uint.MaxValue);
         float solidDist = solid.Count > 0 ? solid["position"].AsVector3().DistanceTo(o) * 100 : float.MaxValue;
-        double v = Formats.GameUnits.Voxel;
+        double v = WaterLayer.CellUu;
         WaterLayer.Body? best = null; float bestT = float.MaxValue;
         if (dir.Z < -1e-4f)
             foreach (var b in _water.Bodies)
@@ -1431,11 +1433,11 @@ public partial class EditorScreen
                 if (t <= 0 || t >= bestT || t > solidDist + 1) continue;
                 var p = from + dir * t;
                 int cx = (int)Math.Floor(p.X / v), cy = (int)Math.Floor(p.Y / v);
-                if (cx < b.X0 || cx > b.X1 || cy < b.Y0 || cy > b.Y1 || b.Level <= _dirt.SurfaceUu(cx, cy)) continue;
+                if (cx < b.X0 || cx > b.X1 || cy < b.Y0 || cy > b.Y1 || b.Level <= _water.Ground(cx, cy)) continue;
                 best = b; bestT = t;
             }
         if (best is WaterLayer.Body hit) return (hit, bestT);
-        if (GroundVoxel(screen) is Vector2I gv && _water.BodiesAt(gv.X, gv.Y) is { Count: > 0 } under) return (under[0], solidDist);
+        if (GroundCell(screen) is Vector2I gv && _water.BodiesAt(gv.X, gv.Y) is { Count: > 0 } under) return (under[0], solidDist);
         return null;
     }
 
@@ -1950,7 +1952,7 @@ public partial class EditorScreen
                     $"{(sa.X1 - sa.X0 + 1) * 0.3:0.0} x {(sa.Y1 - sa.Y0 + 1) * 0.3:0.0} m, {(double.IsNaN(_dirtWheelRaise) ? (double.IsNaN(sa.Raise) ? _dirt.RaiseUu : sa.Raise) : _dirtWheelRaise) / 100:0.0} m high   ·   wheel: height",
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
-                    $"{(wb.X1 - wb.X0 + 1) * 0.3:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.3:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
+                    $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
                 Tool.Water when _fillLeaks => "A big area (too big to preview): a click fills it up to the walls and the map edge",
                 Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
                 Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",
@@ -1974,6 +1976,7 @@ public partial class EditorScreen
     void ProcessTools()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        if (_waterStale && !_moving) { _waterStale = false; _water.Rebuild(); Prof("water redraw", sw); sw.Restart(); }
         UpdateGhost(); Prof("ghost", sw); sw.Restart();
         UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
         UpdateMove();

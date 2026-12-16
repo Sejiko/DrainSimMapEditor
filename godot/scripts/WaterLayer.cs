@@ -12,8 +12,21 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class WaterLayer : Node3D
 {
-	/// <summary>Rectangle in voxel columns (inclusive) and the water surface in uu.</summary>
+	/// <summary>Rectangle in 15 cm water cells (inclusive) and the water surface in uu. Cell c spans Unreal 15 c .. 15 (c + 1),
+	/// the game's water pixel c + 512 (feature 10; it was 30 cm voxel columns, which ran 15 cm into walls on the water grid).</summary>
 	public record struct Body(int X0, int Y0, int X1, int Y1, double Level);
+
+	/// <summary>Size of a water cell (uu): the game's water pixel.</summary>
+	public const double CellUu = 15;
+	/// <summary>The 30 cm voxel column a water cell lies in (two cells per column).</summary>
+	public static int Vox(int c) => c >> 1;
+	/// <summary>The water cell under a Godot position.</summary>
+	public static Vector2I CellAt(Vector3 godot) => new((int)Math.Floor(godot.X * 100 / CellUu), (int)Math.Floor(godot.Z * 100 / CellUu));
+	public static int MinCell => DirtAreas.WaterMinVoxel * 2;
+	public static int MaxCell => DirtAreas.WaterMaxVoxel * 2 + 1;
+	public static bool Inside(Vector2I c) => c.X >= MinCell && c.X <= MaxCell && c.Y >= MinCell && c.Y <= MaxCell;
+	/// <summary>The ground (uu) under a water cell: the dirt surface of its voxel column.</summary>
+	public double Ground(int cx, int cy) => Dirt.SurfaceUu(cx >> 1, cy >> 1);
 
 	public readonly List<Body> Bodies = new();
 	public DirtAreas Dirt;
@@ -47,27 +60,27 @@ public partial class WaterLayer : Node3D
 	public double VolumeM3()
 	{
 		var grid = LevelGrid();
-		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
-		double cell = GameUnits.Voxel / 100 * GameUnits.Voxel / 100, sum = 0;
+		int min = MinCell, w = GridWidth;
+		double cell = CellUu / 100 * CellUu / 100, sum = 0;
 		for (int i = 0; i < grid.Length; i++)
-			if (!double.IsNaN(grid[i])) sum += (grid[i] - Dirt.SurfaceUu(min + i % w, min + i / w)) / 100 * cell;
+			if (!double.IsNaN(grid[i])) sum += (grid[i] - Ground(min + i % w, min + i / w)) / 100 * cell;
 		return sum;
 	}
 
-	static int GridWidth => DirtAreas.WaterMaxVoxel - DirtAreas.WaterMinVoxel + 1;
+	static int GridWidth => MaxCell - MinCell + 1;
 
 	/// <summary>LevelAt for every column of the build area at once (row-major from MinVoxel; NaN where dry).</summary>
 	public double[] LevelGrid()
 	{
-		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
+		int min = MinCell, w = GridWidth;
 		var grid = new double[w * w];
 		Array.Fill(grid, double.NaN);
 		foreach (var b in Bodies)
-			for (int y = Math.Max(b.Y0, min); y <= Math.Min(b.Y1, DirtAreas.WaterMaxVoxel); y++)
-			for (int x = Math.Max(b.X0, min); x <= Math.Min(b.X1, DirtAreas.WaterMaxVoxel); x++)
+			for (int y = Math.Max(b.Y0, min); y <= Math.Min(b.Y1, MaxCell); y++)
+			for (int x = Math.Max(b.X0, min); x <= Math.Min(b.X1, MaxCell); x++)
 			{
 				int i = (y - min) * w + x - min;
-				if (b.Level > Dirt.SurfaceUu(x, y) && !(grid[i] >= b.Level)) grid[i] = b.Level;
+				if (b.Level > Ground(x, y) && !(grid[i] >= b.Level)) grid[i] = b.Level;
 			}
 		return grid;
 	}
@@ -75,27 +88,27 @@ public partial class WaterLayer : Node3D
 	/// <summary>A column's level from a LevelGrid (NaN when dry or outside the build area).</summary>
 	public static double LevelIn(double[] grid, int vx, int vy)
 	{
-		int min = DirtAreas.WaterMinVoxel, w = GridWidth;
-		if (vx < min || vy < min || vx > DirtAreas.WaterMaxVoxel || vy > DirtAreas.WaterMaxVoxel) return double.NaN;
+		int min = MinCell, w = GridWidth;
+		if (vx < min || vy < min || vx > MaxCell || vy > MaxCell) return double.NaN;
 		return grid[(vy - min) * w + vx - min];
 	}
 
-	/// <summary>Water depth (uu) in a voxel column: the deepest of the bodies covering it; 0 when dry.</summary>
+	/// <summary>Water depth (uu) in a water cell: the deepest of the bodies covering it; 0 when dry.</summary>
 	public double DepthAt(int vx, int vy)
 	{
 		double depth = 0;
 		foreach (var b in Bodies)
 			if (vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1)
-				depth = Math.Max(depth, b.Level - Dirt.SurfaceUu(vx, vy));
+				depth = Math.Max(depth, b.Level - Ground(vx, vy));
 		return depth;
 	}
 
-	/// <summary>The water surface (uu) over a voxel column: the highest body covering it that is wet there; NaN when dry.</summary>
+	/// <summary>The water surface (uu) over a water cell: the highest body covering it that is wet there; NaN when dry.</summary>
 	public double LevelAt(int vx, int vy)
 	{
 		double level = double.NaN;
 		foreach (var b in Bodies)
-			if (vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Dirt.SurfaceUu(vx, vy) && !(level >= b.Level))
+			if (vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Ground(vx, vy) && !(level >= b.Level))
 				level = b.Level;
 		return level;
 	}
@@ -104,8 +117,8 @@ public partial class WaterLayer : Node3D
 	/// (the swept box's top corner: on a slope the water reaches the point the player aims at).</summary>
 	public Body MakeBody(Vector2I a, Vector2I b, double depth, double top = double.MinValue)
 	{
-		var r = DirtAreas.MakeWaterArea(a, b);
-		var body = new Body(r.X0, r.Y0, r.X1, r.Y1, 0);
+		int C(int v) => Math.Clamp(v, MinCell, MaxCell);
+		var body = new Body(C(Math.Min(a.X, b.X)), C(Math.Min(a.Y, b.Y)), C(Math.Max(a.X, b.X)), C(Math.Max(a.Y, b.Y)), 0);
 		return body with { Level = Math.Max(LowestGround(body) + depth, top) };
 	}
 
@@ -113,12 +126,12 @@ public partial class WaterLayer : Node3D
 	public double LowestGround(Body r)
 	{
 		double low = double.MaxValue;
-		int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 64);
+		int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 128);
 		for (int x = r.X0; ; x = Math.Min(x + step, r.X1))
 		{
 			for (int y = r.Y0; ; y = Math.Min(y + step, r.Y1))
 			{
-				low = Math.Min(low, Dirt.SurfaceUu(x, y));
+				low = Math.Min(low, Ground(x, y));
 				if (y == r.Y1) break;
 			}
 			if (x == r.X1) break;
@@ -156,20 +169,38 @@ public partial class WaterLayer : Node3D
 	/// <summary>Meshes by body, the other bodies and the ground under it: a dirt edit rebuilds only the water it touched.</summary>
 	Dictionary<(Body, int, int), MeshInstance3D> _built = new();
 
+	/// <summary>The export's water per 15 cm pixel (SceneExporter.WaterPixels). Set: the placed water is drawn from it, so
+	/// the editor shows exactly the water the game starts with (feature 10).</summary>
+	public Func<(float[] Depth, double[] Ground)> Pixels;
+	MeshInstance3D _pixelMesh;
+	/// <summary>Milliseconds the last pixel rebuild took (the export's water pass runs over the whole map).</summary>
+	public double LastPixelMs;
+
 	public void Rebuild()
 	{
 		foreach (var m in _meshes) m.QueueFree();
 		_meshes.Clear();
+		if (Pixels != null)
+		{
+			foreach (var mi in _built.Values) mi.QueueFree();
+			_built.Clear();
+			var t0 = Time.GetTicksUsec();
+			var mesh = Bodies.Count == 0 ? null : BuildPixelMesh(Pixels());
+			LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
+			if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
+			_pixelMesh.Mesh = mesh;
+			return;
+		}
 		int all = 0;
 		foreach (var b in Bodies) all = HashCode.Combine(all, b);
 		var next = new Dictionary<(Body, int, int), MeshInstance3D>();
 		foreach (var b in Bodies)
 		{
-			int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 100);
+			int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 200);
 			var h = new HashCode();
 			for (int x = b.X0 - 1; x <= b.X1 + 1; x += step)   // the ground the mesh reads (cells and their sides)
 			for (int y = b.Y0 - 1; y <= b.Y1 + 1; y += step)
-				h.Add(Dirt.SurfaceUu(x, y));
+				h.Add(Ground(x, y));
 			var key = (b, all, h.ToHashCode());
 			if (_built.Remove(key, out var kept) && !next.ContainsKey(key)) { next[key] = kept; continue; }
 			if (BuildMesh(b, 0) is ArrayMesh mesh)
@@ -183,26 +214,71 @@ public partial class WaterLayer : Node3D
 		_built = next;
 	}
 
+	/// <summary>The wet pixels as a mesh: tops in runs along each row (same surface), sides where the neighbour is dry or lower,
+	/// down to the ground or that neighbour's surface. Pixel p spans world (p - 512) * 15 .. (p - 511) * 15 uu.</summary>
+	static ArrayMesh BuildPixelMesh((float[] Depth, double[] Ground) w)
+	{
+		int s = GameUnits.CaptureSize;
+		double px = GameUnits.CapturePixel;
+		double Surf(int i) => w.Ground[i] + w.Depth[i];
+		bool Wet(int x, int y) => x >= 0 && y >= 0 && x < s && y < s && w.Depth[y * s + x] > 0;
+		float E(int p) => (float)((p - 512) * px / 100);   // pixel edge, metres
+		var st = new SurfaceTool();
+		st.Begin(Mesh.PrimitiveType.Triangles);
+		int tris = 0;
+		void Tri(Vector3 p, Vector3 q, Vector3 r, Vector3 n)
+		{
+			if ((q - p).Cross(r - p).Dot(n) > 0) (q, r) = (r, q);
+			st.SetNormal(n); st.AddVertex(p); st.SetNormal(n); st.AddVertex(q); st.SetNormal(n); st.AddVertex(r);
+			tris++;
+		}
+		void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n) { Tri(a, b, c, n); Tri(a, c, d, n); }
+		for (int y = 0; y < s; y++)
+		for (int x = 0; x < s; x++)
+		{
+			int i = y * s + x;
+			if (w.Depth[i] <= 0) continue;
+			double top = Surf(i);
+			int x1 = x;   // a run of the same surface along the row
+			while (Wet(x1 + 1, y) && Math.Abs(Surf(i + x1 + 1 - x) - top) < 0.5) x1++;
+			float h = (float)(top / 100), z0 = E(y), z1 = E(y + 1), xa = E(x), xb = E(x1 + 1);
+			Quad(new(xa, h, z0), new(xb, h, z0), new(xb, h, z1), new(xa, h, z1), Vector3.Up);
+			for (int k = x; k <= x1; k++)
+			{
+				int j = y * s + k;
+				float g = (float)(w.Ground[j] / 100);
+				float Low(int qx, int qy) => Wet(qx, qy) ? Math.Max(g, (float)(Surf(qy * s + qx) / 100)) : g;
+				float xl = E(k), xr = E(k + 1);
+				if (k == x) { float b = Low(k - 1, y); if (b < h - 0.005f) Quad(new(xl, h, z0), new(xl, h, z1), new(xl, b, z1), new(xl, b, z0), Vector3.Left); }
+				if (k == x1) { float b = Low(k + 1, y); if (b < h - 0.005f) Quad(new(xr, h, z0), new(xr, h, z1), new(xr, b, z1), new(xr, b, z0), Vector3.Right); }
+				{ float b = Low(k, y - 1); if (b < h - 0.005f) Quad(new(xl, h, z0), new(xr, h, z0), new(xr, b, z0), new(xl, b, z0), Vector3.Forward); }
+				{ float b = Low(k, y + 1); if (b < h - 0.005f) Quad(new(xl, h, z1), new(xr, h, z1), new(xr, b, z1), new(xl, b, z1), Vector3.Back); }
+			}
+			x = x1;
+		}
+		return tris == 0 ? null : st.Commit();
+	}
+
 	/// <summary>A column is under water at this level: inside the given body or any placed body, and its ground lower.</summary>
 	bool Wet(int vx, int vy, double level, Body? within)
 	{
-		if (Dirt.SurfaceUu(vx, vy) >= level) return false;
+		if (Ground(vx, vy) >= level) return false;
 		if (within is Body w && vx >= w.X0 && vx <= w.X1 && vy >= w.Y0 && vy <= w.Y1) return true;
 		foreach (var o in Bodies) if (vx >= o.X0 && vx <= o.X1 && vy >= o.Y0 && vy <= o.Y1 && Math.Abs(o.Level - level) < 1) return true;
 		return false;
 	}
 
 	/// <summary>The bodies covering a voxel column.</summary>
-	public System.Collections.Generic.List<Body> BodiesAt(int vx, int vy) => Bodies.FindAll(b => vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Dirt.SurfaceUu(vx, vy));
+	public System.Collections.Generic.List<Body> BodiesAt(int vx, int vy) => Bodies.FindAll(b => vx >= b.X0 && vx <= b.X1 && vy >= b.Y0 && vy <= b.Y1 && b.Level > Ground(vx, vy));
 
 	/// <summary>The water surface over the wet cells of a body (cells of a few voxels), with sides where it ends.</summary>
 	ArrayMesh BuildMesh(Body b, float lift, Body? preview = null)
 	{
 		preview ??= b;
-		int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 100);
+		int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 200);
 		var st = new SurfaceTool();
 		st.Begin(Mesh.PrimitiveType.Triangles);
-		float y = (float)(b.Level / 100) + lift, v = (float)GameUnits.Voxel / 100;
+		float y = (float)(b.Level / 100) + lift, v = (float)CellUu / 100;
 		int quads = 0;
 		// a triangle wound so its front (Godot: clockwise seen from outside) faces n: the material culls back faces
 		void Tri(Vector3 p, Vector3 q, Vector3 r, Vector3 n)
@@ -213,13 +289,13 @@ public partial class WaterLayer : Node3D
 		for (int x = b.X0; x <= b.X1; x += step)
 		for (int yy = b.Y0; yy <= b.Y1; yy += step)
 		{
-			if (Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) >= b.Level) continue;
+			if (Ground(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) >= b.Level) continue;
 			float x0 = x * v, x1 = Math.Min(x + step, b.X1 + 1) * v, z0 = yy * v, z1 = Math.Min(yy + step, b.Y1 + 1) * v;
 			Tri(new Vector3(x0, y, z0), new Vector3(x1, y, z0), new Vector3(x1, y, z1), Vector3.Up);
 			Tri(new Vector3(x0, y, z0), new Vector3(x1, y, z1), new Vector3(x0, y, z1), Vector3.Up);
 			quads++;
 			// sides down to the ground where the water ends (it read as a floating sheet)
-			float g = (float)(Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) / 100);
+			float g = (float)(Ground(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) / 100);
 			void Side(Vector3 a, Vector3 c, Vector3 n)
 			{
 				var a2 = a with { Y = g }; var c2 = c with { Y = g };

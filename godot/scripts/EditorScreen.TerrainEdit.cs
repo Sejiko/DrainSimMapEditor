@@ -109,8 +109,9 @@ public partial class EditorScreen
             {
                 var w = tp.WaterValue;
                 double ground = _water.LowestGround(w);
-                lo = new Vector3((float)(w.X0 * V), (float)(w.Y0 * V), (float)ground);
-                hi = new Vector3((float)((w.X1 + 1) * V), (float)((w.Y1 + 1) * V), (float)w.Level);
+                double C = WaterLayer.CellUu;   // water: 15 cm cells (feature 10)
+                lo = new Vector3((float)(w.X0 * C), (float)(w.Y0 * C), (float)ground);
+                hi = new Vector3((float)((w.X1 + 1) * C), (float)((w.Y1 + 1) * C), (float)w.Level);
                 break;
             }
             default:
@@ -170,10 +171,11 @@ public partial class EditorScreen
                 }
                 default:
                 {
-                    // whole 30 cm columns; the box's top is the water level / the area's top
+                    // whole cells (water 15 cm, dirt areas 30 cm columns); the box's top is the water level / the area's top
                     var lo = tp.Position - tp.Size / 2; var hi = tp.Position + tp.Size / 2;
-                    int x0 = (int)Math.Round(lo.X / V), x1 = Math.Max(x0, (int)Math.Round(hi.X / V) - 1);
-                    int y0 = (int)Math.Round(lo.Y / V), y1 = Math.Max(y0, (int)Math.Round(hi.Y / V) - 1);
+                    double U = tp.Kind == TerrainProxy.Kinds.Water ? WaterLayer.CellUu : V;
+                    int x0 = (int)Math.Round(lo.X / U), x1 = Math.Max(x0, (int)Math.Round(hi.X / U) - 1);
+                    int y0 = (int)Math.Round(lo.Y / U), y1 = Math.Max(y0, (int)Math.Round(hi.Y / U) - 1);
                     double dTop = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
                     if (tp.Kind == TerrainProxy.Kinds.Water)
                     {
@@ -192,8 +194,8 @@ public partial class EditorScreen
                         _dirt.Areas[i] = na; tp.AreaValue = na; dirt = true;
                     }
                     // the box shows the columns it now covers
-                    tp.Position = new Vector3((float)((x0 + x1 + 1) * V / 2), (float)((y0 + y1 + 1) * V / 2), tp.Position.Z);
-                    tp.Size = new Vector3((float)((x1 - x0 + 1) * V), (float)((y1 - y0 + 1) * V), tp.Size.Z);
+                    tp.Position = new Vector3((float)((x0 + x1 + 1) * U / 2), (float)((y0 + y1 + 1) * U / 2), tp.Position.Z);
+                    tp.Size = new Vector3((float)((x1 - x0 + 1) * U), (float)((y1 - y0 + 1) * U), tp.Size.Z);
                     break;
                 }
             }

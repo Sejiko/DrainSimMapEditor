@@ -16,7 +16,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public class LevelProject
 {
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;   // 2: water in 15 cm cells (feature 10)
     public const string LevelFile = "level.json", ThumbnailFile = "thumbnail.jpg", PreviewFile = "preview.jpg", BackupDir = "backups";
 
     public string Folder { get; private set; }
@@ -146,9 +146,12 @@ public class LevelProject
                 foreach (var s in spheres)
                     Read(s, p._unreadSpheres, () => p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0)));
         }
+        bool waterInVoxels = ((int?)root["format"] ?? 1) < 2;   // feature 10: water in 15 cm cells from format 2
         if (root["water"] is JsonArray water)
             foreach (var w in water)
-                Read(w, p._unreadWater, () => p.Water.Add(new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"])));
+                Read(w, p._unreadWater, () => p.Water.Add(waterInVoxels   // format 1 kept water in 30 cm columns: 2 cells each
+                    ? new WaterLayer.Body((int)w["x0"] * 2, (int)w["y0"] * 2, (int)w["x1"] * 2 + 1, (int)w["y1"] * 2 + 1, (double)w["level"])
+                    : new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"])));
         if (root["objects"] is JsonArray objs)
             foreach (var o in objs)
                 Read(o, p._unreadObjects, () => p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)));

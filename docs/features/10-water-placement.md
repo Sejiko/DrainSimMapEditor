@@ -128,3 +128,16 @@ iteration which map).
   water-sim start images (Height / Velocity EXR). The game starts with that water standing there and lets it flow;
   a box swept on open ground stands as a block for the first moment, then runs off (PO's 2nd picture). Water
   sources are actors (the game's own spring; PO's 1st picture: one pouring forever).
+
+## Built (2026-12-16, PO: "concentrate on the water mismatch in the editor first")
+- **Water stored in 15 cm cells** (`WaterLayer.Body` in cells; cell c = Unreal 15 c .. 15 c + 15 = water pixel c + 512;
+  `level.json` format 2; format 1 maps load with every 30 cm column as 2 x 2 cells). Fill, sweep, aiming, the
+  dirt / water box and the export all work on cells; the ground under a cell is its 30 cm column's.
+- **The editor draws the export's own water** (`SceneExporter.WaterPixels`): what is drawn is what the game starts
+  with, cut at wall faces. Redrawn after water, dirt and piece changes (pieces: once per frame at most).
+  Test: --test-aim 9 (wall face at x -2025 cutting a column: export and drawing both stop at -2025).
+- **Freeze:** the export's water pass took ~540 ms for the editor; now ~0.1 s (the dry-margin filter only around
+  the water, dry pixels skipped in the editor's pass).
+- **Hidden pit on the landscape:** it stood 9 m under the hill on world 2 (the "water source" column in tttteest).
+- Point 2 (brush dirt and floors under water): test map `--build-water-under` (basins A bare, B blob, C floor) for the
+  PO to check in game before changing anything.

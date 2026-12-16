@@ -1120,8 +1120,8 @@ public partial class EditorScreen
     /// reach there. While sweeping: the start and the far corner each get a circle.</summary>
     void DrawWaterAim()
     {
-        if (_tool != Tool.Water || ToolMenusOpen || GroundVoxel(AimPoint()) is not Vector2I v) return;
-        float vox = (float)Formats.GameUnits.Voxel;
+        if (_tool != Tool.Water || ToolMenusOpen || GroundCell(AimPoint()) is not Vector2I v) return;
+        float vox = (float)WaterLayer.CellUu;   // a water cell (15 cm)
         var aimTop = AimedTop(AimPoint());
         Vector3 SnapPoint(Vector3 godot, Vector2I cell)
         {   // on the ground under the snap point, like the dots (aiming at a wall face, the hit is up the wall: the circle
@@ -1165,7 +1165,7 @@ public partial class EditorScreen
             var sp = _waterStartCorner is Vector2I c0 ? new Vector3(c0.X * wg, c0.Y * wg, (float)_waterStartZ) : new Vector3((s0.X + 0.5f) * vox, (s0.Y + 0.5f) * vox, (float)_waterStartZ);
             Circle(sp, red);
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
-            if (_waterEnd is Vector3 r) Circle(SnapPoint(r, DirtAreas.VoxelAt(r)), red);
+            if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {

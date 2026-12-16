@@ -133,7 +133,7 @@ public partial class EditorScreen
             foreach (var (x0, y0, x1, y1) in new[] { (-13, -13, -11, 13), (11, -13, 13, 13), (-10, -13, 10, -11), (-10, 11, 10, 13) })
                 areas.Add(new DirtAreas.Area(cvx + x0, cvy + y0, cvx + x1, cvy + y1, 150));
             _dirt.SetState(areas, spheres);
-            _water.Bodies.Add(_water.MakeBody(new Vector2I(cvx - 10, cvy - 10), new Vector2I(cvx + 10, cvy + 10), depth));
+            _water.Bodies.Add(_water.MakeBody(new Vector2I(cvx - 10, cvy - 10) * 2, new Vector2I(cvx + 10, cvy + 10) * 2 + Vector2I.One, depth));   // water cells: 2 per column
             var o = Put(centre, (cvx + 0.5) * 30, (cvy + 0.5) * 30);
             if (centre == "goal_area") o.Size = new Vector3(630, 630, 200);
         }

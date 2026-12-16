@@ -54,10 +54,10 @@ public partial class EditorScreen
         SetTool(Tool.Scale); UpdateGizmo();
         Check("scale: a stroke's own axes are locked, the all-sides handle is not", !AxisAllowed(0) && !AxisAllowed(1) && !AxisAllowed(2) && AxisAllowed(3), "");
 
-        // water: moves in whole columns, can't turn
+        // water: moves in whole 15 cm cells, can't turn
         _objects.SetSelection(new PlacedObject[0]);
-        var gv = DirtAreas.VoxelAt(WorldCoords.FromUnreal(2000, 0, G0));
-        _water.Bodies.Add(new WaterLayer.Body(gv.X - 5, gv.Y - 5, gv.X + 5, gv.Y + 5, G0 + 60)); _water.Rebuild();
+        var gv = WaterLayer.CellAt(WorldCoords.FromUnreal(2000, 0, G0));
+        _water.Bodies.Add(new WaterLayer.Body(gv.X - 10, gv.Y - 10, gv.X + 11, gv.Y + 11, G0 + 60)); _water.Rebuild();
         SetTool(Tool.Move); Look(2000, -700, G0 + 400, 90, -25); await Frames(3);
         SelectAt(mid, false); await Frames(2);
         var wp = _objects.Selected.OfType<TerrainProxy>().FirstOrDefault();
@@ -68,8 +68,8 @@ public partial class EditorScreen
             GetViewport().GetTexture().GetImage().SavePng(wshot.Replace(".png", "-water.png"));
             // two bodies side by side at different levels (PO: stripes on the side where they meet)
             var keep = _water.Bodies.ToList(); var selKeep = _objects.Selected.ToList(); _objects.SetSelection(new PlacedObject[0]);
-            int bx = (int)(2500 / V);
-            _water.Bodies.Add(new WaterLayer.Body(bx, -20, bx + 15, 20, G0 + 120)); _water.Bodies.Add(new WaterLayer.Body(bx + 16, -20, bx + 30, 20, G0 + 60)); _water.Rebuild();
+            int bx = (int)(2500 / WaterLayer.CellUu);
+            _water.Bodies.Add(new WaterLayer.Body(bx, -40, bx + 31, 41, G0 + 120)); _water.Bodies.Add(new WaterLayer.Body(bx + 32, -40, bx + 61, 41, G0 + 60)); _water.Rebuild();
             var ui = _ui.Visible; _ui.Visible = false;
             Look(2500 + 30 * V, -1500, G0 + 500, 75, -20); await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage().SavePng(wshot.Replace(".png", "-stripes.png"));
@@ -79,9 +79,9 @@ public partial class EditorScreen
         if (wp != null)
         {
             var b0 = wp.WaterValue;
-            wp.Position += new Vector3(100, 0, 0); await Frames(2);   // 1 m: 3 columns (3.33)
+            wp.Position += new Vector3(100, 0, 0); await Frames(2);   // 1 m: 7 water cells (6.67)
             var b1 = wp.WaterValue;
-            Check("moving water shifts it by whole 30 cm columns", b1.X0 - b0.X0 == 3 && b1.X1 - b0.X1 == 3 && Mathf.Abs(wp.Position.X - (float)((b1.X0 + b1.X1 + 1) * V / 2)) < 0.5f, $"{b0.X0} -> {b1.X0}");
+            Check("moving water shifts it by whole 15 cm cells", b1.X0 - b0.X0 == 7 && b1.X1 - b0.X1 == 7 && Mathf.Abs(wp.Position.X - (float)((b1.X0 + b1.X1 + 1) * WaterLayer.CellUu / 2)) < 0.5f, $"{b0.X0}..{b0.X1} -> {b1.X0}..{b1.X1}, box x {wp.Position.X:0.0} want {(b1.X0 + b1.X1 + 1) * WaterLayer.CellUu / 2:0.0}");
             wp.Yaw = 30; await Frames(2);
             SetTool(Tool.Rotate); UpdateGizmo();
             Check("water can't turn: the turn is undone and the rings are locked", wp.Yaw == 0 && !AxisAllowed(0) && !AxisAllowed(2), $"yaw {wp.Yaw}");

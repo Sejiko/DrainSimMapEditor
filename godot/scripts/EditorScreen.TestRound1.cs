@@ -42,10 +42,10 @@ public partial class EditorScreen
         Piece("wall", 600, 400, 0, 400, 200, 60); var gapWall = Piece("wall", 0, 400, 0, 0, 200, 60);
         _objects.Rebuild(); await Frames();
         _waterDepth = 50;
-        FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
+        FillWater(new Vector2I(CellOf(300), CellOf(200)));
         int cells = 0;
-        for (int x = VoxOf(-100); x <= VoxOf(700); x++) for (int y = VoxOf(-100); y <= VoxOf(500); y++) if (_water.DepthAt(x, y) > 1) cells++;
-        Check("fill closed room", _water.Bodies.Count > 0 && cells is > 150 and < 260, $"bodies {_water.Bodies.Count}, wet cells {cells} (inside about 204): {_status.Text}");
+        for (int x = CellOf(-100); x <= CellOf(700); x++) for (int y = CellOf(-100); y <= CellOf(500); y++) if (_water.DepthAt(x, y) > 1) cells++;
+        Check("fill closed room", _water.Bodies.Count > 0 && cells is > 600 and < 1040, $"bodies {_water.Bodies.Count}, wet 15 cm cells {cells} (inside about 816): {_status.Text}");
         _water.Rebuild();
         Look(-500, -500, G0 + 600, 40, -35); await Frames(); await Shot("water_fill");
         Look(300, 200, G0 + 800, 0, -89); await Frames();
@@ -53,10 +53,10 @@ public partial class EditorScreen
         RemoveWaterAt(Centre());
         Check("remove water", _water.Bodies.Count == 0, $"bodies {_water.Bodies.Count}");
         _objects.Objects.Remove(gapWall); _objects.Rebuild(); await Frames();
-        FillWater(new Vector2I(VoxOf(300), VoxOf(200)));
+        FillWater(new Vector2I(CellOf(300), CellOf(200)));
         // product owner 2026-12-16: no refusal; the map edge holds the water (the whole 153.6 m map, up to the red border)
-        Check("open room fills up to the map edge", _water.Bodies.Count > 0 && _water.Bodies.Max(b => b.X1) == DirtAreas.WaterMaxVoxel
-              && _water.Bodies.Min(b => b.X0) == DirtAreas.WaterMinVoxel, _status.Text);
+        Check("open room fills up to the map edge", _water.Bodies.Count > 0 && _water.Bodies.Max(b => b.X1) == WaterLayer.MaxCell
+              && _water.Bodies.Min(b => b.X0) == WaterLayer.MinCell, _status.Text);
         _water.Bodies.Clear(); _water.Rebuild();
 
         // ---- gizmo: move along X
