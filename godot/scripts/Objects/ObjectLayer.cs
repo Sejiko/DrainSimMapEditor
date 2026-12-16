@@ -161,7 +161,7 @@ void fragment() { ALBEDO = ink.rgb; }
     /// <summary>Selection / hover on box parts (walls, floors, blocks): the outline drawn on the box's own edges, about 2.5 px
     /// wide, on its visible faces only. The grown shell stuck out 2-4 cm past the piece, so two flush walls looked offset
     /// where they meet (product owner's test map).</summary>
-    static readonly Material[] EdgeOverlays = { null, Edges(new Color(0.35f, 0.85f, 0.45f), 4f), Edges(new Color(0.45f, 1.6f, 0.55f), 6f),
+    static readonly Material[] EdgeOverlays = { null, Edges(new Color(0.3f, 1f, 0.4f), 5f), Edges(new Color(0.35f, 1.6f, 0.45f), 7f),
                                                     Edges(new Color(0.75f, 0.78f, 0.8f), 3f) };
     static ShaderMaterial Edges(Color c, float px)
     {
@@ -171,20 +171,37 @@ render_mode unshaded, depth_draw_never, cull_back, blend_mix;
 instance uniform vec3 half_size = vec3(0.5);   // the BoxMesh's half size (m), set per part
 uniform vec3 ink;
 uniform float px = 2.5;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
+int smallest(vec3 d) { return d.x <= d.y && d.x <= d.z ? 0 : d.y <= d.z ? 1 : 2; }
 void fragment() {
-    // distance (m) to the nearest box edge on this face: the second smallest distance to a face plane (the smallest is
-    // this face itself, 0)
     vec3 d = half_size - abs(lp);
-    float lo = min(d.x, min(d.y, d.z)), hi = max(d.x, max(d.y, d.z));
-    float e = d.x + d.y + d.z - lo - hi;
-    float pxm = max(fwidth(e), 1e-5);              // metres per pixel here
-    // each face draws half the line, so where two faces of an edge are in view the line is not doubled
-    float half_w = max(0.003, px * 0.5 * pxm);
-    float a = 1.0 - smoothstep(half_w - pxm * 0.5, half_w + pxm * 0.5, e);   // antialiased edge of the line
+    int fa = smallest(d);                            // this face's axis
+    vec3 d2 = d; d2[fa] = 1e9;
+    int ea = smallest(d2);                           // the axis of the face across the nearest edge
+    float e = d[ea];                                 // distance (m) to that edge
+    float pxm = max(fwidth(e), 1e-5);                // metres per pixel here
+    // Is the face across the edge seen? Facing us, and not hidden by something else (a flush neighbour wall):
+    // then it draws the other half of the line; otherwise this face draws the whole line (inner edges, seams).
+    vec3 q = lp; q[ea] = sign(lp[ea]) * half_size[ea]; q[fa] -= sign(lp[fa]) * min(pxm * 3.0, half_size[fa]);
+    vec3 nrm = vec3(0.0); nrm[ea] = sign(lp[ea]);
+    vec4 qv = VIEW_MATRIX * MODEL_MATRIX * vec4(q, 1.0);
+    vec3 nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nrm, 0.0)).xyz);
+    bool seen = dot(nv, -qv.xyz) > 0.0;
+    if (seen) {
+        vec4 cp = PROJECTION_MATRIX * qv; vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
+        float raw = texture(depth_tex, uv).r;
+        vec4 vp = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, raw, 1.0);
+        float sceneZ = vp.z / vp.w;
+        seen = sceneZ <= qv.z + max(0.02, pxm * 4.0);   // nothing in front of the point across the edge
+    }
+    float w = max(0.004, px * pxm * (seen ? 0.5 : 1.0));
+    float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, e);
     if (a <= 0.0) discard;
-    ALBEDO = ink;
+    // high contrast: a bright core with a dark rim (readable on light and dark walls)
+    float rim = seen ? smoothstep(w * 0.45, w * 0.75, e) : smoothstep(w * 0.55, w * 0.8, e) + (1.0 - smoothstep(w * 0.0, w * 0.2, e)) * 0.0;
+    ALBEDO = mix(ink, vec3(0.02, 0.08, 0.03), rim);
     ALPHA = a;
 }
 " } };
