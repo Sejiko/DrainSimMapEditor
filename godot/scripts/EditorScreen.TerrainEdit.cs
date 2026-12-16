@@ -212,7 +212,8 @@ public partial class EditorScreen
         {
             _terrainOutlineMesh = new ImmediateMesh();
             var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, NoDepthTest = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                RenderPriority = 127 };   // after the see-through water, which drew over the box edges on its sides
             _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, MaterialOverride = mat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_terrainOutline);
         }

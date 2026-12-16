@@ -25,7 +25,7 @@ public partial class WaterLayer : Node3D
 	{
 		_mat = new StandardMaterial3D
 		{
-			AlbedoColor = new Color(0.20f, 0.45f, 0.75f, 0.6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			AlbedoColor = new Color(0.20f, 0.45f, 0.75f, 0.6f), Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,   // PO: plain alpha drew back faces over front ones in stripes
 			Roughness = 0.1f, Metallic = 0.1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
 		};
 		_previewMat = new StandardMaterial3D
