@@ -32,3 +32,13 @@ this file and pick A, B (with a tau), or "B only for the free grab".
 - Both variants selectable without a restart; Direct is exactly today's behaviour.
 - In B the final position always equals what A would give for the same mouse input (self-test: feed the same
   drag to both, compare after release).
+
+## Experiment build (2026-12-16)
+- **F6** switches the drag between Direct and Smoothed (60 ms glide, `ObjectLayer.Smooth` / `SmoothMs`); **F7** switches the
+  Move handles between arrows and spheres (`EditorScreen.MoveSpheres`). Both are saved in settings.json
+  (`gizmo_smoothed`, `move_spheres`) and shown in the full key list (F1). Self-tests always start with Direct + arrows.
+- Smoothed only delays the *drawing* while a gizmo drag or free grab runs; the object's values are always exact, so
+  release equals Direct (`--test-gizmo`). Scale drags that change the size rebuild the mesh and are not smoothed.
+- Spheres: shaded ball with outline at each arm's end; picking = the shaft as before or the ball's circle (+6 px).
+  `--test-gizmo`: 12 clicks from front / side / top / low / behind, 0 wrong axis. `--move-spheres` for pictures.
+- **Result: open, waiting for the product owner's test protocol above.**

@@ -59,7 +59,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 
 ### Tests
 - **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the ten PASS/FAIL self-tests side by side, each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush`. One line per
+  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
@@ -277,6 +277,11 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 6.1 / 6.2 gizmo experiments built (2026-12-16)
+- F6: drag Direct / Smoothed (drawing glides 60 ms, values exact); F7: Move handles arrows / spheres. Saved in settings.json;
+  self-tests force Direct + arrows. New `--test-gizmo` in the runner (4 checks). Waiting for the PO's test protocol
+  (see the two feature files).
+
 ### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
 - 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.4 / 0.65 of the radius** above the aimed surface
   (`BrushLifts`, `_brushLift`, session only; first 0.333 / 0.5, then 0.4 / 0.6, PO: "a tiny bit" higher each time). Default 0 = half sunk. Checks F.

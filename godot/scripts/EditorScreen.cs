@@ -83,6 +83,9 @@ public partial class EditorScreen : Node3D
         };
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
+        bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
+        Objects.ObjectLayer.Smooth = Settings.GizmoSmoothed && !selfTest; MoveSpheres = Settings.MoveSpheres && !selfTest;
+        if (_args.Contains("--move-spheres")) MoveSpheres = true;   // pictures of the 6.2 handles
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();
@@ -165,6 +168,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-water-sweep")) TestWaterSweepAndQuit();
         if (args.Contains("--test-dirt-delete")) TestDirtDeleteAndQuit();
         if (args.Contains("--test-brush")) TestBrushAndQuit();
+        if (args.Contains("--test-gizmo")) TestGizmoAndQuit();
         if (App.Arg(args, "--test-pipe") is string tpp) TestPipeAndQuit(tpp);
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();

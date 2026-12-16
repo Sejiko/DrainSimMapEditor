@@ -87,7 +87,7 @@ public partial class ObjectLayer : Node3D
     {
         if (_nodes.TryGetValue(o, out var e))
         {
-            if (Objects.Contains(o) && e.Key == LookKey(o)) { e.Node.Transform = o.GodotTransform(); ApplyGlow(o); ApplyHidden(o); return; }
+            if (Objects.Contains(o) && e.Key == LookKey(o)) { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }
             _nodes.Remove(o);
             foreach (var r in e.Bodies) _byBody.Remove(r);
             e.Node.QueueFree();
@@ -112,7 +112,41 @@ public partial class ObjectLayer : Node3D
     /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
     public void UpdateTransform(PlacedObject o)
     {
-        if (_nodes.TryGetValue(o, out var e)) e.Node.Transform = o.GodotTransform();
+        if (_nodes.TryGetValue(o, out var e)) Show(o, e);
+    }
+
+    // ---------------------------------------------------------------- 6.1 experiment: smoothed drag
+    /// <summary>6.1: Direct (false, today's behaviour) or Smoothed (true): while `Gliding` (a gizmo drag or a free grab) the
+    /// drawn object glides towards its exact position with an exponential filter (time constant SmoothMs). Only the drawing
+    /// lags: the object's values are always the exact target, so letting go gives the same result as Direct.</summary>
+    public static bool Smooth;
+    public static float SmoothMs = 60;
+    /// <summary>Set by the editor every frame: a drag is running.</summary>
+    public bool Gliding
+    {
+        get => _gliding;
+        set { if (_gliding && !value) foreach (var (o, e) in _nodes) e.Node.Transform = o.GodotTransform(); _gliding = value; }   // let go: exact at once
+    }
+    bool _gliding;
+
+    /// <summary>Tests: the transform the object is drawn with now.</summary>
+    public Transform3D? ShownTransform(PlacedObject o) => _nodes.TryGetValue(o, out var e) ? e.Node.Transform : null;
+
+    void Show(PlacedObject o, Entry e)
+    {
+        if (!(Smooth && _gliding)) e.Node.Transform = o.GodotTransform();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!(Smooth && _gliding)) return;
+        float w = 1 - Mathf.Exp(-(float)delta * 1000 / Mathf.Max(SmoothMs, 1));
+        foreach (var (o, e) in _nodes)
+        {
+            var target = o.GodotTransform();
+            if (e.Node.Transform.IsEqualApprox(target)) continue;
+            e.Node.Transform = e.Node.Transform.InterpolateWith(target, w);
+        }
     }
 
     /// <summary>The object of a collider, locked ones included (E opens a locked object's settings, read only).</summary>

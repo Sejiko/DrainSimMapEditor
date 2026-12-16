@@ -359,6 +359,8 @@ public partial class EditorScreen
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
+        keys.Add(("F6", $"test: drag {(ObjectLayer.Smooth ? "direct" : "smoothed")} (now {(ObjectLayer.Smooth ? "smoothed" : "direct")})"));
+        keys.Add(("F7", $"test: Move handles as {(MoveSpheres ? "arrows" : "spheres")} (now {(MoveSpheres ? "spheres" : "arrows")})"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -594,6 +596,20 @@ public partial class EditorScreen
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
+            if (k.Keycode == Key.F6)
+            {   // 6.1 experiment: drag follow Direct / Smoothed
+                ObjectLayer.Smooth = !ObjectLayer.Smooth;
+                Settings.GizmoSmoothed = ObjectLayer.Smooth; Settings.Save();
+                ShowStatus(ObjectLayer.Smooth ? $"Drag: smoothed ({ObjectLayer.SmoothMs:0} ms glide; the result is exact)   (F6)" : "Drag: direct   (F6)");
+                UpdateKeymap(); return true;
+            }
+            if (k.Keycode == Key.F7)
+            {   // 6.2 experiment: Move handles arrows / spheres
+                MoveSpheres = !MoveSpheres;
+                Settings.MoveSpheres = MoveSpheres; Settings.Save();
+                ShowStatus(MoveSpheres ? "Move handles: spheres   (F7)" : "Move handles: arrows   (F7)");
+                UpdateKeymap(); return true;
+            }
             if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
             if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
             {
@@ -1938,6 +1954,7 @@ public partial class EditorScreen
         UpdateGizmo(); Prof("gizmo", sw); sw.Restart();
         UpdateSpikes(); Prof("grid spikes", sw);
         UpdateMidpoints(); Prof("midpoints", sw);
+        _objects.Gliding = GizmoDragging || _moving;   // 6.1: smoothed drawing only while dragging
         UpdatePositionBubble();
         SyncPropsNumbers();
     }

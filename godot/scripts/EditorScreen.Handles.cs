@@ -263,7 +263,8 @@ public partial class EditorScreen
             }
             var tip = gc + dir * len / 100;
             OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
-            if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
+            if (_tool == Tool.Move && MoveSpheres) OBall(tip + dir * 9 * wpp, 10 * wpp * (hot ? 1.3f : 1f), col, wpp);   // 6.2 experiment
+            else if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
             else OCube(tip, 7 * wpp * (hot ? 1.4f : 1f), col, wpp);
         }
         if (_tool == Tool.Scale)
@@ -296,6 +297,8 @@ public partial class EditorScreen
             if (h.Screen.Length == 2 && h.Screen[0].DistanceTo(h.Screen[1]) < 20) continue;   // pointing at the player: too short to grab
             if (h.Screen.Length == 1) d = aim.DistanceTo(h.Screen[0]) - 4;   // centre cube: a bit easier to hit
             else for (int j = 0; j + 1 < h.Screen.Length; j++) d = Mathf.Min(d, SegDist(aim, h.Screen[j], h.Screen[j + 1]));
+            if (_tool == Tool.Move && MoveSpheres && !h.Ring && h.Screen.Length == 2)   // 6.2: the ball's circle (+6 px) also grabs
+                d = Mathf.Min(d, aim.DistanceTo(h.Screen[1] + (h.Screen[1] - h.Screen[0]).Normalized() * 9) - 16);
             if (d < bestD) { bestD = d; best = i; }
         }
         return best;
@@ -349,6 +352,29 @@ public partial class EditorScreen
     }
 
     /// <summary>A handle cube with a dark outline.</summary>
+    /// <summary>6.2 experiment: Move handles as balls (Arrows = false, today's look). A ball says "grab this axis" without
+    /// promising a drag direction (the drag follows the axis's on-screen direction). Switched with F7.</summary>
+    public static bool MoveSpheres;
+
+    /// <summary>A shaded ball facing the camera, with a dark outline (discs: outline, colour, darker lower rim, highlight).</summary>
+    void OBall(Vector3 c, float r, Color col, float wpp)
+    {
+        var right = _camera.GlobalBasis.X; var up = _camera.GlobalBasis.Y;
+        void Disc(Vector3 at, float rr, Color cc)
+        {
+            const int n = 20;
+            for (int i = 0; i < n; i++)
+            {
+                float a0 = i * Mathf.Tau / n, a1 = (i + 1) * Mathf.Tau / n;
+                Tri(at, at + (right * Mathf.Cos(a0) + up * Mathf.Sin(a0)) * rr, at + (right * Mathf.Cos(a1) + up * Mathf.Sin(a1)) * rr, cc);
+            }
+        }
+        Disc(c, r + 2.5f * wpp, OutlineColor with { A = col.A * 0.75f });
+        Disc(c, r, col.Darkened(0.25f));
+        Disc(c + up * r * 0.12f, r * 0.86f, col);
+        Disc(c + (up - right) * r * 0.35f, r * 0.28f, col.Lightened(0.45f));
+    }
+
     void OCube(Vector3 c, float h, Color col, float wpp)
     {
         Cube(c, h + 2.5f * wpp, OutlineColor with { A = col.A * 0.75f });
