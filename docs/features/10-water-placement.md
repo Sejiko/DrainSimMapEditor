@@ -119,11 +119,11 @@ iteration which map).
 - Cause 2 (two ground models): **still open.** `Wet` uses `SurfaceUu` (landscape + areas), not brush dirt or floors.
 - Cause 3 (invisible export rules): **partly fixed.** On-grid, 90°-turned pieces get no dry margin; off-grid or turned
   pieces still get one, not drawn in the editor.
-- Cause 4 (click turns into a box): **still open.** Decided by box cells (within 1 voxel), not mouse travel.
+- Cause 4 (click turns into a box): **resolved by the modes** (2026-12-16): Pool is click only, Box is drag only.
 - Cause 5 (sweep level from the far point): **fixed.** The sweep's level is the wheel depth over the lowest ground in
   the box. Silent clamp at the build area: not re-checked.
 - Cause 6 (absolute levels): **still open.**
-- Cause 7 (coarse drawing of big bodies, step = span / 100): **still open.**
+- Cause 7 (coarse drawing of big bodies): **fixed** (the editor draws the export's own per-pixel water).
 - PO question 2026-12-16 ("is water an actor?"): standing water is no actor; it is written into the game's
   water-sim start images (Height / Velocity EXR). The game starts with that water standing there and lets it flow;
   a box swept on open ground stands as a block for the first moment, then runs off (PO's 2nd picture). Water
