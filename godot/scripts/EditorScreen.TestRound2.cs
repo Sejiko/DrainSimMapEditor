@@ -233,6 +233,13 @@ public partial class EditorScreen
                   $"below -> {below.Y:0.00}, floor {ffy:0.00}");
         }
         else Check("landscape: flying floor set", false, "no landscape 1");
+        _landscape.Load(3);
+        {   // the base world's trees: fixed spots from the level (96 cedars, 56 far pines on world 3)
+            var cedars = _landscape.FindChild("Cedars", true, false) as MultiMeshInstance3D;
+            var pines = _landscape.FindChild("Pines", true, false) as MultiMeshInstance3D;
+            Check("world 3: tree stand-ins at the game's spots (96 cedars, 56 background pines)", cedars?.Multimesh.InstanceCount == 96 && pines?.Multimesh.InstanceCount == 56,
+                  $"cedars {cedars?.Multimesh.InstanceCount}, pines {pines?.Multimesh.InstanceCount}");
+        }
         _landscape.Load(0); UpdateFlyFloor();
         // feature 4.4: switching the base world from the map settings
         {

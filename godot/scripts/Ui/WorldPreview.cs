@@ -40,7 +40,7 @@ public partial class WorldPreview : Control
         var head = HBox(12);
         var titles = VBox(2);
         titles.AddChild(Lbl(world.Name, "HeaderMedium"));
-        titles.AddChild(Lbl(world.Note + (world.HasTrees ? "  Trees are not drawn in the editor yet." : ""), "Muted"));
+        titles.AddChild(Lbl(world.Note + (world.HasTrees ? "  The editor draws simple stand-ins for its trees." : ""), "Muted"));
         head.AddChild(titles);
         head.AddChild(Spacer());
         head.AddChild(Btn("Close", Close, "FlatButton"));

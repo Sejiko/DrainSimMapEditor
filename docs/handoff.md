@@ -296,6 +296,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   depth; light outline around placed water. Test map `--build-water-45` (PO tests 45° basins in game).
   Flying on a landscape map passes through hills and stops only at the map's lowest point (FlyCamera.FlyFloorY);
   Superflat keeps the old above-the-ground stop; walking collides as before.
+  Base world trees (3, 7): painted foliage at fixed spots (not random), read by `../DrainSimMapEditor-dev/python/extract_trees.py`
+  into `data/landscapes/trees.json`; `LandscapeTrees.cs` draws own low-poly cedars (one per spot; the game's L/M/S cedar
+  share spots) and thin far pines (world 3's background cards). Tree heights are guesses (cedar 11 m, pine 18 m); no collision.
   Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval. 7.2 done: PO saw dirt flush
   with a wall in game (one side; tops / other sides not measured).
 - Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,

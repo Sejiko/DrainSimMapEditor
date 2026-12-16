@@ -5,7 +5,7 @@ public static class BaseWorlds
 {
     public record Info(int Level, string Name, string Note)
     {
-        /// <summary>The game draws trees around this world; the editor does not draw them yet.</summary>
+        /// <summary>The game draws trees on this world (fixed spots); the editor draws simple stand-ins (LandscapeTrees).</summary>
         public bool HasTrees => Level is 3 or 7;
     }
 

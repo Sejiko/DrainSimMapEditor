@@ -15,6 +15,7 @@ public partial class Landscape : Node3D
 
     MeshInstance3D _mesh;
     StaticBody3D _body;
+    Node3D _trees;   // the base world's trees (3 and 7): simple stand-ins at the game's spots
     ShaderMaterial _material;
 
     public int Level { get; private set; } = -1;
@@ -55,6 +56,7 @@ public partial class Landscape : Node3D
     {
         Level = level;
         _body?.QueueFree(); _body = null;
+        _trees?.QueueFree(); _trees = null;
         _gridZ = null;
         if (level <= 0) { _mesh.Mesh = null; return; }
 
@@ -129,5 +131,7 @@ public partial class Landscape : Node3D
         cs.Position = (verts[0] + new Vector3((w - 1) * step / 2, 0, (h - 1) * step / 2)) with { Y = 0 };   // parentheses: "with" binds tighter than "+"
         _body.AddChild(cs);
         AddChild(_body);
+        _trees = LandscapeTrees.Build(level);
+        if (_trees != null) AddChild(_trees);
     }
 }
