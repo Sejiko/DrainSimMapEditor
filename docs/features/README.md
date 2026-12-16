@@ -19,7 +19,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 00-a | [Shared aim model](00-a-aim-model.md) | refactor | done (AimQuery; --test-aim) | high | - |
 | 00-b | [Shared grid model](00-b-grid-model.md) | investigation + refactor | decided: A (water grid), may be revisited | high | - |
 | 1.1 | [Dirt sweep reach](01-1-dirt-sweep-reach.md) | fix | done (40 m setting) | medium | - |
-| 1.2 | [Target indicator](01-2-target-indicator.md) | feature | ready after 00-a | medium | 00-a |
+| 1.2 | [Target indicator](01-2-target-indicator.md) | feature | dropped (built, PO removed it 2026-12-16) | medium | 00-a |
 | 2.1 | [Rename to Dirt brush](02-1-rename-dirt-brush.md) | fix (text) | done | low effort | - |
 | 2.2 | [Brush lands on the floor](02-2-brush-placement-hint.md) | bug | done (reproduced; awaiting PO test) | high | (00-a) |
 | 2.3 | [Brush lift](02-3-brush-lift.md) | feature | done (B: 3 heights) | medium | 2.1, 2.2 |
