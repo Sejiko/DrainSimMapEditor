@@ -53,10 +53,11 @@ public partial class EditorScreen
         RemoveWaterAt(Centre());
         Check("remove water", _water.Bodies.Count == 0, $"bodies {_water.Bodies.Count}");
         _objects.Objects.Remove(gapWall); _objects.Rebuild(); await Frames();
+        ulong t0 = Time.GetTicksMsec();
         FillWater(new Vector2I(CellOf(300), CellOf(200)));
-        // product owner 2026-12-16: no refusal; the map edge holds the water (the whole 153.6 m map, up to the red border)
-        Check("open room fills up to the map edge", _water.Bodies.Count > 0 && _water.Bodies.Max(b => b.X1) == WaterLayer.MaxCell
-              && _water.Bodies.Min(b => b.X0) == WaterLayer.MinCell, _status.Text);
+        ulong ms = Time.GetTicksMsec() - t0;
+        // product owner 2026-12-16 (later): Pool needs an enclosing basin; the map edge is no border; capped (no freeze)
+        Check("Pool in an open room: refused (not enclosed), quickly", _water.Bodies.Count == 0 && _status.Text.Contains("not enclosed") && ms < 1500, $"{ms} ms, {_status.Text}");
         _water.Bodies.Clear(); _water.Rebuild();
 
         // ---- gizmo: move along X

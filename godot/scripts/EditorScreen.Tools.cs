@@ -420,6 +420,8 @@ public partial class EditorScreen
     }
     /// <summary>Water mode: Pool (one point, filled to the walls around it) or Box (a dragged rectangle).</summary>
     bool _waterPool;
+    /// <summary>The most cells a Pool may fill (about 2,250 m², 47 x 47 m); more counts as not enclosed.</summary>
+    const int PoolCap = 100000;
     bool _waterStale;
     void ObjectsChanged()
     {
@@ -674,6 +676,12 @@ public partial class EditorScreen
             if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water)
             {
                 var wv = GroundCell(at);
+                if (mb.Pressed && _waterPool)
+                {   // Pool: one click, no box
+                    if (wv is Vector2I p0 && WaterLayer.Inside(p0)) { FillWater(p0); _fillPreviewAt = null; _water.Rebuild(); }
+                    else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
+                    return true;
+                }
                 if (mb.Pressed)
                 {
                     if (wv is Vector2I w0 && WaterLayer.Inside(w0))
@@ -691,8 +699,7 @@ public partial class EditorScreen
                     // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
                     var cells = SweptWaterCells(at).Value;
                     var d = (cells.B - cells.A).Abs();
-                    if (_waterPool) FillWater(_waterStart.Value);   // Pool: from this point to the walls around it
-                    else if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
+                    if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
                     else
                     {
                         // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
@@ -1242,7 +1249,8 @@ public partial class EditorScreen
         if (!WaterLayer.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         // Pool: one sample per cell, its centre: a cell is water when its centre is clear of walls (as close to turned walls
         // as the grid allows); the bodies are marked so the export keeps exactly these cells
-        var (rects, cells, leaks) = ComputeFill(start, 1 << 22, rays: 1);   // no limit: the whole map at most
+        var (rects, cells, leaks) = ComputeFill(start, PoolCap, rays: 1, edgeLeaks: true);   // capped: an open area froze the editor
+        if (leaks) { ShowStatus($"No pool here: the water is not enclosed (it runs to the map edge or past {PoolCap * 0.0225:#,0} m²). Close the basin with walls or higher ground."); return; }
         if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
@@ -1296,13 +1304,13 @@ public partial class EditorScreen
     /// when it reaches the map edge or more than maxCells columns. With `clip` (the swept box): the water surface is the
     /// box's level and the fill stays inside the box; its edge only limits the water (no leak), so a valley closed by a
     /// dam fills on the dam's side only.</summary>
-    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null)
+    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null, bool edgeLeaks = false)
     {
         _blockerIndex = BlockerIndex();
         try
         {
             if (clip is WaterLayer.Body box) start = FreeStart(start, box, rays);
-            return ComputeFillInner(start, maxCells, rays, clip);
+            return ComputeFillInner(start, maxCells, rays, clip, edgeLeaks);
         }
         finally { _blockerIndex = null; }
     }
@@ -1323,7 +1331,7 @@ public partial class EditorScreen
         return start;
     }
 
-    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip)
+    (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks = false)
     {
         _lastFillSeen = null; _lastFillWet = null;
         var rects = new List<WaterLayer.Body>();
@@ -1336,7 +1344,7 @@ public partial class EditorScreen
         {
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) continue;   // the map edge holds water like a wall (product owner 2026-12-16)
+            if (!WaterLayer.Inside(c)) { if (edgeLeaks) { _lastFillSeen = seen; return (rects, wet.Count, true); } continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
             if (wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }   // only too big to work out (the preview)
             if (_water.Ground(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
@@ -1391,7 +1399,7 @@ public partial class EditorScreen
         if (now - _fillPreviewMs < 200) return;
         _fillPreviewAt = v; _fillPreviewMs = now;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (rects, cells, leaks) = ComputeFill(v, 10000, rays: 1);   // the same centre sample as the Pool fill
+        var (rects, cells, leaks) = ComputeFill(v, PoolCap, rays: 1, edgeLeaks: true);   // the same search as the Pool fill: drawn only once it is enclosed
         Prof("preview: fill search", sw); sw.Restart();
         _lastFillLevel = level;
         _lastFillWetKeep = leaks ? null : _lastFillWet;
@@ -1966,7 +1974,7 @@ public partial class EditorScreen
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
-                Tool.Water when _waterPool && _fillLeaks => "A big area (too big to preview): a click fills it up to the walls and the map edge",
+                Tool.Water when _waterPool && _fillLeaks => "Pool: not enclosed here (open to the map edge or too big): no water",
                 Tool.Water when _waterPool && _fillPreviewAt != null && _fillCells > 0 => $"Pool: click fills the blue area, {_fillCells * 0.0225:0.0} m², {_waterDepth:0} cm deep   ·   + / - depth",
                 Tool.Water => _waterPool ? $"Pool: click fills from here to the walls, {_waterDepth:0} cm deep   ·   wheel: Box" : $"Box: drag a rectangle, {_waterDepth:0} cm deep   ·   wheel: Pool",
                 _ => "",

@@ -151,3 +151,6 @@ iteration which map).
 - **Water on the Q wheel** (it was only reachable through the hotbar prefab). A fill is **one piece**: its rectangles
   share a `group` (level.json); select, move, change level and delete act on the whole fill. Old levels: touching
   rectangles of one level count as one piece.
+- **Pool (PO, later 2026-12-16):** a single click, no box. It needs an enclosing basin: the map edge is no border,
+  and more than 100,000 cells (~2,250 m²) counts as not enclosed (the cap; an open area froze the editor). The blue
+  preview shows only once the search found the basin closed; otherwise the hint says "not enclosed".
