@@ -100,7 +100,7 @@ public partial class EditorScreen
         StartGizmoDrag();
         FeedGizmoDrag(_dragDir.Normalized() * _dragDir.Length() * 50);   // handle +50 uu: height +100
         EndGizmoDrag();
-        Check("scale: Z handle +1 m height", Mathf.Abs(block.Size.Z - s0.Z - 100) < 1 && Mathf.Abs(block.Size.X - s0.X) < 0.1f, $"{s0} -> {block.Size}");
+        Check("scale: Z handle about +1 m height (on the 15 cm water grid with Snap)", Mathf.Abs(block.Size.Z - s0.Z - 100) <= WaterGrid / 2 + 0.5f && Mathf.Abs(block.Size.X - s0.X) < 0.1f, $"{s0} -> {block.Size}");
 
         // ---- paint
         SetTool(Tool.Paint);

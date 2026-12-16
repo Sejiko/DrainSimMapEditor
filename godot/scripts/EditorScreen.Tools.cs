@@ -210,7 +210,7 @@ public partial class EditorScreen
         "Dirt" => "Flat dirt area\n(brush and block: Tab > Dirt)",
         "Duplicate" => "Hold left on an object: the\ncopy moves like with Move",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
-        "Snap" => "0.5 m grid (walls and floors: the\ngame's 15 cm water grid), 10° steps\nand edge snapping on / off",
+        "Snap" => "the game's 15 cm water grid,\n10° steps and edge snapping on / off",
         "Paint" => "Paint building pieces:\nwheel picks, click paints",
         _ => "",
     };
@@ -549,7 +549,7 @@ public partial class EditorScreen
     void ToggleSnap()
     {
         _snap = !_snap;
-        ShowStatus($"Snap {(_snap ? "on: 0.5 m grid, 10° steps, edge snapping" : "off")}   (G)");
+        ShowStatus($"Snap {(_snap ? "on: 15 cm water grid, 10° steps, edge snapping" : "off")}   (G)");
         UpdateKeymap();
     }
 
@@ -906,12 +906,12 @@ public partial class EditorScreen
         return (new Vector3(p.X * 100, p.Z * 100, p.Y * 100), new Vector3(n.X, n.Z, n.Y));
     }
 
-    /// <summary>Snap to the 0.5 m grid and read the surface height again at the snapped spot (on slopes and edges the
+    /// <summary>Snap to the water grid (15 cm; PO: was 0.5 m) and read the surface height again at the snapped spot (on slopes and edges the
     /// height under the crosshair is not the height under the snapped point).</summary>
     Vector3 Snapped(Vector3 uu, Rid[] exclude = null)
     {
         if (!_snap) return uu;
-        var s = new Vector3(Mathf.Snapped(uu.X, 50), Mathf.Snapped(uu.Y, 50), uu.Z);
+        var s = new Vector3(Mathf.Snapped(uu.X, WaterGrid), Mathf.Snapped(uu.Y, WaterGrid), uu.Z);
         var top = WorldCoords.FromUnreal(s.X, s.Y, uu.Z + 300);
         using var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 6, 1u | ObjectLayer.PickLayer);
         if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
@@ -1502,7 +1502,7 @@ public partial class EditorScreen
             // lowers it until it rests on what is below (ground or another object), then it slides closer on that (the
             // wheel pushes / pulls)
             target = hit - _moveGrab;
-            if (_snap) target = new Vector3(Mathf.Snapped(target.X, 50), Mathf.Snapped(target.Y, 50), target.Z);
+            if (_snap) target = new Vector3(Mathf.Snapped(target.X, WaterGrid), Mathf.Snapped(target.Y, WaterGrid), target.Z);
         }
         if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !az
             && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) is var (wp2, wn2) && Mathf.Abs(wn2.Z) < 0.5f)

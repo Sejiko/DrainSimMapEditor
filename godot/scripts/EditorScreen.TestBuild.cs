@@ -127,9 +127,9 @@ public partial class EditorScreen
             FeedGizmoDrag(_dragDir * 137);
             float x = ab.Position.X;
             float x0 = x - ab.Size.X / 2;   // a piece's edge on the water grid (its length need not be whole steps)
-            bool onGrid = pid == "block" ? Mathf.Abs(x0 - Mathf.Snapped(x0, WaterGrid)) < 0.5f : Mathf.Abs(x - Mathf.Snapped(x, 50)) < 0.5f;
+            bool onGrid = pid == "block" ? Mathf.Abs(x0 - Mathf.Snapped(x0, WaterGrid)) < 0.5f : Mathf.Abs(x - Mathf.Snapped(x, WaterGrid)) < 0.5f;
             EndGizmoDrag(); _snap = sw0;
-            Check($"move: an arrow drag with Snap puts the {pid} on its grid ({(pid == "block" ? "water grid" : "0.5 m")})", started && onGrid && Mathf.Abs(x - 1013) > 40,
+            Check($"move: an arrow drag with Snap puts the {pid} on its grid ({("water grid")})", started && onGrid && Mathf.Abs(x - 1013) > 40,
                   $"started {started}, x {x:0.0}");
             _aimOverride = centre;
         }

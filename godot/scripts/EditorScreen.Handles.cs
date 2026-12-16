@@ -547,15 +547,15 @@ public partial class EditorScreen
             switch (_tool)
             {
                 case Tool.Move:
-                    float m = _snap ? Mathf.Snapped(amount, OnWaterGridShape(o) ? WaterGrid : 50) : amount;
+                    float m = _snap ? Mathf.Snapped(amount, WaterGrid) : amount;
                     o.Position = s.Pos + _dragAxis * m;
                     if (_snap && !AlignToWaterGrid(o, size: false))
-                    {   // Snap: along a world-aligned arrow the object lands on the 0.5 m grid itself (not 0.5 m steps from
-                        // wherever it started)
+                    {   // Snap: along a world-aligned arrow the object lands on the water grid itself (not steps from wherever
+                        // it started); PO: every snap uses the water grid (was 0.5 m for props)
                         var q = o.Position;
-                        if (Mathf.Abs(_dragAxis.X) > 0.99f) q.X = Mathf.Snapped(q.X, 50);
-                        if (Mathf.Abs(_dragAxis.Y) > 0.99f) q.Y = Mathf.Snapped(q.Y, 50);
-                        if (Mathf.Abs(_dragAxis.Z) > 0.99f) q.Z = Mathf.Snapped(q.Z, 50);
+                        if (Mathf.Abs(_dragAxis.X) > 0.99f) q.X = Mathf.Snapped(q.X, WaterGrid);
+                        if (Mathf.Abs(_dragAxis.Y) > 0.99f) q.Y = Mathf.Snapped(q.Y, WaterGrid);
+                        if (Mathf.Abs(_dragAxis.Z) > 0.99f) q.Z = Mathf.Snapped(q.Z, WaterGrid);
                         o.Position = q;
                     }
                     break;
@@ -572,10 +572,10 @@ public partial class EditorScreen
                     }
                     else if (_stretchDrag)
                     {   // stretch: the dragged side follows, the opposite side stays; with Snap the size lands on the grid while
-                        // dragging (water grid for building pieces' width / length, else 10 cm), as the release did before
+                        // dragging (the 15 cm water grid), as the release did before
                         var sz = s.Size;
                         float v = Mathf.Clamp(sz[h.Axis] + amount, 5, 20000);
-                        if (_snap) { float step = OnWaterGridShape(o) && h.Axis < 2 ? WaterGrid : 10; v = Mathf.Max(step, Mathf.Snapped(v, step)); }
+                        if (_snap) v = Mathf.Max(WaterGrid, Mathf.Snapped(v, WaterGrid));
                         sz[h.Axis] = v;
                         o.Size = sz;
                         o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
@@ -585,7 +585,7 @@ public partial class EditorScreen
                         float d = 2 * amount;   // the handle sits at the centre: the size grows on both sides
                         var sz = s.Size;
                         float v = Mathf.Clamp(sz[h.Axis] + d, 5, 20000);
-                        if (_snap) v = Mathf.Max(5, Mathf.Snapped(v, 10));
+                        if (_snap) v = Mathf.Max(WaterGrid, Mathf.Snapped(v, WaterGrid));
                         sz[h.Axis] = v;
                         o.Size = sz;
                         if (h.Axis < 2) AlignToWaterGrid(o, size: true);   // width / length in whole water-grid steps
@@ -611,7 +611,7 @@ public partial class EditorScreen
             int axis = _handles[_dragHandle].Axis;
             foreach (var (o, s) in _gizmoStart)
             {
-                float step = OnWaterGridShape(o) && axis < 2 ? WaterGrid : 10;
+                float step = WaterGrid;
                 float v = Mathf.Max(step, Mathf.Snapped(o.Size[axis], step));
                 var sz = o.Size; sz[axis] = v; o.Size = sz;
                 o.Position = s.Pos + _dragAxis * ((v - s.Size[axis]) / 2);
