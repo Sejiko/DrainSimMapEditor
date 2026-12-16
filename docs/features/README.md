@@ -35,7 +35,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6: gizmo follows the drag); PO tests | medium | - |
 | 6.2 | [Sphere handles (Move)](06-2-gizmo-sphere-handles.md) | experiment | done: spheres | medium | - |
 | 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | done: stand-in boxes (strokes, blobs, water, areas) | medium | 00-b, 08 |
-| 7.2 | [Dirt and wall alignment](07-2-dirt-wall-alignment.md) | investigation + fix | investigate in game | high | 00-b |
+| 7.2 | [Dirt and wall alignment](07-2-dirt-wall-alignment.md) | investigation + fix | done: PO saw dirt flush with a wall in game (2026-12-16) | high | 00-b |
 | 8 | [Selection system](08-selection-system.md) | investigation + brainstorm | done: stages 1-3 (00-a; V cycles; game-box colliders were already in) | high | 00-a |
 | 9 | [Object midpoints](09-object-midpoints.md) | feature + investigation | done (turn about visual centre; awaiting PO test) | medium | - |
 | 10 | [Water on the water grid](10-water-placement.md) | investigation + brainstorm | **approve model** | **critical** | 00-b, 3.3 |

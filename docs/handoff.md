@@ -289,7 +289,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   lines lie on the 15 cm water grid (fine lines fade with distance; 1.5 m and 7.5 m lines stronger).
   Slow tests (2026-12-16): Godot fell back to llvmpipe (NVIDIA kernel module 620.73 vs libraries 620.85, needs a
   reboot / akmods rebuild); run_tests.sh now warns when a log shows llvmpipe.
-  Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval; 7.2 needs an in-game check.
+  Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval. 7.2 done: PO saw dirt flush
+  with a wall in game (one side; tops / other sides not measured).
 - Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,
   `WithZones`), so pieces land on the ground inside a goal area (PO: nothing could be placed there). V is in the
   object tools' key list: "objects on top of each other: aim at the next one".

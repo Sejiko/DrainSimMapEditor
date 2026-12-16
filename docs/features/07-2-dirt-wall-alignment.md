@@ -48,3 +48,9 @@ exported game.
 - In DrainSim, a dirt area and a wall that touch in the editor touch in game within 2 cm on all four sides,
   and a flush top is flush (within 2 cm), for Area and Block, superflat and dirt ground.
 - The probe map is kept as a builder flag for later checks.
+
+## Result (2026-12-16)
+The product owner checked in DrainSim: a dirt face and a wall face meet flush (screenshot, one side). No code change
+for 7.2 itself; likely settled by the 15 cm water-grid snap (00-b option A), which puts wall faces on the 30 cm dirt
+columns' edges. Not measured: the other three sides, a flush top (the 15 uu `DirtLift`), Block vs Area, dirt
+ground. Reopen if one of those sticks out.
