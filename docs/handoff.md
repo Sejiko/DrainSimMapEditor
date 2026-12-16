@@ -278,8 +278,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 ### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
-- 2.3 (part): **B** raises the brush 0.3 m above the aimed surface, **Shift+B** lowers it (`_brushLiftM`, session only,
-  0 = the old "a third sunk"; clamped so the ball touches the surface). Key list, crosshair hint, paint strip. Checks F.
+- 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.333 / 0.5 of the radius** above the aimed surface
+  (`BrushLifts`, `_brushLift`, session only). Default 0 = half sunk (was −0.35 r, "a third sunk"). Checks F.
 - Export: brush balls were never exported as objects (only voxel dirt). Each stroke is now **one tube along its spline**
   in the voxel field and the water images (`DirtAreas.StrokeDistance` / `StrokeTop`, `StrokesOf`), exactly the editor's
   tube; the old smooth union of ~4 balls per radius made strokes ~9 cm fatter (check G). Not checked in game.

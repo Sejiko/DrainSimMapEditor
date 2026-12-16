@@ -67,22 +67,20 @@ public partial class EditorScreen
         var d = DirtSphereAt();
         Check("D: inside a ball, looking at its wall, the brush lands on the ball (not the sky or far ground)", d is Vector3 vd && vd.X > -3000 / 30.0 && vd.X < -3000 / 30.0 + 9 && vd.Z > gz + 1, Info(d));
 
-        // F: 2.3 lift: B twice raises the brush 0.6 m, Shift+B lowers it again (real key events)
+        // F: 2.3 height: B cycles the centre 0 -> 0.333 r -> 0.5 r above the surface -> 0 (real key events)
         Look(1500, -1500, G0 + 600, 0, -89); await Frames();
-        var f0 = DirtSphereAt();
-        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
-        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
-        var f1 = DirtSphereAt();
-        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true, ShiftPressed = true });
-        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true, ShiftPressed = true });
-        var f2 = DirtSphereAt();
-        Check("F: B raises the brush 0.6 m in two presses, Shift+B lowers it back", f0 is Vector3 a0 && f1 is Vector3 a1 && f2 is Vector3 a2
-              && Mathf.Abs((a1.Z - a0.Z) * 0.3f - 0.6f) < 0.01f && Mathf.Abs(a2.Z - a0.Z) < 0.01f, $"z {f0?.Z:0.00} -> {f1?.Z:0.00} -> {f2?.Z:0.00} voxels");
-        _testLeftHeld = true; _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
-        PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
+        _brushLift = 0;
+        void PressB() => _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
+        var h = new System.Collections.Generic.List<float>();
+        for (int k = 0; k < 4; k++) { h.Add(DirtSphereAt()?.Z ?? float.NaN); PressB(); }
+        float surf = h[0], r6 = (float)_sphereRadius;
+        Check("F: B cycles the brush centre 0 / 0.333 / 0.5 of the radius above the surface, then back to 0",
+              Mathf.Abs(h[1] - surf - 0.333f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.5f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
+              $"centre z {string.Join(" -> ", h.Select(q => q.ToString("0.00")))} voxels, r {r6}");
+        _brushLift = 2; _testLeftHeld = true; PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
         var placed = _dirt.Spheres[^1];
-        Check("F: the placed dirt sits at the lifted brush", f0 is Vector3 b0 && Mathf.Abs((float)(placed.Z - b0.Z) * 0.3f - 0.3f) < 0.01f, $"placed z {placed.Z:0.00}");
-        _brushLiftM = 0;
+        Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.5f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
+        _brushLift = 0;
 
         // G: export field of a straight stroke (24 balls of r 6, 1.5 voxels apart): top over the middle of the stroke and
         // how much it ripples, for the old ball union and the tube; the editor's tube top is centre z + r
