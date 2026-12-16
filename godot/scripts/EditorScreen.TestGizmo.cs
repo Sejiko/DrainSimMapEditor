@@ -106,6 +106,14 @@ public partial class EditorScreen
         }
         Check("6.2: clicking each sphere handle grabs its own axis (5 camera angles)", tries >= 10 && wrong == 0, $"{tries} clicks, {wrong} wrong {string.Join("; ", notes)}");
 
+        {   // Move: the hold ring fills while the left button is held on an object, until the free grab starts
+            SetTool(Tool.Move);
+            float none = HoldProgress();
+            _pendingGrabMs = Time.GetTicksMsec() - GrabDelayMs / 2; float half = HoldProgress();
+            _pendingGrabMs = 0; float after = HoldProgress();
+            Check("hold ring: hidden, about half full halfway through the hold, hidden again", none < 0 && half > 0.4f && half < 0.65f && after < 0, $"{none:0.00} / {half:0.00} / {after:0.00}");
+        }
+
         GD.Print(fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {fails} FAILED");
         GetTree().Quit(fails);
     }

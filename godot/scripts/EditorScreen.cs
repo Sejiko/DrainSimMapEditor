@@ -568,7 +568,11 @@ public partial class EditorScreen : Node3D
                         && (_tool == Tool.Rotate || Behind(GizmoCentre()) || Screen(GizmoCentre()).DistanceTo(at) >= 24);
         return onHandle ? 1 : 0;
     }
-    int? _grabPreview;   // --grab-hand N: pictures of the hand
+    int? _grabPreview;
+
+    /// <summary>Move tool: how far the hold on an object is towards starting the free grab (0..1), -1 when no hold runs.</summary>
+    float HoldProgress() => _pendingGrabMs != 0 && !_moving && _tool == Tool.Move
+        ? Mathf.Clamp((Time.GetTicksMsec() - _pendingGrabMs) / (float)GrabDelayMs, 0, 1) : -1;   // --grab-hand N: pictures of the hand
 
     bool DialogOpen() => _ui.FindChildren("*", "Window", true, false).Any(n => n is Window w && w.Visible);
 
@@ -585,6 +589,7 @@ public partial class EditorScreen : Node3D
         _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the red border");
         // a hand over a gizmo handle (open: it can be grabbed, closed: while dragging); the Move / Scale middle belongs to the object
         _crosshair.SetGrab(_grabPreview ?? GrabState(center));
+        _crosshair.Progress = _grabPreview != null && _args.Contains("--hold-ring") ? 0.6f : HoldProgress();
         if (_dragStart.HasValue) _dirt.ShowPreview(SweptDirt(center));
     }
 
@@ -1135,6 +1140,10 @@ public partial class Crosshair : Control
     public int Grab => _grab;
     public void SetGrab(int g) { if (g == _grab) return; _grab = g; QueueRedraw(); }
 
+    float _progress = -1;
+    /// <summary>A ring around the crosshair filling up while a hold runs (Move: until the free grab starts); -1 hides it.</summary>
+    public float Progress { get => _progress; set { if (Mathf.IsEqualApprox(value, _progress)) return; _progress = value; QueueRedraw(); } }
+
     /// <summary>A hand, palm at c: open (four fingers and a thumb) or closed (a fist), with a dark outline.</summary>
     void DrawHand(Vector2 c, bool closed)
     {
@@ -1188,6 +1197,12 @@ public partial class Crosshair : Control
                 DrawLine(c + new Vector2(-9, 0), c + new Vector2(9, 0), col, w);
                 DrawLine(c + new Vector2(0, -9), c + new Vector2(0, 9), col, w);
             }
+        }
+        if (_progress >= 0)
+        {
+            const float r = 20;
+            DrawArc(c, r, 0, Mathf.Tau, 48, new Color(0, 0, 0, 0.45f), 6, true);                              // track
+            if (_progress > 0) DrawArc(c, r, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _progress, 48, UiTheme.Ok, 3.5f, true);   // filled part, clockwise from the top
         }
         if (!_blocked && _hint.Length > 0)
         {

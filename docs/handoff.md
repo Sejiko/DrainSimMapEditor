@@ -281,6 +281,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - F6 stays an experiment and is listed in the Move tool's short key list ("F6 (experiment)").
+- Move: holding left on an object fills a green ring around the crosshair until the free grab starts (250 ms,
+  `HoldProgress`, `Crosshair.Progress`; `--hold-ring` with `--grab-hand 0` for pictures).
 
 ### 6.1 / 6.2 gizmo experiments built (2026-12-16)
 - 6.2 decided: Move handles are **spheres** (no switch). 6.1 (PO: the test is the gizmo moving along the drag axis; a
