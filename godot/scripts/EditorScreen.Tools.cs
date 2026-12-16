@@ -605,7 +605,7 @@ public partial class EditorScreen
             if (_tool == Tool.DirtSphere && k.Keycode == Key.B && !k.CtrlPressed)
             {   // 2.3 brush lift: B raises the brush 30 cm above the aimed surface, Shift+B lowers it
                 _brushLift = (_brushLift + 1) % BrushLifts.Length;
-                ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.4 / 0.6)");
+                ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.4 / 0.65)");
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
@@ -1064,7 +1064,7 @@ public partial class EditorScreen
     /// <summary>2.3 brush height (product owner): B toggles three states, the centre 0, 0.333 or 0.5 of the radius above the
     /// aimed surface (half sunk, a third of the radius up, halfway between bottom and middle on the surface). Session only.</summary>
     int _brushLift;
-    static readonly double[] BrushLifts = { 0, 0.4, 0.6 };
+    static readonly double[] BrushLifts = { 0, 0.4, 0.65 };
     string LiftText => _brushLift == 0 ? "0 (centre on the surface)" : $"{BrushLifts[_brushLift]:0.0#} (centre {BrushLifts[_brushLift]:0.0#} of the radius up)";
 
     bool _blobSunk;   // Blob: sunk into the ground halfway instead of sitting on top

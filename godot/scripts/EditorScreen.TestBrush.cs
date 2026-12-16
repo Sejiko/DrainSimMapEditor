@@ -67,19 +67,19 @@ public partial class EditorScreen
         var d = DirtSphereAt();
         Check("D: inside a ball, looking at its wall, the brush lands on the ball (not the sky or far ground)", d is Vector3 vd && vd.X > -3000 / 30.0 && vd.X < -3000 / 30.0 + 9 && vd.Z > gz + 1, Info(d));
 
-        // F: 2.3 height: B cycles the centre 0 -> 0.4 r -> 0.6 r above the surface -> 0 (real key events)
+        // F: 2.3 height: B cycles the centre 0 -> 0.4 r -> 0.65 r above the surface -> 0 (real key events)
         Look(1500, -1500, G0 + 600, 0, -89); await Frames();
         _brushLift = 0;
         void PressB() => _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
         var h = new System.Collections.Generic.List<float>();
         for (int k = 0; k < 4; k++) { h.Add(DirtSphereAt()?.Z ?? float.NaN); PressB(); }
         float surf = h[0], r6 = (float)_sphereRadius;
-        Check("F: B cycles the brush centre 0 / 0.4 / 0.6 of the radius above the surface, then back to 0",
-              Mathf.Abs(h[1] - surf - 0.4f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.6f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
+        Check("F: B cycles the brush centre 0 / 0.4 / 0.65 of the radius above the surface, then back to 0",
+              Mathf.Abs(h[1] - surf - 0.4f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.65f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
               $"centre z {string.Join(" -> ", h.Select(q => q.ToString("0.00")))} voxels, r {r6}");
         _brushLift = 2; _testLeftHeld = true; PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
         var placed = _dirt.Spheres[^1];
-        Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.6f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
+        Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.65f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
         _brushLift = 0;
 
         // G: export field of a straight stroke (24 balls of r 6, 1.5 voxels apart): top over the middle of the stroke and

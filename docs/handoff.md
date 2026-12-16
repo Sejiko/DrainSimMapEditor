@@ -278,8 +278,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 ### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
-- 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.4 / 0.6 of the radius** above the aimed surface
-  (`BrushLifts`, `_brushLift`, session only; first 0.333 / 0.5, PO: "a tiny bit" higher). Default 0 = half sunk. Checks F.
+- 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.4 / 0.65 of the radius** above the aimed surface
+  (`BrushLifts`, `_brushLift`, session only; first 0.333 / 0.5, then 0.4 / 0.6, PO: "a tiny bit" higher each time). Default 0 = half sunk. Checks F.
 - Strokes are **stored simplified**: `DirtAreas.SimplifyStroke` (Douglas-Peucker, 5 % of the radius) on release and for
   every stroke when a level loads; a wavy stroke keeps ~9 % of its points, a straight one 2 (check H). The tube runs
   straight between points (editor mesh, export `StrokeDistance`); editor colliders are a capsule per segment; aiming at a
