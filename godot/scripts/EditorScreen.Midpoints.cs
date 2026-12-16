@@ -6,12 +6,12 @@ namespace DrainSimMapEditor;
 /// <summary>
 /// 9 object midpoints: a yellow dot (dark rim, 9 px radius; lighter and larger when hovered or selected) at every object's visual
 /// centre (Position + TurnedOffset), constant screen size, drawn on top. Hovered/selected objects whose pivot (the game actor's location) lies more than 1 cm from the centre also get
-/// a small orange ring at the pivot, joined to the centre by a thin line. Within 38 m (a quarter of the 153 m build area), fading out. Always on (product owner: part of the default view, no key).
+/// a small orange ring at the pivot, joined to the centre by a thin line. Within 50 m, fading out. Always on (product owner: part of the default view, no key).
 /// Rebuilt every frame from the transforms, so moving, turning, scaling and undo keep it right. Editor-only layer.
 /// </summary>
 public partial class EditorScreen
 {
-    const float MidpointRangeM = 38, MidpointFadeM = 8, MidpointDotPx = 9;
+    const float MidpointRangeM = 50, MidpointFadeM = 8, MidpointDotPx = 9;
     static readonly Color MidpointColor = new(1f, 0.85f, 0.1f), MidpointStrong = new(1f, 0.95f, 0.45f);
     static readonly Color PivotColor = new(1f, 0.5f, 0.1f);
 

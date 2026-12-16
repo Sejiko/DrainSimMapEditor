@@ -279,7 +279,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ## Latest work
 ### 9 Object midpoints (2026-12-16)
 - Every object shows a yellow dot (dark rim, 9 px radius; lighter and larger when hovered/selected) at its visual centre
-  (Position + TurnedOffset), on top, constant screen size, within 38 m (a quarter of the build area; was a cross, too small); hovered/selected ones full strength plus an orange ring at the pivot when it is more
+  (Position + TurnedOffset), on top, constant screen size, within 50 m, fading over the last 8 m (was a cross, too small); hovered/selected ones full strength plus an orange ring at the pivot when it is more
   than 1 cm away. Always on, no key (PO: part of the default view; F4 toggle removed).
   `EditorScreen.Midpoints.cs`; editor-only layer, so `--shot` pictures do not show it (`--ui-shot` does).
 - PO decision: the Rotate rings and wheel turn about the **visual centre** (`TurnAboutCentre`); base-pivot objects no longer
