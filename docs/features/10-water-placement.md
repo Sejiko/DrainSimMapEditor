@@ -112,3 +112,19 @@ iteration which map).
   column (FeatureTests' +X wall at -2025, column -2040..-2010) the editor shows water 15 cm *inside* the wall, while the
   game (15 cm pixels, wall pixels excluded) stops it at the face. Fix for this feature: draw the water on the 15 cm pixels,
   clipped at the wall faces exactly as `SceneExporter.WriteImages` does (small version: clip only the drawn mesh).
+
+## Re-check against the code (2026-12-16)
+- Cause 1 (two grids): **still open.** Storage and drawing are still per 30 cm voxel column (`WaterLayer.Body`,
+  `BuildMesh`); the export is per 15 cm pixel (since FeatureTests: on-grid walls touch the water in game).
+- Cause 2 (two ground models): **still open.** `Wet` uses `SurfaceUu` (landscape + areas), not brush dirt or floors.
+- Cause 3 (invisible export rules): **partly fixed.** On-grid, 90°-turned pieces get no dry margin; off-grid or turned
+  pieces still get one, not drawn in the editor.
+- Cause 4 (click turns into a box): **still open.** Decided by box cells (within 1 voxel), not mouse travel.
+- Cause 5 (sweep level from the far point): **fixed.** The sweep's level is the wheel depth over the lowest ground in
+  the box. Silent clamp at the build area: not re-checked.
+- Cause 6 (absolute levels): **still open.**
+- Cause 7 (coarse drawing of big bodies, step = span / 100): **still open.**
+- PO question 2026-12-16 ("is water an actor?"): standing water is no actor; it is written into the game's
+  water-sim start images (Height / Velocity EXR). The game starts with that water standing there and lets it flow;
+  a box swept on open ground stands as a block for the first moment, then runs off (PO's 2nd picture). Water
+  sources are actors (the game's own spring; PO's 1st picture: one pouring forever).
