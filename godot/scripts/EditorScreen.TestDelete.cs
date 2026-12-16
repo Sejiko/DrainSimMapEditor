@@ -37,7 +37,7 @@ public partial class EditorScreen
         _focusLost = false;
         var centre = GetViewport().GetVisibleRect().Size / 2;
         var saved = _objects.Objects.Select(o => o.Clone()).ToList();
-        if (saved.Count < 4) { GD.Print($"FAIL the test level has {saved.Count} objects; --test-delete needs a level with at least 4 (DSME_TEST_MAP)"); GetTree().Quit(1); return; }
+        if (saved.Count < 6) { GD.Print($"FAIL the test level has {saved.Count} objects; --test-delete needs a level with at least 6 (DSME_TEST_MAP)"); GetTree().Quit(1); return; }
 
         // F11 in the editor: fullscreen on, then off again (also with a tool and the mouse captured)
         {
@@ -97,7 +97,7 @@ public partial class EditorScreen
             var field = _props.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().FirstOrDefault();
             field?.GetLineEdit().GrabFocus(); await Frames(2);
             var b = _objects.Objects[5]; var cb = b.Position + b.TurnedOffset();
-            LookAt(cb, 220); await Frames(3);
+            LookAt(cb, 220); await Frames(5);
             _aimOverride = Screen(cb);
             Click(_aimOverride.Value); await Frames(2);   // select the next one in the view
             KeyTap(Key.Delete); await Frames(3);

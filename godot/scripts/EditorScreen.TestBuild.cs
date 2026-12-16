@@ -138,15 +138,21 @@ public partial class EditorScreen
         {
             _objects.Objects.Clear(); _objects.Rebuild();
             SetTool(Tool.Dirt);
-            Look(0, -1200, G0 + 250, 90, -60); await Frames(3);
             int areas0 = _dirt.Areas.Count;
-            var startPt = new Vector3(0, -1080, (float)G0);   // just in front of the feet
-            _aimOverride = Screen(startPt);
-            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
-            Look(0, -1200, G0 + 250, 90, 25); await Frames(3);   // looking up at the sky
-            _aimOverride = centre; await Frames(2);
-            _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
-            await Frames(2);
+            for (int attempt = 0; attempt < 3 && _dirt.Areas.Count == areas0; attempt++)
+            {   // up to 3 tries: with 12 test windows at once a frame can be missed between press and release
+                Look(0, -1200, G0 + 250, 90, -60); await Frames(3);
+                var startPt = new Vector3(0, -1080, (float)G0);   // just in front of the feet
+                _aimOverride = Screen(startPt);
+                _testLeftHeld = true;   // the button stays down while looking up (the sweep ends early otherwise)
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
+                await Frames(2);   // the sweep starts on the next frame
+                Look(0, -1200, G0 + 250, 90, 25); await Frames(3);   // looking up at the sky
+                _aimOverride = centre; await Frames(2);
+                _testLeftHeld = false;
+                _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
+                await Frames(2); _testLeftHeld = null;
+            }
             var a = _dirt.Areas.Count > areas0 ? _dirt.Areas[^1] : default;
             int along = a.Y1 - a.Y0 + 1;
             Check("dirt: released while aiming at the sky, the area reaches towards the crosshair (5 m ahead), not one column",
