@@ -1,7 +1,7 @@
 """Measures the game's barns for in-game marker posts (godot/data/barn_markers.json): the wall corners (footprint of
 the wall meshes' vertices in the lowest metre, roofs, windows, doors and interior left out) and each door leaf's hinge
 (its component origin) with the leaf's height. Barn-local Unreal coordinates (uu), actor pivot at 0.
-Run: python3 -I python/barn_markers.py /mnt/games/projects/DrainSimMapEditor-dev/python"""
+Run: python3 -I python/barn_markers.py <dev folder>/python"""
 import sys, os, json, struct
 dev = sys.argv[1]
 sys.argv = [sys.argv[0], dev]

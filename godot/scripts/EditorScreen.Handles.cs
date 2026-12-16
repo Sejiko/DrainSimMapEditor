@@ -829,9 +829,22 @@ public partial class EditorScreen
         if (!_snap || !IsPiece(ghost)) return false;
         var target = PickObject(AimPoint());
         if (!IsPiece(target)) return false;
+        if (!SnapToPieceRaw(ghost, target, aimUu)) return false;
+        // a piece on the water grid: the snapped one back on the grid too (edge snapping centred a smaller piece on the
+        // edge's middle, off the grid). The touching sides lie on the grid already, so it stays flush.
+        if (OnWaterGrid(target)) AlignToWaterGrid(ghost, size: false);
+        return true;
+    }
+
+    bool SnapToPieceRaw(PlacedObject ghost, PlacedObject target, Vector3 aimUu)
+    {
         if (SnapToCorner(ghost, target, aimUu)) return true;
         // pieces of another size sit flush at the aimed spot; the same piece lines up edge to edge (rows of walls, floors)
-        bool sameShape = target.PrefabId == ghost.PrefabId && (target.Size - ghost.Size).Length() < 1;
+        // the same piece turned the same way (or half round) continues the row; turned 90° it is a T or an L and keeps
+        // its turn (PO: blocks at 90° did not connect, the row snapping turned them back)
+        // (not ramps: a ramp turned any way continues the ramp it is aimed at)
+        bool inLine = ghost.PrefabId == "ramp" || Mathf.Abs(Mathf.PosMod(ghost.Yaw - target.Yaw + 45, 180) - 45) < 1;
+        bool sameShape = target.PrefabId == ghost.PrefabId && (target.Size - ghost.Size).Length() < 1 && inLine;
         if (!sameShape && SurfaceHitAt(AimPoint()) is var (hp, hn) && SnapToFace(ghost, target, hp, hn)) return true;
         // upright pieces: measure across the ground, so aiming anywhere up a wall's end works (only the top edge counted,
         // so after a corner the next wall would not line up)
@@ -842,7 +855,7 @@ public partial class EditorScreen
         var (tax, _, _) = target.UnrealAxes();
         float across = Mathf.Abs(edge.Out.Dot(tax)) > 0.7f ? target.Size.X : target.Size.Y;
         if (DistToEdge(aimMeasure, edge) > Mathf.Min(80, across * 0.25f)) return false;
-        if (target.PrefabId == ghost.PrefabId) { ghost.Yaw = target.Yaw; ghost.Pitch = target.Pitch; ghost.Roll = target.Roll; }
+        if (target.PrefabId == ghost.PrefabId && inLine) { ghost.Yaw = target.Yaw; ghost.Pitch = target.Pitch; ghost.Roll = target.Roll; }
         var mine = TopEdges(ghost).OrderBy(e => e.Out.Dot(edge.Out)).First();
         if (mine.Out.Dot(edge.Out) > -0.8f) return false;   // turned too differently to meet
         ghost.Position += edge.At - mine.At;
@@ -892,7 +905,7 @@ public partial class EditorScreen
         for (int j = 1; j < 3; j++) if (Mathf.Abs(normal.Dot(axes[j])) > Mathf.Abs(normal.Dot(axes[k]))) k = j;
         float sg = Mathf.Sign(normal.Dot(axes[k]));
         if (k == 2 && sg > 0) return false;   // the top: stacking and edge snapping handle it
-        int quarter = target.PrefabId == ghost.PrefabId ? 0 : Mathf.RoundToInt(Wrap(ghost.Yaw - target.Yaw) / 90f);
+        int quarter = Mathf.RoundToInt(Wrap(ghost.Yaw - target.Yaw) / 90f);
         ghost.Yaw = Wrap(target.Yaw + quarter * 90);
         if (!OnWaterGridShape(ghost) && _template != null) ghost.Size = _template.Size;   // the water grid sizes only pieces in 90° steps
         bool swap = Mathf.PosMod(quarter, 2) == 1;
@@ -908,7 +921,8 @@ public partial class EditorScreen
             float min = local[j] - gh[j];
             if (_snap)
             {
-                float step = Mathf.Abs(gh[j] - th[j]) < 0.5f ? 2 * th[j] : 50;
+                // whole pieces for the same size, else 45 cm (3 water grid cells: 50 cm steps left pieces off the grid)
+                float step = Mathf.Abs(gh[j] - th[j]) < 0.5f ? 2 * th[j] : 3 * WaterGrid;
                 min = -th[j] + Mathf.Round((min + th[j]) / step) * step;
             }
             centre[j] = min + gh[j];
@@ -918,6 +932,61 @@ public partial class EditorScreen
         var contact = c + axes[k] * (sg * th[k]) + (world - c - axes[k] * centre[k]);
         int a1 = k == 2 ? 0 : 2;   // a line along the contact face: upright on sides, along X under the target
         _snapEdge = (contact - axes[a1] * gh[a1], contact + axes[a1] * gh[a1]);
+        return true;
+    }
+
+    /// <summary>
+    /// Aimed at the ground beside an upright box piece (PO: blocks did not line up): the held piece, upright and turned
+    /// the same way in 90° steps, standing on the same level, moves flush against the nearest side when it overlaps the
+    /// piece or leaves a gap of less than half its own size. Pieces of the same size also line up in a row. True when it snapped.
+    /// </summary>
+    bool SnapBesidePiece(PlacedObject ghost)
+    {
+        static bool Upright(PlacedObject o) => Mathf.Abs(o.Pitch) < 0.01f && Mathf.Abs(o.Roll) < 0.01f;
+        if (!_snap || !IsPiece(ghost) || !Upright(ghost)) return false;
+        var gc = ghost.Position + ghost.TurnedOffset();
+        float gBottom = gc.Z - ghost.Size.Z / 2;
+        PlacedObject best = null; Vector3 bestPos = default; float bestMove = float.MaxValue; int bestAxis = 0; float bestSide = 0;
+        foreach (var t in _objects.Objects)
+        {
+            if (t == ghost || !IsPiece(t) || !Upright(t)) continue;
+            int quarter = Mathf.RoundToInt(Wrap(ghost.Yaw - t.Yaw) / 90f);
+            if (Mathf.Abs(Wrap(ghost.Yaw - t.Yaw) - quarter * 90) > 0.5f) continue;   // turned differently
+            var tc = t.Position + t.TurnedOffset();
+            if (Mathf.Abs(tc.Z - t.Size.Z / 2 - gBottom) > 5) continue;   // not standing on the same level
+            var (tx, ty, _) = t.UnrealAxes();
+            bool swap = Mathf.PosMod(quarter, 2) == 1;
+            float ghx = (swap ? ghost.Size.Y : ghost.Size.X) / 2, ghy = (swap ? ghost.Size.X : ghost.Size.Y) / 2;
+            float thx = t.Size.X / 2, thy = t.Size.Y / 2;
+            var rel = gc - tc;
+            float lx = rel.Dot(tx), ly = rel.Dot(ty);
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float along = axis == 0 ? lx : ly, across = axis == 0 ? ly : lx;
+                float th = axis == 0 ? thx : thy, gh = axis == 0 ? ghx : ghy;
+                float thAcross = axis == 0 ? thy : thx, ghAcross = axis == 0 ? ghy : ghx;
+                if (Mathf.Abs(across) >= thAcross + ghAcross) continue;   // beside it, not in front of this side
+                float gap = Mathf.Abs(along) - (th + gh);
+                if (gap > gh || gap < -gh * 1.5f) continue;   // too far away, or mostly inside it
+                float side = along >= 0 ? 1 : -1;
+                float newAlong = side * (th + gh);
+                // the same size in line: centred on the piece's row; otherwise keep the aimed spot across
+                float newAcross = Mathf.Abs(thAcross - ghAcross) < 0.5f && Mathf.Abs(across) < thAcross ? 0 : across;
+                var off = axis == 0 ? tx * newAlong + ty * newAcross : ty * newAlong + tx * newAcross;
+                var pos = tc + off;
+                float move = (pos - gc).Length();
+                if (move < bestMove) { bestMove = move; best = t; bestPos = pos; bestAxis = axis; bestSide = side; }
+            }
+        }
+        if (best == null) return false;
+        ghost.Yaw = Wrap(best.Yaw + Mathf.RoundToInt(Wrap(ghost.Yaw - best.Yaw) / 90f) * 90);
+        ghost.Position = new Vector3(bestPos.X, bestPos.Y, ghost.Position.Z) - ghost.TurnedOffset() with { Z = 0 };
+        var (bx, by, bz) = best.UnrealAxes();
+        var n = bestAxis == 0 ? bx : by;
+        var bc = best.Position + best.TurnedOffset();
+        float bh = (bestAxis == 0 ? best.Size.X : best.Size.Y) / 2;
+        var contact = new Vector3(bestPos.X, bestPos.Y, bc.Z) - n * ((bestPos - bc).Dot(n) - bestSide * bh);
+        _snapEdge = (contact - bz * best.Size.Z / 2, contact + bz * best.Size.Z / 2);
         return true;
     }
 

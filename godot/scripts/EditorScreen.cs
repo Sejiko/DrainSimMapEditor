@@ -122,6 +122,7 @@ public partial class EditorScreen : Node3D
         _dirt.Rebuild();
         _water.Bodies.AddRange(_project.Water);
         _water.Rebuild();
+        UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red
         _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _water.Rebuild(); };   // water follows the dirt
         UpdateDirtLabel();
 
@@ -151,6 +152,8 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
         if (args.Contains("--build-water-under")) BuildWaterUnderAndQuit();
+        if (args.Contains("--build-drain-test")) BuildDrainTestAndQuit();
+        if (args.Contains("--add-drain-row")) AddDrainRowAndQuit();
         if (args.Contains("--build-water-45")) BuildWater45AndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-material-test")) BuildMaterialTestAndQuit();
@@ -161,7 +164,8 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--fps-probe") is string fp) FpsProbeAndQuit(double.Parse(fp, CultureInfo.InvariantCulture));
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--build-practice")) BuildPracticeAndQuit();
-        if (args.Contains("--finish")) OpenFinish();
+        if (args.Contains("--build-mini-site")) BuildMiniSiteAndQuit();
+        if (args.Contains("--finish")) { OpenFinish(); ShowFinishForm(); }
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
         if (args.Contains("--paint-tool")) SetTool(Tool.Paint);
@@ -184,6 +188,7 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--test-round1") is string r1) TestRound1AndQuit(r1);
         if (App.Arg(args, "--test-round2") is string r2) TestRound2AndQuit(r2);
         if (App.Arg(args, "--test-build") is string tb) TestBuildAndQuit(tb);
+        if (args.Contains("--test-block-snap")) TestBlockSnapAndQuit();
         if (args.Contains("--test-water-lag")) TestWaterLagAndQuit();
         if (args.Contains("--test-delete")) TestDeleteAndQuit();
         if (args.Contains("--test-wheel")) TestWheelAndQuit();
@@ -402,7 +407,7 @@ public partial class EditorScreen : Node3D
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
         var play = Btn("Test in game (test slot)", () => { ToggleEscMenu(false); TestInGame(); });
-        play.TooltipText = "Play this level in DrainSim with the truck and all tools, through the shared test slot map.";
+        play.TooltipText = "Play this level in DrainSim with the truck and all tools, in your copy of the test slot map.";
         box.AddChild(play);
         var quick = Btn("Quick export to the level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
         quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps (no truck when played there).";
@@ -820,7 +825,7 @@ public partial class EditorScreen : Node3D
             ShowTestSlotHelp(id);
             return;
         }
-        _ = Export(dir, scene, "In DrainSim: mission board > Workshop > the test slot map. Steam may restore the empty map when it updates; just test again.",
+        _ = Export(dir, scene, $"In DrainSim: mission board > Workshop > {GamePaths.TestSlotTitle}. If a Steam update brings the original level back, test again.",
                    quit, markExported: false);
     }
 
@@ -833,12 +838,12 @@ public partial class EditorScreen : Node3D
         box.AddChild(Lbl("Play your level in DrainSim with the truck", "HeaderSmall"));
         string[] steps =
         {
-            "1.  This puts your level into your own copy of the test slot map (an empty Workshop map made for this editor). Nothing is uploaded; nobody else sees it.",
+            $"1.  This puts your level into your own copy of the test slot map \"{GamePaths.TestSlotTitle}\". Nothing is uploaded; nobody else sees it.",
             "2.  Start DrainSim (normally, not the level editor). Already running? Leave the mission and start it again after this.",
             "3.  Play > Continue, walk to the mission board and press E.",
-            "4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"DrainSimMapEditor Test Slot\".",
+            $"4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"{GamePaths.TestSlotTitle}\".",
             "5.  Press Start Mission. The truck is there with all tools.",
-            "Changed something? Test in game again, then restart the mission. If Steam resets the map to empty, just test again.",
+            "Changed something? Test in game again, then restart the mission. If a Steam update brings the original level back, test again.",
         };
         foreach (var t in steps) { var l = Lbl(t, wrap: true); l.CustomMinimumSize = new Vector2(600, 0); box.AddChild(l); }
         var never = new CheckBox { Text = "Don't show this again", FocusMode = Control.FocusModeEnum.None };
@@ -855,12 +860,12 @@ public partial class EditorScreen : Node3D
         var d = new AcceptDialog { Title = "Test in game", DialogAutowrap = true, MinSize = new Vector2I(560, 0), OkButtonText = "Close" };
         d.DialogText = id == ""
             ? "No test slot set up yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
-              "The test slot is an empty Workshop map; this editor puts your level into your own copy of it.\n\n" +
+              $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\"; this editor puts your level into your own copy of it.\n\n" +
               "1. Subscribe to the test slot map on the Steam Workshop and start DrainSim once, so it downloads.\n" +
               "2. Paste its Workshop link under Settings > Test in game.\n" +
               "3. Press Esc > Test in game (test slot) here.\n" +
-              "4. In DrainSim: Play > Continue, mission board (E) > workshop icon > Workshop tab > the test slot map > Start Mission."
-            : "Subscribe to the test slot map on the Steam Workshop once (it is an empty map made for this editor), start DrainSim so it " +
+              $"4. In DrainSim: Play > Continue, mission board (E) > workshop icon > Workshop tab > {GamePaths.TestSlotTitle} > Start Mission."
+            : $"Subscribe to the test slot map \"{GamePaths.TestSlotTitle}\" on the Steam Workshop once, start DrainSim so it " +
               "downloads, then press Test in game again.\n\nThe editor only replaces your local copy of that map; nothing is uploaded.";
         if (id != "")
         {

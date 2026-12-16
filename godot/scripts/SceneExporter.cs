@@ -501,15 +501,41 @@ public class SceneExporter
 				actors.Add(ga);
 				if (BoxCorners) foreach (var post in CornerPosts(o, n)) actors.Add(post);
 			}
-			if (o.PrefabId == "clogged_drain" && DrainSimMapEditor.Objects.Prefabs.Get("grate_cover") is { } gc)
-			{   // the game's mud drain is only the mud effect: a grate under it so it looks like a drain
+			bool withCover = !(o.Settings != null && o.Settings.TryGetValue("Cover", out var cv) && cv == 0);   // Cover 0: no grate (flicker check)
+			if (withCover && o.Prefab?.Template is "clogged_drain" or "mud_drain_2" or "dig_spot" && o.PrefabId != "dig_spot" && DrainSimMapEditor.Objects.Prefabs.Get("grate_cover") is { } gc)
+			{   // the game's mud and dig drains are only effects: a grate (the game's mesh) under them so they look like a drain
 				var cover = DrainSimMapEditor.Objects.PlacedObject.Create(gc, Vector3.Zero);
 				cover.Yaw = o.Yaw;
-				cover.Position = new Vector3(o.Position.X, o.Position.Y, o.Position.Z - o.HalfHeightUu() + cover.HalfHeightUu());
-				if (GameActor(cover, $"Editor_clogged_drain_grate_{n++}") is JsonObject gca) actors.Add(gca);
+				bool storm = o.PrefabId == "storm_drain_dirt";
+				if (storm) cover.Size *= 2;   // the big cover: twice the grate's
+				cover.Position = new Vector3(o.Position.X, o.Position.Y, o.Position.Z - o.HalfHeightUu() + cover.HalfHeightUu() + CoverClearance);
+				if (GameActor(cover, $"Editor_{o.PrefabId}_grate_{n++}") is JsonObject gca)
+				{
+					if (storm && gca["ComponentsTree"] is JsonObject gct) { gct["CollisionProfileName"] = "NoCollision"; gct["CollisionEnabled"] = "NoCollision"; }   // the dig drain looks for dirt over it
+					actors.Add(gca);
+				}
 			}
 		}
 		File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+	}
+
+	/// <summary>Mud drains: the mud actor this far over the drain's bottom (cm). 30 and 50 floated in game (PO's screenshots,
+	/// 2026-12-16; the earlier "too low" was the grate sunk in the ground); Eldwick has its mud at the ground (0 to -24).
+	/// The check row (-10 / 0 / 10 cm) settled it: 10 cm looks right in game (PO, 2026-12-16). A setting per drain (MudLift,
+	/// not written to the game).</summary>
+	public const double MudDrainLift = 10;
+	/// <summary>Grate covers and frames lie this far over the ground (cm): resting on it, their bars flickered against the
+	/// ground; at 2 cm the metal still looked sunk in the dirt (PO, 2026-12-16), so 1 cm more.</summary>
+	public const float CoverClearance = 3;
+	public static double MudLiftOf(DrainSimMapEditor.Objects.PlacedObject o) =>
+		o.Settings != null && o.Settings.TryGetValue("MudLift", out var v) ? v : MudDrainLift;
+
+	/// <summary>Storm drain (dirt in it): the dirt ball over the dig drain (voxels), half sunk at its bottom.</summary>
+	public static DirtAreas.Sphere StormDirt(DrainSimMapEditor.Objects.PlacedObject o)
+	{
+		double bottom = o.Position.Z - o.HalfHeightUu();
+		double r = Math.Min(o.Size.X, o.Size.Y) / 2 / GameUnits.Voxel + 0.5;
+		return new DirtAreas.Sphere(o.Position.X / GameUnits.Voxel, o.Position.Y / GameUnits.Voxel, GameUnits.WorldZToVoxel(bottom), r);
 	}
 
 	/// <summary>
@@ -572,6 +598,7 @@ public class SceneExporter
 	/// <summary>Placed dirt balls plus the climb rungs' and ladders' balls.</summary>
 	System.Collections.Generic.List<DirtAreas.Sphere> AllSpheres() =>
 		Dirt.Spheres.Concat(Objects?.Where(o => o.PrefabId == "climb_rungs").SelectMany(RungSpheres) ?? Enumerable.Empty<DirtAreas.Sphere>())
+			.Concat(Objects?.Where(o => o.PrefabId == "storm_drain_dirt").Select(StormDirt) ?? Enumerable.Empty<DirtAreas.Sphere>())
 					.Concat(Objects?.Where(o => o.PrefabId == "ladder").SelectMany(LadderSpheres) ?? Enumerable.Empty<DirtAreas.Sphere>()).ToList();
 
 	JsonNode MeasureArea(JsonNode m)
@@ -897,6 +924,11 @@ public class SceneExporter
 			q = (q.x * bw + q.y * bz, q.y * bw - q.x * bz, q.z * bw + q.w * bz, q.w * bw - q.z * bz);
 		}
 		var at = o.Position;
+		// the mud drain sat too low in game (PO 2026-12-16): its actor 50 cm over the drain's bottom (was the box centre,
+		// 17.5 cm); the game's own test level has it 0 to 76 cm over the ground. Estimate, check in game
+		if (p.Template is "clogged_drain" or "mud_drain_2") at = at with { Z = o.Position.Z - o.HalfHeightUu() + (float)MudLiftOf(o) };
+		if (o.PrefabId == "storm_drain_dirt") at = at with { Z = o.Position.Z - o.HalfHeightUu() };   // on the ground, under its dirt
+		if (p.Template == "grate") at = at with { Z = at.Z + CoverClearance };   // the frame clear of the ground (no flicker)
 		if (p.Shape == DrainSimMapEditor.Objects.PrefabShape.Zone)   // the game's boxes are centred on the actor: put the actor at the drawn box centre
 		{
 			var (zx, zy, zz) = o.UnrealAxes(); var zo = o.ScaledOffset;
@@ -912,6 +944,13 @@ public class SceneExporter
 			["translation"] = Vec(at.X, at.Y, at.Z),
 			["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
 		};
+		if (p.Collision != null && a["ComponentsTree"] is JsonObject ct) ct["CollisionProfileName"] = p.Collision;   // no-hose plate: IgnoreOnlyPawn
+		if (p.ExtraTags != null && p.Kind == DrainSimMapEditor.Objects.PrefabKind.Game)   // e.g. the no-hose plate's NoPlace
+		{
+			var tags = a["Tags"] as JsonArray ?? new JsonArray();
+			foreach (var tg in p.ExtraTags) if (!tags.Any(x => x?.GetValue<string>() == tg)) tags.Add(tg);
+			a["Tags"] = tags;
+		}
 		if (p.TextKey != null) a[p.TextKey] = o.Text ?? p.DefaultText;
 		// copper pipe: invisible in game; a tiny movable object with gravity most likely fell through the ground
 		if (p.Id == "copper_pipe" && a["ComponentsTree"] is JsonObject cpp) cpp["Gravity"] = false;
@@ -924,7 +963,7 @@ public class SceneExporter
 					vel[key == "VelocityX" ? "x" : "y"] = value;
 					a["Velocity"] = vel;
 				}
-				else a[key] = value;
+				else if (key is not ("MudLift" or "Cover")) a[key] = value;   // MudLift, Cover: the editor's, not the game's
 			}
 		var kids = new JsonArray();
 		var (ax, ay, az) = o.UnrealAxes();
@@ -936,6 +975,11 @@ public class SceneExporter
 			c["QuietComponent"]!["Guid"] = NewGuid();
 			c["Transform"]!["translation"] = Vec(w.X, w.Y, w.Z);
 			c["Transform"]!["rotation"] = rot.DeepClone();
+			if (c["Transform"]!["scale3D"] is JsonObject ks)
+			{   // a bigger drain grate (the storm drain): its sink grows with it
+				ks["x"] = (double)ks["x"]! * k(o.Size.X, unit.X);
+				ks["y"] = (double)ks["y"]! * k(o.Size.Y, unit.Y);
+			}
 			kids.Add(c);
 		}
 		if (p.Id == "safe" && _templates["concrete_pipe"]?["actor"] is JsonObject meshActor)

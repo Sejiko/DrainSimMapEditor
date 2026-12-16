@@ -39,7 +39,7 @@ public partial class PrefabIcon : Control
     {
         if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null) return null;
         if (_icons.TryGetValue(p.Id, out var t)) return t;
-        string file = ProjectSettings.GlobalizePath($"res://assets/icons/{p.Id}.png");
+        string file = LooseFiles.Path($"res://assets/icons/{p.Id}.png");
         if (System.IO.File.Exists(file) && Image.LoadFromFile(file) is Image img) { img.GenerateMipmaps(); t = ImageTexture.CreateFromImage(img); }
         return _icons[p.Id] = t;
     }

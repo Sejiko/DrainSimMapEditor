@@ -459,7 +459,9 @@ void fragment() {
         _spherePreview.Visible = sp.HasValue;
         if (!sp.HasValue) return;
         float rr = (float)(sp.Value.R * GameUnits.Voxel / 100);
-        if (_spherePreview.Mesh is not SphereMesh m || Math.Abs(m.Radius - rr) > 0.001f) _spherePreview.Mesh = new SphereMesh { Radius = rr, Height = 2 * rr };
+        // one unit ball, scaled (a new mesh at every size made resizing stutter)
+        _spherePreview.Mesh ??= new SphereMesh { Radius = 1, Height = 2 };
+        _spherePreview.Scale = Vector3.One * rr;
         _spherePreview.Position = WorldCoords.FromUnreal(sp.Value.X * GameUnits.Voxel, sp.Value.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Value.Z));
     }
 
@@ -486,7 +488,8 @@ void fragment() {
         if (!sp.HasValue) return;
         var s = sp.Value;
         float rr = (float)(s.R * GameUnits.Voxel / 100);
-        if (_blobPreview.Mesh is not SphereMesh m || Math.Abs(m.Radius - rr) > 0.001f) _blobPreview.Mesh = new SphereMesh { Radius = rr, Height = 2 * rr };
+        _blobPreview.Mesh ??= new SphereMesh { Radius = 1, Height = 2 };
+        _blobPreview.Scale = Vector3.One * rr;
         _blobPreview.Position = WorldCoords.FromUnreal(s.X * GameUnits.Voxel, s.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(s.Z));
         double d = s.Z - surfaceZ;   // centre over the surface (voxels)
         if (Math.Abs(d) >= s.R) return;

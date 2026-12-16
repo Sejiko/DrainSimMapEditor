@@ -8,7 +8,7 @@ step (or under "Overall" at the end). Exact values don't matter much; close is f
 look around, but don't change it (it is only a reference). To rebuild it from scratch:
 
 ```bash
-cd /mnt/games/projects/DrainSimMapEditor && tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64 --path godot -- --open /home/sejiko/Documents/DrainSimMapEditor/projects/flooded_workshop_reference --build-practice
+tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64 --path godot -- --open ~/Documents/DrainSimMapEditor/projects/flooded_workshop_reference --build-practice
 ```
 
 ![Overview from behind the start](images/map-test/overview.png)

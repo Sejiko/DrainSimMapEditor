@@ -26,6 +26,17 @@ public partial class FlyCamera : Camera3D
     Input.MouseModeEnum _lastMode;
     /// <summary>False while a menu is open: no looking or moving.</summary>
     public bool InputEnabled = true;
+
+    /// <summary>No movement keys: a text field has the keyboard, or a dialog is open (the E settings are a window of their
+    /// own; Shift for a capital letter flew the camera down there, and the PO wants no flying while E is open at all).</summary>
+    bool Typing()
+    {
+        static bool IsText(Control c) => c is LineEdit or TextEdit or SpinBox;
+        if (IsText(GetViewport().GuiGetFocusOwner())) return true;
+        foreach (var w in GetViewport().GetEmbeddedSubwindows())
+            if (w.Visible) return true;
+        return false;
+    }
     /// <summary>Walk mode (F): gravity and a player-sized body, to check jumps and gaps.</summary>
     public bool Walking { get; private set; }
     public System.Action WalkingChanged;
@@ -119,7 +130,7 @@ public partial class FlyCamera : Camera3D
         float dt = (float)delta;
         var v = _body.Velocity;
         var dir = Vector3.Zero;
-        if (InputEnabled && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit))
+        if (InputEnabled && !Typing())
         {
             var fwd = new Vector3(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
             var right = new Vector3(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
@@ -194,7 +205,7 @@ public partial class FlyCamera : Camera3D
         _lastMode = mode;
         if (!InputEnabled || Walking || !DisplayServer.WindowIsFocused()) { _moveTime = 0; return; }
         // typing in a text field (hint text, goal name): the letters must not fly the camera
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox) { _moveTime = 0; return; }
+        if (Typing()) { _moveTime = 0; return; }
         // Ctrl held: shortcuts (Ctrl+S/Z/Y/D), never movement
         if (Input.IsKeyPressed(Key.Ctrl)) { _moveTime = 0; return; }
         var dir = Vector3.Zero;

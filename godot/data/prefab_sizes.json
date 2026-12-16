@@ -774,6 +774,20 @@
     9
    ],
    "mesh": "BP_Interaction_Wrench (all parts, bp_bounds2): on its edge, jaw up"
+  },
+  "storm_drain": {
+   "min": [
+    -77.2,
+    -149.8,
+    -5.2
+   ],
+   "max": [
+    77.2,
+    149.8,
+    6.8
+   ],
+   "mesh": "sm_grateFrame",
+   "note": "the grate (BP_Grate) at scale 2: twice the grate's box (2026-12-16)"
   }
  }
 }

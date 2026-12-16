@@ -8008,26 +8008,84 @@
    "Socket": "None",
    "MudCount": 100,
    "Scale": {
-    "x": 0.46,
-    "y": 0.4,
-    "z": 0.6
+    "x": 0.4,
+    "y": 0.39,
+    "z": 0.43
    },
    "SpawnTransform": {
-    "x": 0.08,
-    "y": 0.12,
-    "z": 0.7
+    "x": 0.07,
+    "y": 0.1,
+    "z": 0.28
    },
    "FluxMultiplier": 4,
    "CounterMultiplier": 30,
    "ScaleOnLow": {
-    "x": 0.05,
-    "y": 0.06,
-    "z": 0.6
+    "x": 0.04,
+    "y": 0.047,
+    "z": 0.4
    },
-   "SourceAdjustOnLow": 2,
+   "SourceAdjustOnLow": 1.5,
    "GrowTime": 10,
    "AttachedActors": []
   },
-  "attached": []
+  "attached": [],
+  "note": "the game's mud drain with its newer default settings (mud Scale 0.4 / 0.39 / 0.43, ScaleOnLow 0.04 / 0.047 / 0.4, SpawnTransform 0.07 / 0.1 / 0.28, SourceAdjustOnLow 1.5), as Eldwick and Glasshouse Cascade use them. The older ones (Scale 0.46 / 0.4 / 0.6, ScaleOnLow 0.05 / 0.06 / 0.6, Spawn 0.08 / 0.12 / 0.7, SourceAdjustOnLow 2) flickered while the mud grew back (PO's game test, 2026-12-16: check A and B flickered, D with these settings did not)"
+ },
+ "mud_drain_2": {
+  "actor": {
+   "QuietComponent": {
+    "Guid": "91E2E7BA4400BBDBC15D55A9B23A5C67",
+    "Name": ""
+   },
+   "Class": "/Script/Engine.BlueprintGeneratedClass'/Game/DrainSim/LevelEditor/EditorAssets/BP_FluxNiagaraActorMud.BP_FluxNiagaraActorMud_C'",
+   "Transform": {
+    "rotation": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "w": 1
+    },
+    "translation": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "scale3D": {
+     "x": 1,
+     "y": 1,
+     "z": 1
+    }
+   },
+   "Tags": [
+    "FluxHide",
+    "Interact",
+    "MudActor"
+   ],
+   "Hidden": false,
+   "Socket": "None",
+   "MudCount": 100,
+   "Scale": {
+    "x": 0.4,
+    "y": 0.39,
+    "z": 0.43
+   },
+   "SpawnTransform": {
+    "x": 0.07,
+    "y": 0.1,
+    "z": 0.28
+   },
+   "FluxMultiplier": 4,
+   "CounterMultiplier": 30,
+   "ScaleOnLow": {
+    "x": 0.04,
+    "y": 0.047,
+    "z": 0.4
+   },
+   "SourceAdjustOnLow": 1.5,
+   "GrowTime": 10,
+   "AttachedActors": []
+  },
+  "attached": [],
+  "note": "the game's mud drain with the newer default settings (mud scale 0.4 / 0.39 / 0.43, spawn 0.28): Eldwick, Lenny's Arcade, Bucks Castle and Glasshouse Cascade use them (2026-12-16 survey); MudCount, GrowTime and FluxMultiplier as clogged_drain"
  }
 }

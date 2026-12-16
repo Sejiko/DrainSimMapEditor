@@ -529,7 +529,9 @@ void fragment() {
             }
             case PrefabShape.Zone:   // invisible in game: a see-through box with solid edges
             {
-                if (o.Settings != null && o.Settings.TryGetValue("Raise", out var raise)) c0 += new Vector3(0, (float)(raise / 100), 0);   // goal box lifted
+                // the goal box stands where it is placed (PO: it floated by its Raise); the export lifts the game's measuring
+                // box by Raise, shown as a frame inside the box: the water is measured from there up
+                float goalRaise = o.Settings != null && o.Settings.TryGetValue("Raise", out var raise) ? (float)(raise / 100) : 0;
                 var zm = Shared($"zone|{color}|{ghost}", () => new StandardMaterial3D
                 {
                     AlbedoColor = color with { A = ghost ? 0.15f : 0.22f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -554,6 +556,16 @@ void fragment() {
                     Part(new BoxMesh { Size = new Vector3(e, size.Y, e) }, c0 + new Vector3(sx * size.X / 2, 0, sz * size.Z / 2), em, null, editorOnly: true);
                     Part(new BoxMesh { Size = new Vector3(size.X, e, e) }, c0 + new Vector3(0, sx * size.Y / 2, sz * size.Z / 2), em, null, editorOnly: true);
                     Part(new BoxMesh { Size = new Vector3(e, e, size.Z) }, c0 + new Vector3(sx * size.X / 2, sz * size.Y / 2, 0), em, null, editorOnly: true);
+                }
+                if (p.Kind == PrefabKind.Goal && Mathf.Abs(goalRaise) > 0.005f && Mathf.Abs(goalRaise) < size.Y)
+                {
+                    float fy = c0.Y - size.Y / 2 + goalRaise;
+                    var fm = Mat(color.Lightened(0.3f) with { A = 1 });
+                    for (int sd = -1; sd <= 1; sd += 2)
+                    {
+                        Part(new BoxMesh { Size = new Vector3(size.X, e, e) }, new Vector3(c0.X, fy, c0.Z + sd * size.Z / 2), fm, null, editorOnly: true);
+                        Part(new BoxMesh { Size = new Vector3(e, e, size.Z) }, new Vector3(c0.X + sd * size.X / 2, fy, c0.Z), fm, null, editorOnly: true);
+                    }
                 }
                 if (p.Id == "climb_rungs")   // the dirt balls the export makes, staggered left and right, outer side at the helper's front
                     foreach (var (h, across, width) in RungLayout(o.Size.Y, o.Size.Z))

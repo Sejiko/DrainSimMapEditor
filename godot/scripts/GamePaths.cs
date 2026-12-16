@@ -12,15 +12,20 @@ namespace DrainSimMapEditor;
 public class GamePaths
 {
     public const string AppId = "2963800";
-    /// <summary>The shared "test slot" workshop item (an empty map published on the workshop; players subscribe once and the
-    /// editor overwrites its local copy to play a level with the truck and tools). Its
-    /// scene is "DrainSimMapEditor Test Slot".</summary>
+    /// <summary>The shared "test slot" workshop item "DrainSimMapEditor Test Slot". It is not empty: it holds a small level,
+    /// the Mini Construction Site. Players subscribe once and the editor overwrites its local copy to play a level with the
+    /// truck and tools; a Steam update brings the original level back. Its scene name is read from the downloaded files
+    /// (GamePaths.SceneNameIn).</summary>
     public const string TestSlotItem = "3853867804";
+    /// <summary>The test slot's title in DrainSim's Workshop tab.</summary>
+    public const string TestSlotTitle = "DrainSimMapEditor Test Slot";
 
     public string GameDir { get; }
-    public GamePaths(string gameDir) => GameDir = Path.GetFullPath(gameDir);
+    /// <summary>An empty folder (DrainSim not found yet, e.g. on a new PC) stays empty: GetFullPath("") throws, and that
+    /// crash on start left only the background colour on screen.</summary>
+    public GamePaths(string gameDir) => GameDir = string.IsNullOrWhiteSpace(gameDir) ? "" : Path.GetFullPath(gameDir);
 
-    public bool IsValid => File.Exists(Path.Combine(GameDir, "DrainSim.exe"));
+    public bool IsValid => GameDir != "" && File.Exists(Path.Combine(GameDir, "DrainSim.exe"));
     /// <summary>.../steamapps</summary>
     public string SteamApps => Path.GetDirectoryName(Path.GetDirectoryName(GameDir));
 

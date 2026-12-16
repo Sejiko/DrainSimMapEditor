@@ -34,6 +34,24 @@ public partial class EditorScreen
     Label _toolLabel, _toolHint;
     bool _keymapHidden, _keymapFull;
     double _sphereRadius = 6;      // voxels (0.3 m)
+    // + / - held (PO: the brush size jumped in steps): after a short wait it grows / shrinks smoothly every frame
+    Key _sizeKey; int _sizeDir; ulong _sizeHeldMs;
+    const double SizeRatePerS = 8;   // voxels a second while held (2.4 m of radius)
+
+    void UpdateBrushSizeHeld(double delta)
+    {
+        if (_sizeDir == 0) return;
+        if (!(_testSizeHeld ?? Input.IsKeyPressed(_sizeKey)) || _tool is not (Tool.DirtSphere or Tool.DirtBlob))
+        {   // let go: the key list and strip once (not every frame)
+            _sizeDir = 0; _sphereRadius = Math.Round(_sphereRadius * 10) / 10;
+            UpdateKeymap(); UpdatePaintStrip();
+            return;
+        }
+        if (Time.GetTicksMsec() - _sizeHeldMs < 250) return;
+        _sphereRadius = Math.Clamp(_sphereRadius + _sizeDir * SizeRatePerS * delta, 2, 30);
+        ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
+    }
+    bool? _testSizeHeld;
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
     double _waterDepth = 250;      // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
@@ -677,7 +695,8 @@ public partial class EditorScreen
             if (_tool is Tool.DirtSphere or Tool.DirtBlob && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
             {   // the brush size (the wheel switches the dirt mode)
                 int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
-                _sphereRadius = Math.Clamp(_sphereRadius + d, 2, 30);
+                _sphereRadius = Math.Clamp(Math.Round(_sphereRadius) + d, 2, 30);   // a tap: one step
+                _sizeKey = k.Keycode; _sizeDir = d; _sizeHeldMs = Time.GetTicksMsec();
                 ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
@@ -1057,6 +1076,7 @@ public partial class EditorScreen
         StackOnPiece(_ghost, hit, at);
         if (_ghost.Prefab?.Kind == PrefabKind.Goal) LiftGoalOverDirt(_ghost);
         bool snapped = SnapToPiece(_ghost, hit);
+        if (!snapped && PickObject(at) is null) snapped = SnapBesidePiece(_ghost);   // aimed at the ground beside a piece
         if (_zoopStart != null) { UpdateZoop(); return; }
         _objects.ShowGhost(_ghost, true);
         _placeHint = snapped ? "Snapped (yellow: where they meet)   ·   aim at the middle to stack instead"
@@ -2030,6 +2050,7 @@ public partial class EditorScreen
         UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
         UpdateMove();
         if (_fpsLabel?.Visible == true) _fpsLabel.Text = $"{Engine.GetFramesPerSecond():0} FPS";
+        UpdateBrushSizeHeld(GetProcessDeltaTime());
         UpdateSphereStroke();
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
         UpdateSelectBox();

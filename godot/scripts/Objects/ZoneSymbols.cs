@@ -15,9 +15,9 @@ public static class ZoneSymbols
     static readonly Dictionary<string, ImageTexture> Cache = new();
 
     /// <summary>True for the helpers whose sign is crossed out (they stop something).</summary>
-    public static bool IsBlocker(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker";
+    public static bool IsBlocker(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker" or "no_hose_plate";
 
-    public static bool Has(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker"
+    public static bool Has(string id) => id.StartsWith("dirt_blocker") || id == "nodig_plate" || id is "water_blocker" or "player_blocker" or "dirt_blocker" or "hose_blocker" or "no_hose_plate"
         or "hint_area" or "flood_zone" or "dam_breach" or "nav_link" or "climb_rungs";
 
     public static ImageTexture Get(string id)
@@ -101,6 +101,7 @@ public static class ZoneSymbols
                     return null;
                 };
             case "hose_blocker":    // a wavy hose with a nozzle
+            case "no_hose_plate":
             case "nav_link":
                 return (x, y) =>
                 {

@@ -108,6 +108,48 @@ public partial class EditorScreen
             Check("H: a straight stroke keeps its 2 end points", DirtAreas.SimplifyStroke(straight).Count == 2, "");
         }
 
+        {   // I: changing the brush size (+ / -) must not stutter (PO 2026-12-16): the slowest frame while stepping
+            SetTool(Tool.DirtSphere); Look(0, 0, G0 + 400, 0, -40); await Frames();
+            var sw = new System.Diagnostics.Stopwatch(); double worstStep = 0, worstFrame = 0;
+            for (int i = 0; i < 24; i++)
+            {
+                var key = new InputEventKey { Keycode = i < 12 ? Key.Plus : Key.Minus, Pressed = true };
+                sw.Restart(); HandleToolInput(key); worstStep = System.Math.Max(worstStep, sw.Elapsed.TotalMilliseconds);
+                sw.Restart(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                worstFrame = System.Math.Max(worstFrame, sw.Elapsed.TotalMilliseconds);
+            }
+            Check("I: a brush size step costs under 4 ms", worstStep < 4, $"worst step {worstStep:0.0} ms, worst frame {worstFrame:0.0} ms");
+        }
+        {   // K: + held: after a short wait the size grows smoothly (small steps each frame), and stops when let go
+            SetTool(Tool.DirtSphere); _sphereRadius = 6; await Frames();
+            _testSizeHeld = true; HandleToolInput(new InputEventKey { Keycode = Key.Plus, Pressed = true });
+            double r0 = _sphereRadius, prev = r0, biggest = 0;
+            var t0 = Time.GetTicksMsec();
+            while (Time.GetTicksMsec() - t0 < 900)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                biggest = System.Math.Max(biggest, _sphereRadius - prev); prev = _sphereRadius;
+            }
+            _testSizeHeld = false; await Frames(2); double after = _sphereRadius; await Frames(4);
+            Check("K: + held grows the brush smoothly", _sphereRadius > r0 + 2 && biggest < 1, $"from {r0} to {_sphereRadius:0.0}, biggest frame step {biggest:0.00} voxels");
+            Check("K: let go, it stops", System.Math.Abs(_sphereRadius - after) < 0.001, $"{after:0.00} -> {_sphereRadius:0.00}");
+        }
+        {   // J: painting a long stroke with a big brush must not stutter: the slowest preview update while it grows
+            SetTool(Tool.DirtSphere); _sphereRadius = 20; _dirt.Spheres.Clear(); _dirt.Rebuild();
+            Look(0, -1500, G0 + 1500, 0, -60); await Frames();
+            var mid = GetViewport().GetVisibleRect().Size / 2;
+            _testLeftHeld = true; PlaceDirtSphere();
+            var sw = new System.Diagnostics.Stopwatch(); double worst = 0; int pts = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                _aimOverride = mid + new Vector2(-700 + i * 3.5f, 200 * Mathf.Sin(i * 0.05f));
+                sw.Restart(); UpdateSphereStroke(); worst = System.Math.Max(worst, sw.Elapsed.TotalMilliseconds);
+                pts = _strokePath.Count;
+            }
+            _testLeftHeld = false; sw.Restart(); UpdateSphereStroke(); double fin = sw.Elapsed.TotalMilliseconds; _aimOverride = mid;
+            Check("J: a long big-brush stroke updates its preview in under 4 ms a step", worst < 4, $"worst {worst:0.0} ms over {pts} points");
+            Check("J: letting go of it takes under 50 ms", fin < 50, $"{fin:0.0} ms");
+        }
         GD.Print(fails == 0 ? "BRUSH ALL PASS" : $"BRUSH {fails} FAILED");
         GetTree().Quit(fails);
     }

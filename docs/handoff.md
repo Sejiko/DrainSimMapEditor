@@ -148,6 +148,10 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   walk-through no-dig zone is impossible: Dirt blocker = BlockAll box clearly bigger than the dirt (solid, not climbable);
   No-dig plates (stuck 10 uu off the surface, overlapping) mostly hold. `NoPlace` tag = no placing of hoses/cords/barriers;
   hose blocker (`BP_NavMeshBlocker`) also blocks power cables.
+  Hose blocker only steers the route between a hose's ends; it does not stop placing an end in it. **No-hose plate**
+  (2026-12-16, works in game against hoses; BlockAll also blocked the player, now `IgnoreOnlyPawn`, untested): `BP_DirtBlocker` (FluxHide) + tag `NoPlace` (Prefab.ExtraTags, now written on
+  game actors too); meant to hang over a drain grate so the hose must lie beside it. On the mini site: 2 x 2.5 m, centre
+  25 cm over the plinth top.
 - **Climbable dirt:** only dirt balls climb well. Ladder and Climb rungs = dirt balls r 30 cm, 65 cm out, 1.1 m apart
   left/right, tops at 1.3 m then every 1.8 m, each with a 70 cm BlockAll core (bottom one doubled at 45°) so a dug ball
   keeps a foothold. Ladder not yet tried in game.
@@ -256,8 +260,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## How to test in the real game
 - **Test slot:** Esc > Test in game exports into the private workshop item **3853867804** ("DrainSimMapEditor Test Slot"),
-  under the scene name found in that folder; play it from Workshop maps. Keep it private until launch, then make it a small
-  playable level. Retry on the result card reloads the files after a re-export.
+  under the scene name found in that folder; play it from Workshop maps. Now a small playable level, "Mini construction site" (`--build-mini-site`, 2026-12-16: storm night; 1.8 m basement, neighbour pit behind soil dam walls breaks at 180 s, van on the road, only drain = grate on a 1.5 m plinth by the gate, one small generator, climb rungs out, no hint, no water source);
+  made public by the product owner through DrainSim's Upload tab (texts in `docs/test-slot-workshop.md`). The editor's texts no longer call it an empty map; they name it by `GamePaths.TestSlotTitle` ("DrainSimMapEditor Test Slot") and say a Steam update brings the original level back. Retry on the result card reloads the files after a re-export.
 - Quick check: open the SaveScenes export in DrainSim's level editor (see "In DrainSim's own editor").
 - The Barns route is gone; its originals are in the dev folder's `backups/barns_original/`. The unused workshop folder
   `9999999901` can be deleted.
@@ -438,3 +442,141 @@ yet. Findings worth knowing before touching the code:
 ### Faster self-tests (2026-12-15)
 `run_tests.sh` and the self-test speed-up (see "Tests"). Same results as before at 60 ticks; the two `--test-wheel`
 failures and the broken `--test-tools` were there before.
+
+## Release builds (2026-12-16)
+- `.github/workflows/release.yml`: on a `v*` tag (or by hand) downloads Godot 4.7.2 .NET and its export templates
+  (SHA-512 checked), exports the presets "Linux" and "Windows" (`godot/export_presets.cfg`), puts `godot/assets/` loose
+  next to the program (without `.import` files) and zips both; a tag also publishes a GitHub release.
+- Models are packed in the .pck (imported); `AssetModels.FilesFor` lists them through `ResourceLoader.ListDirectory`,
+  not System.IO. `assets/icons` and `assets/textures` are excluded from the .pck and shipped loose next to the program,
+  because they are read with System.IO: `LooseFiles.Path` maps `res://assets/...` to the project folder in the editor and
+  to the program's folder in an export. Data files read
+  through FileAccess (`*.json`, `*.r16`, `*.sav`) go into the .pck via the include filter.
+- `godot/DrainSimMapEditor.sln` is required: without it the .NET export silently leaves out the C# code (the build then
+  shows only the background colour).
+- Tested 2026-12-16: the Windows export, copied to a clean folder, runs under Proton 11.0 in a fresh prefix: the setup
+  page (DrainSim not found) and the editor on a copy of the mini site with models, textures, icons and water. Two bugs
+  found and fixed: an empty DrainSim folder crashed the start (`GamePaths` called `GetFullPath("")`; blue screen only on a
+  new PC), and the Water chip stayed red after opening a level (chips were built before the water loaded).
+- **Not yet run**: the Linux export and the workflow on GitHub. Export templates are installed locally
+  (`~/.local/share/godot/export_templates/4.7.2.stable.mono`).
+- Personal paths: tracked files hold none (checked 2026-12-16); game paths come from the chosen DrainSim folder.
+- Setup page: the Test in game note wrapped after every letter (it sat in the row without width); now on its own line.
+  `--scroll-end` scrolls the setup page down for UI shots. Fake DrainSim folder for tests: an empty `DrainSim.exe` in
+  `<x>/steamapps/common/DrainSim/` passes the setup page without touching the real game.
+
+## PO fixes (2026-12-16, second list)
+- **Blocks:** aimed at the ground beside an upright box piece, a held piece goes flush against it (`SnapBesidePiece`;
+  same size: in line). Face snapping steps are 45 cm (3 water grid cells, was 50 cm), and after any snap to a piece on
+  the water grid the held piece is put back on the grid (`SnapToPiece` -> `SnapToPieceRaw`). Test: `--test-block-snap`
+  (also in `run_tests.sh`); `--test-build`'s face snap check now expects 45 cm steps.
+- **Drains** (Water menu): *Open drain* (`open_grate`: new template = `sm_grateFrame` as a StaticMeshActor with the
+  grate's sink, no lid), *Drain grate (to open)* (`grate`, unchanged: BP_Grate, lid opened with E), *Earth drain*
+  (`earth_drain`: a water source at -40, scale 0.6 x 0.6, no frame), *Clogged drain* (unchanged). Export checked;
+  **open drain and earth drain not yet played**. BP_Grate has no "open at start" setting (checked in the blueprint's names).
+- **Goal area:** no ground ring under its beacon; the box is drawn where it is placed (bottom on the ground), the export
+  still lifts the game's measuring box by Raise (default 30 cm) and a light frame inside the box shows that height.
+  Zones (goal, glow) are picked only after real objects along the aim (`PickCandidates`).
+- **Typing in the E dialog:** the camera ignored keys only when the main window had a focused text field; the dialog is
+  its own window, so Shift (capital letters) flew down. `FlyCamera.Typing()` checks the embedded windows too (tested:
+  0.158 m -> 0).
+
+## PO fixes (2026-12-16, third list)
+- **Blocks at 90°:** a held block turned 90° to the aimed block kept being turned back to its turn (row snapping): now
+  only a piece in line (same turn or half round) continues the row; at 90° it keeps its turn and goes flush (T or L).
+  Ramps still always continue the ramp (`round1` checks that). Tests in `--test-block-snap` (T and L).
+- **Dialogs:** `Widgets.Confirm / Info / Prompt` now use `UiTheme.Shared` (the base world warning was Godot's gray
+  default dialog).
+- **E window open:** the camera takes no movement keys while any dialog window is open, focused field or not
+  (`FlyCamera.Typing`); tested in `--test-block-snap`.
+- **Dirt brush size:** + / - held now grows / shrinks the brush smoothly after 0.25 s (8 voxels a second), a tap is one
+  step; the preview balls are one unit mesh scaled (a new mesh at every size). Measured before: a size step 1.9 ms, a
+  long big stroke 2.4 ms a step, letting go 2 ms, so no slow code was found; the jumpy size was the likely stutter.
+  `--test-brush` I, J, K.
+- **Drain test map:** `--build-drain-test` with `--create-level "Drain test:0"`: four basins (4.2 m, 80 cm water), open
+  drain / grate to open / earth drain on 15 cm dirt / clogged drain, a goal per basin named after its drain, player,
+  van, generator and pump. Built into the PO's projects folder as `drain_test`. **Not played yet.**
+- `--scroll-end` also scrolls the Finish form (screenshots of its checks).
+
+## Drains after the PO's game test (2026-12-16)
+- **Drain grate (open it) was open at start:** `BP_Grate` only swings its lid (its blueprint has no tag lookup, unlike
+  `BP_FloodTrigger`), so the sink we attach always drains. The game has no closed grate; the drain the player opens is
+  the **Clogged drain**. The grate is now just "Drain grate". PO (later): the openable grate is a way in (a hatch into a
+  building), not a drain; its hint says so, and that our sink under it drains regardless.
+- **Open drain (looked weird) and Earth drain (strange, not needed):** removed (prefabs, icons, the `open_grate`
+  template, the frame look).
+- **Clogged drain sat too low:** the mud actor is now exported 50 cm over the drain's bottom (`MudDrainLift`, was the
+  box centre, 17.5 cm). The game's own test level has it 0 to 76 cm over its ground. **Estimate, check in game.**
+- Drain test map: two basins now (grate, clogged drain); rebuilt into the PO's `drain_test` (the four-drain version is in
+  its `backups` as `level_four_drains_*.json`).
+
+## Drain variants (2026-12-16, PO's list after the second game test)
+- **Eldwick** (Workshop 3855550727, on disk under steamapps/workshop/content/2963800/) uses two drain actors: the mud
+  drain `BP_FluxNiagaraActorMud` (8; MudCount 170, GrowTime 3.53 = 600 / MudCount, FluxMultiplier 5.8) and the dig drain
+  `BP_FluxNiagaraActorDig` (5; FluxMultiplier 10 / 16, TraceRadius 37). The mud blueprint has GrowTimer /
+  f_GrowOverTime (cleared mud grows back); the dig blueprint traces a capsule for dirt and drains once it is dug out.
+- **Water menu now:** Drain grate; *Storm drain* (`storm_drain`: BP_Grate at scale 2, the attached sink scales with it,
+  box in prefab_sizes.json); *Storm drain (dirt in it)* (`storm_drain_dirt`: the dig drain (dig_spot template, scale
+  1.5 x 3, FluxMultiplier 16, TraceRadius 60) under a big sm_grate cover with NoCollision, plus a dirt ball exported
+  into the voxel save, `SceneExporter.StormDirt`); *Clogged drain (clogs again)* (`clogged_drain`, template GrowTime 10);
+  *Clogged drain (stays open)* (`clogged_drain_open`: GrowTime 100000). Both clogged drains get the sm_grate cover.
+- Attached actors (the grate's sink) now scale with the object's size in X / Y.
+- **Mud height:** a per-drain setting `MudLift` (editor only, not written to the game), default 30 cm over the drain's
+  bottom: 17.5 looked too low and 50 floated (PO's screenshot). The drain test map has three mud drains at 20 / 30 / 40
+  cm north of the basins to settle it.
+- Drains sit on the surface the editor places them on: on the dirt (z -3185.9) or on the floor without dirt (-3200);
+  checked in both exports.
+- Drain test maps in the PO's projects: `drain_test` (dirt ground, rebuilt; earlier version in its backups) and
+  `drain_test_flat` (superflat without dirt); `--build-drain-test`, add `--superflat`. **None of the new variants played yet.**
+
+## Mud height and flicker (2026-12-16, PO's third drain test)
+- Both mud drains floated at MudLift 30 (and at 50 before); the first "too low" was the grate cover sunk in the ground.
+  `MudDrainLift` is now 0 (Eldwick has its mud at the ground). The test maps' check row is at -10 / 0 / 10 cm.
+- The grate cover under a clogged drain flickered: its bars lay exactly on the ground. Covers (`CoverClearance`, 2 cm)
+  and the grate / storm drain frames now export 2 cm clear of the ground. **Not yet checked in game.**
+- The PO's two drain maps were edited in place (MudLift values; old files in their backups as `level_mud30_*`).
+- `run_tests.sh` starts all suites at once (15 Godot windows, a lot of RAM with the PO's editor open): run suites one at
+  a time when the machine is busy, and `dotnet build-server shutdown` afterwards.
+- Drain test maps: the clogging drain's basin is 8.4 x 8.4 m (the others 4.2 m); rebuilt into the PO's two maps, ids
+  kept, old files in their backups as `level_small_basin_*`.
+- **Mud height settled:** in the check row (-10 / 0 / 10 cm) the 10 cm one looks right in game (PO's screenshot); 0 and
+  -10 sank into the grate. `MudDrainLift` and both clogged drains' default `MudLift` are 10 cm.
+- The clogging drain's basin is now 12.6 x 12.6 m (three times the others): it works in game; the PO saw occasional
+  flickering there (unclear what flickers: water, mud effect or the cover; open).
+
+## Mud flicker on the clogging drain (2026-12-16, game side: not fixable in the export)
+- PO: only the clogging mud drain (GrowTime 10) flickers / looks see-through, also in other maps; the stays-open one
+  (GrowTime 100000) does not.
+- Survey of the 16 Workshop maps with mud drains (steamapps/workshop/content/2963800/*/*.json): two setting families,
+  the older default (ours: Scale 0.46 / 0.4 / 0.6, SpawnTransform z 0.7; Village Classic, North Works, Dome) and a newer
+  one (Scale 0.4 / 0.39 / 0.43, ScaleOnLow 0.04 / 0.047 / 0.4, SpawnTransform 0.07 / 0.1 / 0.28, SourceAdjustOnLow 1.5;
+  Eldwick, Lenny's Arcade, Bucks Castle, Glasshouse Cascade). Every other map has the mud actor **under** the ground
+  (older settings -13 to -21 cm, newer -7 to -9 cm; from each map's Ground.exr, terrain z = 2750 - value, checked on
+  our own upload: -10 / 0 / 10 exactly). Ours is the only one above (+10).
+- Flicker check basin in both drain test maps (48 x 24 m: x -2400..2400, y 1200..3600; drains 9 m apart at y 2400),
+  left to right from the player start (A at x +1800):
+  A ours +10 cm, B ours +10 cm without the grate, C ours -15 cm, D newer settings +10 cm (`clogged_drain_v2`, legacy
+  prefab, template `mud_drain_2`), E newer -7 cm. Editor-only settings `MudLift` and `Cover` (0 = no grate) are not
+  written to the game. **Waiting for the PO's game test.**
+- **Result (PO's game test):** A and B flickered (so not the grate), C and E were under the ground (not visible), D (newer
+  settings at +10 cm) did not flicker. The `clogged_drain` template now has the newer settings, so both clogged drains
+  (and every saved level) export with them; MudLift stays 10 cm. `mud_drain_2` / `clogged_drain_v2` are the same now
+  (kept for the check basin). The PO edited `drain_test_flat` (flicker basin walls raised, a ladder): rebuild it only
+  with their OK. **Re-test the clogging drain in game.**
+- **Re-test:** still A and B flicker, D not. The exported A and D are identical except position and name, so the settings
+  were not it. Every flickering drain so far stood at +X (basin +600, A, B, mini site +700), the calm one at -X (D).
+- **Position check:** in both drain maps (edited in place, the PO's walls and ladder kept; old files in backups as
+  `level_before_xrow_*`) the check basin now holds nine identical clogging drains (A's settings, +10 cm, with grate) at
+  x -2000 to +2000, every 5 m, y 2400. Waiting for the PO's result.
+- **Position check result:** of the nine identical drains (left to right from the player start = x +2000 to -2000)
+  only no. 2 (x +1500) flickered, and it stopped once its mud had grown bigger. Earlier A, B flickered and D not, at
+  other places. So: random per drain, only while the regrowing mud is small, also in other people's maps; the export
+  is identical for all. Taken as the game's own rendering of the small regrowing mud. Kept: the newer mud settings
+  (harmless), MudLift 10. The drain maps' check basin still has the nine drains (old files in their backups).
+- **Dry drain row on the dirt ground** (`--add-drain-row` with `--open`; added to the PO's `drain_test`, old file in its
+  backups as `level_before_dryrow_*`): the five drains at y -2200, 6 m apart, left to right from the player start grate,
+  storm drain, storm drain (dirt in it), clogged (clogs again), clogged (stays open). Export: frames and covers 2 cm over
+  the dirt, mud actors 10 cm, the dig drain at the dirt with its ball. Waiting for the PO's look in game.
+- PO: the metal still sat slightly in the dirt: `CoverClearance` 2 -> 3 cm (grate covers and the grate / storm drain
+  frames). Export only; the maps are unchanged.
+

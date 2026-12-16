@@ -51,6 +51,8 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     public string NotInGame { get; init; }
     /// <summary>Extra actor tags on export (the dam wall: "BreachActor", found by the dam breach).</summary>
     public string[] ExtraTags { get; init; }
+    /// <summary>Overrides the template's CollisionProfileName on export (game helpers).</summary>
+    public string Collision { get; init; }
     /// <summary>A basic shape other than the one the drawing shape implies (the flat plane).</summary>
     public string MeshOverride { get; init; }
     public string MeshPath => MeshOverride ?? Shape switch
@@ -149,9 +151,27 @@ public static class Prefabs
         G("spillway", "Spillway drain", "Water", PrefabShape.Pipe, 300, 300, 200, new Color(0.62f, 0.62f, 0.60f),
             "a concrete funnel with a drain in its throat: water that reaches it runs away; fill it with dirt to plug it")
             with { Template = "water_source", Settings = WaterSettings(-60, 0) },
-        G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark, "a street drain: water that reaches it runs away (the game's openable grate with a sink under it, intensity -40)"),
-        G("clogged_drain", "Clogged drain", "Water", PrefabShape.Box, 80, 80, 25, new Color(0.40f, 0.30f, 0.18f),
-            "a drain blocked with leaves and mud (the game's mud drain): the player clears it, then it drains the water around it. Size estimated; not yet checked in game from this editor"),
+        // the drains (PO 2026-12-16, after a test in game; Eldwick, a Workshop map, uses the game's mud drain and dig drain):
+        // BP_Grate is an openable grate, a way in (into a building: PO 2026-12-16), not a drain; our sink under it always
+        // drains. Each drain is marked with a game model (grate, grate cover)
+        G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark,
+            "a drain under the game's grate: water that reaches it runs away from the start (a sink under it, intensity -40). The grate opens with E like a hatch, a way in (into a building, a cellar); opening it does not change the drain"),
+        G("storm_drain", "Storm drain", "Water", PrefabShape.Box, 154.4f, 299.6f, 12, Dark,
+            "a big open drain, twice the drain grate: the grate's frame and its sink at double size; drains from the start")
+            with { Template = "grate", UnitSize = new Vector3(77.2f, 149.8f, 6) },   // its box: data/prefab_sizes.json
+        G("storm_drain_dirt", "Storm drain (dirt in it)", "Water", PrefabShape.Box, 120, 240, 60, new Color(0.40f, 0.30f, 0.18f),
+            "a big drain with a ball of dirt in it (the game's dig drain, as in the Eldwick map): it drains once the player digs the dirt out. Not yet checked in game")
+            with { Template = "dig_spot", UnitSize = new Vector3(320, 320, 60), Settings = new() { ["FluxMultiplier"] = 16, ["TraceRadius"] = 60 } },
+        G("clogged_drain", "Clogged drain (clogs again)", "Water", PrefabShape.Box, 80, 80, 25, new Color(0.40f, 0.30f, 0.18f),
+            "a drain blocked with leaves and mud (the game's mud drain): the player clears it, then it drains; left alone, the mud grows back")
+            with { Settings = new() { ["MudLift"] = 10 } },
+        G("clogged_drain_open", "Clogged drain (stays open)", "Water", PrefabShape.Box, 100, 130, 35, new Color(0.45f, 0.34f, 0.20f),
+            "a drain blocked with mud (the game's mud drain): once the player clears it, it stays open (the mud does not grow back). Not yet checked in game")
+            with { Template = "clogged_drain", Settings = new() { ["MudLift"] = 10, ["GrowTime"] = 100000 } },
+        // flicker check (2026-12-16): the mud drain with the game's newer default settings (mud_drain_2), hidden from the menu
+        G("clogged_drain_v2", "Clogged drain (newer mud settings)", "Water", PrefabShape.Box, 100, 130, 35, new Color(0.40f, 0.30f, 0.18f),
+            "the mud drain with the settings the newest Workshop maps use (Eldwick, Glasshouse Cascade): a flicker check")
+            with { Template = "mud_drain_2", Settings = new() { ["MudLift"] = 10 }, Legacy = true },
         G("broken_pipe", "Leak (broken pipe)", "Water", PrefabShape.Plate, 4, 40, 40, Steel, "sprays water until the player fixes it with the wrench; sticks to walls, pipes and the ground") with { Sticks = true },
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
         new("dam_wall", "Dam wall", "Water", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), "soil",
@@ -240,7 +260,10 @@ public static class Prefabs
             "Makes a wall climbable: stick it onto the wall. In game it becomes dirt balls like the Ladder's (30 cm radius, sticking out as far as the helper is deep, 65 cm by default): the first at 1.3 m, then every 1.8 m, alternating left and right 1.1 m apart, the last one level with its top. Walk into the next ball and press Space. Make it as high as the wall; 1.7 m wide gives the 1.1 m spacing. A dirt blocker core in each ball keeps a foothold when the shovel digs it.")
             with { Template = "dirt_blocker", Sticks = true },
         Z("hose_blocker", "Hose blocker", "Helpers", 300, 300, 200, 64, new Color(0.85f, 0.85f, 0.3f),
-            "Pump hoses and power cables cannot be laid through this area; they route around it (tested in game). The player and water pass. Use it to force a longer route or keep hoses and cables off a road."),
+            "Hoses and power cables route around this area (tested in game), but hose ends can still be put inside it: to keep them off a spot, use the No-hose plate. The player and water pass."),
+        Z("no_hose_plate", "No-hose plate", "Helpers", 200, 200, 20, 64, new Color(0.95f, 0.75f, 0.2f),
+            "An invisible plate: hose ends, power cords and barriers cannot be put on it (tested in game). Hang it a little over a drain grate, bigger than the grate, so the hose must lie beside the drain and the water has to be led in. Water and the player pass through it.")
+            with { Template = "dirt_blocker", ExtraTags = new[] { "NoPlace" }, Collision = "IgnoreOnlyPawn" },
         Z("nav_link", "Hose crossing", "Helpers", 50, 50, 50, 50, new Color(0.6f, 0.9f, 0.4f),
             "Lets pump hoses cross an obstacle (a wall, a ditch) from this box to its target 1 m away, where they would otherwise go around."),
         Z("hint_area", "Hint area", "Helpers", 300, 300, 250, 64, new Color(0.95f, 0.9f, 0.4f),
@@ -310,6 +333,10 @@ public static class Prefabs
         "Raise" => "cm between the ground and the goal box (a thin film pumps badly)",
         "FluxMultiplier" => "strength (100 by default)",
         "TraceRadius" => "radius in cm (40 by default)",
+        "MudLift" => "cm the mud sits over the ground (editor setting, not a game value)",
+        "Cover" => "1 = a game grate under the mud, 0 = none (editor setting)",
+        "GrowTime" => "the mud grows back after clearing (seconds per step; 100000 = stays open)",
+        "MudCount" => "how much mud there is to clear",
         _ => "",
     };
 

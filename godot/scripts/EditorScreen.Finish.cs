@@ -24,6 +24,7 @@ public partial class EditorScreen
     Label _finishPictureNote;
     VBoxContainer _finishChecks;
     Button _finishExport, _removePicture;
+    ScrollContainer _finishScroll;
 
     bool FinishOpen => (_finish?.Visible ?? false) || (_photo?.Visible ?? false);
 
@@ -72,7 +73,15 @@ public partial class EditorScreen
         var title = Lbl(_project.Title, "HeaderMedium");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         b.AddChild(title);
-        b.AddChild(Lbl($"Scene name in DrainSim's level editor: {SceneName}   (Map settings > Rename level changes it)", "Muted"));
+        b.AddChild(Lbl($"Scene name in DrainSim: {SceneName}", "Muted"));
+
+        // everything from here to the buttons scrolls when the window is too low, so the buttons always stay on screen
+        _finishScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        b.AddChild(_finishScroll);
+        var form = VBox(8);
+        form.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _finishScroll.AddChild(form);
+        b = form;
 
         // description
         b.AddChild(Gap(2));
@@ -80,8 +89,8 @@ public partial class EditorScreen
         _finishDescription = new TextEdit
         {
             Text = _project.Description,
-            PlaceholderText = "What should players do? Any tips? You can paste this into the Workshop page when you publish.",
-            CustomMinimumSize = new Vector2(0, 72),
+            PlaceholderText = "What should players do? Any tips?",
+            CustomMinimumSize = new Vector2(0, 60),
             WrapMode = TextEdit.LineWrappingMode.Boundary,
         };
         _finishDescription.TextChanged += () => { _project.Description = _finishDescription.Text; _dirty = true; RefreshChecks(); };
@@ -92,7 +101,7 @@ public partial class EditorScreen
         b.AddChild(Lbl("Preview picture", "HeaderSmall"));
         var row = HBox(16);
         b.AddChild(row);
-        var frame = new PanelContainer { ThemeTypeVariation = "Card" };
+        var frame = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
         _finishPicture = Picture(null, new Vector2(320, 180));
         frame.AddChild(_finishPicture);
         row.AddChild(frame);
@@ -101,11 +110,16 @@ public partial class EditorScreen
         row.AddChild(side);
         _finishPictureNote = Lbl("", "Muted", wrap: true);
         side.AddChild(_finishPictureNote);
-        side.AddChild(Btn("Take a picture in the editor", StartPhoto));
-        side.AddChild(Btn("Use an image file...", PickPictureFile));
-        _removePicture = Btn("Remove picture", RemovePicture, "FlatButton");
-        side.AddChild(_removePicture);
-        var badge = new CheckBox { Text = "Show the \"Made with DrainSimMapEditor\" badge in the corner", ButtonPressed = _project.Badge, FocusMode = Control.FocusModeEnum.None };
+        var grid = new GridContainer { Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 8);
+        grid.AddThemeConstantOverride("v_separation", 8);
+        side.AddChild(grid);
+        Button G(Button x) { x.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; grid.AddChild(x); return x; }
+        G(Btn("Take a picture", StartPhoto));
+        G(Btn("Use an image file...", PickPictureFile));
+        G(Btn("Zoom", ZoomPicture));
+        _removePicture = G(Btn("Remove picture", RemovePicture, "FlatButton"));
+        var badge = new CheckBox { Text = "\"Made with DrainSimMapEditor\" badge", ButtonPressed = _project.Badge, FocusMode = Control.FocusModeEnum.None };
         badge.Toggled += on => { _project.Badge = on; _dirty = true; UpdatePicture(); };
         side.AddChild(badge);
         UpdatePicture();
@@ -113,10 +127,12 @@ public partial class EditorScreen
         // checks
         b.AddChild(Gap(2));
         b.AddChild(Lbl("Checks", "HeaderSmall"));
-        _finishChecks = VBox(11);
+        _finishChecks = VBox(6);
+        _finishChecks.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         b.AddChild(_finishChecks);
 
         // buttons
+        b = _finishBody;
         b.AddChild(Gap(4));
         var buttons = HBox(12);
         buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
@@ -151,10 +167,10 @@ public partial class EditorScreen
         ("3  Play it with the truck (test slot)", new[]
         {
             "DrainSim's own level editor has no truck, so there are no pumps or hoses to test with there.",
-            "The test slot is an empty Workshop map made for this editor. Subscribe to it once (Settings has the link) and start DrainSim once so it downloads.",
+            $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\". Subscribe to it once (Settings has the link) and start DrainSim once so it downloads.",
             "Esc > Test in game (test slot) puts your level into your own copy of that map. Nothing is uploaded and nobody else sees it.",
-            "In DrainSim: Play > Continue, walk to the mission board and press E, click the workshop icon (top left of the map), open the Workshop tab, pick the test slot map and press Start Mission.",
-            "Changed something? Press Test in game again and start the mission again. If Steam ever resets the map to empty, just test again.",
+            $"In DrainSim: Play > Continue, walk to the mission board and press E, click the workshop icon (top left of the map), open the Workshop tab, pick \"{GamePaths.TestSlotTitle}\" and press Start Mission.",
+            "Changed something? Press Test in game again and start the mission again. If a Steam update brings the original level back, test again.",
         }),
         ("4  Publish from DrainSim's level editor", new[]
         {
@@ -223,8 +239,8 @@ public partial class EditorScreen
         if (_project.Badge && _finishPicture.Texture != null) _ = ShowBadgeOnPicture(_finishPicture, has ? _project.PreviewPath : _project.ThumbnailPath);
         _finishPicture.Modulate = has ? Colors.White : new Color(1, 1, 1, 0.45f);
         _finishPictureNote.Text = has
-            ? "This picture is the level's thumbnail in DrainSim and in your level browser."
-            : "No picture chosen yet. Take one from an angle you like, or use your own image (it is cropped to 16:9).";
+            ? "The level's thumbnail in DrainSim."
+            : "No picture yet (images are cropped to 16:9).";
         _removePicture.Visible = has;
     }
 
@@ -235,6 +251,31 @@ public partial class EditorScreen
         var img = Image.LoadFromFile(path);
         if (img == null || img.IsEmpty() || !IsInstanceValid(target)) return;
         target.Texture = ImageTexture.CreateFromImage(Badge.Stamp(img, badge));
+    }
+
+    /// <summary>The preview picture large, over everything; a click or Esc closes it.</summary>
+    void ZoomPicture()
+    {
+        if (_finishPicture?.Texture == null) return;
+        var over = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Stop });
+        over.AddChild(Fill(new ColorRect { Color = new Color(0, 0, 0, 0.85f), MouseFilter = Control.MouseFilterEnum.Ignore }));
+        var pic = Fill(new TextureRect
+        {
+            Texture = _finishPicture.Texture,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        pic.OffsetLeft = pic.OffsetTop = 40; pic.OffsetRight = pic.OffsetBottom = -40;
+        over.AddChild(pic);
+        over.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Keycode: Key.Escape })
+                over.QueueFree();
+        };
+        over.FocusMode = Control.FocusModeEnum.All;
+        _finish.AddChild(over);
+        over.GrabFocus();
     }
 
     void RemovePicture()
@@ -286,7 +327,7 @@ public partial class EditorScreen
     {
         var list = new List<Check>();
         string scenes = Settings.ScenesDir;
-        if (string.IsNullOrEmpty(scenes)) list.Add(new(Severity.Error, "No SaveScenes folder: set the DrainSim folder under Settings."));
+        if (string.IsNullOrEmpty(scenes)) list.Add(new(Severity.Error, "No SaveScenes folder: set it in Settings."));
 
         if (_dirt.Areas.Count == 0 && _dirt.Spheres.Count == 0)
             list.Add(new(Severity.Warning, "No diggable dirt placed yet."));
@@ -296,57 +337,49 @@ public partial class EditorScreen
         int floating = _dirt.Spheres.Count(sp =>
             sp.Z - sp.R > GameUnits.WorldZToVoxel(_dirt.GroundUu((int)Math.Floor(sp.X), (int)Math.Floor(sp.Y))) + 1.0);
         if (floating > 0)
-            list.Add(new(Severity.Warning, $"{floating} bits of brush dirt or blobs float above the ground. Dug from below, connected dirt above collapses (game rule)."));
+            list.Add(new(Severity.Warning, $"{floating} dirt blob(s) float above the ground."));
 
         bool hasStart = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.PlayerStart);
         bool hasTruck = _objects.Objects.Any(o => o.Prefab?.Kind == Objects.PrefabKind.TruckSpawn);
         list.Add(hasStart ? new(Severity.Ok, "Player start placed.")
-            : new(Severity.Info, _dirt.Areas.Count > 0 ? "Player start: not placed, so it goes on the first dirt area." : "Player start: not placed, so it goes in the middle of the map."));
+            : new(Severity.Info, _dirt.Areas.Count > 0 ? "No player start: goes on the first dirt area." : "No player start: goes in the middle of the map."));
         list.Add(hasTruck ? new(Severity.Ok, "Truck spawn placed.")
-            : new(Severity.Info, "Truck spawn: not placed, so it goes on free ground next to the player start."));
+            : new(Severity.Info, "No truck spawn: goes next to the player start."));
         int meshes = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh);
         if (meshes > 0) list.Add(new(Severity.Ok, $"{meshes} building piece(s)."));
         var goals = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Goal).ToList();
         if (goals.Count == 0)
-            list.Add(new(Severity.Warning, "No goal area: the level gets a hidden goal that is never met, so it never ends. Add one from Tab > Water."));
+            list.Add(new(Severity.Warning, "No goal area: the level never ends. Add one (Tab > Water)."));
+        // the game needs standing water in at least one goal (it hangs on loading otherwise); dry goals are fine next to it
         var probe = new SceneExporter { Water = _water };
+        var starts = goals.Select(probe.StartDepth).ToList();
+        if (goals.Count > 0 && starts.All(d => d <= 0))
+            list.Add(new(Severity.Error, "No goal has water in it: at least one needs water (the game hangs otherwise)."));
         for (int i = 0; i < goals.Count; i++)
         {
             var g = goals[i];
-            double start = probe.StartDepth(g);
+            double start = starts[i];
             double target = g.Settings != null && g.Settings.TryGetValue("TargetHeight", out var t) ? t : 5;
+            string name = string.IsNullOrWhiteSpace(g.Text) ? $"Goal {i + 1}" : $"Goal \"{g.Text}\"";
             if (start <= 0)
-                list.Add(new(Severity.Error, $"Goal {i + 1} has no standing water in it. The game needs water in a goal area (it hangs on loading otherwise)."));
+                list.Add(new(Severity.Info, $"{name}: dry at the start."));
             else if (start <= target)
-                list.Add(new(Severity.Error, $"Goal {i + 1} is met at the start: water {start:0} cm deep, target {target:0} cm."));
+                list.Add(new(Severity.Warning, $"{name}: already met at the start ({start:0} cm, target {target:0} cm)."));
             else
-                list.Add(new(Severity.Ok, $"Goal {i + 1}: drain from {start:0} cm down to {target:0} cm."));
+                list.Add(new(Severity.Ok, $"{name}: drain {start:0} cm down to {target:0} cm."));
         }
         if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
         if (WaterVolumeWarning() is string tooMuch) list.Add(new(Severity.Warning, tooMuch));
         var unknown = _objects.Objects.Where(o => o.Prefab == null).Select(o => o.PrefabId).Distinct().ToList();
         if (unknown.Count > 0)
-            list.Add(new(Severity.Warning, $"{_objects.Objects.Count(o => o.Prefab == null)} object(s) of a kind this editor no longer has ({string.Join(", ", unknown)}): they are not exported."));
-        // thin walls next to standing water: in game deep water gets through walls under 60 cm
-        int thin = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && Mathf.Min(o.Size.X, o.Size.Y) < 55
-            && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - 100 && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + 100
-                                   && o.Position.Y >= b.Y0 * WaterLayer.CellUu - 100 && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + 100));
+            list.Add(new(Severity.Warning, $"{_objects.Objects.Count(o => o.Prefab == null)} unknown object(s) ({string.Join(", ", unknown)}): not exported."));
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
-        if (thin > 0) list.Add(new(Severity.Warning, $"{thin} wall(s) next to standing water are thinner than 60 cm: in game the water can leak through. Make them at least 60 cm thick."));
-        // walls and floors at standing water whose edges are off the game's 15 cm water grid, or turned: in game the water
-        // ran over them at the start
-        int offGrid = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && !OnWaterGrid(o)
-            && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.Y >= b.Y0 * WaterLayer.CellUu - 100 - Mathf.Max(o.Size.X, o.Size.Y) / 2
-                                   && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + 100 + Mathf.Max(o.Size.X, o.Size.Y) / 2));
-        if (offGrid > 0) list.Add(new(Severity.Warning, $"{offGrid} wall(s) or floor(s) at standing water are off the game's water grid or turned: the water can splash over them when the level starts. Turn Snap on and move or scale them once (they then snap to the grid); keep walls at standing water straight (0°, 90°, 180°, 270°)."));
         // the game's water sees no ground above about 21 m (GameUnits.WaterCeilingZ): water on a floor up there falls through
         int high = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && o.Position.Z + o.Size.Z / 2 > GameUnits.WaterCeilingZ
             && _water.Bodies.Any(b => o.Position.X >= b.X0 * WaterLayer.CellUu - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.X <= (b.X1 + 1) * WaterLayer.CellUu + Mathf.Max(o.Size.X, o.Size.Y) / 2
                                    && o.Position.Y >= b.Y0 * WaterLayer.CellUu - Mathf.Max(o.Size.X, o.Size.Y) / 2 && o.Position.Y <= (b.Y1 + 1) * WaterLayer.CellUu + Mathf.Max(o.Size.X, o.Size.Y) / 2));
-        if (high > 0) list.Add(new(Severity.Warning, $"{high} floor(s) or wall(s) at standing water reach above {GameUnits.WaterCeilingZ / 100:0} m height: DrainSim's water does not see anything higher (it falls through such a floor and passes such walls). Build basins lower."));
-        if (thinBlockers > 0) list.Add(new(Severity.Warning, $"{thinBlockers} water blocker(s) thinner than 1 m: deep water can get past. Make them 1 m thick and as high as the walls."));
+        if (high > 0) list.Add(new(Severity.Warning, $"{high} piece(s) at water are above {GameUnits.WaterCeilingZ / 100:0} m: the game's water ignores them."));
+        if (thinBlockers > 0) list.Add(new(Severity.Warning, $"{thinBlockers} water blocker(s) thinner than 1 m: water can get past."));
 
         if (string.IsNullOrWhiteSpace(_project.Description))
             list.Add(new(Severity.Warning, "No description yet."));
@@ -354,10 +387,10 @@ public partial class EditorScreen
             list.Add(new(Severity.Ok, "Description written."));
         list.Add(_project.HasPreview
             ? new(Severity.Ok, "Preview picture chosen.")
-            : new(Severity.Warning, "No preview picture: the current editor view is used."));
+            : new(Severity.Warning, "No preview picture: the editor view is used."));
 
         if (!string.IsNullOrEmpty(scenes) && File.Exists(Path.Combine(scenes, SceneName + ".json")) && !_project.WroteScene(scenes, SceneName))
-            list.Add(new(Severity.Warning, $"DrainSim's level editor already has a scene \"{SceneName}\" this level did not write; it will be replaced."));
+            list.Add(new(Severity.Warning, $"A scene \"{SceneName}\" from elsewhere exists in DrainSim; it will be replaced."));
         return list;
     }
 
@@ -388,11 +421,26 @@ public partial class EditorScreen
             row.AddChild(t);
             _finishChecks.AddChild(row);
         }
+        Callable.From(FitFinishScroll).CallDeferred();
         if (_finishExport != null)
         {
             bool blocked = checks.Any(c => c.Level == Severity.Error);
             _finishExport.Disabled = blocked;
             _finishExport.TooltipText = blocked ? "Fix the red items first." : "";
+        }
+    }
+
+    /// <summary>The form's scroll area: as tall as its content, but no taller than the window leaves room for.</summary>
+    void FitFinishScroll()
+    {
+        if (_finishScroll == null || !IsInstanceValid(_finishScroll) || _finishScroll.GetChildCount() == 0) return;
+        var content = (Control)_finishScroll.GetChild(0);
+        float room = GetViewport().GetVisibleRect().Size.Y - 260;   // header lines, buttons, panel margins
+        _finishScroll.CustomMinimumSize = new Vector2(0, Mathf.Max(120, Mathf.Min(content.GetCombinedMinimumSize().Y, room)));
+        if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // screenshots of the checks at the end of the form
+        {
+            var sc = _finishScroll;
+            GetTree().CreateTimer(0.3).Timeout += () => { if (IsInstanceValid(sc)) sc.ScrollVertical = (int)sc.GetVScrollBar().MaxValue; };
         }
     }
 
@@ -417,7 +465,7 @@ public partial class EditorScreen
         b.AddChild(Lbl($"{_project.Title} is in DrainSim's level editor", "HeaderMedium"));
         var row = HBox(16);
         b.AddChild(row);
-        var frame = new PanelContainer { ThemeTypeVariation = "Card" };
+        var frame = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
         string picPath = _project.HasPreview ? _project.PreviewPath : _project.ThumbnailPath;
         var donePic = Picture(LoadImage(picPath), new Vector2(320, 180));
         frame.AddChild(donePic);

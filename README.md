@@ -62,8 +62,13 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 
 
 ## Releases
-Ready-to-run builds for **Linux** and **Windows** will be published on the
-[Releases](https://github.com/Sejiko/DrainSimMapEditor/releases) page later.
+Ready-to-run builds for **Linux** and **Windows** are on the
+[Releases](https://github.com/Sejiko/DrainSimMapEditor/releases) page. Download the zip for your system, unpack it anywhere
+and start `DrainSimMapEditor.exe` (Windows) or `DrainSimMapEditor.x86_64` (Linux). Keep the `assets` folder next to it.
+No Godot or .NET install is needed.
+
+Maintainers: pushing a tag such as `v0.1.0` builds both zips with GitHub Actions (`.github/workflows/release.yml`) and
+publishes the release; *Actions > Release > Run workflow* builds them without publishing.
 
 **Windows: the release `.exe` is not code-signed.** Windows SmartScreen will warn that it "protected your PC"
 from an unrecognised app, and some antivirus tools may flag it as well. This is a common issue for small open-source tools

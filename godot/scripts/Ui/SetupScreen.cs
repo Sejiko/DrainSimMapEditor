@@ -30,6 +30,8 @@ public partial class SetupScreen : Control
 
         var scroll = Fill(new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled });
         AddChild(scroll);
+        if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // dev: UI shots of the lower sections
+            scroll.Ready += () => scroll.GetTree().CreateTimer(0.3).Timeout += () => scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
         var center = Margins(96, 56, 96, 40);
         center.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         scroll.AddChild(center);
@@ -79,9 +81,9 @@ public partial class SetupScreen : Control
         SliderRow(controls, "Field of view", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v,
             v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
 
-        // test in game: the shared empty Workshop map (docs/test-slot-workshop.md)
+        // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
         var slot = Section(col, "Test in game");
-        var slotEdit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", CustomMinimumSize = new Vector2(420, 0) };
+        var slotEdit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         slotEdit.TextChanged += t =>
         {   // accept the page link or the bare number
             var m = System.Text.RegularExpressions.Regex.Match(t, @"(\d{6,})");
@@ -89,9 +91,17 @@ public partial class SetupScreen : Control
         };
         var openPage = Btn("Open Workshop page", () => { if (_s.TestSlot.Length > 0) OS.ShellOpen($"https://steamcommunity.com/sharedfiles/filedetails/?id={_s.TestSlot}"); }, "FlatButton");
         var slotRow = HBox(10);
+        slotRow.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         slotRow.AddChild(slotEdit);
         slotRow.AddChild(openPage);
-        Row(slot, "Test slot map", slotRow, Lbl("Subscribe to this map once. Esc > Test in game puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true));
+        Row(slot, "Test slot map", slotRow, null);
+        // the note goes on its own line under the box: in the row it got no width and wrapped after every letter
+        var slotNote = HBox(12);
+        slotNote.AddChild(HGap(200));
+        var noteText = Lbl("Subscribe to this map once. Esc > Test in game puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true);
+        noteText.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        slotNote.AddChild(noteText);
+        slot.AddChild(slotNote);
 
         // display
         var display = Section(col, "Display");

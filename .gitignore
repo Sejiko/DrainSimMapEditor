@@ -10,6 +10,7 @@ obj/
 *.sln.DotSettings.user
 export/
 builds/
+build/
 
 # anything taken from the game or the workshop must never be committed
 *.pak

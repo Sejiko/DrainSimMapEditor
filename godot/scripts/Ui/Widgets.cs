@@ -133,7 +133,7 @@ public static class Widgets
 
     public static void Confirm(Node parent, string title, string text, string okText, Action onOk)
     {
-        var d = new ConfirmationDialog { Title = title, DialogText = text, OkButtonText = okText, DialogAutowrap = true, MinSize = new Vector2I(460, 0) };
+        var d = new ConfirmationDialog { Title = title, DialogText = text, OkButtonText = okText, DialogAutowrap = true, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };   // the editor's look: under a 3D node a dialog got the gray default
         d.Confirmed += () => { onOk(); d.QueueFree(); };
         d.Canceled += () => d.QueueFree();
         parent.AddChild(d);
@@ -142,7 +142,7 @@ public static class Widgets
 
     public static void Info(Node parent, string title, string text)
     {
-        var d = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new Vector2I(460, 0) };
+        var d = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
         d.Confirmed += () => d.QueueFree();
         d.Canceled += () => d.QueueFree();
         parent.AddChild(d);
@@ -152,7 +152,7 @@ public static class Widgets
     /// <summary>Ask for a line of text.</summary>
     public static void Prompt(Node parent, string title, string label, string initial, string okText, Action<string> onOk)
     {
-        var d = new ConfirmationDialog { Title = title, OkButtonText = okText, MinSize = new Vector2I(460, 0) };
+        var d = new ConfirmationDialog { Title = title, OkButtonText = okText, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
         var box = VBox();
         box.AddChild(Lbl(label));
         var edit = new LineEdit { Text = initial ?? "", SelectAllOnFocus = true };

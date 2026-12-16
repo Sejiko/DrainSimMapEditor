@@ -235,8 +235,9 @@ public partial class EditorScreen
                 Add(new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.07f, Height = 30, RadialSegments = 10, CapTop = false, CapBottom = false },
                     BeamShader, Vector3.Up * 15.6f);
                 Add(new SphereMesh { Radius = 0.22f, Height = 0.6f, RadialSegments = 4, Rings = 2 }, DiamondShader, Vector3.Up * 0.3f);
-                Add(new PlaneMesh { Size = new Vector2(radius * 2 + 1, radius * 2 + 1) }, RingShader, ground - top + Vector3.Up * 0.09f)
-                    .SetInstanceShaderParameter("ring", radius / (radius + 0.5f));
+                if (id != "goal_area")   // the goal's box shows its area already (PO: the green ring removed)
+                    Add(new PlaneMesh { Size = new Vector2(radius * 2 + 1, radius * 2 + 1) }, RingShader, ground - top + Vector3.Up * 0.09f)
+                        .SetInstanceShaderParameter("ring", radius / (radius + 0.5f));
             }
     }
 

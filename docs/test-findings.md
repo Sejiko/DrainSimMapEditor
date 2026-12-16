@@ -4,7 +4,7 @@ Seven tester roles checked the editor. Most of it was done by reading code; only
 
 Partly fixed in the same commit: two saves in the same second no longer overwrite each other's backup (Low → Saving).
 
-The screenshots are in `/tmp/claude-1000/-mnt-games-projects-DrainSimMapEditor/8b2c74c5-b257-4696-94df-f1f57ffb5235/scratchpad/` (`usability/`, `visual/`).
+The screenshots were kept in a temporary folder (`usability/`, `visual/`) and are not in the repository.
 **Problems while testing:** no crashes. Both Godot runs exited cleanly, and the build has 0 warnings.
 
 ## High

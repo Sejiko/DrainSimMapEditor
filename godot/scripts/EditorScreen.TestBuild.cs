@@ -584,7 +584,7 @@ public partial class EditorScreen
               _ghost == null ? "no ghost" : $"rel x {rel.Dot(bx):0.0} y {rel.Dot(by):0.0} z {rel.Z:0.0}, yaw {_ghost.Yaw}");
         await Shot("face_snap");
 
-        // face snapping on a wall's long side: a block at the aimed spot, in 0.5 m steps from the wall's corner
+        // face snapping on a wall's long side: a block at the aimed spot, in 45 cm steps (3 water grid cells) from the wall's corner
         _objects.Objects.Clear();
         var wall = PutAt("wall", 0, 4500); _objects.Rebuild();
         Hold(Prefabs.Get("block")); _template.Yaw = 0; _followYaw = null;
@@ -594,8 +594,8 @@ public partial class EditorScreen
         _aimOverride = Screen(aimW); UpdateGhost();
         var wr = _ghost != null ? _ghost.Position - wc : Vector3.Zero;
         var gh = (_ghost?.Size ?? Vector3.One) / 2;
-        float wantX = -wall.Size.X / 2 + Mathf.Round((120 - gh.X + wall.Size.X / 2) / 50) * 50 + gh.X;
-        float wantZ = -wall.Size.Z / 2 + Mathf.Round((-20 - gh.Z + wall.Size.Z / 2) / 50) * 50 + gh.Z;
+        float wantX = -wall.Size.X / 2 + Mathf.Round((120 - gh.X + wall.Size.X / 2) / (3 * WaterGrid)) * (3 * WaterGrid) + gh.X;
+        float wantZ = -wall.Size.Z / 2 + Mathf.Round((-20 - gh.Z + wall.Size.Z / 2) / (3 * WaterGrid)) * (3 * WaterGrid) + gh.Z;
         Check("face snap: a block on a wall's side at the aimed spot", _ghost != null && Mathf.Abs(wr.X - wantX) < 1 && Mathf.Abs(wr.Y + wall.Size.Y / 2 + gh.Y) < 1 && Mathf.Abs(wr.Z - wantZ) < 1,
               _ghost == null ? "no ghost" : $"rel {wr}, want x {wantX:0.0} y {-wall.Size.Y / 2 - gh.Y:0.0} z {wantZ:0.0}");
 

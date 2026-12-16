@@ -114,25 +114,25 @@ public static class AssetModels
         if (_files == null)
         {
             _files = new();
-            string dir = ProjectSettings.GlobalizePath("res://assets/models");
-            string man = System.IO.Path.Combine(dir, "manifest.json");
-            if (!System.IO.File.Exists(man)) return null;
-            var models = Json.ParseString(System.IO.File.ReadAllText(man)).AsGodotDictionary()["models"].AsGodotDictionary();
+            // read through Godot's resource system, not System.IO: in an exported build the imported models are inside the .pck
+            const string dir = "res://assets/models";
+            string man = dir + "/manifest.json";
+            if (!FileAccess.FileExists(man)) return null;
+            var models = Json.ParseString(FileAccess.GetFileAsString(man)).AsGodotDictionary()["models"].AsGodotDictionary();
             foreach (var (key, list) in models)
             {
-                string folder = System.IO.Path.Combine(dir, (string)key);
+                string folder = $"{dir}/{(string)key}";
+                string[] inFolder = ResourceLoader.ListDirectory(folder) ?? System.Array.Empty<string>();
+                string[] glbs = inFolder.Where(f => f.EndsWith(".glb")).Select(f => $"{folder}/{f}").ToArray();
                 var files = new List<string>();
                 foreach (var v in list.AsGodotArray())
                 {
                     string name = new string(((string)v.AsGodotDictionary()["name"]).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
                     name = (name.Length > 60 ? name[..60] : name).Trim('_');
-                    string glb = System.IO.Path.Combine(folder, name + ".glb"), sub = System.IO.Path.Combine(folder, name);
-                    string edited = System.IO.Directory.Exists(folder) && files.Count == 0
-                        ? System.IO.Directory.GetFiles(folder, "*_open_sides.glb").FirstOrDefault() : null;   // an edited copy wins (Barn 6 cut open)
-                    string only = System.IO.Directory.Exists(folder) && list.AsGodotArray().Count == 1   // fetch_models.py keeps characters like ² that this spelling drops
-                        ? System.IO.Directory.GetFiles(folder, "*.glb").FirstOrDefault() : null;
-                    files.Add(edited ?? (System.IO.File.Exists(glb) ? glb
-                        : System.IO.Directory.Exists(sub) ? System.IO.Directory.GetFiles(sub, "*.gltf", System.IO.SearchOption.AllDirectories).FirstOrDefault() : only));
+                    string glb = $"{folder}/{name}.glb", sub = $"{folder}/{name}";
+                    string edited = files.Count == 0 ? glbs.FirstOrDefault(f => f.EndsWith("_open_sides.glb")) : null;   // an edited copy wins (Barn 6 cut open)
+                    string only = list.AsGodotArray().Count == 1 ? glbs.FirstOrDefault() : null;   // fetch_models.py keeps characters like ² that this spelling drops
+                    files.Add(edited ?? (ResourceLoader.Exists(glb) ? glb : FirstGltf(sub) ?? only));
                 }
                 _files[(string)key] = files;
             }
@@ -162,6 +162,17 @@ public static class AssetModels
         if (holder.GetChildCount() == 0) { holder.Free(); return null; }
         if (Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)) < 2f) SetRange(holder, 150f);
         return holder;
+    }
+
+    /// <summary>The first .gltf under a res:// folder (models that came as a folder), or null.</summary>
+    static string FirstGltf(string folder)
+    {
+        var entries = ResourceLoader.ListDirectory(folder);
+        if (entries == null) return null;
+        foreach (var e in entries.Where(e => e.EndsWith(".gltf"))) return $"{folder}/{e}";
+        foreach (var e in entries.Where(e => e.EndsWith("/")))
+            if (FirstGltf($"{folder}/{e.TrimEnd('/')}") is string f) return f;
+        return null;
     }
 
     static Node3D FitInto(string id, string file, Vector3 size, float bottom, Part part)

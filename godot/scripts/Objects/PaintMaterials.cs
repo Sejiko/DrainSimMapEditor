@@ -33,7 +33,7 @@ public static class PaintMaterials
         Texture2D Tex(string file, bool srgbMean, out Color mean)
         {
             mean = Colors.White;
-            string path = ProjectSettings.GlobalizePath($"res://assets/textures/{name}/{file}.jpg");
+            string path = LooseFiles.Path($"res://assets/textures/{name}/{file}.jpg");
             if (!System.IO.File.Exists(path)) return null;
             var img = Image.LoadFromFile(path);
             if (srgbMean && name == "painted")

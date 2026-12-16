@@ -25,11 +25,27 @@ public partial class ObjectLayer
         var glass = Mat(new Color(1f, 0.95f, 0.7f));
         switch (id)
         {
+            case "storm_drain_dirt":   // a big grate on the ground under a dome of dirt (the ball the export adds)
+            {
+                var steelBar = Mat(new Color(0.62f, 0.64f, 0.67f));
+                Part(Box(L - 0.04f, 0.01f, W - 0.04f), new Vector3(0, bottom + 0.005f, 0), black);
+                float fw = Mathf.Min(L, W) * 0.05f;
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Part(Box(fw, 0.05f, W), new Vector3(s * (L / 2 - fw / 2), bottom + 0.025f, 0), steelBar);
+                    Part(Box(L, 0.05f, fw), new Vector3(0, bottom + 0.025f, s * (W / 2 - fw / 2)), steelBar);
+                }
+                float r = Mathf.Min(L, W) / 2 + 0.15f;   // SceneExporter.StormDirt: half the short side + half a voxel
+                var dome = new SphereMesh { Radius = r, Height = r, IsHemisphere = true, RadialSegments = 24, Rings = 8 };
+                Part(dome, new Vector3(0, bottom, 0), Mat(new Color(0.42f, 0.31f, 0.20f)));
+                return true;
+            }
+            case "storm_drain": // the big grate: drawn like the grate
             case "grate":       // the game's grate (product owner's screenshot, 2026-12-11): a steel frame with a mesh of round
             case "grate_cover": // bars both ways; the drain also gets a dark hole under it. Low poly: 6-sided bars
             {
                 var steelBar = Mat(new Color(0.62f, 0.64f, 0.67f));
-                if (id == "grate") Part(Box(L - 0.04f, 0.01f, W - 0.04f), new Vector3(0, bottom + 0.005f, 0), black);
+                if (id is "grate" or "storm_drain") Part(Box(L - 0.04f, 0.01f, W - 0.04f), new Vector3(0, bottom + 0.005f, 0), black);
                 float fw = Mathf.Min(L, W) * 0.05f;   // frame width
                 foreach (float s in new[] { -1f, 1f })
                 {

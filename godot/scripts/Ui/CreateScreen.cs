@@ -81,7 +81,7 @@ public partial class CreateScreen : Control
         // 153.6 m square in its middle (the game's voxel world and water grid); the editor draws that square's edge in red
         var legend = HBox(10);
         legend.AddChild(new ColorRect { Color = UiTheme.Error, CustomMinimumSize = new Vector2(22, 22), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore });
-        var legendText = Lbl("Red square: the build area, 153.6 x 153.6 m in the middle of every world. Dirt, digging and standing water only work inside it; the hills around it (about 500 m) are scenery. In the editor its edge is a red border.", "Muted", wrap: true);
+        var legendText = Lbl("Red square: the build area, 153.6 x 153.6 m in the middle of every world (a red border in the editor). Dirt, digging and standing water only work inside it. Outside it you can still place buildings and objects as background scenery.", "Muted", wrap: true);
         legendText.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         legend.AddChild(legendText);
         right.AddChild(legend);
