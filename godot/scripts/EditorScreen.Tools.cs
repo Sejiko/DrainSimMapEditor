@@ -337,7 +337,7 @@ public partial class EditorScreen
         {
             case Tool.Place:
                 keys.Add(("Left click", CanZoop ? "place  (hold and pull: a row)" : "place"));
-                if (_template?.PrefabId == "ramp") { keys.Add(("Wheel", "tilt 5°")); keys.Add(("Z + wheel", $"turn {AngleStep:0}°")); }
+                if (_template?.PrefabId == "ramp") keys.Add(("+ / -", $"tilt 5° (now {_template.Pitch:0}°)"));
                 else keys.Add(("Wheel", _followYaw != null ? $"turn {AngleStep:0}° (fixes the turn; until then it faces you)" : $"turn {AngleStep:0}°"));
                 keys.Add(("Right click", "stop placing"));
                 break;
@@ -661,6 +661,14 @@ public partial class EditorScreen
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
+            if (_tool == Tool.Place && _template?.PrefabId == "ramp" && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+            {   // the ramp's tilt (PO 2026-12-16: the wheel turns it, like a wall)
+                _template.Pitch = Mathf.Clamp(_template.Pitch + (k.Keycode is Key.Minus or Key.KpSubtract ? -5 : 5), 0, 45);
+                if (_followYaw != null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }
+                ShowStatus($"Ramp tilt {_template.Pitch:0}°");
+                UpdateKeymap();
+                return true;
+            }
             if (_tool == Tool.Water && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
             {   // the water depth (the wheel switches Box / Pool)
                 WaterDepthStep(k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1);
@@ -844,8 +852,7 @@ public partial class EditorScreen
         if (_moving) { _moveHold = Mathf.Clamp(_moveHold * (dir > 0 ? 1.1f : 1 / 1.1f), 100, 15000); return; }   // push away / pull closer
         if (_tool == Tool.Place && _template != null)
         {
-            if (_template.PrefabId == "ramp" && !az) { _template.Pitch = Mathf.Clamp(_template.Pitch + dir * 5, 0, 45); ShowStatus($"Ramp tilt {_template.Pitch:0}°  (hold Z and scroll to turn it)"); }
-            else _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
+            _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
             if (_followYaw != null) { _followYaw = null; UpdateKeymap(); }   // 3.1: the wheel fixes the turn
             return;
         }
@@ -1986,7 +1993,7 @@ public partial class EditorScreen
                 Tool.Delete => name != null ? $"Click to delete the {name}"
                     : AimedTerrain(AimPoint()).Kind is var tk and not Terrain.None ? $"Click to delete this {TerrainName(tk)}" : "Aim at an object, dirt or water",
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
-                Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
+                Tool.Place when _template?.PrefabId == "ramp" && _placeHint == null => $"Ramp tilt {_template.Pitch:0}°   ·   + / - tilt   ·   wheel turns",
                 Tool.Place => _placeHint ?? "",
                 Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide, height {BrushLifts[_brushLift]:0.###}   ·   + / - size, B height",
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
