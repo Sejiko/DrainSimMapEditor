@@ -359,6 +359,7 @@ public partial class EditorScreen
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
+        keys.Add(("F4", $"object midpoints {(MidpointsOn ? "off" : "on")} (cross at the centre, yellow ring at the pivot)"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -594,6 +595,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
+            if (k.Keycode == Key.F4) { ToggleMidpoints(); return true; }
             if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
             if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
             {
@@ -827,7 +829,7 @@ public partial class EditorScreen
             if (_tool == Tool.Rotate)
             {
                 int axis = ax ? 2 : ay ? 1 : 0;
-                Turn(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 10°   // around the fixed world directions, like the gizmo's rings
+                TurnAboutCentre(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 10°   // around the fixed world directions, like the gizmo's rings
             }
             else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal)
             {
@@ -1891,6 +1893,7 @@ public partial class EditorScreen
         UpdateSelectBox();
         UpdateGizmo(); Prof("gizmo", sw); sw.Restart();
         UpdateSpikes(); Prof("grid spikes", sw);
+        UpdateMidpoints(); Prof("midpoints", sw);
         UpdatePositionBubble();
         SyncPropsNumbers();
     }

@@ -37,7 +37,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | **approve option** | medium | 00-b, 08 |
 | 7.2 | [Dirt and wall alignment](07-2-dirt-wall-alignment.md) | investigation + fix | investigate in game | high | 00-b |
 | 8 | [Selection system](08-selection-system.md) | investigation + brainstorm | **approve plan** | high | 00-a |
-| 9 | [Object midpoints](09-object-midpoints.md) | feature + investigation | ready; one decision | medium | - |
+| 9 | [Object midpoints](09-object-midpoints.md) | feature + investigation | done (turn about visual centre; awaiting PO test) | medium | - |
 | 10 | [Water on the water grid](10-water-placement.md) | investigation + brainstorm | **approve model** | **critical** | 00-b, 3.3 |
 | 11 | [Water source visualization](11-water-source-visualization.md) | design only | do not implement | low | 10 |
 | 12 | [Custom assets V2](12-custom-assets-v2.md) | planning only | do not implement | later | - |

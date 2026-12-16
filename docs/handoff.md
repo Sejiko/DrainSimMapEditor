@@ -277,6 +277,14 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 9 Object midpoints (2026-12-16)
+- Every object shows a small cross in its axis colours at its visual centre (Position + TurnedOffset), on top, within 30 m;
+  hovered/selected ones full strength plus a yellow ring at the pivot when it is more than 1 cm away. F4 toggles (default on).
+  `EditorScreen.Midpoints.cs`; editor-only layer, so `--shot` pictures do not show it (`--ui-shot` does).
+- PO decision: the Rotate rings and wheel turn about the **visual centre** (`TurnAboutCentre`); base-pivot objects no longer
+  swing around their foot. Typed E-dialog angles stay the game's pivot values. Build test checks the centre stays put.
+- Not checked: frame time with 300 objects (`--build-asset-gallery --fps-probe`), by-hand ring drag feel.
+
 ### Water height limit found; off-grid walls; no depth cap (2026-12-16)
 - 2026-12-16: export dry rule unified: every water-holding piece off the 15 cm grid, at any angle, keeps only the pixels it partly covers dry (the 46 cm+ margin and the 30 cm strip at turned pieces are gone). The strip was added because the game put water on turned walls' tops and it poured down as curtains: check turned walls in game. Dam map (projects/dam): 46 floor blocks from a picture, table heights −24 m (45 m dam top → 21 m, under the water ceiling).
 - **DrainSim's water sees no ground above about 21 m world height.** The game's own capture of shattered_wall kept every

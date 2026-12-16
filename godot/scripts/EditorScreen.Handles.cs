@@ -417,8 +417,8 @@ public partial class EditorScreen
             Turn(test, h.Axis, 1);
             var (ax0, ay0, az0) = o.UnrealAxes();
             var (ax1, ay1, az1) = test.UnrealAxes();
-            var rel = p - o.Position;
-            var p1 = o.Position + ax1 * rel.Dot(ax0) + ay1 * rel.Dot(ay0) + az1 * rel.Dot(az0);
+            var rel = p - c;   // the rings turn the object about the gizmo centre (its visual centre)
+            var p1 = c + ax1 * rel.Dot(ax0) + ay1 * rel.Dot(ay0) + az1 * rel.Dot(az0);
             _dragDir = Screen(p1) - Screen(p);   // pixels for +1 degree
         }
         else if (h.Axis == 3) _dragDir = (Screen(c + AllSidesDir(axes) * 100) - Screen(c)).Normalized();   // outward along the white arm grows
@@ -435,6 +435,15 @@ public partial class EditorScreen
     /// <summary>Scale with Ctrl held (product owner, 2026-12-12; was Shift): the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
     bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Ctrl);
     bool _stretchDrag;
+
+    /// <summary>Turn like `Turn`, about the object's visual centre (Position + TurnedOffset) instead of its pivot: the
+    /// Rotate rings and wheel turn it where the gizmo is drawn; a base-pivot object no longer swings around its foot.</summary>
+    static void TurnAboutCentre(PlacedObject o, int axis, float deg)
+    {
+        var centre = o.Position + o.TurnedOffset();
+        Turn(o, axis, deg);
+        o.Position = centre - o.TurnedOffset();
+    }
 
     /// <summary>Turn around a fixed world direction: 0 = straight up (the turn), 1 = world Y, 2 = world X. The Rotate
     /// gizmo's arms stay put (they did turn with the object), so its rings and the wheel turn around those directions:
@@ -510,9 +519,9 @@ public partial class EditorScreen
                     }
                     break;
                 case Tool.Rotate:
-                    o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll;
+                    o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll; o.Position = s.Pos;
                     _lastTurn = SnapTurn(o, h.Axis, amount, 0);
-                    Turn(o, h.Axis, _lastTurn);
+                    TurnAboutCentre(o, h.Axis, _lastTurn);
                     break;
                 case Tool.Scale when o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal:
                     if (h.Axis == 3)

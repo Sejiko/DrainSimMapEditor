@@ -516,6 +516,14 @@ public partial class EditorScreen
             var w = new Vector3(0, 1, 0);
             bool aroundY = Mathf.Abs(before2.X.Dot(w) - after2.X.Dot(w)) < 1e-3f && Mathf.Abs(before2.Z.Dot(w) - after2.Z.Dot(w)) < 1e-3f;
             Check("rotate: the green ring turns around the fixed world Y (it keeps the axes' Y parts)", aroundY, "");
+            // 9: base-pivot objects turn about their visual centre (where the rings are), not around their foot
+            var pp = Prefabs.All.First(x => x.BasePivot && x.Kind == PrefabKind.Game && !x.Hangs);
+            var pump = PlacedObject.Create(pp, new Vector3(100, 200, -3000));
+            var c0 = pump.Position + pump.TurnedOffset(); var foot0 = pump.Position;
+            TurnAboutCentre(pump, 1, 40); TurnAboutCentre(pump, 2, -25); TurnAboutCentre(pump, 0, 30);
+            var c1 = pump.Position + pump.TurnedOffset();
+            Check($"rotate: a base-pivot object ({pp.Id}) turns about its centre, the centre stays put", c0.DistanceTo(c1) < 0.01f && foot0.DistanceTo(pump.Position) > 1,
+                  $"centre {c0} -> {c1}, pivot moved {foot0.DistanceTo(pump.Position):0.0} uu");
         }
         SetTool(Tool.Move); _objects.SetSelection(new[] { turned });
         Check("move arrows: a turned, tilted block moves level along its length (red)", grabbed && Mathf.Abs(Mathf.Abs(moved.Dot(level)) - 150) < 2 && Mathf.Abs(moved.Z) < 1,
