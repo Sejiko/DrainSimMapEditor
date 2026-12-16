@@ -203,15 +203,15 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- blue outline
     MeshInstance3D _terrainOutline;
     ImmediateMesh _terrainOutlineMesh;
-    static readonly Color TerrainOutlineColor = new(0.05f, 0.15f, 0.55f);   // PO: dark blue
+    static readonly Color TerrainOutlineColor = new(1f, 0.5f, 0.05f);   // PO: orange like the object outline (was dark blue)
 
-    /// <summary>Blue outline of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
+    /// <summary>Orange outline (colour given as sRGB, else it showed yellow) of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
     void UpdateTerrainOutline()
     {
         if (_terrainOutline == null)
         {
             _terrainOutlineMesh = new ImmediateMesh();
-            var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true,
+            var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, NoDepthTest = true,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, MaterialOverride = mat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_terrainOutline);
