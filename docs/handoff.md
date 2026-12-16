@@ -280,6 +280,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ### Grab hand, F6 in the Move key list (2026-12-16)
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
+- Scale with Ctrl (stretch): with Snap the size lands on the grid while dragging (was only on release); plain scale
+  still grows from the middle. Move and middle-scale already snapped during the drag.
 - F6 stays an experiment and is listed in the Move tool's short key list ("F6 (experiment)"). Not saved: every start has the gizmo
   staying put (PO); the old `gizmo_follows` keys in settings.json are ignored.
 - Move: holding left on an object fills a green ring around the crosshair until the free grab starts (600 ms, PO: longer than the first 250 ms;

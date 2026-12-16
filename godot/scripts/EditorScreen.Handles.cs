@@ -571,9 +571,11 @@ public partial class EditorScreen
                         o.Size = (s.Size * f).Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
                     }
                     else if (_stretchDrag)
-                    {   // stretch: the dragged side follows, the opposite side stays (Snap rounds it on release)
+                    {   // stretch: the dragged side follows, the opposite side stays; with Snap the size lands on the grid while
+                        // dragging (water grid for building pieces' width / length, else 10 cm), as the release did before
                         var sz = s.Size;
                         float v = Mathf.Clamp(sz[h.Axis] + amount, 5, 20000);
+                        if (_snap) { float step = OnWaterGridShape(o) && h.Axis < 2 ? WaterGrid : 10; v = Mathf.Max(step, Mathf.Snapped(v, step)); }
                         sz[h.Axis] = v;
                         o.Size = sz;
                         o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
