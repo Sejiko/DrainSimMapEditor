@@ -99,6 +99,21 @@ public partial class EditorScreen
             _objects.SetSelection(new PlacedObject[0]);
         }
 
+        // 8) PO: nothing could be placed in a goal area: a zone is pickable but no surface; a click inside places on the ground
+        {
+            _objects.Objects.Clear(); var gz = PutAt("goal_area", 1500, 0); _objects.Rebuild();
+            SetTool(Tool.Select); Look(1000, 0, G0 + 400, 0, -45); await Frames(4);
+            bool picks = PickObject(mid) == gz;
+            SetTool(Tool.Place); Hold(Objects.Prefabs.Get("block")); await Frames(4);
+            int n0 = _objects.Objects.Count;
+            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid }); await Frames(2);
+            _testLeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid }); await Frames(2); _testLeftHeld = null;
+            var placed = _objects.Objects.Count > n0 ? _objects.Objects[^1] : null;
+            Check("a goal area is selectable, and a block placed inside it lands on the ground (not on the zone's top)", picks && placed != null && placed.Position.Z < gz.Position.Z + 150,
+                  $"picks {picks}, placed {placed?.Position}, goal {gz.Position}, status '{_status.Text}'");
+            SetTool(Tool.Select);
+        }
+
         _aimOverride = null;
         GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);

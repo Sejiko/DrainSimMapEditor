@@ -281,6 +281,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - Frame cap with focus = the monitor refresh rate (180 Hz here; was 60), 20 in the background.
+- Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,
+  `WithZones`), so pieces land on the ground inside a goal area (PO: nothing could be placed there). V is in the
+  object tools' key list: "objects on top of each other: aim at the next one".
 - **Feature 8 done:** V = next object at the crosshair's spot (coincident or behind each other), ties: selected, smaller,
   newest. Pick colliders were already the game boxes.
 - Aim ray skips colliders that are no live object (a just-deleted object until its node is freed, ghosts): it stopped

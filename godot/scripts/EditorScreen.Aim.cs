@@ -23,6 +23,7 @@ public partial class EditorScreen
         Locked = 2,   // a locked object: clicks pass through, but it is a surface
         Dirt = 4,     // dirt areas, blocks, brush strokes, blobs
         Ground = 8,   // landscape, slab, superflat floor
+        Zone = 16,    // a volume (goal area, glow): pickable, but no surface: you place and paint inside it (PO)
         Solid = Object | Locked | Dirt | Ground,
     }
 
@@ -55,7 +56,7 @@ public partial class EditorScreen
             var rid = hit["rid"].AsRid();
             var pos = hit["position"].AsVector3();
             var obj = _objects.AnyObjectOf(rid);
-            var kind = obj != null ? (obj.Locked ? AimKind.Locked : AimKind.Object) : KindOfCollider(hit["collider"].AsGodotObject());
+            var kind = obj != null ? (obj.Prefab?.Shape is PrefabShape.Zone or PrefabShape.Glow ? (obj.Locked ? AimKind.None : AimKind.Zone) : obj.Locked ? AimKind.Locked : AimKind.Object) : KindOfCollider(hit["collider"].AsGodotObject());
             if (kind == AimKind.None) { skip.Add(rid); i--; if (skip.Count > 64) break; continue; }   // not really there
             list.Add(new AimHit(kind, pos, hit["normal"].AsVector3(), rid, obj, from.DistanceTo(pos)));
             if (kind is AimKind.Ground) break;   // nothing behind the ground matters
@@ -97,7 +98,7 @@ public partial class EditorScreen
         foreach (var h in AimHits(screen))
         {
             if (h.Kind is AimKind.Dirt or AimKind.Ground) break;
-            if (h.Kind == AimKind.Object && !hits.Exists(x => x.Object == h.Object)) hits.Add(h);
+            if (h.Kind is AimKind.Object or AimKind.Zone && !hits.Exists(x => x.Object == h.Object)) hits.Add(h);
         }
         var order = new List<AimHit>();
         for (int i = 0; i < hits.Count;)
@@ -125,11 +126,20 @@ public partial class EditorScreen
         ShowStatus($"{_cycle + 1} of {list.Count} objects here: the {o.Prefab?.Name ?? o.PrefabId}   (V: next)");
     }
 
+    /// <summary>`exclude` plus the colliders of zone objects (goal area, glow): downward height probes pass through them.</summary>
+    Godot.Collections.Array<Rid> WithZones(Rid[] exclude)
+    {
+        var list = new Godot.Collections.Array<Rid>();
+        if (exclude != null) foreach (var r in exclude) list.Add(r);
+        foreach (var r in _objects.BodiesOf(_objects.Objects.Where(o => o.Prefab?.Shape is PrefabShape.Zone or PrefabShape.Glow))) list.Add(r);
+        return list;
+    }
+
     /// <summary>What a physics mask meant before 00-a, as aim kinds: objects only = pickable objects, blocked by dirt and
     /// ground; layer 1 only = dirt and ground (objects pass); anything else = the first solid surface.</summary>
     static (AimKind Kinds, AimKind Blockers) KindsOfMask(uint mask) => mask switch
     {
-        ObjectLayer.PickLayer => (AimKind.Object, AimKind.Dirt | AimKind.Ground),
+        ObjectLayer.PickLayer => (AimKind.Object | AimKind.Zone, AimKind.Dirt | AimKind.Ground),
         1u => (AimKind.Dirt | AimKind.Ground, AimKind.None),
         _ => (AimKind.Solid, AimKind.None),
     };

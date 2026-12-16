@@ -343,6 +343,8 @@ public partial class EditorScreen
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
+        if (_tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete or Tool.Duplicate)
+            keys.Add(("V", "objects on top of each other: aim at the next one"));
         if (_tool is not (Tool.Paint or Tool.Water)) keys.Add(("Middle click", "take that prefab"));
         // short by default (the tool's own keys): it covered the needs bar and half a 1280 px screen. F1: everything.
         if (!_keymapFull) { _keymap.Show("Keys", keys, "F1: all keys   ·   E: settings of the aimed object"); return; }
@@ -351,7 +353,6 @@ public partial class EditorScreen
         keys.Add(("E", "settings of the object you aim at"));
         keys.Add(("Tab / 1-9", "prefabs / hotbar"));
         keys.Add(("G", $"snap {(_snap ? "off" : "on")}"));
-        if (_tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete or Tool.Duplicate) keys.Add(("V", "next object at this spot"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
         keys.Add(("Del", "delete the selection"));
@@ -918,7 +919,7 @@ public partial class EditorScreen
         var s = new Vector3(Mathf.Snapped(uu.X, WaterGrid), Mathf.Snapped(uu.Y, WaterGrid), uu.Z);
         var top = WorldCoords.FromUnreal(s.X, s.Y, uu.Z + 300);
         using var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 6, 1u | ObjectLayer.PickLayer);
-        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
+        q.Exclude = WithZones(exclude);   // volumes (goal area) are no floor
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         if (hit.Count > 0) s.Z = hit["position"].AsVector3().Y * 100;
         return s;
@@ -1581,7 +1582,7 @@ public partial class EditorScreen
     {
         var top = WorldCoords.FromUnreal(x, y, fromZ + 30);
         using var q = PhysicsRayQueryParameters3D.Create(top, top + Vector3.Down * 200, 1u | ObjectLayer.PickLayer);
-        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
+        q.Exclude = WithZones(exclude);   // volumes (goal area) are no floor
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? hit["position"].AsVector3().Y * 100 : (float)GroundAt(x, y);
     }

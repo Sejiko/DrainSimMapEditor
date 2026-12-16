@@ -31,6 +31,7 @@ public partial class EditorScreen
         {
             var from = WorldCoords.FromUnreal(x + ox, y + oy, aimZ + 400);
             using var q = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 10, 1u | ObjectLayer.PickLayer);
+            q.Exclude = WithZones(null);   // volumes (goal area) are no floor
             var hit = space.IntersectRay(q);
             if (hit.Count == 0) continue;
             float z = hit["position"].AsVector3().Y * 100;
