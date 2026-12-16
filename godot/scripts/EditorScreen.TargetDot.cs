@@ -1,4 +1,5 @@
 using System.Linq;
+using System;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -62,7 +63,20 @@ void fragment() {
             case Tool.Water:
                 return Water() ?? Of(Aim(screen, AimKind.Solid));
             case Tool.Dirt or Tool.DirtColumn:
-                return Of(Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM));
+            {   // PO: the dot where the tool acts: the middle of the 30 cm column the sweep starts / ends on, on its surface
+                if (Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM) is not AimHit h) return null;
+                var c = DirtAreas.VoxelAt(h.Position); double v = Formats.GameUnits.Voxel;
+                double cx = (c.X + 0.5) * v, cy = (c.Y + 0.5) * v;
+                return (WorldCoords.FromUnreal(cx, cy, Math.Max(_dirt.SurfaceUu(c.X, c.Y), h.Position.Y * 100)), Vector3.Up);
+            }
+            case Tool.Place when _ghost != null:
+                // where the held piece lands (snapped to the grid, on the surface): its base point
+            {
+                var g = _ghost; var c = g.Position + g.TurnedOffset();
+                var (ax, ay, az) = g.UnrealAxes();
+                float halfUp = (Mathf.Abs(ax.Z) * g.Size.X + Mathf.Abs(ay.Z) * g.Size.Y + Mathf.Abs(az.Z) * g.Size.Z) / 2;
+                return (WorldCoords.FromUnreal(c.X, c.Y, c.Z - halfUp), Vector3.Up);   // the middle of its underside
+            }
             default:
                 return Of(Aim(screen, AimKind.Solid));
         }
