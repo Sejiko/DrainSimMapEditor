@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DrainSimMapEditor.Formats;
+using DrainSimMapEditor.Objects;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>A box standing in for a brush stroke, a blob, a water body or a dirt area, so the selection, the gizmo, the
+/// wheel, undo and delete work on them like on objects (PO 2026-12-16). Not in the level's object list, never saved or
+/// exported: the edits go to the dirt and water data. Outlined in blue. What the game allows (see the feature 7.1 page):
+/// strokes move, turn and scale evenly; blobs move and scale evenly; water and dirt areas move and resize on their
+/// 30 cm columns, never turn (axis-aligned rectangles in the game); the top of water (level) and of an area (raise) moves
+/// with the box's top.</summary>
+public sealed class TerrainProxy : PlacedObject
+{
+    public enum Kinds { Stroke, Blob, Water, Area }
+    public Kinds Kind;
+    public int StrokeId;                      // Stroke
+    public DirtAreas.Sphere BlobValue;        // Blob
+    public WaterLayer.Body WaterValue;        // Water
+    public DirtAreas.Area AreaValue;          // Area
+    public double StartRaise;
+    // the state the box was made from (edits are applied from it, so nothing drifts)
+    public List<DirtAreas.Sphere> StartSpheres;
+    public (Vector3 Pos, Vector3 Size, float Yaw, float Pitch, float Roll) Start;
+    public (Vector3 Pos, Vector3 Size, float Yaw, float Pitch, float Roll) Applied;
+
+    public string Name => Kind switch { Kinds.Stroke => "brush stroke", Kinds.Blob => "blob", Kinds.Water => "water", _ => AreaValue.Column ? "dirt block" : "dirt area" };
+    public bool CanTurn => Kind == Kinds.Stroke;
+    public bool EvenScaleOnly => Kind is Kinds.Stroke or Kinds.Blob;
+}
+
+public partial class EditorScreen
+{
+    static double V => GameUnits.Voxel;
+
+    /// <summary>Whether the current tool may use this gizmo axis on the selection (false: drawn grey with a lock).</summary>
+    bool AxisAllowed(int axis)
+    {
+        if (GizmoPrimary is not TerrainProxy tp) return true;
+        return _tool switch
+        {
+            Tool.Rotate => tp.CanTurn,
+            Tool.Scale => !tp.EvenScaleOnly || axis == 3,
+            _ => true,
+        };
+    }
+
+    /// <summary>The terrain under the crosshair as a box, or null.</summary>
+    TerrainProxy TerrainProxyAt(Vector2 screen)
+    {
+        var (kind, i) = AimedTerrain(screen);
+        TerrainProxy tp = null;
+        switch (kind)
+        {
+            case Terrain.Ball when i >= 0 && i < _dirt.Spheres.Count:
+                var sp = _dirt.Spheres[i];
+                tp = sp.Stroke > 0 ? new TerrainProxy { Kind = TerrainProxy.Kinds.Stroke, StrokeId = sp.Stroke } : new TerrainProxy { Kind = TerrainProxy.Kinds.Blob, BlobValue = sp };
+                break;
+            case Terrain.Water when AimedWater(screen) is { } w:
+                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = w.Body };
+                break;
+            case Terrain.Area when i >= 0 && i < _dirt.Areas.Count:
+                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = _dirt.Areas[i] };
+                break;
+        }
+        if (tp == null) return null;
+        tp.PrefabId = ""; tp.Material = "";
+        FitProxy(tp);
+        return tp;
+    }
+
+    List<DirtAreas.Sphere> ProxySpheres(TerrainProxy tp) => tp.Kind == TerrainProxy.Kinds.Stroke
+        ? _dirt.Spheres.Where(s => s.Stroke == tp.StrokeId).ToList()
+        : new List<DirtAreas.Sphere> { tp.BlobValue };
+
+    /// <summary>Set the box from the data (and take it as the new start).</summary>
+    void FitProxy(TerrainProxy tp)
+    {
+        Vector3 lo, hi;
+        switch (tp.Kind)
+        {
+            case TerrainProxy.Kinds.Stroke or TerrainProxy.Kinds.Blob:
+            {
+                var s = ProxySpheres(tp);
+                tp.StartSpheres = s;
+                lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue); hi = -lo;
+                foreach (var b in s)
+                {
+                    var c = SphereUu(b); float r = (float)(b.R * V);
+                    lo = lo.Min(c - new Vector3(r, r, r)); hi = hi.Max(c + new Vector3(r, r, r));
+                }
+                break;
+            }
+            case TerrainProxy.Kinds.Water:
+            {
+                var w = tp.WaterValue;
+                double ground = _water.LowestGround(w);
+                lo = new Vector3((float)(w.X0 * V), (float)(w.Y0 * V), (float)ground);
+                hi = new Vector3((float)((w.X1 + 1) * V), (float)((w.Y1 + 1) * V), (float)w.Level);
+                break;
+            }
+            default:
+            {
+                var a = tp.AreaValue;
+                int idx = _dirt.Areas.IndexOf(a);
+                int cx = (a.X0 + a.X1) / 2, cy = (a.Y0 + a.Y1) / 2;
+                double top = idx >= 0 ? _dirt.TopUu(idx, cx, cy) : _dirt.SurfaceUu(cx, cy);
+                if (double.IsNaN(top)) top = _dirt.SurfaceUu(cx, cy);
+                tp.StartRaise = _dirt.RaiseOf(a);
+                double bottom = top - tp.StartRaise;
+                lo = new Vector3((float)(a.X0 * V), (float)(a.Y0 * V), (float)bottom);
+                hi = new Vector3((float)((a.X1 + 1) * V), (float)((a.Y1 + 1) * V), (float)top);
+                break;
+            }
+        }
+        tp.Position = (lo + hi) / 2; tp.Size = hi - lo; tp.Yaw = tp.Pitch = tp.Roll = 0;
+        tp.Start = tp.Applied = (tp.Position, tp.Size, 0, 0, 0);
+    }
+
+    static Vector3 SphereUu(DirtAreas.Sphere s) => new((float)(s.X * V), (float)(s.Y * V), (float)GameUnits.VoxelToWorldZ(s.Z));
+
+    /// <summary>Every frame: a selected box whose position / size / turn changed (gizmo, wheel) writes the change into the
+    /// dirt or water, within what the game allows, and the box shows the result.</summary>
+    void SyncTerrainProxies()
+    {
+        bool dirt = false, water = false;
+        foreach (var tp in _objects.Selected.OfType<TerrainProxy>().ToList())
+        {
+            var now = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
+            if (now == tp.Applied) continue;
+            if (!tp.CanTurn) { tp.Yaw = tp.Start.Yaw; tp.Pitch = tp.Start.Pitch; tp.Roll = tp.Start.Roll; }
+            switch (tp.Kind)
+            {
+                case TerrainProxy.Kinds.Stroke or TerrainProxy.Kinds.Blob:
+                {
+                    // even scale only: the side that changed most leads, all sides follow
+                    var r0 = tp.Start.Size; var r1 = tp.Size;
+                    float k = 1;
+                    for (int ax = 0; ax < 3; ax++) { float q = r1[ax] / Mathf.Max(r0[ax], 1e-3f); if (Mathf.Abs(q - 1) > Mathf.Abs(k - 1)) k = q; }
+                    k = Mathf.Clamp(k, 0.1f, 20f);
+                    tp.Size = r0 * k;
+                    var turn = Turn(tp.Yaw, tp.Pitch, tp.Roll) * Turn(tp.Start.Yaw, tp.Start.Pitch, tp.Start.Roll).Inverse();
+                    var c0 = tp.Start.Pos; var c1 = tp.Position;
+                    var moved = tp.StartSpheres.Select(s =>
+                    {
+                        var p = c1 + turn * ((SphereUu(s) - c0) * k);
+                        return s with { X = p.X / V, Y = p.Y / V, Z = GameUnits.WorldZToVoxel(p.Z), R = s.R * k };
+                    }).ToList();
+                    var cur = ProxySpheres(tp);
+                    int at = cur.Count > 0 ? _dirt.Spheres.IndexOf(cur[0]) : _dirt.Spheres.Count;
+                    _dirt.Spheres.RemoveAll(s => cur.Contains(s));
+                    _dirt.Spheres.InsertRange(Math.Min(Math.Max(at, 0), _dirt.Spheres.Count), moved);
+                    if (tp.Kind == TerrainProxy.Kinds.Blob) tp.BlobValue = moved[0];
+                    dirt = true;
+                    break;
+                }
+                default:
+                {
+                    // whole 30 cm columns; the box's top is the water level / the area's top
+                    var lo = tp.Position - tp.Size / 2; var hi = tp.Position + tp.Size / 2;
+                    int x0 = (int)Math.Round(lo.X / V), x1 = Math.Max(x0, (int)Math.Round(hi.X / V) - 1);
+                    int y0 = (int)Math.Round(lo.Y / V), y1 = Math.Max(y0, (int)Math.Round(hi.Y / V) - 1);
+                    double dTop = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
+                    if (tp.Kind == TerrainProxy.Kinds.Water)
+                    {
+                        int i = _water.Bodies.IndexOf(tp.WaterValue);
+                        if (i < 0) break;
+                        var startLevel = tp.Start.Pos.Z + tp.Start.Size.Z / 2;
+                        var nb = new WaterLayer.Body(x0, y0, x1, y1, Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ));
+                        _water.Bodies[i] = nb; tp.WaterValue = nb; water = true;
+                    }
+                    else
+                    {
+                        int i = _dirt.Areas.IndexOf(tp.AreaValue);
+                        if (i < 0) break;
+                        double raise = Math.Max(10, tp.StartRaise + dTop);
+                        var na = tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Raise = raise };
+                        _dirt.Areas[i] = na; tp.AreaValue = na; dirt = true;
+                    }
+                    // the box shows the columns it now covers
+                    tp.Position = new Vector3((float)((x0 + x1 + 1) * V / 2), (float)((y0 + y1 + 1) * V / 2), tp.Position.Z);
+                    tp.Size = new Vector3((float)((x1 - x0 + 1) * V), (float)((y1 - y0 + 1) * V), tp.Size.Z);
+                    break;
+                }
+            }
+            tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
+        }
+        if (dirt) _dirt.Rebuild();
+        if (dirt || water) { _water.Rebuild(); ObjectsChanged(); }
+        UpdateTerrainOutline();
+    }
+
+    static Basis Turn(float yaw, float pitch, float roll)
+    {
+        var o = new PlacedObject { Yaw = yaw, Pitch = pitch, Roll = roll };
+        var (x, y, z) = o.UnrealAxes();
+        return new Basis(x, y, z);
+    }
+
+    // ---------------------------------------------------------------- blue outline
+    MeshInstance3D _terrainOutline;
+    ImmediateMesh _terrainOutlineMesh;
+    static readonly Color TerrainOutlineColor = new(0.25f, 0.6f, 1f);
+
+    /// <summary>Blue outline of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
+    void UpdateTerrainOutline()
+    {
+        if (_terrainOutline == null)
+        {
+            _terrainOutlineMesh = new ImmediateMesh();
+            var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, MaterialOverride = mat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(_terrainOutline);
+        }
+        _terrainOutlineMesh.ClearSurfaces();
+        var boxes = _objects.Selected.OfType<TerrainProxy>().Select(t => (t, 1f)).ToList();
+        if (_hoverTerrain != null && !boxes.Any(b => SameTerrain(b.t, _hoverTerrain))) boxes.Add((_hoverTerrain, 0.55f));
+        if (boxes.Count == 0) return;
+        _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        var cam = _camera.GlobalPosition;
+        foreach (var (tp, a) in boxes)
+        {
+            var (ax, ay, az) = tp.UnrealAxes();
+            var h = tp.Size / 2; var c = tp.Position;
+            Vector3 P(int sx, int sy, int sz) => G(c + ax * h.X * sx + ay * h.Y * sy + az * h.Z * sz);
+            var col = TerrainOutlineColor with { A = a };
+            foreach (var (p, q) in new[] {
+                (P(-1,-1,-1),P(1,-1,-1)),(P(-1,1,-1),P(1,1,-1)),(P(-1,-1,1),P(1,-1,1)),(P(-1,1,1),P(1,1,1)),
+                (P(-1,-1,-1),P(-1,1,-1)),(P(1,-1,-1),P(1,1,-1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)),
+                (P(-1,-1,-1),P(-1,-1,1)),(P(1,-1,-1),P(1,-1,1)),(P(-1,1,-1),P(-1,1,1)),(P(1,1,-1),P(1,1,1)) })
+            {
+                float w = 3 * WorldPerPixel((p + q) / 2) * (a < 1 ? 0.7f : 1f);
+                var side = (q - p).Cross(cam - p).Normalized() * (w / 2);
+                void V3(Vector3 v) { _terrainOutlineMesh.SurfaceSetColor(col); _terrainOutlineMesh.SurfaceAddVertex(v); }
+                V3(p - side); V3(p + side); V3(q + side); V3(p - side); V3(q + side); V3(q - side);
+            }
+        }
+        _terrainOutlineMesh.SurfaceEnd();
+    }
+
+    TerrainProxy _hoverTerrain;
+
+    static bool SameTerrain(TerrainProxy a, TerrainProxy b) => a.Kind == b.Kind && a.Kind switch
+    {
+        TerrainProxy.Kinds.Stroke => a.StrokeId == b.StrokeId,
+        TerrainProxy.Kinds.Blob => a.BlobValue == b.BlobValue,
+        TerrainProxy.Kinds.Water => a.WaterValue == b.WaterValue,
+        _ => a.AreaValue == b.AreaValue,
+    };
+
+    /// <summary>Hover for the object tools when no object is aimed: the dirt or water under the crosshair (faint blue).</summary>
+    void UpdateTerrainHover(bool objectTool, PlacedObject aimedObject)
+    {
+        var t = objectTool && aimedObject == null && _tool != Tool.Delete && !_moving && !ToolMenusOpen ? TerrainProxyAt(AimPoint()) : null;
+        _hoverTerrain = t;
+    }
+
+    /// <summary>After undo / redo or a removal the boxes no longer match the data: drop them from the selection.</summary>
+    void DropStaleTerrainSelection()
+    {
+        var stale = _objects.Selected.OfType<TerrainProxy>().Where(tp => tp.Kind switch
+        {
+            TerrainProxy.Kinds.Stroke => !_dirt.Spheres.Any(s => s.Stroke == tp.StrokeId),
+            TerrainProxy.Kinds.Blob => !_dirt.Spheres.Contains(tp.BlobValue),
+            TerrainProxy.Kinds.Water => !_water.Bodies.Contains(tp.WaterValue),
+            _ => !_dirt.Areas.Contains(tp.AreaValue),
+        }).ToList();
+        if (stale.Count > 0) _objects.SetSelection(_objects.Selected.Except(stale).ToList());
+    }
+
+    /// <summary>Delete selected dirt / water boxes (with Del or the Delete key path). True when any.</summary>
+    bool DeleteSelectedTerrain()
+    {
+        var tps = _objects.Selected.OfType<TerrainProxy>().ToList();
+        if (tps.Count == 0) return false;
+        Remember();
+        foreach (var tp in tps)
+            switch (tp.Kind)
+            {
+                case TerrainProxy.Kinds.Stroke: _dirt.Spheres.RemoveAll(s => s.Stroke == tp.StrokeId); break;
+                case TerrainProxy.Kinds.Blob: _dirt.Spheres.Remove(tp.BlobValue); break;
+                case TerrainProxy.Kinds.Water: _water.Bodies.Remove(tp.WaterValue); break;
+                default: _dirt.Areas.Remove(tp.AreaValue); break;
+            }
+        _objects.SetSelection(_objects.Selected.Except(tps).ToList());
+        _dirt.Rebuild(); _water.Rebuild(); ObjectsChanged();
+        ShowStatus($"Deleted {tps.Count} dirt / water piece(s). Ctrl+Z brings them back.");
+        return true;
+    }
+}

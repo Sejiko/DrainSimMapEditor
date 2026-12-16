@@ -56,3 +56,19 @@
 - Select a Block, drag the red arrow 3 m: it moves in 0.3 m steps, the export writes it at the new place.
 - Undo/redo, box select and Delete work on mixed selections (objects + dirt).
 - Old projects load unchanged.
+
+## Result (2026-12-16)
+PO asked for brushes and water (then all dirt) to get a box that the tools move / scale / rotate, outlined in blue,
+with a lock on every axis a kind can't use. Limits checked first (strokes/blobs any transform but even scale; water
+and areas whole 30 cm columns, axis-aligned; water level = box top).
+- `TerrainProxy` (`EditorScreen.TerrainEdit.cs`): a box standing in for a stroke, blob, water body or dirt area, held in
+  the selection but never in `Objects` (not saved or exported). `SyncTerrainProxies` writes box changes into the dirt /
+  water each frame from the state at selection (no drift); water and areas snap to whole columns and the box shows it.
+- Rules: stroke moves, turns, scales evenly (one side dragged leads); blob moves, scales evenly; water and areas move
+  and resize, top = level / raise, never turn. `AxisAllowed` greys locked axes with a padlock (`DrawLock`) and
+  `PickHandle` skips them; a turn on a non-turnable box is undone.
+- Blue outline (`UpdateTerrainOutline`): the box's edges, drawn on top; faint on hover.
+- Select click, Move press, right click select them; Delete removes; undo drops the boxes. Duplicate refuses them for now.
+- `AimedTerrain` nudges the hit 2 cm into the dirt (a hit on an area's side fell into the next column).
+- `--test-terrain` (runner: 14 tests); `--terrain-shot <png>` takes a picture of the box and padlocks.
+- Not done: duplicate of dirt/water; the "water not enclosed" warning; box select does not take dirt/water.

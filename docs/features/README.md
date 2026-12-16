@@ -34,7 +34,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 5.2 | [Rotation lands on 5°](05-2-rotation-increment.md) | fix | done (10° steps, PO) | low effort | - |
 | 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6: gizmo follows the drag); PO tests | medium | - |
 | 6.2 | [Sphere handles (Move)](06-2-gizmo-sphere-handles.md) | experiment | done: spheres | medium | - |
-| 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | **approve option** | medium | 00-b, 08 |
+| 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | done: stand-in boxes (strokes, blobs, water, areas) | medium | 00-b, 08 |
 | 7.2 | [Dirt and wall alignment](07-2-dirt-wall-alignment.md) | investigation + fix | investigate in game | high | 00-b |
 | 8 | [Selection system](08-selection-system.md) | investigation + brainstorm | done: stages 1-3 (00-a; V cycles; game-box colliders were already in) | high | 00-a |
 | 9 | [Object midpoints](09-object-midpoints.md) | feature + investigation | done (turn about visual centre; awaiting PO test) | medium | - |

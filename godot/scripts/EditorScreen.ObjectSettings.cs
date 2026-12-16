@@ -85,7 +85,7 @@ public partial class EditorScreen
     /// <summary>Hide or lock the selection (E dialog).</summary>
     void HideOrLockSelection(bool hide)
     {
-        var sel = _objects.Selected.ToList();
+        var sel = _objects.Selected.Where(o => o is not TerrainProxy).ToList();
         if (sel.Count == 0) { ShowStatus("Select objects first."); return; }
         Remember();
         foreach (var o in sel) { if (hide) o.Hidden = true; else o.Locked = true; }

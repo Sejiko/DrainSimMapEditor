@@ -207,7 +207,7 @@ void fragment() {
         return ground;
     }
 
-    double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
+    public double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
 
     double[] ColumnTops(int vx, int vy)
     {

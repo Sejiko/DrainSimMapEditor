@@ -35,7 +35,7 @@ public partial class ObjectLayer : Node3D
     public void Rebuild()
     {
         var live = new HashSet<PlacedObject>(Objects);
-        Selected.RemoveWhere(o => !live.Contains(o));
+        Selected.RemoveWhere(o => !live.Contains(o) && o is not TerrainProxy);   // dirt / water boxes are not in Objects
         var spare = new Dictionary<string, Stack<Entry>>();
         void Spare(PlacedObject o, Entry e)
         {

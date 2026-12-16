@@ -281,6 +281,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - Frame cap with focus = the monitor refresh rate (180 Hz here; was 60), 20 in the background.
+- **Dirt and water editable (7.1):** strokes, blobs, water, dirt areas get a blue stand-in box (`TerrainProxy`) the gizmo /
+  wheel / Delete work on, within the game's limits; locked axes show a padlock. See the 07-1 page "Result".
 - Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,
   `WithZones`), so pieces land on the ground inside a goal area (PO: nothing could be placed there). V is in the
   object tools' key list: "objects on top of each other: aim at the next one".

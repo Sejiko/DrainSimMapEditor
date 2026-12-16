@@ -170,6 +170,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-brush")) TestBrushAndQuit();
         if (args.Contains("--test-gizmo")) TestGizmoAndQuit();
         if (args.Contains("--test-aim")) TestAimAndQuit();
+        if (args.Contains("--test-terrain")) TestTerrainEditAndQuit();
         if (App.Arg(args, "--test-pipe") is string tpp) TestPipeAndQuit(tpp);
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();

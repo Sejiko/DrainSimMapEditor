@@ -745,6 +745,7 @@ public partial class EditorScreen
                         case Tool.DirtSphere: PlaceDirtSphere(); return true;
                         case Tool.DirtBlob: PlaceBlob(); return true;
                         case Tool.Move:   // the grab starts after a short hold: a quick press on an arrow (over the object) is not a grab
+                            if (PickObject(at) == null && TerrainProxyAt(at) != null) { SelectAt(at, false); AnchorGizmo(at); return true; }   // dirt / water: its arrows
                             if (PickObject(at) is PlacedObject mo)
                             {   // selected at once (its arrows show); held, it is grabbed
                                 if (!_objects.Selected.Contains(mo)) { _objects.SetSelection(new[] { mo }); UpdateProps(); }
@@ -927,7 +928,13 @@ public partial class EditorScreen
 
     void SelectAt(Vector2 screen, bool add, bool same = false)
     {
-        var o = PickObject(screen);
+        PlacedObject o = PickObject(screen);
+        if (o == null && TerrainProxyAt(screen) is TerrainProxy tp)
+        {   // dirt or water: its box (blue); the same piece clicked again stays the same box
+            o = _objects.Selected.OfType<TerrainProxy>().FirstOrDefault(x => SameTerrain(x, tp)) ?? tp;
+            same = false;
+            ShowStatus($"Selected the {tp.Name}{(tp.CanTurn ? "" : tp.Kind is TerrainProxy.Kinds.Blob ? " (moves and scales evenly)" : " (moves and resizes in 30 cm columns, no turning)")}.");
+        }
         if (same && o != null)
         {   // every object of the same kind: same prefab, size and material
             var all = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
@@ -1597,6 +1604,7 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- duplicate / delete
     void Duplicate()
     {
+        if (_objects.Selected.Any(o => o is TerrainProxy)) { ShowStatus("Dirt and water can't be duplicated yet: select objects only."); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object (or select some) to duplicate it."); return; }
         if (_objects.Selected.Any(o => o.Prefab?.Unique == true)) { ShowStatus("The player start and the truck spawn exist only once."); return; }
@@ -1664,7 +1672,8 @@ public partial class EditorScreen
         if (AimedWater(screen) != null) return (Terrain.Water, 0);
         var hit = Ray(screen, 1u);
         if (hit.Count == 0) return (Terrain.None, -1);
-        var g = hit["position"].AsVector3();
+        // 2 cm into the dirt: a hit on an area's side lies exactly on its border and fell into the next column
+        var g = hit["position"].AsVector3() + _camera.ProjectRayNormal(screen) * 0.02f;
         double vx = g.X * 100 / Formats.GameUnits.Voxel, vy = g.Z * 100 / Formats.GameUnits.Voxel, uz = g.Y * 100;
         int cx = (int)Math.Floor(vx), cy = (int)Math.Floor(vy), area = -1;
         double top = double.MinValue;
@@ -1697,6 +1706,7 @@ public partial class EditorScreen
 
     void DeleteSelection()
     {
+        if (DeleteSelectedTerrain()) return;
         if (_objects.Selected.Count == 0 && BallBeforeObject(AimPoint())) { RemoveAimedTerrain(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && WaterBeforeObject(AimPoint())) { RemoveWaterAt(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
@@ -1883,6 +1893,7 @@ public partial class EditorScreen
         var aimed = objectTool && !_moving && !ToolMenusOpen ? PickObject(AimPoint()) : null;
         if (_tool == Tool.Delete && aimed != null && WaterBeforeObject(AimPoint())) aimed = null;   // the water in front goes first
         _objects.SetHover(aimed);
+        UpdateTerrainHover(objectTool, aimed);
         string name = aimed?.Prefab?.Name;
         if (GizmoDragging || _goalDrag) return;
         if (_goalHot && GoalSelected is PlacedObject gs) { _crosshair.Hint = $"Hold left and drag: target water depth {TargetOf(gs):0} cm"; return; }
@@ -1955,6 +1966,7 @@ public partial class EditorScreen
         UpdateSpikes(); Prof("grid spikes", sw);
         UpdateMidpoints(); Prof("midpoints", sw);
         _objects.UpdateIntersections();   // yellow lines where the selection cuts into another block
+        SyncTerrainProxies();   // dirt / water boxes write their changes into the dirt and water
         UpdatePositionBubble();
         SyncPropsNumbers();
     }
@@ -1973,7 +1985,7 @@ public partial class EditorScreen
         string aim = hit.Count > 0 && hit["position"].AsVector3() is var g ? "Aim:   " + M(new Vector3(g.X * 100, g.Z * 100, g.Y * 100)) : "Aim:   (sky)";
         if (_posAim.Text != aim) _posAim.Text = aim;
         var sel = _objects.Selected;
-        string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{o.Prefab?.Name ?? o.PrefabId}:   {M(o.Position)}" : $"{sel.Count} objects selected";
+        string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{(o is TerrainProxy tpb ? tpb.Name : o.Prefab?.Name ?? o.PrefabId)}:   {M(o.Position)}" : $"{sel.Count} objects selected";
         if (_posSel.Text != s) { _posSel.Text = s; _posSel.Visible = s != ""; }
     }
 }

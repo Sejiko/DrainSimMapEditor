@@ -244,6 +244,14 @@ public partial class EditorScreen
             int ci = _tool == Tool.Rotate ? 2 - k : k;   // yaw turns around Z (blue), pitch around Y (green), roll around X (red)
             var col = hot ? HotColor : AxisColors[ci] with { A = locked ? 0.55f : 1f };
             var dir = GDir(axes[k]).Normalized();
+            if (!AxisAllowed(k))
+            {   // the selection can't use this axis (dirt / water limits): grey, with a padlock instead of the handle
+                var gcol = new Color(0.55f, 0.57f, 0.6f, 0.8f);
+                var end = _tool == Tool.Rotate ? gc + dir * len / 100 * RingAt : gc + dir * len / 100;
+                OLine(gc, end, thick * 0.8f, gcol, camPos);
+                DrawLock(end + dir * 12 * wpp, wpp, camPos);
+                continue;
+            }
             if (_tool == Tool.Rotate)
             {
                 var (u, v) = Perp(axes[k]);
@@ -275,10 +283,36 @@ public partial class EditorScreen
             var wcol = hot ? HotColor : AxisColors[3] with { A = _scaleAxis == 0 ? 1f : 0.55f };
             var wdir = GDir(AllSidesDir(axes)).Normalized();
             var wtip = gc + wdir * len / 100;
+            if (!AxisAllowed(3)) { OLine(gc, wtip, thick * 0.8f, new Color(0.55f, 0.57f, 0.6f, 0.8f), camPos); DrawLock(wtip + wdir * 12 * wpp, wpp, camPos); _gizmoMesh.SurfaceEnd(); return; }
             OLine(gc, wtip, thick * (hot ? 1.6f : 1f), wcol, camPos);
             OCone(wtip, wdir, 11 * wpp * (hot ? 1.3f : 1f), 26 * wpp, wcol, wpp);
         }
         _gizmoMesh.SurfaceEnd();
+    }
+
+    /// <summary>A small padlock facing the camera (about 18 px): a body and a shackle, dark outline under light grey.</summary>
+    void DrawLock(Vector3 at, float wpp, Vector3 cam)
+    {
+        var b = _camera.GlobalTransform.Basis;
+        var r = b.X.Normalized(); var u = b.Y.Normalized();
+        float s = 9 * wpp;
+        foreach (var (col, grow) in new[] { (new Color(0.05f, 0.07f, 0.1f, 0.85f), 1.6f * wpp), (new Color(0.9f, 0.92f, 0.95f, 1f), 0f) })
+        {
+            // body
+            var c0 = at - u * s * 0.35f;
+            float hw = s * 0.75f + grow, hh = s * 0.55f + grow;
+            Tri(c0 - r * hw - u * hh, c0 + r * hw - u * hh, c0 + r * hw + u * hh, col);
+            Tri(c0 - r * hw - u * hh, c0 + r * hw + u * hh, c0 - r * hw + u * hh, col);
+            // shackle: a half ring over the body
+            var sc = c0 + u * s * 0.55f; float sr = s * 0.5f;
+            for (int i = 0; i < 8; i++)
+            {
+                float t0 = Mathf.Pi * i / 8, t1 = Mathf.Pi * (i + 1) / 8;
+                Line(sc + (r * Mathf.Cos(t0) + u * Mathf.Sin(t0)) * sr, sc + (r * Mathf.Cos(t1) + u * Mathf.Sin(t1)) * sr, s * 0.28f + grow * 1.2f, col, cam);
+            }
+            Line(sc + r * sr, sc + r * sr - u * s * 0.3f, s * 0.28f + grow * 1.2f, col, cam);
+            Line(sc - r * sr, sc - r * sr - u * s * 0.3f, s * 0.28f + grow * 1.2f, col, cam);
+        }
     }
 
     static (Vector3 U, Vector3 V) Perp(Vector3 axis)
@@ -300,7 +334,7 @@ public partial class EditorScreen
             else for (int j = 0; j + 1 < h.Screen.Length; j++) d = Mathf.Min(d, SegDist(aim, h.Screen[j], h.Screen[j + 1]));
             if (_tool == Tool.Move && !h.Ring && h.Screen.Length == 2)   // 6.2: the ball's circle (+6 px) also grabs
                 d = Mathf.Min(d, aim.DistanceTo(h.Screen[1] + (h.Screen[1] - h.Screen[0]).Normalized() * 9) - 16);
-            if (d < bestD) { bestD = d; best = i; }
+            if (d < bestD && AxisAllowed(h.Axis)) { bestD = d; best = i; }   // a locked axis can't be grabbed
         }
         return best;
     }
@@ -564,7 +598,7 @@ public partial class EditorScreen
                     _lastTurn = SnapTurn(o, h.Axis, amount, 0);
                     TurnAboutCentre(o, h.Axis, _lastTurn);
                     break;
-                case Tool.Scale when o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal:
+                case Tool.Scale when o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal || o is TerrainProxy:
                     if (h.Axis == 3)
                     {
                         float f = Mathf.Exp(_dragAcc.Dot(_dragDir) / 250f);
