@@ -85,7 +85,7 @@ public partial class EditorScreen : Node3D
         AddChild(_camera);
         bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
         if (int.TryParse(App.Arg(_args, "--grab-hand"), out int gh)) _grabPreview = gh;
-        GizmoFollows = Settings.GizmoFollows && !selfTest; GizmoViewFollows = GizmoFollows && Settings.GizmoViewFollows;
+        GizmoFollows = GizmoViewFollows = false;   // PO: every start with the gizmo staying put (F6 is an experiment, not saved)
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();

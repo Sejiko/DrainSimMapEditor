@@ -211,7 +211,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   aimed spot; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 10° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
   Sticking objects (leak, spot/point light, plates, rungs), standing ones (cones), wall-mounted ones (switch box; town square
   lamp with its +Y face on the wall).
-- **Move / Rotate / Scale:** a press on an object selects it, holding 250 ms grabs it (the grabbed point stays under the
+- **Move / Rotate / Scale:** a press on an object selects it, holding 600 ms grabs it (the grabbed point stays under the
   crosshair; looking down sets it down on what is below; wheel pushes / pulls). Gizmo arrows choose their ends on a click
   (red right, green towards the player, blue up) and do not flip while walking or dragging; Move and Scale gizmos sit where
   clicked, Rotate's in the middle; a press at the gizmo's middle grabs the object. Rotate turns about fixed world axes;
@@ -280,8 +280,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ### Grab hand, F6 in the Move key list (2026-12-16)
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
-- F6 stays an experiment and is listed in the Move tool's short key list ("F6 (experiment)").
-- Move: holding left on an object fills a green ring around the crosshair until the free grab starts (250 ms,
+- F6 stays an experiment and is listed in the Move tool's short key list ("F6 (experiment)"). Not saved: every start has the gizmo
+  staying put (PO); the old `gizmo_follows` keys in settings.json are ignored.
+- Move: holding left on an object fills a green ring around the crosshair until the free grab starts (600 ms, PO: longer than the first 250 ms;
   `HoldProgress`, `Crosshair.Progress`; `--hold-ring` with `--grab-hand 0` for pictures).
 
 ### 6.1 / 6.2 gizmo experiments built (2026-12-16)

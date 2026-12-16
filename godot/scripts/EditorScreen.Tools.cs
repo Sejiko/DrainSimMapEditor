@@ -602,7 +602,6 @@ public partial class EditorScreen
             {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object
                 // three states: stays put -> travels -> travels and the view follows -> stays put
                 (GizmoFollows, GizmoViewFollows) = (GizmoFollows, GizmoViewFollows) switch { (false, _) => (true, false), (true, false) => (true, true), _ => (false, false) };
-                Settings.GizmoFollows = GizmoFollows; Settings.GizmoViewFollows = GizmoViewFollows; Settings.Save();
                 ShowStatus($"Move gizmo: {GizmoModeText}   (F6)");
                 UpdateKeymap(); return true;
             }
@@ -1482,7 +1481,7 @@ public partial class EditorScreen
 
     ulong _pendingGrabMs;   // Move tool: when the left button went down on an object (the grab starts GrabDelayMs later)
     Vector2 _pendingGrabAt;
-    const ulong GrabDelayMs = 250;
+    const ulong GrabDelayMs = 600;   // PO: the hold ring should take longer (was 250 ms)
 
     void UpdateMove()
     {

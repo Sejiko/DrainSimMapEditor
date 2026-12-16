@@ -459,7 +459,7 @@ public partial class EditorScreen
             _aimOverride = Screen(mb.Position + mb.TurnedOffset()); UpdateGizmo();
             _Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
             _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
-            _testLeftHeld = true; await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); await Frames();   // the grab starts after a short hold
+            _testLeftHeld = true; await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames();   // the grab starts after a short hold
             bool grabbedObject = _moving && !GizmoDragging;
             if (_moving) EndMove(); if (GizmoDragging) EndGizmoDrag();
             Check("move: a click on the middle of a selected object grabs the object, not an arrow", grabbedObject, $"moving {_moving}, arrow {_dragHandle}");

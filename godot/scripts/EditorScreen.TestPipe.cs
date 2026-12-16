@@ -65,7 +65,7 @@ public partial class EditorScreen
         if (_ghost != null) { _objects.Objects.Add(_ghost.Clone()); _objects.Rebuild(); }
         Look(-600, -600, g + 300, 45, -15); SetTool(Tool.Select); await Frames(); await Shot("concrete_place");
         ok &= ok2;
-        // Move tool: a quick press on the object is no grab; held 250 ms it is
+        // Move tool: a quick press on the object is no grab; held GrabDelayMs (600 ms) it is
         var placed = _objects.Objects[^1];
         _objects.SetSelection(new[] { placed }); SetTool(Tool.Move);
         Look(-600, 0, g + 150, 0, 0); await Frames();
@@ -74,10 +74,10 @@ public partial class EditorScreen
         _objects.SetSelection(new PlacedObject[0]); await Frames();
         _testLeftHeld = true; Btn(true); await Frames(2); bool early = _moving; bool selNow = _objects.Selected.Count == 1;
         _testLeftHeld = false; Btn(false); await Frames(2);
-        _testLeftHeld = true; Btn(true); await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); await Frames(2); bool late = _moving;
+        _testLeftHeld = true; Btn(true); await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames(2); bool late = _moving;
         _testLeftHeld = false; Btn(false); await Frames(2); _testLeftHeld = null;
         bool ok3 = !early && late && !_moving && selNow;
-        GD.Print(ok3 ? "PASS move: a press selects at once (arrows), only a 250 ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
+        GD.Print(ok3 ? $"PASS move: a press selects at once (arrows), only a {GrabDelayMs} ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
         ok &= ok3;
         // slab pieces: the quaternion helper agrees with the objects' own rotation
         bool quatOk = true;
