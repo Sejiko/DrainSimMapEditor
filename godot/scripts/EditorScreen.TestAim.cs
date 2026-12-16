@@ -81,6 +81,20 @@ public partial class EditorScreen
         Check("the held piece's ghost is no hit", withGhost.All(h => h.Object == null && h.Position.X * 100 > 700), string.Join(", ", withGhost.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
         SetTool(Tool.Select);
 
+        // 6) 1.2 target dot: on the aimed object at the hit, hidden on the sky and (Select) on bare ground
+        {
+            _objects.Objects.Clear(); var tb = PutAt("block", 600, 0); _objects.Rebuild();
+            SetTool(Tool.Select); Look(0, 0, tb.Position.Z, 0, 0); await Frames(4);
+            var want = Aim(mid, AimKind.Object, AimKind.Dirt | AimKind.Ground);
+            bool onObj = _targetDot.Visible && want is AimHit w && _targetDot.GlobalPosition.DistanceTo(w.Position) < 0.05f;
+            Look(0, 0, tb.Position.Z, 0, 40); await Frames(3); bool sky = !_targetDot.Visible;
+            Look(0, 0, tb.Position.Z + 300, 180, -40); await Frames(3); bool ground = !_targetDot.Visible;
+            SetTool(Tool.Place); Hold(Objects.Prefabs.Get("wall")); await Frames(3); bool groundPlace = _targetDot.Visible;
+            SetTool(Tool.Select);
+            Check("target dot: on the aimed object, hidden on the sky and on bare ground with Select, shown on ground when placing", onObj && sky && ground && groundPlace,
+                  $"object {onObj}, sky hidden {sky}, ground hidden {ground}, ground shown placing {groundPlace}");
+        }
+
         _aimOverride = null;
         GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);
