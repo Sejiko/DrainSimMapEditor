@@ -158,13 +158,51 @@ void fragment() { ALBEDO = ink.rgb; }
     }
     static Shader _outlineShader;
 
+    /// <summary>Selection / hover on box parts (walls, floors, blocks): the outline drawn on the box's own edges, about 2.5 px
+    /// wide, on its visible faces only. The grown shell stuck out 2-4 cm past the piece, so two flush walls looked offset
+    /// where they meet (product owner's test map).</summary>
+    static readonly Material[] EdgeOverlays = { null, Edges(new Color(0.35f, 0.85f, 0.45f), 2f), Edges(new Color(0.45f, 1.6f, 0.55f), 3f),
+                                                    Edges(new Color(0.75f, 0.78f, 0.8f), 1.5f) };
+    static ShaderMaterial Edges(Color c, float px)
+    {
+        var m = new ShaderMaterial { Shader = _edgeShader ??= new Shader { Code = @"
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_back;
+instance uniform vec3 half_size = vec3(0.5);   // the BoxMesh's half size (m), set per part
+uniform vec3 ink;
+uniform float px = 2.5;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+    float w = max(0.006, px * length(fwidth(lp)) * 0.7);   // about px pixels on screen, at least 6 mm
+    vec3 d = half_size - abs(lp);
+    int n = int(d.x < w) + int(d.y < w) + int(d.z < w);
+    if (n < 2) discard;   // only where two faces meet: the box's edges
+    ALBEDO = ink;
+}
+" } };
+        m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
+        m.SetShaderParameter("px", px);
+        return m;
+    }
+    static Shader _edgeShader;
+
     void ApplyGlow(PlacedObject o)
     {
         if (!_nodes.TryGetValue(o, out var e)) return;
         int glow = Selected.Contains(o) ? 2 : o == _hover ? 1 : o.Hidden || o.Locked ? 3 : 0;   // 3: hidden or locked, faint grey
         if (glow == e.Glow) return;
         e.Glow = glow;
-        foreach (var g in e.Geometry) if (IsInstanceValid(g)) g.MaterialOverlay = GlowOverlays[glow];
+        foreach (var g in e.Geometry)
+        {
+            if (!IsInstanceValid(g)) continue;
+            if (g is MeshInstance3D { Mesh: BoxMesh bm })
+            {   // a box part: the outline on its own edges
+                g.SetInstanceShaderParameter("half_size", bm.Size / 2);
+                g.MaterialOverlay = EdgeOverlays[glow];
+            }
+            else g.MaterialOverlay = GlowOverlays[glow];
+        }
     }
 
     // ---------------------------------------------------------------- ghost

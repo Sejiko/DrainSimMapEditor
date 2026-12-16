@@ -280,6 +280,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ### Grab hand, F6 in the Move key list (2026-12-16)
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
+- Selection / hover outline on box parts (walls, floors, blocks) is drawn on the box's own edges (~2.5 px, `ObjectLayer.EdgeOverlays`,
+  instance uniform `half_size`); the grown shell stuck out 2-4 cm and made flush walls look offset (PO test map,
+  black and white walls meet exactly at y −195). Other shapes keep the shell.
 - **Snap = the 15 cm water grid everywhere** (PO): placing, Move arrows and hold-grab, middle-scale and stretch sizes
   (were 0.5 m for positions and 10 cm for sizes). Snap's tooltip and status say so.
 - Scale with Ctrl (stretch): with Snap the size lands on the grid while dragging (was only on release); plain scale
