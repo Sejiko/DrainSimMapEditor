@@ -32,6 +32,23 @@ public class SceneExporter
 	/// <summary>Standing water (may be null).</summary>
 	public WaterLayer Water;
 	/// <summary>Real goals placed by the user replace the hidden never-met pit.</summary>
+	/// <summary>Floor of the pit (world uu). On voxel dirt: a hole 4 voxels deep. Where the landscape is the ground (a base
+	/// world's hills, Superflat on a landscape) the voxel hole cannot cut it: the pit's water then stands on the landscape's
+	/// highest point under the pit. (PO 2026-12-16, tttteest on world 2: the floor was 9 m under the hill and the game
+	/// pushed that water up as a column inside the measuring box.)</summary>
+	double PitFloorZ
+	{
+		get
+		{
+			double hole = GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface), high = double.MinValue;
+			for (int x = PitX0; x <= PitX1 + 1; x++)
+			for (int y = PitY0; y <= PitY1 + 1; y++)
+				if (Dirt?.Landscape?.HeightAtUnreal(x * GameUnits.Voxel, y * GameUnits.Voxel) is double h && (Superflat || h > GameUnits.DefaultSurfaceZ))
+					high = Math.Max(high, h);
+			return high > double.MinValue ? Math.Max(high, hole) : hole;
+		}
+	}
+	bool PitOnLandscape => PitFloorZ > GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface) + 1;
 	bool UsePit => !Objects.Any(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal);
 	public Image Thumbnail;
 	/// <summary>Top-down picture for the game's minimap (written as _minimap.jpg; without it the game shows an old one).</summary>
@@ -97,7 +114,7 @@ public class SceneExporter
 	{
 		var v = new VoxelWriter(Superflat);
 		// pit: a lowered column (a depression, like the prototype's basins)
-		if (UsePit)
+		if (UsePit && !PitOnLandscape)
 			for (int x = PitX0; x <= PitX1; x++)
 			for (int y = PitY0; y <= PitY1; y++)
 				v.SetColumn(x, y, PitFloor + GameUnits.DefaultSurface);
@@ -163,7 +180,7 @@ public class SceneExporter
 		var ground = new float[n]; var height = new float[n];
 		var vr = new float[n]; var vg = new float[n]; var vb = new float[n]; var zero = new float[n];
 		double flat = GameUnits.Capture(Superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ);
-		double floor = GameUnits.Capture(GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface));
+		double floor = GameUnits.Capture(PitFloorZ);
 		double pa0 = GameUnits.WorldToPixel(PitX0 * GameUnits.Voxel), pa1 = GameUnits.WorldToPixel(PitY0 * GameUnits.Voxel);
 		double pb0 = GameUnits.WorldToPixel(PitX1 * GameUnits.Voxel), pb1 = GameUnits.WorldToPixel(PitY1 * GameUnits.Voxel);
 
@@ -528,7 +545,7 @@ public class SceneExporter
 	JsonNode MeasureArea(JsonNode m)
 	{
 		double cx = (PitX0 + PitX1) / 2.0, cy = (PitY0 + PitY1) / 2.0;
-		double x = cx * GameUnits.Voxel, y = cy * GameUnits.Voxel, z = GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface);
+		double x = cx * GameUnits.Voxel, y = cy * GameUnits.Voxel, z = PitFloorZ;
 		double hx = (PitX1 - PitX0) * GameUnits.Voxel / 2, halfZ = 100;
 		m["QuietComponent"] = new JsonObject { ["Guid"] = Guid.NewGuid().ToString("N").ToUpperInvariant(), ["Name"] = "Editor_WaterArea" };
 		m["Transform"] = new JsonObject
