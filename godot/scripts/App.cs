@@ -38,7 +38,17 @@ public partial class App : Node
 
     /// <summary>The editor draws at most 60 frames a second (it drew ~180 with the focus, the GPU ran at full load), 20 in the
     /// background (another window has the focus); test runs (`--test-*`, often without focus) keep the full rate.</summary>
-    public const int FocusMaxFps = 60, BackgroundMaxFps = 20;
+    public const int BackgroundMaxFps = 20;
+    /// <summary>The frame cap with focus: the monitor's refresh rate (PO: 60 was too low on a fast screen; uncapped ran
+    /// the GPU flat out), 60 if the screen does not say.</summary>
+    public static int FocusMaxFps
+    {
+        get
+        {
+            float hz = DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen());
+            return hz > 30 ? Mathf.RoundToInt(hz) : 60;
+        }
+    }
     public override void _Notification(int what)
     {
         if (what == NotificationWMCloseRequest) RememberWindow();
