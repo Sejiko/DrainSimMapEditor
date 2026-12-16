@@ -285,7 +285,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   wheel / Delete work on, within the game's limits; locked axes show a padlock. See the 07-1 page "Result".
   Outline dark blue (PO). **V also cycles dirt / water (PO 2026-12-16, done):** after the objects at the spot comes the
   stroke, blob, water or dirt area behind them (`TerrainCycleKey`; `PickObject` returns null on that step so
-  `SelectAt` takes its blue box). Test: --test-aim 7b. Object selection outline and the dirt / water box are orange (PO; the box colour is sRGB vertex colour, it showed yellow before); a 7 px dark rim under the 4 px orange core keeps it visible next to water. Superflat floor
+  `SelectAt` takes its blue box). Test: --test-aim 7b. Object selection outline and the dirt / water box are orange (PO; the box colour is sRGB vertex colour, it showed yellow before); a 7 px dark rim under the 4 px orange core keeps it visible next to water; the box draws after the water (RenderPriority 127) and water uses a depth pre-pass (stripes, PO screenshot; stripes themselves not reproduced in a test picture). Superflat floor
   lines lie on the 15 cm water grid (fine lines fade with distance; 1.5 m and 7.5 m lines stronger).
   Slow tests (2026-12-16): Godot fell back to llvmpipe (NVIDIA kernel module 620.73 vs libraries 620.85, needs a
   reboot / akmods rebuild); run_tests.sh now warns when a log shows llvmpipe.
