@@ -289,7 +289,7 @@ public partial class EditorScreen
         _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
         if (like == null && _placeMaterial != null && p.Kind == PrefabKind.Mesh) _template.Material = _placeMaterial;
         _followYaw = null;
-        if (like == null) { _template.Yaw = ViewYaw(); _followYaw = _template.Yaw; }   // 3.1: follows the view until turned
+        if (like == null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }   // 3.1: follows the view until turned
         _tool = Tool.Place;
         _objects.SetSelection(Array.Empty<PlacedObject>());
         SetTool(Tool.Place);
@@ -308,7 +308,22 @@ public partial class EditorScreen
     {
         if (_template == null || _followYaw is not float f) return;
         if (!Mathf.IsEqualApprox(_template.Yaw, f) || _zoopStart != null) { _followYaw = null; return; }
-        _template.Yaw = ViewYaw(); _followYaw = _template.Yaw;
+        _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw;
+    }
+
+    /// <summary>The turn a held piece follows: walls across the view; a tilted piece (a ramp, PO 2026-12-16) along it,
+    /// its high end away from the camera (you look up the ramp).</summary>
+    float HeldYaw(PlacedObject t)
+    {
+        float y = ViewYaw();
+        if (Mathf.IsZeroApprox(t.Pitch) || _camera == null) return y;
+        var f = -_camera.GlobalBasis.Z;   // Godot forward; Unreal x = Godot x, Unreal y = Godot z
+        foreach (float d in new[] { 90f, 270f })
+        {
+            var (ax, _, _) = new PlacedObject { Yaw = Mathf.PosMod(y + d, 360), Pitch = t.Pitch }.UnrealAxes();
+            if (ax.X * f.X + ax.Y * f.Z > 0 == ax.Z > 0) return Mathf.PosMod(y + d, 360);   // +X rises: it points away
+        }
+        return y;
     }
 
     // ---------------------------------------------------------------- keymap

@@ -241,6 +241,21 @@ public partial class EditorScreen
                   $"cedars {cedars?.Multimesh.InstanceCount}, pines {pines?.Multimesh.InstanceCount}");
         }
         _landscape.Load(0); UpdateFlyFloor();
+        // 3.1 (PO): a held ramp runs along the view, rising away from the camera; for each of four view directions
+        {
+            bool ok = true; string why = "";
+            foreach (float vy in new[] { 0f, 90f, 180f, 270f })
+            {
+                Look(0, 0, G0 + 300, vy, -20); await Frames();
+                Hold(Prefabs.Get("ramp")); FollowView();
+                var (ax, _, _) = _template.UnrealAxes();
+                var f = -_camera.GlobalBasis.Z;
+                float along = ax.X * f.X + ax.Y * f.Z;
+                if (!(along > 0.9f && ax.Z > 0)) { ok = false; why += $" view {vy}: along {along:0.00} up {ax.Z:0.00};"; }
+            }
+            SetTool(Tool.Select);
+            Check("held ramp: along the view, rising away from the camera", ok, why);
+        }
         // feature 4.4: switching the base world from the map settings
         {
             int objs = _objects.Objects.Count;

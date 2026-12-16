@@ -101,7 +101,13 @@ public partial class EditorScreen
                                        TooltipText = "The landscape under the map. Objects, dirt and water keep their heights: check them after a change." };
         foreach (var bw in BaseWorlds.All) world.AddItem(bw.Name, bw.Level);
         world.Select(world.GetItemIndex(_project.BaseWorld));
-        world.ItemSelected += i => SetBaseWorld(world.GetItemId((int)i));
+        world.ItemSelected += i =>
+        {   // warn first (PO 2026-12-16): heights stay, the user fixes what no longer fits
+            int to = world.GetItemId((int)i);
+            if (to == _project.BaseWorld) return;
+            world.Select(world.GetItemIndex(_project.BaseWorld));   // stays until confirmed
+            Confirm(this, "Change base world?", BaseWorldWarning(to), $"Switch to {BaseWorlds.Get(to).Name}", () => { SetBaseWorld(to); world.Select(world.GetItemIndex(to)); });
+        };
         worldRow.AddChild(world);
         box.AddChild(worldRow);
 
@@ -150,6 +156,21 @@ public partial class EditorScreen
         _camera.InputEnabled = true;
     }
     MeshInstance3D _boundsFrame;
+
+    /// <summary>What a switch to another base world does to this map: objects, brush dirt and water keep their heights.</summary>
+    string BaseWorldWarning(int to)
+    {
+        int objs = _objects.Objects.Count, brush = _dirt.Spheres.Count, areas = _dirt.Areas.Count;
+        int water = System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)));
+        var parts = new System.Collections.Generic.List<string>();
+        if (objs > 0) parts.Add($"{objs} object(s) keep their height: they may float or end up in a hill");
+        if (brush > 0) parts.Add($"{brush} brush / blob dirt piece(s) keep their height");
+        if (areas > 0) parts.Add($"{areas} dirt area(s) follow the new ground");
+        if (water > 0) parts.Add($"{water} water piece(s) keep their height: fix their source and depth afterwards");
+        return $"From {BaseWorlds.Get(_project.BaseWorld).Name} to {BaseWorlds.Get(to).Name}: the landscape under the map changes.\n\n"
+             + (parts.Count == 0 ? "The map is empty: nothing else changes." : "• " + string.Join("\n• ", parts) + ".")
+             + "\n\nYou can switch back afterwards.";
+    }
 
     /// <summary>Switch the map's base world (feature 4.4, PO 2026-12-16): the landscape, border, dirt, water and the
     /// flying floor follow; objects, brush dirt and water keep their absolute heights; the user fixes water source and depth.</summary>
