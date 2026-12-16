@@ -68,7 +68,7 @@ public class SceneExporter
 		{
 			Minimap.SaveJpg(prefix + "_minimap.jpg", 0.9f);
 		}
-		return $"{name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Count} spheres ({columns} columns), base world {Level}";
+		return $"{name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Where(x => x.Stroke > 0).Select(x => x.Stroke).Distinct().Count()} brush strokes, {Dirt.Spheres.Count(x => x.Stroke == 0)} blobs ({columns} columns), base world {Level}";
 	}
 
 	/// <summary>Files one export writes (after the scene name).</summary>

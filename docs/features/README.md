@@ -18,20 +18,20 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 |---|---|---|---|---|---|
 | 00-a | [Shared aim model](00-a-aim-model.md) | refactor | approve the shape | high | - |
 | 00-b | [Shared grid model](00-b-grid-model.md) | investigation + refactor | decided: A (water grid), may be revisited | high | - |
-| 1.1 | [Dirt sweep reach](01-1-dirt-sweep-reach.md) | fix | ready | medium | - |
+| 1.1 | [Dirt sweep reach](01-1-dirt-sweep-reach.md) | fix | done (40 m setting) | medium | - |
 | 1.2 | [Target indicator](01-2-target-indicator.md) | feature | ready after 00-a | medium | 00-a |
-| 2.1 | [Rename to Dirt brush](02-1-rename-dirt-brush.md) | fix (text) | ready | low effort | - |
+| 2.1 | [Rename to Dirt brush](02-1-rename-dirt-brush.md) | fix (text) | done | low effort | - |
 | 2.2 | [Brush lands on the floor](02-2-brush-placement-hint.md) | bug | done (reproduced; awaiting PO test) | high | (00-a) |
-| 2.3 | [Brush lift](02-3-brush-lift.md) | feature | ready | medium | 2.1, 2.2 |
+| 2.3 | [Brush lift](02-3-brush-lift.md) | feature | done (B: 3 heights) | medium | 2.1, 2.2 |
 | 3.1 | [Held wall faces the player](03-1-wall-faces-player.md) | feature | done (awaiting PO test) | medium | - |
 | 3.2 | [Grid and size mismatch](03-2-grid-object-size-mismatch.md) | investigation + fix | done (option A; awaiting PO test) | high | 00-b |
 | 3.3 | [Green grid spikes](03-3-grid-spikes.md) | feature | done; water edges confirmed in game | medium | 00-b |
-| 4.1 | [Width / Depth / Height labels](04-1-dimension-labels.md) | fix (UI) | ready | low effort | - |
-| 4.2 | [Dialog close button](04-2-dialog-close-button.md) | fix (theme) | ready | low effort | - |
+| 4.1 | [Width / Depth / Height labels](04-1-dimension-labels.md) | fix (UI) | done | low effort | - |
+| 4.2 | [Dialog close button](04-2-dialog-close-button.md) | fix (theme) | done | low effort | - |
 | 4.3 | [Map rename](04-3-map-rename.md) | feature (UI) | done (awaiting PO test) | medium | - |
 | 4.4 | [Change base world](04-4-base-world-swap.md) | feature | **approve design** | medium | (10) |
-| 5.1 | [Rotate gizmo outline](05-1-rotation-outline.md) | bug | ready | medium | - |
-| 5.2 | [Rotation lands on 5°](05-2-rotation-increment.md) | fix | ready | low effort | - |
+| 5.1 | [Rotate gizmo outline](05-1-rotation-outline.md) | bug | done | medium | - |
+| 5.2 | [Rotation lands on 5°](05-2-rotation-increment.md) | fix | done (10° steps, PO) | low effort | - |
 | 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6: gizmo follows the drag); PO tests | medium | - |
 | 6.2 | [Sphere handles (Move)](06-2-gizmo-sphere-handles.md) | experiment | done: spheres | medium | - |
 | 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | **approve option** | medium | 00-b, 08 |
