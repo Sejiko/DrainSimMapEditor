@@ -1,14 +1,14 @@
 #!/bin/bash
 # Runs the editor's self-tests (the --test-* flags with PASS / FAIL checks) side by side, each in its own Godot window.
 # Usage: ./run_tests.sh [--no-build] [test ...]      e.g. ./run_tests.sh round1 build
-# Tests: round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename (default: all of them).
+# Tests: round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush (default: all of them).
 # Logs and screenshots go to $DSME_TEST_OUT (default: a new folder under /tmp). delete and wheel run on a copy of
 # the "test" level from the projects folder in settings.json (or $DSME_TEST_MAP); without it they are skipped.
 # Exit code: 0 when every test passed.
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 GODOT=${GODOT:-$REPO/tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64}
-ALL="round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename"
+ALL="round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush"
 
 build=1
 tests=()

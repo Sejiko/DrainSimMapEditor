@@ -42,7 +42,7 @@ public partial class DirtAreas : Node3D
     StaticBody3D _slabBody;
     readonly List<Node3D> _meshes = new();
     MeshInstance3D _preview;
-    StandardMaterial3D _dirtMat, _columnMat, _previewMat, _slabMat;
+    StandardMaterial3D _dirtMat, _columnMat, _previewMat, _slabMat, _brushPreviewMat;
     /// <summary>Per column: the top of every area there (NaN where an area does not cover it), in placing order.</summary>
     readonly Dictionary<(int, int), double[]> _tops = new();
 
@@ -57,6 +57,18 @@ public partial class DirtAreas : Node3D
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             NoDepthTest = true,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        // 2.2 brush ball and stroke preview: drawn normally where it is in sight, only faint where dirt or objects hide it
+        // (the always-on-top look made a ball behind dirt look as if it sat on it)
+        _brushPreviewMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.85f, 0.55f, 0.25f, 0.6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NextPass = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.85f, 0.55f, 0.25f, 0.15f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            },
         };
         _slabMat = new StandardMaterial3D { AlbedoColor = new Color(0.40f, 0.30f, 0.21f), Roughness = 1 };
         _preview = new MeshInstance3D { Name = "Preview", MaterialOverride = _previewMat, Visible = false, Layers = EditorOnlyLayer };
@@ -350,7 +362,7 @@ void fragment() {
     {
         if (_spherePreview == null)
         {
-            _spherePreview = new MeshInstance3D { Name = "SpherePreview", MaterialOverride = _previewMat, Layers = EditorOnlyLayer, Visible = false };
+            _spherePreview = new MeshInstance3D { Name = "SpherePreview", MaterialOverride = _brushPreviewMat, Layers = EditorOnlyLayer, Visible = false };
             AddChild(_spherePreview);
         }
         _spherePreview.Visible = sp.HasValue;
@@ -519,7 +531,7 @@ void fragment() {
     {
         if (_strokePreview == null)
         {
-            _strokePreview = new MeshInstance3D { Name = "StrokePreview", MaterialOverride = _previewMat, Layers = EditorOnlyLayer, Visible = false };
+            _strokePreview = new MeshInstance3D { Name = "StrokePreview", MaterialOverride = _brushPreviewMat, Layers = EditorOnlyLayer, Visible = false };
             AddChild(_strokePreview);
         }
         _strokePreview.Visible = path != null && path.Count > 0;

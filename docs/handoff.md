@@ -58,8 +58,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the nine PASS/FAIL self-tests side by side, each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename`. One line per
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the ten PASS/FAIL self-tests side by side, each in its own
+  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
@@ -277,6 +277,17 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### 2.2 Brush lands on the floor behind dirt (2026-12-16)
+- Reproduced with `--test-brush` (new, in the runner): aimed at placed strokes and raised area faces the brush already
+  landed on the dirt; it fell to the floor (C) going back over the stroke **being painted** (no colliders until let go) and
+  (D) with the camera **inside a dirt ball** (rays do not see a shape they start in: it went to the sky / far ground).
+- Fix (`DirtSphereAt`): one aimed point for column and height, the nearest of the physics hit, the stroke being painted
+  (ray-sphere tests; its last 2.5 radii are skipped so a forward stroke does not climb its own end, check E) and the inner
+  wall of a ball the camera is in. Painting back over the current stroke stacks on it (the doc's recommended answer).
+- Preview: brush ball and stroke tube are drawn normally where in sight and only faint where dirt hides them
+  (two-pass material; was always on top). Not looked at in a picture yet.
+- Not done from the feature file: placing along the hit normal and exact hit X/Y (step 3), the contact ring; brush lift is 2.3.
+
 ### 9 Object midpoints (2026-12-16)
 - Every object shows a yellow dot (dark rim, 9 px radius; lighter and larger when hovered/selected) at its visual centre
   (Position + TurnedOffset), on top, constant screen size, within 50 m, fading over the last 8 m (was a cross, too small); hovered/selected ones full strength plus an orange ring at the pivot when it is more

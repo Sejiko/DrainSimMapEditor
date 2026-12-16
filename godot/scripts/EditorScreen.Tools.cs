@@ -1012,12 +1012,42 @@ public partial class EditorScreen
         ObjectsChanged();
     }
 
-    /// <summary>Dirt sphere at the crosshair: centre a little below the surface, so it sits half buried like the game's brush.</summary>
+    /// <summary>Dirt brush at the crosshair: centre a little below the surface, so it sits half buried like the game's brush.
+    /// 2.2: column and height come from one aimed point, the nearest of: the physics hit (ground, placed dirt, objects),
+    /// the stroke being painted (it has no colliders until let go; its recent tail is skipped, else a stroke would climb
+    /// its own end), and a dirt ball the camera is inside (rays do not see a shape they start in: its inner wall).</summary>
     Vector3? DirtSphereAt()
     {
-        if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return null;
-        var hit = SurfaceAt(AimPoint());
-        double surface = hit.HasValue ? hit.Value.Z : _dirt.SurfaceUu(v.X, v.Y);
+        var screen = AimPoint();
+        var from = _camera.ProjectRayOrigin(screen);
+        var dir = _camera.ProjectRayNormal(screen);
+        float best = float.MaxValue;
+        var hit = Ray(screen, 1u | ObjectLayer.PickLayer);
+        if (hit.Count > 0) best = hit["position"].AsVector3().DistanceTo(from);
+        void Ball(double x, double y, double z, double r, bool onlyInside)
+        {
+            var c = WorldCoords.FromUnreal(x * Formats.GameUnits.Voxel, y * Formats.GameUnits.Voxel, Formats.GameUnits.VoxelToWorldZ(z));
+            float rr = (float)(r * Formats.GameUnits.Voxel / 100);
+            var oc = from - c;
+            float b = oc.Dot(dir), q = oc.LengthSquared() - rr * rr, disc = b * b - q;
+            if (disc < 0) return;
+            float sq = Mathf.Sqrt(disc), t = q < 0 ? -b + sq : -b - sq;   // inside: where the ray leaves the ball
+            if (onlyInside && q >= 0 || t <= 0) return;
+            if (t < best) best = t;
+        }
+        foreach (var sp in _dirt.Spheres) Ball(sp.X, sp.Y, sp.Z, sp.R, onlyInside: true);
+        if (_sphereStroke && _strokePath.Count > 1)
+        {
+            float tail = 0; int i = _strokePath.Count - 1;
+            for (; i > 0 && tail < _sphereRadius * 2.5; i--)
+                tail += new Vector2(_strokePath[i].X - _strokePath[i - 1].X, _strokePath[i].Y - _strokePath[i - 1].Y).Length();
+            for (int k = 0; k <= i && tail >= _sphereRadius * 2.5; k++) Ball(_strokePath[k].X, _strokePath[k].Y, _strokePath[k].Z, _sphereRadius, false);
+        }
+        Vector3? aimed = best < float.MaxValue ? from + dir * best : GroundPoint(screen);
+        if (aimed is not Vector3 p) return null;
+        var v = DirtAreas.VoxelAt(p);
+        if (!DirtAreas.Inside(v)) return null;
+        double surface = best < float.MaxValue ? p.Y * 100 : _dirt.SurfaceUu(v.X, v.Y);
         double z = Formats.GameUnits.WorldZToVoxel(surface) - _sphereRadius * 0.35;   // a third sunk into the surface: a gentle bump
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }

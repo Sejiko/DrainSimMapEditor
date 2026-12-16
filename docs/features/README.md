@@ -21,7 +21,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 1.1 | [Dirt sweep reach](01-1-dirt-sweep-reach.md) | fix | ready | medium | - |
 | 1.2 | [Target indicator](01-2-target-indicator.md) | feature | ready after 00-a | medium | 00-a |
 | 2.1 | [Rename to Dirt brush](02-1-rename-dirt-brush.md) | fix (text) | ready | low effort | - |
-| 2.2 | [Brush lands on the floor](02-2-brush-placement-hint.md) | bug | **reproduce first** | high | (00-a) |
+| 2.2 | [Brush lands on the floor](02-2-brush-placement-hint.md) | bug | done (reproduced; awaiting PO test) | high | (00-a) |
 | 2.3 | [Brush lift](02-3-brush-lift.md) | feature | ready | medium | 2.1, 2.2 |
 | 3.1 | [Held wall faces the player](03-1-wall-faces-player.md) | feature | done (awaiting PO test) | medium | - |
 | 3.2 | [Grid and size mismatch](03-2-grid-object-size-mismatch.md) | investigation + fix | done (option A; awaiting PO test) | high | 00-b |
