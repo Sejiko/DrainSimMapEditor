@@ -84,6 +84,7 @@ public partial class EditorScreen : Node3D
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
         bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
+        if (int.TryParse(App.Arg(_args, "--grab-hand"), out int gh)) _grabPreview = gh;
         GizmoFollows = Settings.GizmoFollows && !selfTest; GizmoViewFollows = GizmoFollows && Settings.GizmoViewFollows;
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
@@ -558,6 +559,17 @@ public partial class EditorScreen : Node3D
         if (Input.MouseMode != want) Input.MouseMode = want;
     }
 
+    /// <summary>The crosshair's hand: 2 while dragging a gizmo handle, 1 over one (a press would grab it), else 0. The Move /
+    /// Scale middle belongs to the object (StartGizmoDrag), so no hand there.</summary>
+    int GrabState(Vector2 at)
+    {
+        if (GizmoDragging) return 2;
+        bool onHandle = GizmoTool && _hotHandle >= 0 && GizmoPrimary != null
+                        && (_tool == Tool.Rotate || Behind(GizmoCentre()) || Screen(GizmoCentre()).DistanceTo(at) >= 24);
+        return onHandle ? 1 : 0;
+    }
+    int? _grabPreview;   // --grab-hand N: pictures of the hand
+
     bool DialogOpen() => _ui.FindChildren("*", "Window", true, false).Any(n => n is Window w && w.Visible);
 
     /// <summary>Crosshair: a plus, or a red X where dirt cannot go while the dirt tool is on.</summary>
@@ -571,6 +583,8 @@ public partial class EditorScreen : Node3D
         // (no X for water: sweeping works anywhere; the ring marker turns red where a click would run out)
         bool blocked = (DirtMode || _tool is Tool.DirtSphere or Tool.DirtBlob) && _dragStart == null && !(v is Vector2I c && DirtAreas.Inside(c));
         _crosshair.SetBlocked(blocked, _tool == Tool.Water ? "" : "Dirt only fits inside the red border");
+        // a hand over a gizmo handle (open: it can be grabbed, closed: while dragging); the Move / Scale middle belongs to the object
+        _crosshair.SetGrab(_grabPreview ?? GrabState(center));
         if (_dragStart.HasValue) _dirt.ShowPreview(SweptDirt(center));
     }
 
@@ -1117,6 +1131,28 @@ public partial class Crosshair : Control
     public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
 
     string _blockedText = "";
+    int _grab;   // 0 crosshair, 1 open hand (over a gizmo handle), 2 closed hand (dragging one)
+    public int Grab => _grab;
+    public void SetGrab(int g) { if (g == _grab) return; _grab = g; QueueRedraw(); }
+
+    /// <summary>A hand, palm at c: open (four fingers and a thumb) or closed (a fist), with a dark outline.</summary>
+    void DrawHand(Vector2 c, bool closed)
+    {
+        var shadow = new Color(0, 0, 0, 0.6f); var white = new Color(1, 1, 1, 0.95f);
+        foreach (var (w, col) in new[] { (5f, shadow), (2.5f, white) })
+        {
+            var palm = new Rect2(c + new Vector2(-8, -2), new Vector2(16, 13));
+            DrawRect(palm, col, false, w);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -6 + i * 4;
+                float top = closed ? -6 : -13 + (i is 1 or 2 ? -2 : 0);
+                DrawLine(c + new Vector2(x, -2), c + new Vector2(x, top), col, w, true);
+            }
+            DrawLine(c + new Vector2(-8, 5), c + new Vector2(closed ? -11 : -14, closed ? 1 : -1), col, w, true);   // thumb
+        }
+        if (closed) DrawRect(new Rect2(c + new Vector2(-7, -5), new Vector2(14, 15)), new Color(1, 1, 1, 0.35f));
+    }
     public void SetBlocked(bool blocked, string text = "Dirt only fits inside the red border")
     {
         if (blocked == _blocked && text == _blockedText) return;
@@ -1144,6 +1180,7 @@ public partial class Crosshair : Control
             DrawString(font, pos + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 16, shadow);
             DrawString(font, pos, text, HorizontalAlignment.Left, -1, 16, red);
         }
+        else if (_grab > 0) DrawHand(c, _grab == 2);
         else
         {
             foreach (var (w, col) in new[] { (4f, shadow), (2f, new Color(1, 1, 1, 0.9f)) })

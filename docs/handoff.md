@@ -277,6 +277,11 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Grab hand, F6 in the Move key list (2026-12-16)
+- The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
+  grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
+- F6 stays an experiment and is listed in the Move tool's short key list ("F6 (experiment)").
+
 ### 6.1 / 6.2 gizmo experiments built (2026-12-16)
 - 6.2 decided: Move handles are **spheres** (no switch). 6.1 (PO: the test is the gizmo moving along the drag axis; a
   smoothing build was removed): **F6** cycles the Move gizmo: stays put / travels with the object / travels and the view follows so the

@@ -331,8 +331,9 @@ public partial class EditorScreen
                 keys.Add(("Right click", "stop placing"));
                 break;
             case Tool.Move:
-                keys.Add(("Left (drag arrow)", "move along it")); keys.Add(("Left (hold)", "drag where you grabbed it"));
+                keys.Add(("Left (drag a ball)", "move along its axis")); keys.Add(("Left (hold)", "drag where you grabbed it"));
                 keys.Add(("Look up / down (dragging)", "lift / slide on the floor")); keys.Add(("Wheel (while dragging)", "push away / pull closer")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
+                keys.Add(("F6 (experiment)", $"gizmo while dragging: {GizmoModeText}"));
                 break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); break;
             case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); break;

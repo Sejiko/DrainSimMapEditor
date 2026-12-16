@@ -95,6 +95,15 @@ public partial class EditorScreen
                 if (got < 0 || _handles[got].Axis != k) { wrong++; notes.Add($"{name} axis {k} -> {(got < 0 ? "none" : _handles[got].Axis.ToString())}"); }
             }
         }
+        {   // the crosshair turns into a hand over a handle, a closed one while dragging, a cross elsewhere
+            UpdateGizmo();
+            int hi = _handles.FindIndex(h => h.Axis == 0);
+            var sh = _handles[hi].Screen; var ballAt = sh[1] + (sh[1] - sh[0]).Normalized() * 9;
+            _hotHandle = PickHandle(ballAt); int over = GrabState(ballAt);
+            _aimOverride = ballAt; bool st = StartGizmoDrag(); int dragging = GrabState(ballAt); EndGizmoDrag(); _aimOverride = null;
+            var away = new Vector2(20, 20); _hotHandle = PickHandle(away); int off = GrabState(away);
+            Check("grab hand: open over a handle, closed while dragging it, a cross elsewhere", over == 1 && st && dragging == 2 && off == 0, $"over {over}, dragging {dragging}, elsewhere {off}");
+        }
         Check("6.2: clicking each sphere handle grabs its own axis (5 camera angles)", tries >= 10 && wrong == 0, $"{tries} clicks, {wrong} wrong {string.Join("; ", notes)}");
 
         GD.Print(fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {fails} FAILED");
