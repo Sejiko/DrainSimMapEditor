@@ -4,15 +4,15 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// 9 object midpoints: a small cross in the object's own axis colours (red X, green Y, blue Z) at every object's visual
-/// centre (Position + TurnedOffset), about 36 px on screen, 4 px thick with a dark outline, drawn on top; faint, full strength for the hovered and selected
-/// objects. Hovered/selected objects whose pivot (the game actor's location) lies more than 1 cm from the centre also get
-/// a small ring at the pivot, joined to the centre by a thin line. Within 40 m, fading out. Always on (product owner: part of the default view, no key).
+/// 9 object midpoints: a dot (white, dark rim, 9 px radius; cyan and larger when hovered or selected) at every object's visual
+/// centre (Position + TurnedOffset), constant screen size, drawn on top. Hovered/selected objects whose pivot (the game actor's location) lies more than 1 cm from the centre also get
+/// a small ring at the pivot, joined to the centre by a thin line. Within 150 m, fading out. Always on (product owner: part of the default view, no key).
 /// Rebuilt every frame from the transforms, so moving, turning, scaling and undo keep it right. Editor-only layer.
 /// </summary>
 public partial class EditorScreen
 {
-    const float MidpointRangeM = 40, MidpointFadeM = 10, MidpointPx = 36, MidpointThickPx = 4;
+    const float MidpointRangeM = 150, MidpointFadeM = 30, MidpointDotPx = 9;
+    static readonly Color MidpointColor = new(1f, 1f, 1f), MidpointStrong = new(0.3f, 0.9f, 1f);
     static readonly Color PivotColor = new(1f, 0.85f, 0.2f);
 
     ImmediateMesh _midMesh;
@@ -27,6 +27,21 @@ public partial class EditorScreen
         side = side.Normalized() * px * WorldPerPixel(a) / 2;
         foreach (var v in new[] { a - side, a + side, b + side, a - side, b + side, b - side })
         { _midMesh.SurfaceSetColor(col); _midMesh.SurfaceAddVertex(v); }
+    }
+
+    /// <summary>A screen-facing disc of `px` pixels radius at p, as a triangle fan.</summary>
+    void MidDisc(Vector3 p, float px, Color col)
+    {
+        float r = px * WorldPerPixel(p);
+        var right = _camera.GlobalBasis.X * r; var up = _camera.GlobalBasis.Y * r;
+        const int n = 16;
+        for (int k = 0; k < n; k++)
+        {
+            float a0 = k * Mathf.Tau / n, a1 = (k + 1) * Mathf.Tau / n;
+            _midMesh.SurfaceSetColor(col); _midMesh.SurfaceAddVertex(p);
+            _midMesh.SurfaceSetColor(col); _midMesh.SurfaceAddVertex(p + right * Mathf.Cos(a0) + up * Mathf.Sin(a0));
+            _midMesh.SurfaceSetColor(col); _midMesh.SurfaceAddVertex(p + right * Mathf.Cos(a1) + up * Mathf.Sin(a1));
+        }
     }
 
     void UpdateMidpoints()
@@ -57,19 +72,13 @@ public partial class EditorScreen
             float dist = gc.DistanceTo(cam);
             if (dist > MidpointRangeM || _camera.IsPositionBehind(gc)) continue;
             float fade = Mathf.Clamp((MidpointRangeM - dist) / MidpointFadeM, 0, 1);
-            float alpha = (strong ? 1f : 0.75f) * fade;
+            float alpha = (strong ? 1f : 0.85f) * fade;
             if (o.Hidden && !strong) alpha *= 0.5f;
             if (alpha < 0.02f) continue;
             if (!any) { _midMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles); any = true; }
-            float arm = MidpointPx * WorldPerPixel(gc) / 2, thick = strong ? MidpointThickPx + 1 : MidpointThickPx;
-            var (ax, ay, az) = o.UnrealAxes();
-            Vector3[] axes = { GDir(ax).Normalized(), GDir(ay).Normalized(), GDir(az).Normalized() };
-            for (int i = 0; i < 3; i++)
-            {   // dark outline first, then the colour on top
-                MidStrip(gc - axes[i] * arm * 1.08f, gc + axes[i] * arm * 1.08f, thick + 3, new Color(0, 0, 0, alpha * 0.7f));
-            }
-            for (int i = 0; i < 3; i++)
-                MidStrip(gc - axes[i] * arm, gc + axes[i] * arm, thick, AxisColors[i] with { A = alpha });
+            float dot = strong ? MidpointDotPx + 2 : MidpointDotPx;
+            MidDisc(gc, dot + 2.5f, new Color(0, 0, 0, alpha * 0.8f));   // dark rim
+            MidDisc(gc, dot, (strong ? MidpointStrong : MidpointColor) with { A = alpha });
             if (!strong || o.TurnedOffset().Length() < 1) continue;
             // pivot: a ring facing the camera, and a line to the centre
             var gp = G(o.Position);
