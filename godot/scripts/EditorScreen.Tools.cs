@@ -1949,6 +1949,7 @@ public partial class EditorScreen
         UpdateGizmo(); Prof("gizmo", sw); sw.Restart();
         UpdateSpikes(); Prof("grid spikes", sw);
         UpdateMidpoints(); Prof("midpoints", sw);
+        _objects.UpdateIntersections();   // yellow lines where the selection cuts into another block
         UpdatePositionBubble();
         SyncPropsNumbers();
     }

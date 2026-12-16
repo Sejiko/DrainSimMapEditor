@@ -171,10 +171,28 @@ render_mode unshaded, depth_draw_never, cull_back, blend_mix;
 instance uniform vec3 half_size = vec3(0.5);   // the BoxMesh's half size (m), set per part
 uniform vec3 ink;
 uniform float px = 2.5;
+// boxes the selection cuts into (world -> box rows, half sizes in m): their crossing is drawn in yellow
+uniform int oth_n = 0;
+uniform vec4 oth_r0[16]; uniform vec4 oth_r1[16]; uniform vec4 oth_r2[16]; uniform vec3 oth_half[16];
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 int smallest(vec3 d) { return d.x <= d.y && d.x <= d.z ? 0 : d.y <= d.z ? 1 : 2; }
+void intersections(vec3 wp, float pxm, inout vec3 col, inout float alpha) {
+    for (int i = 0; i < oth_n; i++) {
+        vec4 h = vec4(wp, 1.0);
+        vec3 p = vec3(dot(oth_r0[i], h), dot(oth_r1[i], h), dot(oth_r2[i], h));
+        vec3 q = abs(p) - oth_half[i];
+        float sd = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+        float w = max(0.006, px * 0.6 * pxm);
+        float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, abs(sd));
+        if (a > alpha || a > 0.0) {
+            float rim = smoothstep(w * 0.5, w * 0.8, abs(sd));
+            col = mix(vec3(1.0, 0.85, 0.1), vec3(0.15, 0.1, 0.0), rim);
+            alpha = max(alpha, a);
+        }
+    }
+}
 void fragment() {
     vec3 d = half_size - abs(lp);
     int fa = smallest(d);                            // this face's axis
@@ -198,11 +216,13 @@ void fragment() {
     }
     float w = max(0.004, px * pxm * (seen ? 0.5 : 1.0));
     float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, e);
-    if (a <= 0.0) discard;
+    vec3 yc = vec3(0.0); float ya = 0.0;
+    if (oth_n > 0) intersections((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pxm, yc, ya);
+    if (a <= 0.0 && ya <= 0.0) discard;
     // high contrast: a bright core with a dark rim (readable on light and dark walls)
     float rim = seen ? smoothstep(w * 0.45, w * 0.75, e) : smoothstep(w * 0.55, w * 0.8, e) + (1.0 - smoothstep(w * 0.0, w * 0.2, e)) * 0.0;
-    ALBEDO = mix(ink, vec3(0.02, 0.08, 0.03), rim);
-    ALPHA = a;
+    ALBEDO = ya > 0.0 ? yc : mix(ink, vec3(0.02, 0.08, 0.03), rim);
+    ALPHA = max(a, ya);
 }
 " } };
         m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
@@ -210,6 +230,40 @@ void fragment() {
         return m;
     }
     static Shader _edgeShader;
+
+    /// <summary>Yellow crossing lines: the box parts of unselected objects the selection really cuts into (overlap over 2 cm
+    /// on every axis, so flush neighbours don't count). Called every frame while something is selected.</summary>
+    public void UpdateIntersections()
+    {
+        var mat = (ShaderMaterial)EdgeOverlays[2];
+        var sel = new List<(Aabb box, MeshInstance3D mi)>();
+        foreach (var o in Selected) if (_nodes.TryGetValue(o, out var e)) foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: BoxMesh } mi && IsInstanceValid(mi)) sel.Add((mi.GlobalTransform * mi.GetAabb(), mi));
+        var r0 = new List<Vector4>(); var r1 = new List<Vector4>(); var r2 = new List<Vector4>(); var hs = new List<Vector3>();
+        if (sel.Count > 0)
+            foreach (var (o, e) in _nodes)
+            {
+                if (Selected.Contains(o) || o.Hidden) continue;
+                foreach (var g in e.Geometry)
+                {
+                    if (r0.Count >= 16 || g is not MeshInstance3D { Mesh: BoxMesh bm } mi || !IsInstanceValid(mi) || !mi.IsVisibleInTree()) continue;
+                    var box = mi.GlobalTransform * mi.GetAabb();
+                    bool cuts = sel.Any(s => { var i = s.box.Intersection(box); return i.Size.X > 0.02f && i.Size.Y > 0.02f && i.Size.Z > 0.02f; });
+                    if (!cuts) continue;
+                    var t = mi.GlobalTransform; var sc = t.Basis.Scale;
+                    var inv = new Transform3D(t.Basis.Orthonormalized(), t.Origin).AffineInverse();
+                    r0.Add(new Vector4(inv.Basis.Row0.X, inv.Basis.Row0.Y, inv.Basis.Row0.Z, inv.Origin.X));
+                    r1.Add(new Vector4(inv.Basis.Row1.X, inv.Basis.Row1.Y, inv.Basis.Row1.Z, inv.Origin.Y));
+                    r2.Add(new Vector4(inv.Basis.Row2.X, inv.Basis.Row2.Y, inv.Basis.Row2.Z, inv.Origin.Z));
+                    hs.Add(bm.Size / 2 * sc);
+                }
+            }
+        IntersectionCount = r0.Count;
+        while (r0.Count < 16) { r0.Add(Vector4.Zero); r1.Add(Vector4.Zero); r2.Add(Vector4.Zero); hs.Add(Vector3.Zero); }
+        mat.SetShaderParameter("oth_n", IntersectionCount);
+        mat.SetShaderParameter("oth_r0", r0.ToArray()); mat.SetShaderParameter("oth_r1", r1.ToArray());
+        mat.SetShaderParameter("oth_r2", r2.ToArray()); mat.SetShaderParameter("oth_half", hs.ToArray());
+    }
+    public int IntersectionCount { get; private set; }
 
     void ApplyGlow(PlacedObject o)
     {
