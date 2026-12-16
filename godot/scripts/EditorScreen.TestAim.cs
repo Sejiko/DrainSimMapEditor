@@ -156,6 +156,34 @@ public partial class EditorScreen
             _water.Bodies.Clear(); _water.Rebuild(); _objects.Objects.Clear(); _objects.Rebuild();
         }
 
+        // 10) PO: Pool water in a basin turned 45°: every cell whose centre is clear of the walls is water, and the export keeps
+        // all of them (no dry strip along the turned walls); a Box fill of the same basin keeps fewer
+        {
+            _objects.Objects.Clear(); _water.Bodies.Clear();
+            double d = 330 * System.Math.Sqrt(2);
+            var corners = new[] { (d, 0.0), (0.0, d), (-d, 0.0), (0.0, -d) };
+            for (int i = 0; i < 4; i++)
+            {
+                var (ax, ay) = corners[i]; var (bx, by) = corners[(i + 1) % 4];
+                double ux = (bx - ax) / 660, uy = (by - ay) / 660;
+                Piece("wall", ax - ux * 30, ay - uy * 30, bx + ux * 30, by + uy * 30, 300, 60);
+            }
+            _objects.Rebuild(); await Frames(2);
+            _waterDepth = 100;
+            FillWater(new Vector2I(0, 0));
+            int poolCells = _water.Bodies.Sum(b => (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1));
+            int poolWet = _water.Pixels().Depth.Count(v => v > 0);
+            _water.Bodies.Clear();
+            var g = _water.Ground(0, 0);
+            var (rects, _, _) = ComputeFill(new Vector2I(0, 0), int.MaxValue, rays: 5, clip: new WaterLayer.Body(-40, -40, 40, 40, g + 100));
+            _water.Bodies.AddRange(rects);
+            int boxWet = _water.Pixels().Depth.Count(v => v > 0);
+            // inside: a 6 x 6 m square = 36 m² = 1600 cells; cells whose centre is inside it: about that many
+            Check("Pool in a 45° basin: the export keeps every filled cell (none dried along the turned walls), more than Box",
+                  poolCells > 1450 && poolWet == poolCells && boxWet < poolWet, $"pool cells {poolCells}, exported {poolWet}, box exported {boxWet}");
+            _water.Bodies.Clear(); _water.Rebuild(); _objects.Objects.Clear(); _objects.Rebuild();
+        }
+
         _aimOverride = null;
         GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);

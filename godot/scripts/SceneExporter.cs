@@ -259,6 +259,17 @@ public class SceneExporter
 			for (int px = 0; px < s; px++)
 				levelPx[py * s + px] = WaterLayer.LevelIn(grid, px - 512, py - 512);   // pixel p = water cell p - 512 (15 cm, feature 10)
 		}
+		// pixels of Pool water (PO 2026-12-16): wet wherever the pixel's centre is clear of pieces, also at turned or off-grid
+		// walls (no partly-covered dry pixels, no margin): a 45° basin keeps its water up to the wall, with slight ripples
+		var poolPx = new bool[n];
+		if (levelPx != null)
+			foreach (var b in Water.Bodies.Where(b => b.Pool))
+				for (int cy = Math.Max(b.Y0, -512); cy <= Math.Min(b.Y1, s - 513); cy++)
+				for (int cx = Math.Max(b.X0, -512); cx <= Math.Min(b.X1, s - 513); cx++)
+				{
+					int i = (cy + 512) * s + cx + 512;
+					if (Math.Abs(levelPx[i] - b.Level) < 0.01) poolPx[i] = true;
+				}
 		// a piece only "hangs" (water passes below, a lintel) when its bottom is above the standing water around it; one
 		// reaching down into that water is solid ground to its top, as the game sees it
 		var turned = new bool[n];            // pixels of water-holding pieces that are not turned in 90° steps
@@ -334,10 +345,10 @@ public class SceneExporter
 				// surface. The export counted such a piece as hanging (water below it), but the game's water has one height
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
 				if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
-				if (depth > 0 && partialTop[i] >= GameUnits.Capture(level)) depth = 0;   // partly under an off-grid wall
+				if (depth > 0 && !poolPx[i] && partialTop[i] >= GameUnits.Capture(level)) depth = 0;   // partly under an off-grid wall
 				// a dry margin (MarginFor) next to every piece off the water grid that reaches over the surface; the water
 				// fills it at the start. Pieces on the grid get none: the water starts at their face.
-				if (depth > 0 && pieceDist[i] <= MarginFor(near[i]) && NearPiece(offGridTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
+				if (depth > 0 && !poolPx[i] && pieceDist[i] <= MarginFor(near[i]) && NearPiece(offGridTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
 			}
 			ground[i] = (float)(GameUnits.GroundBase - g);
 			// dry: the start surface is the ground, except on the landscape: there it starts 1 m below it (where

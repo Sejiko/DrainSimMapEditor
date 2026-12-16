@@ -151,7 +151,7 @@ public class LevelProject
             foreach (var w in water)
                 Read(w, p._unreadWater, () => p.Water.Add(waterInVoxels   // format 1 kept water in 30 cm columns: 2 cells each
                     ? new WaterLayer.Body((int)w["x0"] * 2, (int)w["y0"] * 2, (int)w["x1"] * 2 + 1, (int)w["y1"] * 2 + 1, (double)w["level"])
-                    : new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"])));
+                    : new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"], (bool?)w["pool"] ?? false)));
         if (root["objects"] is JsonArray objs)
             foreach (var o in objs)
                 Read(o, p._unreadObjects, () => p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)));
@@ -204,7 +204,7 @@ public class LevelProject
             ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },
             ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).Concat(_unreadObjects.Select(u => u.DeepClone())).ToArray()),
-            ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level })
+            ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level, ["pool"] = w.Pool })
                 .Concat(_unreadWater.Select(u => u.DeepClone())).ToArray()),
         };
         if (ExportedScene != null) root["exported_scene"] = ExportedScene;

@@ -175,7 +175,7 @@ public partial class EditorScreen
             Piece("wall", x0, y0, x1, y0, 300, 30); Piece("wall", x1, y0, x1, y1, 300, 30);
             Piece("wall", x1, y1, x0, y1, 300, 30); Piece("wall", x0, y1, x0, y0, 300, 30);
             _objects.Rebuild(); await Frames();
-            SetTool(Tool.Water);
+            SetTool(Tool.Water); _waterPool = true;
             Look(x0 + 300, y0 + 200, G0 + 900, 0, -89); await Frames();
             centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
             _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
@@ -184,7 +184,7 @@ public partial class EditorScreen
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
 
         // water: preview inside a closed room, leak outside
-        SetTool(Tool.Water);
+        SetTool(Tool.Water); _waterPool = true;
         Piece("wall", 3000, 0, 3600, 0, 200, 60); Piece("wall", 3600, 0, 3600, 400, 200, 60);
         Piece("wall", 3600, 400, 3000, 400, 200, 60); Piece("wall", 3000, 400, 3000, 0, 200, 60);
         _objects.Rebuild(); await Frames();
@@ -392,7 +392,7 @@ public partial class EditorScreen
         _objects.SetSelection(Array.Empty<PlacedObject>());
         // water sweep (product owner 2026-12-15): a flat rectangle between aimed ground points, like the select box; the
         // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner
-        SetTool(Tool.Water);
+        SetTool(Tool.Water); _waterPool = false;
         _water.Bodies.Clear(); _waterDepth = 10;
         bool snapWas2 = _snap; _snap = true;
         Look(5000, -5000, G0 + 300, 0, -25); await Frames();

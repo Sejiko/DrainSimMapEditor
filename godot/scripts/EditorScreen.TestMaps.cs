@@ -15,6 +15,7 @@ namespace DrainSimMapEditor;
 ///   --build-asset-gallery  every prefab with a chosen stand-in model, sorted by size
 ///   --build-water-under  three walled basins with 1 m of water: bare ground, a brush blob, a floor piece (point 2 of
 ///                        feature 10: does the game's water treat brush dirt and floors as ground?)
+///   --build-water-45     two basins turned 45° (6 x 6 m inside, 3 m walls), 1 m of water: A filled with Pool, B with Box
 ///   --build-open-models  the game's objects whose model is still open, numbered by black cubes
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
@@ -80,6 +81,36 @@ public partial class EditorScreen
             _water.Bodies.Add(new WaterLayer.Body((int)(x0 / WaterLayer.CellUu), (int)(y0 / WaterLayer.CellUu), (int)((x0 + w) / WaterLayer.CellUu) - 1, (int)((y0 + w) / WaterLayer.CellUu) - 1, g + 100));
         }
         await FinishTestMap("Water under", 1200, -900, GroundAt(0, 0) + 900, 90, -40);
+    }
+
+    // ---------------------------------------------------------------- 45° basins
+    /// <summary>`--build-water-45`: two square basins turned 45° (inner faces 6 x 6 m, walls 3 m high, 60 cm thick), 1 m of
+    /// water: A (x 0) filled with Pool (every 15 cm cell whose centre is clear of the walls), B (x 2000) with Box (a rectangle
+    /// over the basin, the fill's five samples per cell). In game: does A start calm enough, and how does B compare?</summary>
+    async void BuildWater45AndQuit()
+    {
+        _objects.Objects.Clear(); _water.Bodies.Clear();
+        _waterDepth = 100;
+        for (int k = 0; k < 2; k++)
+        {
+            double cx = k * 2000, cy = 0, d = 330 * Math.Sqrt(2);   // wall centre lines 330 from the centre
+            var corners = new[] { (cx + d, cy), (cx, cy + d), (cx - d, cy), (cx, cy - d) };
+            for (int i = 0; i < 4; i++)
+            {
+                var (ax, ay) = corners[i]; var (bx, by) = corners[(i + 1) % 4];
+                double ux = (bx - ax) / (2 * d / Math.Sqrt(2)), uy = (by - ay) / (2 * d / Math.Sqrt(2));   // unit along the wall
+                double e = 30;   // longer by half a thickness at each end: the corners close
+                Piece("wall", ax - ux * e, ay - uy * e, bx + ux * e, by + uy * e, 300, 60);
+            }
+        }
+        _objects.Rebuild();
+        for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        FillWater(new Vector2I(CellOf(0) , CellOf(0)));   // A: Pool
+        var g = _water.Ground(CellOf(2000), 0);
+        var box = new WaterLayer.Body(CellOf(2000 - 450), CellOf(-450), CellOf(2000 + 450), CellOf(450), g + 100);
+        var (rects, _, _) = ComputeFill(new Vector2I(CellOf(2000), 0), int.MaxValue, rays: 5, clip: box);
+        _water.Bodies.AddRange(rects);   // B: Box
+        await FinishTestMap("Water 45", 1000, -1600, GroundAt(0, 0) + 1100, 90, -35);
     }
 
     // ---------------------------------------------------------------- gallery

@@ -149,6 +149,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-blocker-test")) BuildBlockerTestAndQuit();
         if (args.Contains("--build-dam-breach")) BuildDamBreachAndQuit();
         if (args.Contains("--build-water-under")) BuildWaterUnderAndQuit();
+        if (args.Contains("--build-water-45")) BuildWater45AndQuit();
         if (args.Contains("--build-gallery")) BuildGalleryAndQuit();
         if (args.Contains("--build-material-test")) BuildMaterialTestAndQuit();
         if (args.Contains("--build-model-reference")) BuildModelReferenceAndQuit();

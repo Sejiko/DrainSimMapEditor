@@ -696,9 +696,28 @@ public partial class EditorScreen
         _waterHowTo.Visible = _tool == Tool.Water;
         _waterHowTo.Depth = _waterDepth;
         _waterHowTo.QueueRedraw();
-        _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob;
+        _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water;
         if (!_paintStrip.Visible) return;
         foreach (var c in _paintStrip.GetChildren()) c.QueueFree();
+        if (_tool == Tool.Water)
+        {   // the water modes, like dirt: the wheel switches
+            foreach (var (pool, name, sub) in new[] { (false, "Box", "drag a rectangle"), (true, "Pool", "click: to the walls") })
+            {
+                bool on = pool == _waterPool;
+                var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                panel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Background with { A = 0.85f }, on ? UiTheme.Accent : UiTheme.Border, 8, on ? 3 : 1, 6, 6));
+                var box = Widgets.VBox(2);
+                panel.AddChild(box);
+                var l = Widgets.Lbl(name + (on ? $"  {_waterDepth / 100:0.0} m" : ""), on ? null : "Muted");
+                l.HorizontalAlignment = HorizontalAlignment.Center; l.AddThemeFontSizeOverride("font_size", 15);
+                box.AddChild(l);
+                var l2 = Widgets.Lbl(sub, "Muted");
+                l2.HorizontalAlignment = HorizontalAlignment.Center; l2.AddThemeFontSizeOverride("font_size", 12);
+                box.AddChild(l2);
+                _paintStrip.AddChild(panel);
+            }
+            return;
+        }
         if (_tool != Tool.Paint)
         {   // dirt modes, like the paint gun's materials: the wheel switches
             foreach (var mode in DirtModes)

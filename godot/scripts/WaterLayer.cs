@@ -14,7 +14,9 @@ public partial class WaterLayer : Node3D
 {
 	/// <summary>Rectangle in 15 cm water cells (inclusive) and the water surface in uu. Cell c spans Unreal 15 c .. 15 (c + 1),
 	/// the game's water pixel c + 512 (feature 10; it was 30 cm voxel columns, which ran 15 cm into walls on the water grid).</summary>
-	public record struct Body(int X0, int Y0, int X1, int Y1, double Level);
+	public record struct Body(int X0, int Y0, int X1, int Y1, double Level, bool Pool = false);
+	// Pool: placed by the Pool mode (one point, filled to the walls at that height): the export keeps every pixel whose
+	// centre is clear of the walls, also at turned walls (slight ripples there; PO 2026-12-16: 45° basins must work)
 
 	/// <summary>Size of a water cell (uu): the game's water pixel.</summary>
 	public const double CellUu = 15;
@@ -172,7 +174,7 @@ public partial class WaterLayer : Node3D
 	/// <summary>The export's water per 15 cm pixel (SceneExporter.WaterPixels). Set: the placed water is drawn from it, so
 	/// the editor shows exactly the water the game starts with (feature 10).</summary>
 	public Func<(float[] Depth, double[] Ground)> Pixels;
-	MeshInstance3D _pixelMesh;
+	MeshInstance3D _pixelMesh, _outlineMesh;
 	/// <summary>Milliseconds the last pixel rebuild took (the export's water pass runs over the whole map).</summary>
 	public double LastPixelMs;
 
@@ -185,10 +187,17 @@ public partial class WaterLayer : Node3D
 			foreach (var mi in _built.Values) mi.QueueFree();
 			_built.Clear();
 			var t0 = Time.GetTicksUsec();
-			var mesh = Bodies.Count == 0 ? null : BuildPixelMesh(Pixels());
+			var (mesh, outline) = Bodies.Count == 0 ? (null, null) : BuildPixelMesh(Pixels());
 			LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
 			if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
 			_pixelMesh.Mesh = mesh;
+			if (_outlineMesh == null)
+			{   // the shape the water was worked out to (PO 2026-12-16): a light line around it on the surface, editor only
+				_outlineMesh = new MeshInstance3D { Name = "WaterOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+					MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.97f, 1f), CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
+				AddChild(_outlineMesh);
+			}
+			_outlineMesh.Mesh = outline;
 			return;
 		}
 		int all = 0;
@@ -216,12 +225,24 @@ public partial class WaterLayer : Node3D
 
 	/// <summary>The wet pixels as a mesh: tops in runs along each row (same surface), sides where the neighbour is dry or lower,
 	/// down to the ground or that neighbour's surface. Pixel p spans world (p - 512) * 15 .. (p - 511) * 15 uu.</summary>
-	static ArrayMesh BuildPixelMesh((float[] Depth, double[] Ground) w)
+	static (ArrayMesh Water, ArrayMesh Outline) BuildPixelMesh((float[] Depth, double[] Ground) w)
 	{
+		var ol = new SurfaceTool();
+		ol.Begin(Mesh.PrimitiveType.Triangles);
+		int olq = 0;
+		const float Lw = 0.04f, Up = 0.012f;   // 4 cm line, 1.2 cm above the surface
+		void Edge(Vector3 a, Vector3 b, Vector3 inward)
+		{   // a flat strip along an edge of the water's top, inside the water
+			a.Y += Up; b.Y += Up;
+			var a2 = a + inward * Lw; var b2 = b + inward * Lw;
+			ol.AddVertex(a); ol.AddVertex(b); ol.AddVertex(b2); ol.AddVertex(a); ol.AddVertex(b2); ol.AddVertex(a2);
+			olq++;
+		}
 		int s = GameUnits.CaptureSize;
 		double px = GameUnits.CapturePixel;
 		double Surf(int i) => w.Ground[i] + w.Depth[i];
 		bool Wet(int x, int y) => x >= 0 && y >= 0 && x < s && y < s && w.Depth[y * s + x] > 0;
+		bool WetSame(int x, int y, double top) => Wet(x, y) && Math.Abs(Surf(y * s + x) - top) < 0.5;
 		float E(int p) => (float)((p - 512) * px / 100);   // pixel edge, metres
 		var st = new SurfaceTool();
 		st.Begin(Mesh.PrimitiveType.Triangles);
@@ -249,6 +270,10 @@ public partial class WaterLayer : Node3D
 				float g = (float)(w.Ground[j] / 100);
 				float Low(int qx, int qy) => Wet(qx, qy) ? Math.Max(g, (float)(Surf(qy * s + qx) / 100)) : g;
 				float xl = E(k), xr = E(k + 1);
+				if (k == x && !WetSame(k - 1, y, top)) Edge(new(xl, h, z0), new(xl, h, z1), Vector3.Right);
+				if (k == x1 && !WetSame(k + 1, y, top)) Edge(new(xr, h, z0), new(xr, h, z1), Vector3.Left);
+				if (!WetSame(k, y - 1, top)) Edge(new(xl, h, z0), new(xr, h, z0), Vector3.Back);
+				if (!WetSame(k, y + 1, top)) Edge(new(xl, h, z1), new(xr, h, z1), Vector3.Forward);
 				if (k == x) { float b = Low(k - 1, y); if (b < h - 0.005f) Quad(new(xl, h, z0), new(xl, h, z1), new(xl, b, z1), new(xl, b, z0), Vector3.Left); }
 				if (k == x1) { float b = Low(k + 1, y); if (b < h - 0.005f) Quad(new(xr, h, z0), new(xr, h, z1), new(xr, b, z1), new(xr, b, z0), Vector3.Right); }
 				{ float b = Low(k, y - 1); if (b < h - 0.005f) Quad(new(xl, h, z0), new(xr, h, z0), new(xr, b, z0), new(xl, b, z0), Vector3.Forward); }
@@ -256,7 +281,7 @@ public partial class WaterLayer : Node3D
 			}
 			x = x1;
 		}
-		return tris == 0 ? null : st.Commit();
+		return (tris == 0 ? null : st.Commit(), olq == 0 ? null : ol.Commit());
 	}
 
 	/// <summary>A column is under water at this level: inside the given body or any placed body, and its ground lower.</summary>

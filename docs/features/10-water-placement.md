@@ -141,3 +141,10 @@ iteration which map).
 - **Hidden pit on the landscape:** it stood 9 m under the hill on world 2 (the "water source" column in tttteest).
 - Point 2 (brush dirt and floors under water): test map `--build-water-under` (basins A bare, B blob, C floor) for the
   PO to check in game before changing anything.
+- Point 2 tested by the PO in game: water flows around brush dirt and floor pieces: fine, nothing to change.
+- **Two water modes on the wheel (PO 2026-12-16):** **Box** (drag a rectangle; walls inside stop it) and **Pool** (click
+  one point: filled at that height to the walls around it, one sample per 15 cm cell at its centre; the export keeps
+  every such cell, also along turned walls, so 45° basins hold water up to the wall with slight ripples). + / - set
+  the depth (the wheel while dragging a box). Bodies carry `pool` in level.json.
+- **Outline:** the editor draws a light line around the water shape it worked out (editor only).
+- Test map `--build-water-45`: two basins turned 45°, A Pool, B Box. Test: --test-aim 10.

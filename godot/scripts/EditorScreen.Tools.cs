@@ -246,7 +246,7 @@ public partial class EditorScreen
             Tool.DirtSphere => "Hold left to paint dirt.",
             Tool.DirtBlob => "Click puts a ball of dirt.",
             Tool.DirtColumn => "Hold left and sweep a dirt block.",
-            Tool.Water => "Click fills a room, or sweep a box.",
+            Tool.Water => "Box: drag a rectangle. Pool: click a point. The wheel switches.",
             Tool.Place => "Click places it, the wheel turns it.",
             _ => "",
         };
@@ -339,7 +339,10 @@ public partial class EditorScreen
             case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", $"brush height, now {LiftText}")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
-            case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
+            case Tool.Water:
+                if (_waterPool) keys.Add(("Left click", "Pool: fill from here to the walls around"));
+                else { keys.Add(("Left (hold)", "Box: drag a rectangle")); keys.Add(("Wheel (dragging)", "depth")); }
+                keys.Add(("+ / -", $"depth {_waterDepth:0} cm")); keys.Add(("Wheel", "mode: box / pool")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
         }
         if (_tool is not (Tool.Place or Tool.Water or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob)) keys.Add(("Right click", "select object"));
@@ -400,6 +403,22 @@ public partial class EditorScreen
         return true;
     }
 
+    /// <summary>One step of the water depth (10 cm up to 2 m, then 50 cm, from 10 m 1 m), up to the water ceiling.</summary>
+    void WaterDepthStep(int dir)
+    {
+            double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
+            // at most up to the game's water ceiling (product owner 2026-12-16): the surface stops at WaterCeilingZ over the
+            // ground under the sweep's start (or the aim)
+            double ground = _waterStart != null ? _waterStartZ
+                : GroundCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
+            double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
+            _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
+            _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
+            if (_waterDepth >= cap && dir > 0) ShowStatus($"Water depth {_waterDepth / 100:0.0} m: the surface is at the water ceiling ({Formats.GameUnits.WaterCeilingZ / 100:0.##} m), the game sees no ground above it");
+            else if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
+    }
+    /// <summary>Water mode: Pool (one point, filled to the walls around it) or Box (a dragged rectangle).</summary>
+    bool _waterPool;
     bool _waterStale;
     void ObjectsChanged()
     {
@@ -620,6 +639,11 @@ public partial class EditorScreen
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
+            if (_tool == Tool.Water && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+            {   // the water depth (the wheel switches Box / Pool)
+                WaterDepthStep(k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1);
+                return true;
+            }
             if (_tool is Tool.DirtSphere or Tool.DirtBlob && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
             {   // the brush size (the wheel switches the dirt mode)
                 int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
@@ -665,7 +689,8 @@ public partial class EditorScreen
                     // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
                     var cells = SweptWaterCells(at).Value;
                     var d = (cells.B - cells.A).Abs();
-                    if (d.X <= 2 && d.Y <= 2) FillWater(_waterStart.Value);   // a click (aim did not move): fill the room or basin
+                    if (_waterPool) FillWater(_waterStart.Value);   // Pool: from this point to the walls around it
+                    else if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
                     else
                     {
                         // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
@@ -678,7 +703,7 @@ public partial class EditorScreen
                             _water.Bodies.AddRange(rects);
                             string dots = LogWaterDots(box);
                             if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
-                            ShowStatus($"Filled {filled * 0.09:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                            ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                         }
                         _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
                     }
@@ -822,20 +847,14 @@ public partial class EditorScreen
             return;
         }
 
-        if (_tool == Tool.Water)
-        {   // also while sweeping: the box is flat, the wheel sets how deep it fills
-            double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
-            // at most up to the game's water ceiling (product owner 2026-12-16): the surface stops at WaterCeilingZ over the
-            // ground under the sweep's start (or the aim)
-            double ground = _waterStart != null ? _waterStartZ
-                : GroundCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
-            double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
-            _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
-            _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
-            if (_waterDepth >= cap && dir > 0) ShowStatus($"Water depth {_waterDepth / 100:0.0} m: the surface is at the water ceiling ({Formats.GameUnits.WaterCeilingZ / 100:0.##} m), the game sees no ground above it");
-            else if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");
+        if (_tool == Tool.Water && _waterStart == null)
+        {   // like dirt: the wheel switches the mode (Box / Pool); + / - set the depth (the wheel too while dragging a box)
+            _waterPool = !_waterPool; _fillPreviewAt = null; _water.ShowPreviewMany(null);
+            UpdateKeymap(); UpdatePaintStrip();
+            ShowStatus(_waterPool ? "Water: Pool (click a point: fills to the walls around it)" : "Water: Box (drag a rectangle)");
             return;
         }
+        if (_tool == Tool.Water) { WaterDepthStep(dir); return; }   // while sweeping: the box is flat, the wheel sets how deep it fills
         // the aimed object wins over a selection it is not part of (scrolling at one object turned another, selected one)
         var aimedObj = PickObject(AimPoint());
         var targets = aimedObj != null && !_objects.Selected.Contains(aimedObj) ? new List<PlacedObject> { aimedObj } : Targets();
@@ -1219,13 +1238,15 @@ public partial class EditorScreen
     void FillWater(Vector2I start)
     {
         if (!WaterLayer.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
-        var (rects, cells, leaks) = ComputeFill(start, 1 << 20, rays: 5);   // no limit: the whole map at most
-                if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
+        // Pool: one sample per cell, its centre: a cell is water when its centre is clear of walls (as close to turned walls
+        // as the grid allows); the bodies are marked so the export keeps exactly these cells
+        var (rects, cells, leaks) = ComputeFill(start, 1 << 22, rays: 1);   // no limit: the whole map at most
+        if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
-        _water.Bodies.AddRange(rects);
+        _water.Bodies.AddRange(rects.Select(r => r with { Pool = true }));
         _water.Rebuild();
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.09:0.0} m² with {_waterDepth:0} cm of water. Right click removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {_waterDepth:0} cm of water. Right click removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
     }
 
     /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>
@@ -1357,7 +1378,7 @@ public partial class EditorScreen
 
     void UpdateFillPreview()
     {
-        if (_tool != Tool.Water || _waterStart.HasValue || ToolMenusOpen) { if (_fillPreviewAt != null) { _fillPreviewAt = null; _fillLeaks = false; _water.ShowPreviewMany(null); } return; }
+        if (_tool != Tool.Water || !_waterPool || _waterStart.HasValue || ToolMenusOpen) { if (_fillPreviewAt != null) { _fillPreviewAt = null; _fillLeaks = false; _water.ShowPreviewMany(null); } return; }
         if (GroundCell(AimPoint()) is not Vector2I v || !WaterLayer.Inside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; return; }
         ulong now = Time.GetTicksMsec();
         if (_fillPreviewAt == v) return;
@@ -1368,7 +1389,7 @@ public partial class EditorScreen
         if (now - _fillPreviewMs < 200) return;
         _fillPreviewAt = v; _fillPreviewMs = now;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (rects, cells, leaks) = ComputeFill(v, 10000, rays: 5);   // the same five rays as the fill: one ray slipped past walls on the grid lines
+        var (rects, cells, leaks) = ComputeFill(v, 10000, rays: 1);   // the same centre sample as the Pool fill
         Prof("preview: fill search", sw); sw.Restart();
         _lastFillLevel = level;
         _lastFillWetKeep = leaks ? null : _lastFillWet;
@@ -1953,9 +1974,9 @@ public partial class EditorScreen
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
-                Tool.Water when _fillLeaks => "A big area (too big to preview): a click fills it up to the walls and the map edge",
-                Tool.Water when _fillPreviewAt != null && _fillCells > 0 => $"Click: fill the blue area, {_fillCells * 0.09:0.0} m², {_waterDepth:0} cm deep",
-                Tool.Water => $"Click: fill this room {_waterDepth:0} cm deep   ·   or sweep a rectangle",
+                Tool.Water when _waterPool && _fillLeaks => "A big area (too big to preview): a click fills it up to the walls and the map edge",
+                Tool.Water when _waterPool && _fillPreviewAt != null && _fillCells > 0 => $"Pool: click fills the blue area, {_fillCells * 0.0225:0.0} m², {_waterDepth:0} cm deep   ·   + / - depth",
+                Tool.Water => _waterPool ? $"Pool: click fills from here to the walls, {_waterDepth:0} cm deep   ·   wheel: Box" : $"Box: drag a rectangle, {_waterDepth:0} cm deep   ·   wheel: Pool",
                 _ => "",
             };
         if (swept is WaterLayer.Body wcur)
