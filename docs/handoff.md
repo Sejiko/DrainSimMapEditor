@@ -282,7 +282,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - Selected box parts draw **yellow lines where they cut into another block** (`ObjectLayer.UpdateIntersections`, every frame;
   up to 16 boxes, overlap > 2 cm on every axis so flush neighbours don't count). Where both tops are level the
-  overlapping patch of the top is yellow.
+  overlap on the top is outlined in yellow (no filled patch); the outline is drawn slightly towards the camera (no z-fighting).
 - **Tests all green** (5 full runs): delete / wheel / rename use a fixed level in the repo (`tests/level`, 7 walls; was the
   PO's own `test` map, `DSME_TEST_MAP` still overrides). Removed the captured-mouse zoop check (the test's moves turn
   the view there, it never placed a row). The runner reruns a failed test once alone and marks it

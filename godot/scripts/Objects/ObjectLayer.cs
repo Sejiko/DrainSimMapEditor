@@ -176,18 +176,34 @@ uniform int oth_n = 0;
 uniform vec4 oth_r0[16]; uniform vec4 oth_r1[16]; uniform vec4 oth_r2[16]; uniform vec3 oth_half[16];
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 lp;
-void vertex() { lp = VERTEX; }
+void vertex() {
+    lp = VERTEX;
+    // drawn slightly towards the camera (0.4 % of the distance, at least 5 mm): no z-fighting with a block it is flush
+    // with or cuts into
+    vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+    v.xyz *= 1.0 - max(0.004, 0.005 / max(length(v.xyz), 0.01));
+    POSITION = PROJECTION_MATRIX * v;
+}
 int smallest(vec3 d) { return d.x <= d.y && d.x <= d.z ? 0 : d.y <= d.z ? 1 : 2; }
-void intersections(vec3 wp, float pxm, inout vec3 col, inout float alpha) {
+void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, inout float alpha) {
     for (int i = 0; i < oth_n; i++) {
         vec4 h = vec4(wp, 1.0);
         vec3 p = vec3(dot(oth_r0[i], h), dot(oth_r1[i], h), dot(oth_r2[i], h));
         vec3 q = abs(p) - oth_half[i];
         float sd = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
         float w = max(0.006, px * 0.6 * pxm);
-        float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, abs(sd));
+        float dist = abs(sd);
+        // the face lies in a face of the other block (same height tops): only the overlap's outline, not the whole patch
+        // (a filled patch z-fights)
+        int fa2 = q.x >= q.y && q.x >= q.z ? 0 : q.y >= q.z ? 1 : 2;
+        vec3 ax = vec3(oth_r0[i][fa2], oth_r1[i][fa2], oth_r2[i][fa2]);
+        if (abs(dot(ax, wn)) > 0.999) {
+            vec3 q2 = q; q2[fa2] = -1e9;
+            dist = max(dist, min(abs(max(q2.x, max(q2.y, q2.z))), own_edge));
+        }
+        float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, dist);
         if (a > alpha || a > 0.0) {
-            float rim = smoothstep(w * 0.5, w * 0.8, abs(sd));
+            float rim = smoothstep(w * 0.5, w * 0.8, dist);
             col = mix(vec3(1.0, 0.85, 0.1), vec3(0.15, 0.1, 0.0), rim);
             alpha = max(alpha, a);
         }
@@ -217,7 +233,8 @@ void fragment() {
     float w = max(0.004, px * pxm * (seen ? 0.5 : 1.0));
     float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, e);
     vec3 yc = vec3(0.0); float ya = 0.0;
-    if (oth_n > 0) intersections((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, pxm, yc, ya);
+    if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);
+        intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
     if (a <= 0.0 && ya <= 0.0) discard;
     // high contrast: a bright core with a dark rim (readable on light and dark walls)
     float rim = seen ? smoothstep(w * 0.45, w * 0.75, e) : smoothstep(w * 0.55, w * 0.8, e) + (1.0 - smoothstep(w * 0.0, w * 0.2, e)) * 0.0;
