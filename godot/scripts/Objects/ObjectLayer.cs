@@ -161,8 +161,8 @@ void fragment() { ALBEDO = ink.rgb; }
     /// <summary>Selection / hover on box parts (walls, floors, blocks): the outline drawn on the box's own edges, about 2.5 px
     /// wide, on its visible faces only. The grown shell stuck out 2-4 cm past the piece, so two flush walls looked offset
     /// where they meet (product owner's test map).</summary>
-    static readonly Material[] EdgeOverlays = { null, Edges(new Color(0.35f, 0.85f, 0.45f), 2f), Edges(new Color(0.45f, 1.6f, 0.55f), 3f),
-                                                    Edges(new Color(0.75f, 0.78f, 0.8f), 1.5f) };
+    static readonly Material[] EdgeOverlays = { null, Edges(new Color(0.35f, 0.85f, 0.45f), 4f), Edges(new Color(0.45f, 1.6f, 0.55f), 6f),
+                                                    Edges(new Color(0.75f, 0.78f, 0.8f), 3f) };
     static ShaderMaterial Edges(Color c, float px)
     {
         var m = new ShaderMaterial { Shader = _edgeShader ??= new Shader { Code = @"
