@@ -1992,8 +1992,8 @@ public partial class EditorScreen
                 Tool.Duplicate => name != null ? $"Hold left to copy and move the {name}" : "Aim at an object",
                 Tool.Delete => name != null ? $"Click to delete the {name}"
                     : AimedTerrain(AimPoint()).Kind is var tk and not Terrain.None ? $"Click to delete this {TerrainName(tk)}" : "Aim at an object, dirt or water",
+                Tool.Place when _template?.PrefabId == "ramp" && _zoopStart == null => $"Ramp: tilt {_template.Pitch:0}° (+ / -), wheel turns",
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
-                Tool.Place when _template?.PrefabId == "ramp" && _placeHint == null => $"Ramp tilt {_template.Pitch:0}°   ·   + / - tilt   ·   wheel turns",
                 Tool.Place => _placeHint ?? "",
                 Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide, height {BrushLifts[_brushLift]:0.###}   ·   + / - size, B height",
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",

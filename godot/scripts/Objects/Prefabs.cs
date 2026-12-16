@@ -122,7 +122,7 @@ public static class Prefabs
         new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
         new("ladder", "Ladder", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(180, 60, 850), "rock",
             Hint: "a narrow wall with dirt balls to climb on one side (walk into the next ball and press Space); a small dirt blocker cube in each ball keeps a foothold if the shovel digs the ball"),
-        new("ramp", "Ramp", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted 15°", Pitch: 15),
+        new("ramp", "Ramp", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(400, 200, 20), Hint: "4 m slab, tilted (+ / - while holding it)", Pitch: 15),
         new("pillar", "Pillar", "Build", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(50, 50, 300), Hint: "3 m high"),
         G("stairs", "Stairs", "Build", PrefabShape.Steps, 300, 145, 200, Steel, "the game's metal stairs, 2 m up"),
         new("pipe", "Pipe section", "More building", PrefabKind.Mesh, PrefabShape.Cylinder, new Vector3(100, 100, 400), "grey", Hint: "solid; lay it down with the rotate tool"),
