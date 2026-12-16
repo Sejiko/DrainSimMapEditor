@@ -498,6 +498,13 @@ void fragment() {
         _blobRing.Visible = true;
     }
 
+    /// <summary>Drop the kept meshes (the ground under them changed: a base world swap); the next Rebuild makes all anew.</summary>
+    public void ClearCache()
+    {
+        foreach (var nodes in _cache.Values) foreach (var n in nodes) n.QueueFree();
+        _cache.Clear();
+    }
+
     /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
     public void Rebuild()
     {

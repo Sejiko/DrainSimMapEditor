@@ -94,6 +94,17 @@ public partial class EditorScreen
         weatherRow.AddChild(weather);
         box.AddChild(weatherRow);
 
+        var worldRow = HBox(10);
+        var wol = Lbl("Base world"); wol.CustomMinimumSize = new Vector2(120, 0); wol.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        worldRow.AddChild(wol);
+        var world = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None,
+                                       TooltipText = "The landscape under the map. Objects, dirt and water keep their heights: check them after a change." };
+        foreach (var bw in BaseWorlds.All) world.AddItem(bw.Name, bw.Level);
+        world.Select(world.GetItemIndex(_project.BaseWorld));
+        world.ItemSelected += i => SetBaseWorld(world.GetItemId((int)i));
+        worldRow.AddChild(world);
+        box.AddChild(worldRow);
+
         box.AddChild(Lbl("Ground"));
         var grounds = HBox(12);
         box.AddChild(grounds);
@@ -138,6 +149,27 @@ public partial class EditorScreen
         _mapPanel.Visible = false;
         _camera.InputEnabled = true;
     }
+    MeshInstance3D _boundsFrame;
+
+    /// <summary>Switch the map's base world (feature 4.4, PO 2026-12-16): the landscape, border, dirt, water and the
+    /// flying floor follow; objects, brush dirt and water keep their absolute heights; the user fixes water source and depth.</summary>
+    void SetBaseWorld(int level)
+    {
+        if (_project.BaseWorld == level) return;
+        _project.BaseWorld = level;
+        _landscape.Load(level);
+        _boundsFrame?.QueueFree();
+        _boundsFrame = DirtAreas.BoundsFrame(level == 0 ? null : _landscape);
+        AddChild(_boundsFrame);
+        _dirt.ClearCache(); _dirt.Rebuild();
+        _water.Rebuild();
+        UpdateFlyFloor();
+        ObjectsChanged();
+        _dirty = true; UpdateSavedLabel();
+        int pieces = System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)));
+        ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. Objects, dirt and water kept their heights" + (pieces > 0 ? $"; check the {pieces} water piece(s) and fix their source and depth." : "."));
+    }
+
     void UpdateFlyFloor()
     {
         if (_camera == null) return;

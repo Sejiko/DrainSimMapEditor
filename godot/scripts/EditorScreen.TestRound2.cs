@@ -234,6 +234,14 @@ public partial class EditorScreen
         }
         else Check("landscape: flying floor set", false, "no landscape 1");
         _landscape.Load(0); UpdateFlyFloor();
+        // feature 4.4: switching the base world from the map settings
+        {
+            int objs = _objects.Objects.Count;
+            SetBaseWorld(2); await Frames(2);
+            bool on = _landscape.Level == 2 && _project.BaseWorld == 2 && _camera.FlyFloorY != null && IsInstanceValid(_boundsFrame) && _objects.Objects.Count == objs;
+            SetBaseWorld(0); await Frames(2);
+            Check("base world: switch to Grass hills and back (landscape, border, flying floor; objects kept)", on && _landscape.Level == 0 && _camera.FlyFloorY == null && _project.BaseWorld == 0, $"level {_landscape.Level}");
+        }
 
         // superflat grid
         _project.Superflat = true; _dirt.Superflat = true; _dirt.Rebuild();

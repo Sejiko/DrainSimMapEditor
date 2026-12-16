@@ -48,3 +48,10 @@ Today it is fixed when the map is created.
 - Default choice in the dialog: keep positions or follow the ground?
 - Should "Follow the ground" also move objects standing on other objects (a roof on walls)? Proposal: move
   whole stacks by the height change under their lowest piece.
+
+## Built (2026-12-16)
+PO: everything keeps its absolute height; on a change the user fixes water source and depth. Map settings has a
+**Base world** list (the 8 worlds). Switching reloads the landscape, the red border, dirt (meshes made anew,
+`DirtAreas.ClearCache`), water and the flying floor, and says how many water pieces to check. Export follows
+`BaseWorld`. Not built: impact dialog, "follow the ground", undo of the switch (switch back instead).
+Test: --test-round2 "base world".

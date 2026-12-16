@@ -29,7 +29,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 4.1 | [Width / Depth / Height labels](04-1-dimension-labels.md) | fix (UI) | done | low effort | - |
 | 4.2 | [Dialog close button](04-2-dialog-close-button.md) | fix (theme) | done | low effort | - |
 | 4.3 | [Map rename](04-3-map-rename.md) | feature (UI) | done (awaiting PO test) | medium | - |
-| 4.4 | [Change base world](04-4-base-world-swap.md) | feature | **approve design** | medium | (10) |
+| 4.4 | [Change base world](04-4-base-world-swap.md) | feature | built (keep heights; PO tests) | medium | (10) |
 | 5.1 | [Rotate gizmo outline](05-1-rotation-outline.md) | bug | done | medium | - |
 | 5.2 | [Rotation lands on 5°](05-2-rotation-increment.md) | fix | done (10° steps, PO) | low effort | - |
 | 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6: gizmo follows the drag); PO tests | medium | - |
