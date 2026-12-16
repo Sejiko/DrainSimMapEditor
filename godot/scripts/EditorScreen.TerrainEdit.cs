@@ -218,7 +218,7 @@ public partial class EditorScreen
         }
         _terrainOutlineMesh.ClearSurfaces();
         var boxes = _objects.Selected.OfType<TerrainProxy>().Select(t => (t, 1f)).ToList();
-        if (_hoverTerrain != null && !boxes.Any(b => SameTerrain(b.t, _hoverTerrain))) boxes.Add((_hoverTerrain, 0.55f));
+        if (_hoverTerrain != null && !boxes.Any(b => SameTerrain(b.t, _hoverTerrain))) boxes.Add((_hoverTerrain, 0.8f));
         if (boxes.Count == 0) return;
         _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         var cam = _camera.GlobalPosition;
@@ -233,10 +233,17 @@ public partial class EditorScreen
                 (P(-1,-1,-1),P(-1,1,-1)),(P(1,-1,-1),P(1,1,-1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)),
                 (P(-1,-1,-1),P(-1,-1,1)),(P(1,-1,-1),P(1,-1,1)),(P(-1,1,-1),P(-1,1,1)),(P(1,1,-1),P(1,1,1)) })
             {
-                float w = 3 * WorldPerPixel((p + q) / 2) * (a < 1 ? 0.7f : 1f);
-                var side = (q - p).Cross(cam - p).Normalized() * (w / 2);
-                void V3(Vector3 v) { _terrainOutlineMesh.SurfaceSetColor(col); _terrainOutlineMesh.SurfaceAddVertex(v); }
-                V3(p - side); V3(p + side); V3(q + side); V3(p - side); V3(q + side); V3(q - side);
+                // PO: low contrast next to water: a dark rim (7 px) under a 4 px orange core, like the object outline
+                float px = WorldPerPixel((p + q) / 2) * (a < 1 ? 0.75f : 1f);
+                var dir = (q - p).Cross(cam - p).Normalized();
+                var along = (q - p).Normalized();
+                foreach (var (w, cc) in new[] { (7 * px, new Color(0.08f, 0.05f, 0.02f, a * 0.85f)), (4 * px, col) })
+                {
+                    var side = dir * (w / 2); var ext = along * ((w - 4 * px) / 2);   // the rim also caps the line ends
+                    void V3(Vector3 v) { _terrainOutlineMesh.SurfaceSetColor(cc); _terrainOutlineMesh.SurfaceAddVertex(v); }
+                    Vector3 p0 = p - ext, q0 = q + ext;
+                    V3(p0 - side); V3(p0 + side); V3(q0 + side); V3(p0 - side); V3(q0 + side); V3(q0 - side);
+                }
             }
         }
         _terrainOutlineMesh.SurfaceEnd();

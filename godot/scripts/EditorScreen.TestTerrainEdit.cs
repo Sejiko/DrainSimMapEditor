@@ -62,6 +62,11 @@ public partial class EditorScreen
         SelectAt(mid, false); await Frames(2);
         var wp = _objects.Selected.OfType<TerrainProxy>().FirstOrDefault();
         Check("clicking water selects it as a box", wp?.Kind == TerrainProxy.Kinds.Water, $"{wp?.Kind}");
+        if (App.Arg(_args, "--terrain-shot") is string wshot)
+        {   // the water box, for the PO's look at its contrast next to water
+            await Frames(3); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(wshot.Replace(".png", "-water.png"));
+        }
         if (wp != null)
         {
             var b0 = wp.WaterValue;
