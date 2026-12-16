@@ -66,6 +66,15 @@ public partial class EditorScreen
         {   // the water box, for the PO's look at its contrast next to water
             await Frames(3); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage().SavePng(wshot.Replace(".png", "-water.png"));
+            // two bodies side by side at different levels (PO: stripes on the side where they meet)
+            var keep = _water.Bodies.ToList(); var selKeep = _objects.Selected.ToList(); _objects.SetSelection(new PlacedObject[0]);
+            int bx = (int)(2500 / V);
+            _water.Bodies.Add(new WaterLayer.Body(bx, -20, bx + 15, 20, G0 + 120)); _water.Bodies.Add(new WaterLayer.Body(bx + 16, -20, bx + 30, 20, G0 + 60)); _water.Rebuild();
+            var ui = _ui.Visible; _ui.Visible = false;
+            Look(2500 + 30 * V, -1500, G0 + 500, 75, -20); await Frames(4); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(wshot.Replace(".png", "-stripes.png"));
+            _ui.Visible = ui; _water.Bodies.Clear(); _water.Bodies.AddRange(keep); _water.Rebuild(); _objects.SetSelection(selKeep);
+            Look(750, -500, G0 + 150, 90, -10); await Frames(3);
         }
         if (wp != null)
         {

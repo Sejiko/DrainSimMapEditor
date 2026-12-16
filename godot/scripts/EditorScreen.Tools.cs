@@ -892,7 +892,7 @@ public partial class EditorScreen
         if (list.Count == 0) return null;
         string key = CycleKey(list) + TerrainCycleKey(screen);
         if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
-        int total = list.Count + (key.EndsWith("#") ? 0 : 1);
+        int total = list.Count + AimedTerrains(screen).Count;
         int i = _cycle % total;
         return i < list.Count ? list[i] : null;   // null: V cycled to the dirt / water behind (SelectAt takes its box)
     }
@@ -1673,6 +1673,22 @@ public partial class EditorScreen
         // a ball under water: the ball (the visible dirt; the water is removed by aiming beside it)
         if (AimedBall(screen) is { } ab) return (Terrain.Ball, ab.Index);
         if (AimedWater(screen) != null) return (Terrain.Water, 0);
+        return AimedArea(screen);
+    }
+
+    /// <summary>Every piece of dirt and water at the aim, in AimedTerrain's order (ball, water, area): V cycles
+    /// through them (PO: water over a dirt area could not be reached).</summary>
+    List<(Terrain Kind, int Index)> AimedTerrains(Vector2 screen)
+    {
+        var list = new List<(Terrain, int)>();
+        if (AimedBall(screen) is { } ab) list.Add((Terrain.Ball, ab.Index));
+        if (AimedWater(screen) != null) list.Add((Terrain.Water, 0));
+        if (AimedArea(screen) is { Kind: Terrain.Area } ar) list.Add(ar);
+        return list;
+    }
+
+    (Terrain Kind, int Index) AimedArea(Vector2 screen)
+    {
         var hit = Ray(screen, 1u);
         if (hit.Count == 0) return (Terrain.None, -1);
         // 2 cm into the dirt: a hit on an area's side lies exactly on its border and fell into the next column

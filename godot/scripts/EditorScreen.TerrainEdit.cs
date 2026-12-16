@@ -51,7 +51,18 @@ public partial class EditorScreen
     /// <summary>The terrain under the crosshair as a box, or null.</summary>
     TerrainProxy TerrainProxyAt(Vector2 screen)
     {
-        var (kind, i) = AimedTerrain(screen);
+        var all = AimedTerrains(screen);
+        if (all.Count == 0) return null;
+        // V may have cycled past the objects to the 2nd, 3rd ... piece of dirt / water here
+        var objs = PickCandidates(screen);
+        string key = CycleKey(objs) + TerrainCycleKey(screen);
+        int k = _cycleKey == key ? _cycle % (objs.Count + all.Count) - objs.Count : 0;
+        return TerrainProxyOf(screen, all[Math.Clamp(k, 0, all.Count - 1)]);
+    }
+
+    TerrainProxy TerrainProxyOf(Vector2 screen, (Terrain Kind, int Index) t)
+    {
+        var (kind, i) = t;
         TerrainProxy tp = null;
         switch (kind)
         {

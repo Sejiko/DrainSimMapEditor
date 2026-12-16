@@ -118,8 +118,7 @@ public partial class EditorScreen
     /// <summary>The dirt / water behind the objects at the aim as part of the cycle key ("#" alone: none).</summary>
     string TerrainCycleKey(Vector2 screen)
     {
-        var (k, i) = AimedTerrain(screen);
-        return k == Terrain.None ? "#" : $"#{k}{i}";
+        return "#" + string.Join(",", AimedTerrains(screen).Select(t => $"{t.Kind}{t.Index}"));
     }
 
     /// <summary>V: the next object under the crosshair (they stand at the same spot or behind each other); after the
@@ -128,14 +127,13 @@ public partial class EditorScreen
     {
         var screen = AimPoint();
         var list = PickCandidates(screen);
-        string tkey = TerrainCycleKey(screen);
-        var tp = tkey == "#" ? null : TerrainProxyAt(screen);
-        int total = list.Count + (tp != null ? 1 : 0);
+        var terr = AimedTerrains(screen);
+        int total = list.Count + terr.Count;
         if (total < 2) { ShowStatus(total == 1 ? "Only one piece here." : "Nothing here."); return; }
-        string key = CycleKey(list) + tkey;
+        string key = CycleKey(list) + TerrainCycleKey(screen);
         if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
         _cycle = (_cycle + 1) % total;
-        string name = _cycle < list.Count ? list[_cycle].Prefab?.Name ?? list[_cycle].PrefabId : tp.Name;
+        string name = _cycle < list.Count ? list[_cycle].Prefab?.Name ?? list[_cycle].PrefabId : TerrainProxyOf(screen, terr[_cycle - list.Count])?.Name ?? "dirt";
         ShowStatus($"{_cycle + 1} of {total} pieces here: the {name}   (V: next)");
     }
 

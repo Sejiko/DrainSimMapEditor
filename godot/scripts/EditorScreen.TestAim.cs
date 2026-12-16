@@ -111,6 +111,15 @@ public partial class EditorScreen
             KeyTap(Key.V); bool back = PickObject(mid) == fb;
             Check("V cycles from the block to the dirt blob behind it (click selects its box) and back", first && toDirt && selBox?.Kind == TerrainProxy.Kinds.Blob && back,
                   $"first {first}, toDirt {toDirt}, box {selBox?.Kind}, back {back}, status '{_status.Text}'");
+            // PO: water and dirt at one spot: V reaches both
+            _objects.Objects.Clear(); _objects.Rebuild(); _objects.SetSelection(new PlacedObject[0]); _cycleKey = null;
+            _water.Bodies.Add(new WaterLayer.Body(28, -6, 39, 6, fb.Position.Z + 250)); _water.Rebuild();
+            Look(0, 0, fb.Position.Z + 50, 0, 0); await Frames(4);
+            var kinds = new System.Collections.Generic.List<TerrainProxy.Kinds?>();
+            for (int n = 0; n < 2; n++) { SelectAt(mid, false); kinds.Add((_objects.Selected.FirstOrDefault() as TerrainProxy)?.Kind); KeyTap(Key.V); }
+            Check("V cycles between water and the dirt under it", kinds.Contains(TerrainProxy.Kinds.Water) && kinds.Contains(TerrainProxy.Kinds.Blob),
+                  $"{string.Join(", ", kinds)}, terrain here {AimedTerrains(mid).Count}, status '{_status.Text}'");
+            _water.Bodies.Clear(); _water.Rebuild();
             _objects.SetSelection(new PlacedObject[0]);
         }
 

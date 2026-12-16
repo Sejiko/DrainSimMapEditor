@@ -25,8 +25,10 @@ public partial class WaterLayer : Node3D
 	{
 		_mat = new StandardMaterial3D
 		{
-			AlbedoColor = new Color(0.20f, 0.45f, 0.75f, 0.6f), Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,   // PO: plain alpha drew back faces over front ones in stripes
-			Roughness = 0.1f, Metallic = 0.1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+			AlbedoColor = new Color(0.20f, 0.45f, 0.75f, 0.6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+			// PO: stripes / teeth: with both sides drawn the far walls showed through the top in triangle order (and a depth
+			// pre-pass left teeth along the top edges). Only the outside faces are drawn now (the mesh winds them outward).
+			Roughness = 0.1f, Metallic = 0.1f, CullMode = BaseMaterial3D.CullModeEnum.Back,
 		};
 		_previewMat = new StandardMaterial3D
 		{
@@ -202,23 +204,26 @@ public partial class WaterLayer : Node3D
 		st.Begin(Mesh.PrimitiveType.Triangles);
 		float y = (float)(b.Level / 100) + lift, v = (float)GameUnits.Voxel / 100;
 		int quads = 0;
+		// a triangle wound so its front (Godot: clockwise seen from outside) faces n: the material culls back faces
+		void Tri(Vector3 p, Vector3 q, Vector3 r, Vector3 n)
+		{
+			if ((q - p).Cross(r - p).Dot(n) > 0) (q, r) = (r, q);
+			st.SetNormal(n); st.AddVertex(p); st.SetNormal(n); st.AddVertex(q); st.SetNormal(n); st.AddVertex(r);
+		}
 		for (int x = b.X0; x <= b.X1; x += step)
 		for (int yy = b.Y0; yy <= b.Y1; yy += step)
 		{
 			if (Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) >= b.Level) continue;
 			float x0 = x * v, x1 = Math.Min(x + step, b.X1 + 1) * v, z0 = yy * v, z1 = Math.Min(yy + step, b.Y1 + 1) * v;
-			st.SetNormal(Vector3.Up);
-			st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z0)); st.AddVertex(new Vector3(x1, y, z1));
-			st.AddVertex(new Vector3(x0, y, z0)); st.AddVertex(new Vector3(x1, y, z1)); st.AddVertex(new Vector3(x0, y, z1));
+			Tri(new Vector3(x0, y, z0), new Vector3(x1, y, z0), new Vector3(x1, y, z1), Vector3.Up);
+			Tri(new Vector3(x0, y, z0), new Vector3(x1, y, z1), new Vector3(x0, y, z1), Vector3.Up);
 			quads++;
 			// sides down to the ground where the water ends (it read as a floating sheet)
 			float g = (float)(Dirt.SurfaceUu(Math.Min(x + step / 2, b.X1), Math.Min(yy + step / 2, b.Y1)) / 100);
 			void Side(Vector3 a, Vector3 c, Vector3 n)
 			{
-				st.SetNormal(n);
 				var a2 = a with { Y = g }; var c2 = c with { Y = g };
-				st.AddVertex(a); st.AddVertex(c); st.AddVertex(c2);
-				st.AddVertex(a); st.AddVertex(c2); st.AddVertex(a2);
+				Tri(a, c, c2, n); Tri(a, c2, a2, n);
 			}
 			if (!Wet(x - 1, yy, b.Level, preview)) Side(new Vector3(x0, y, z0), new Vector3(x0, y, z1), Vector3.Left);
 			if (!Wet(Math.Min(x + step, b.X1 + 1), yy, b.Level, preview)) Side(new Vector3(x1, y, z0), new Vector3(x1, y, z1), Vector3.Right);
