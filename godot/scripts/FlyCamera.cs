@@ -151,8 +151,13 @@ public partial class FlyCamera : Camera3D
     public const float FloorClearance = 0.5f;
     public Vector3 TestKeepAbove(Vector3 target) => KeepAboveGround(target);
 
+    /// <summary>On a landscape map (PO 2026-12-16): flying goes through hills and stops only at the map's lowest point
+    /// (Godot Y); null: stay above the ground under the camera.</summary>
+    public float? FlyFloorY;
+
     Vector3 KeepAboveGround(Vector3 target)
     {
+        if (FlyFloorY is float ff) return target.Y < ff + FloorClearance ? target with { Y = ff + FloorClearance } : target;
         var space = GetWorld3D().DirectSpaceState;
         using var hq = PhysicsRayQueryParameters3D.Create(target + Vector3.Up * 3, target - Vector3.Up * 50, 1u);   // disposed: undisposed queries crashed the exit
         var hit = space.IntersectRay(hq);

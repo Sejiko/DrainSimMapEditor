@@ -223,6 +223,18 @@ public partial class EditorScreen
         var high = WorldCoords.FromUnreal(-2000, -2000, G0 + 400);
         Check("flying: 4 m up stays where it is", _camera.TestKeepAbove(high).DistanceTo(high) < 0.01f && !_camera.Walking, "");
 
+        // PO 2026-12-16: on a landscape map flying goes through hills and stops only at the map's lowest point
+        _landscape.Load(1); UpdateFlyFloor();
+        if (_landscape.LowestZ is double lz && _camera.FlyFloorY is float ffy)
+        {
+            var below = _camera.TestKeepAbove(WorldCoords.FromUnreal(0, 0, (float)lz - 500));
+            var inHill = WorldCoords.FromUnreal(0, 0, (float)lz + 300);
+            Check("landscape: flying stops at the lowest point, passes through hills", Mathf.Abs(below.Y - (ffy + FlyCamera.FloorClearance)) < 0.05f && _camera.TestKeepAbove(inHill).DistanceTo(inHill) < 0.01f,
+                  $"below -> {below.Y:0.00}, floor {ffy:0.00}");
+        }
+        else Check("landscape: flying floor set", false, "no landscape 1");
+        _landscape.Load(0); UpdateFlyFloor();
+
         // superflat grid
         _project.Superflat = true; _dirt.Superflat = true; _dirt.Rebuild();
         Look(0, -3000, -3200 + 400, 90, -20); await Frames(); await Shot("superflat_grid");

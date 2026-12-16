@@ -103,6 +103,10 @@ public partial class EditorScreen
             foreach (var (c, f) in cards) c.ThemeTypeVariation = f == flat ? "CardSelected" : "Card";
             if (_project.Superflat == flat) return;
             _project.Superflat = flat; _dirt.Superflat = flat; _dirt.Rebuild(); _water.Rebuild(); _dirty = true; UpdateSavedLabel();
+            UpdateFlyFloor();
+            // the water keeps its height (PO 2026-12-16): after a ground change the user fixes source and depth
+            if (_water.Bodies.Count > 0)
+                ShowStatus($"Ground changed: the standing water kept its height ({System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)))} piece(s)); check it and fix the water's source and depth.");
         }
         foreach (var (flat, name, note) in new[] { (false, "Dirt ground", "The 153.6 m dirt square"), (true, "Superflat", "Base floor, dirt only where placed") })
         {
@@ -133,5 +137,10 @@ public partial class EditorScreen
     {
         _mapPanel.Visible = false;
         _camera.InputEnabled = true;
+    }
+    void UpdateFlyFloor()
+    {
+        if (_camera == null) return;
+        _camera.FlyFloorY = !_project.Superflat && _landscape.LowestZ is double z ? WorldCoords.FromUnreal(0, 0, (float)z).Y : null;
     }
 }

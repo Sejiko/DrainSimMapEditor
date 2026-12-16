@@ -101,6 +101,7 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--zscale") is string zs) _landscape.ZScale = double.Parse(zs, CultureInfo.InvariantCulture);
         _landscape.Load(_project.BaseWorld);
         _dirt.Superflat = _project.Superflat;
+        UpdateFlyFloor();
         AddChild(DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape));
         _dirt.Areas.AddRange(_project.Areas);
         _dirt.Spheres.AddRange(DirtAreas.SimplifyAll(_project.Spheres));   // older levels stored a point every quarter radius

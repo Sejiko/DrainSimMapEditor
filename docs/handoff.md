@@ -294,6 +294,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   for brush dirt / floors under water: `--create-level "Water under:0" --superflat --build-water-under` (PO tests in game).
   Water is on the Q wheel; a fill is one piece (`group`). Water tool modes (wheel): Box (drag) and Pool (click; keeps water up to turned walls; `pool` flag per body); + / -
   depth; light outline around placed water. Test map `--build-water-45` (PO tests 45° basins in game).
+  Flying on a landscape map passes through hills and stops only at the map's lowest point (FlyCamera.FlyFloorY);
+  Superflat keeps the old above-the-ground stop; walking collides as before.
   Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval. 7.2 done: PO saw dirt flush
   with a wall in game (one side; tops / other sides not measured).
 - Zones (goal area, glow) are pickable but no surface: placing aims and height probes pass through them (`AimKind.Zone`,

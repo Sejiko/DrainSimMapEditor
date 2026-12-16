@@ -122,7 +122,8 @@ iteration which map).
 - Cause 4 (click turns into a box): **resolved by the modes** (2026-12-16): Pool is click only, Box is drag only.
 - Cause 5 (sweep level from the far point): **fixed.** The sweep's level is the wheel depth over the lowest ground in
   the box. Silent clamp at the build area: not re-checked.
-- Cause 6 (absolute levels): **still open.**
+- Cause 6 (absolute levels): **decided** (PO 2026-12-16): water keeps its height (Superflat water never changes); on a
+  ground change the editor says so and the user fixes source and depth.
 - Cause 7 (coarse drawing of big bodies): **fixed** (the editor draws the export's own per-pixel water).
 - PO question 2026-12-16 ("is water an actor?"): standing water is no actor; it is written into the game's
   water-sim start images (Height / Velocity EXR). The game starts with that water standing there and lets it flow;

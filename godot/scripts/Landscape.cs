@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using Godot;
 
@@ -27,6 +28,9 @@ public partial class Landscape : Node3D
     double _ox, _oy, _spacing;
 
     /// <summary>Landscape height in uu at Unreal (x, y), bilinear; null when there is no landscape there.</summary>
+    /// <summary>The lowest landscape height in uu, null without a landscape.</summary>
+    public double? LowestZ => _gridZ == null ? null : _gridZ.Min();
+
     public double? HeightAtUnreal(double x, double y)
     {
         if (_gridZ == null) return null;
