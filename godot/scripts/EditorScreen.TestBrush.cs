@@ -67,19 +67,19 @@ public partial class EditorScreen
         var d = DirtSphereAt();
         Check("D: inside a ball, looking at its wall, the brush lands on the ball (not the sky or far ground)", d is Vector3 vd && vd.X > -3000 / 30.0 && vd.X < -3000 / 30.0 + 9 && vd.Z > gz + 1, Info(d));
 
-        // F: 2.3 height: B cycles the centre 0 -> 0.333 r -> 0.5 r above the surface -> 0 (real key events)
+        // F: 2.3 height: B cycles the centre 0 -> 0.4 r -> 0.6 r above the surface -> 0 (real key events)
         Look(1500, -1500, G0 + 600, 0, -89); await Frames();
         _brushLift = 0;
         void PressB() => _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
         var h = new System.Collections.Generic.List<float>();
         for (int k = 0; k < 4; k++) { h.Add(DirtSphereAt()?.Z ?? float.NaN); PressB(); }
         float surf = h[0], r6 = (float)_sphereRadius;
-        Check("F: B cycles the brush centre 0 / 0.333 / 0.5 of the radius above the surface, then back to 0",
-              Mathf.Abs(h[1] - surf - 0.333f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.5f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
+        Check("F: B cycles the brush centre 0 / 0.4 / 0.6 of the radius above the surface, then back to 0",
+              Mathf.Abs(h[1] - surf - 0.4f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.6f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
               $"centre z {string.Join(" -> ", h.Select(q => q.ToString("0.00")))} voxels, r {r6}");
         _brushLift = 2; _testLeftHeld = true; PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
         var placed = _dirt.Spheres[^1];
-        Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.5f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
+        Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.6f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
         _brushLift = 0;
 
         // G: export field of a straight stroke (24 balls of r 6, 1.5 voxels apart): top over the middle of the stroke and
@@ -95,6 +95,17 @@ public partial class EditorScreen
             double ripple = Enumerable.Range(0, 7).Select(i => TopOf(New, 15 + i * 0.25)).Max() - Enumerable.Range(0, 7).Select(i => TopOf(New, 15 + i * 0.25)).Min();
             GD.Print($"INFO stroke export: editor tube top 16.0, old ball union {oldTop:0.00}, tube {newTop:0.00} voxels; tube ripple {ripple:0.000}");
             Check("G: the exported stroke is the editor's tube (top within 0.05 voxels, no ripple)", Mathf.Abs((float)newTop - 16) < 0.05f && ripple < 0.01, $"tube top {newTop:0.00}, ripple {ripple:0.000}");
+        }
+
+        // H: a stored stroke keeps at most a tenth of its spline points; the tube through them stays within 5 % of the radius
+        {
+            var dense = Enumerable.Range(0, 200).Select(i => new DirtAreas.Sphere(i * 1.5, 12 * Mathf.Sin(i / 25f), 10 + 2 * Mathf.Sin(i / 40f), 6, 3)).ToList();
+            var sparse = DirtAreas.SimplifyStroke(dense);
+            double worst = dense.Max(p => System.Math.Abs(DirtAreas.StrokeDistance(sparse, p.X, p.Y, p.Z) + p.R));
+            Check("H: a long wavy stroke is stored with at most 10 % of its points, the tube within 5 % of the radius",
+                  sparse.Count <= dense.Count / 10 && worst <= 0.05 * 6 + 1e-6, $"{dense.Count} -> {sparse.Count} points, worst {worst:0.000} voxels");
+            var straight = Enumerable.Range(0, 100).Select(i => new DirtAreas.Sphere(i * 1.5, 0, 10, 6, 4)).ToList();
+            Check("H: a straight stroke keeps its 2 end points", DirtAreas.SimplifyStroke(straight).Count == 2, "");
         }
 
         GD.Print(fails == 0 ? "BRUSH ALL PASS" : $"BRUSH {fails} FAILED");

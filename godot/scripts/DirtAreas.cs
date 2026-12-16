@@ -357,6 +357,37 @@ void fragment() {
         return best;
     }
 
+    /// <summary>A stroke reduced to the points its shape needs (Douglas-Peucker on the centres, 5 % of the radius): the
+    /// tube between kept points is straight, so a straight stroke keeps 2 points and curves keep about one per bend.
+    /// Strokes were stored as a point every quarter radius (413 "balls" for a few strokes).</summary>
+    public static List<Sphere> SimplifyStroke(IReadOnlyList<Sphere> s, double tolerance = 0.05)
+    {
+        if (s.Count <= 2) return s.ToList();
+        var keep = new bool[s.Count]; keep[0] = keep[^1] = true;
+        var stack = new Stack<(int, int)>(); stack.Push((0, s.Count - 1));
+        while (stack.Count > 0)
+        {
+            var (i0, i1) = stack.Pop();
+            var a = s[i0]; var b = s[i1];
+            double ex = b.X - a.X, ey = b.Y - a.Y, ez = b.Z - a.Z, l2 = ex * ex + ey * ey + ez * ez;
+            int worst = -1; double wd = 0;
+            for (int i = i0 + 1; i < i1; i++)
+            {
+                var p = s[i];
+                double px = p.X - a.X, py = p.Y - a.Y, pz = p.Z - a.Z;
+                double t = l2 < 1e-9 ? 0 : Math.Clamp((px * ex + py * ey + pz * ez) / l2, 0, 1);
+                double dx = px - ex * t, dy = py - ey * t, dz = pz - ez * t;
+                double d = Math.Sqrt(dx * dx + dy * dy + dz * dz) + Math.Abs(p.R - (a.R + (b.R - a.R) * t));
+                if (d > wd) { wd = d; worst = i; }
+            }
+            if (worst >= 0 && wd > tolerance * Math.Max(a.R, b.R)) { keep[worst] = true; stack.Push((i0, worst)); stack.Push((worst, i1)); }
+        }
+        return s.Where((_, i) => keep[i]).ToList();
+    }
+
+    /// <summary>Every stroke in `spheres` simplified (loose balls kept), stroke order kept.</summary>
+    public static List<Sphere> SimplifyAll(IEnumerable<Sphere> spheres) => StrokesOf(spheres).SelectMany(t => t.Count > 1 && t[0].Stroke > 0 ? SimplifyStroke(t) : t).ToList();
+
     /// <summary>Top of a stroke tube (voxels) over the point (vx, vy), NaN where the tube does not reach: per segment the
     /// point nearest in plan view, plus the height of the round cross-section there.</summary>
     public static double StrokeTop(IReadOnlyList<Sphere> s, double vx, double vy)
@@ -499,16 +530,20 @@ void fragment() {
         foreach (var nodes in oldCache.Values) foreach (var n in nodes) n.QueueFree();
         foreach (var sp in Spheres) if (sp.Stroke == 0) AddSphereNode(sp);
         foreach (var g in Spheres.Where(s => s.Stroke > 0).GroupBy(s => s.Stroke))
-        {   // a brush stroke: one smooth tube (with round ends) to look at, a collider per sphere to aim at and stand on
+        {   // a brush stroke: one smooth tube (with round ends) to look at, a capsule collider per segment to aim at and stand on
             var list = g.ToList();
             var m = new MeshInstance3D { Mesh = _tubes.TryGetValue(string.Join(";", list), out var tube) ? tube : BuildTube(list), MaterialOverride = _dirtMat };
             _tubesNext[string.Join(";", list)] = (ArrayMesh)m.Mesh;
             AddChild(m); _meshes.Add(m);
-            foreach (var sp in list)
+            for (int i = 0; i < list.Count; i++)
             {
-                float rr = (float)(sp.R * GameUnits.Voxel / 100);
-                var body = new StaticBody3D { Position = SpherePos(sp) };
-                body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = rr } });
+                var a = SpherePos(list[Math.Max(0, i - 1)]); var b = SpherePos(list[i]);
+                float rr = (float)(Math.Max(list[Math.Max(0, i - 1)].R, list[i].R) * GameUnits.Voxel / 100), len = a.DistanceTo(b);
+                var body = new StaticBody3D { Position = (a + b) / 2 };
+                Shape3D shape = len < 0.01f ? new SphereShape3D { Radius = rr } : new CapsuleShape3D { Radius = rr, Height = len + 2 * rr };
+                var cs = new CollisionShape3D { Shape = shape };
+                if (len >= 0.01f) cs.Basis = new Basis(new Quaternion(Vector3.Up, (b - a) / len));   // the capsule's axis along the segment
+                body.AddChild(cs);
                 AddChild(body); _meshes.Add(body);
             }
         }

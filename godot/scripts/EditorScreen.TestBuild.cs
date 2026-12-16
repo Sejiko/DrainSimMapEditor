@@ -241,7 +241,7 @@ public partial class EditorScreen
                 _testLeftHeld = true;   // back to this test's default (the zoop checks need it)
                 var made = _dirt.Spheres.Skip(n0).ToList();
                 double rise = made.Count > 1 ? made.Max(s => s.Z) - made[0].Z : 0;
-                Check("dirt sphere: + / - change the size; a press held in place makes it taller", bigger && back && made.Count >= 3 && rise > _sphereRadius * 0.8,
+                Check("dirt sphere: + / - change the size; a press held in place makes it taller", bigger && back && made.Count >= 2 && rise > _sphereRadius * 0.8,
                       $"size {(bigger ? "ok" : "no")} / {(back ? "ok" : "no")}, {made.Count} spheres, top rose {rise:0.0} voxels");
                 _aimOverride = centre;
             }

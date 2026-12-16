@@ -98,7 +98,7 @@ public partial class EditorScreen : Node3D
         _dirt.Superflat = _project.Superflat;
         AddChild(DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape));
         _dirt.Areas.AddRange(_project.Areas);
-        _dirt.Spheres.AddRange(_project.Spheres);
+        _dirt.Spheres.AddRange(DirtAreas.SimplifyAll(_project.Spheres));   // older levels stored a point every quarter radius
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i] == "--dirt")
             {
@@ -350,11 +350,12 @@ public partial class EditorScreen : Node3D
 
     void UpdateDirtLabel()
     {
-        int areas = _dirt.Areas.Count, balls = _dirt.Spheres.Count;
+        int areas = _dirt.Areas.Count, strokes = _dirt.Spheres.Where(s => s.Stroke > 0).Select(s => s.Stroke).Distinct().Count(),
+            blobs = _dirt.Spheres.Count(s => s.Stroke == 0);
         string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
-        _dirtLabel.Text = areas == 0 && balls == 0
+        _dirtLabel.Text = areas == 0 && strokes + blobs == 0
             ? "None yet. Hold Q and pick Dirt to add some."
-            : $"{Count(areas, "area", "areas")} (swept boxes)   ·   {Count(balls, "ball", "balls")} (brush and blobs)"
+            : $"{Count(areas, "area", "areas")} (swept boxes)   ·   {Count(strokes, "brush stroke", "brush strokes")}   ·   {Count(blobs, "blob", "blobs")}"
               + (areas > 0 && _objects?.Objects.Any(o => o.PrefabId == "player_start") != true ? "\nNo player start: the player starts on the first area." : "");
     }
 

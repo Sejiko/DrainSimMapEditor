@@ -278,8 +278,12 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 ### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
-- 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.333 / 0.5 of the radius** above the aimed surface
-  (`BrushLifts`, `_brushLift`, session only). Default 0 = half sunk (was −0.35 r, "a third sunk"). Checks F.
+- 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.4 / 0.6 of the radius** above the aimed surface
+  (`BrushLifts`, `_brushLift`, session only; first 0.333 / 0.5, PO: "a tiny bit" higher). Default 0 = half sunk. Checks F.
+- Strokes are **stored simplified**: `DirtAreas.SimplifyStroke` (Douglas-Peucker, 5 % of the radius) on release and for
+  every stroke when a level loads; a wavy stroke keeps ~9 % of its points, a straight one 2 (check H). The tube runs
+  straight between points (editor mesh, export `StrokeDistance`); editor colliders are a capsule per segment; aiming at a
+  stroke uses its whole tube. The dirt panel counts brush strokes and blobs (it said "413 balls").
 - Export: brush balls were never exported as objects (only voxel dirt). Each stroke is now **one tube along its spline**
   in the voxel field and the water images (`DirtAreas.StrokeDistance` / `StrokeTop`, `StrokesOf`), exactly the editor's
   tube; the old smooth union of ~4 balls per radius made strokes ~9 cm fatter (check G). Not checked in game.

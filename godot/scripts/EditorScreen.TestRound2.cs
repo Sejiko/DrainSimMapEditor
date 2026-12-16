@@ -131,8 +131,8 @@ public partial class EditorScreen
         _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
         var line = _dirt.Spheres.Skip(s0).ToList();
         float maxGap = 0; for (int i = 1; i < line.Count; i++) maxGap = Mathf.Max(maxGap, new Vector3((float)(line[i].X - line[i - 1].X), (float)(line[i].Y - line[i - 1].Y), (float)(line[i].Z - line[i - 1].Z)).Length());
-        Check("sphere brush: nothing is placed while sweeping; on release one continuous stroke (even spacing, one stroke number)",
-              during == 0 && line.Count >= 8 && maxGap <= _sphereRadius * 0.3 && line.All(s => s.Stroke == line[0].Stroke && s.Stroke > 0),
+        Check("sphere brush: nothing is placed while sweeping; on release one stroke (one stroke number, a straight sweep stored as its 2-3 end points)",
+              during == 0 && line.Count >= 2 && line.Count <= 3 && line.All(s => s.Stroke == line[0].Stroke && s.Stroke > 0),
               $"during {during}, {line.Count} spheres, widest gap {maxGap:0.00} voxels, strokes {string.Join(",", line.Select(s => s.Stroke).Distinct())}");
         SetTool(Tool.Select); Look(-2850, 2100, G0 + 600, 90, -30); await Frames(3); await Shot("brush_stroke"); SetTool(Tool.DirtSphere);
         // a wobbly (zigzag) aim: the preview tube is already the smooth spline, without kinks
@@ -158,7 +158,7 @@ public partial class EditorScreen
         _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
         var second = _dirt.Spheres.Skip(s1).ToList();
         int afterSweep = line.Count;
-        Check("sphere brush: a second stroke over the first sits on top of it", second.Count >= 8 && second.Average(s => s.Z) > line.Average(s => s.Z) + 1,
+        Check("sphere brush: a second stroke over the first sits on top of it", second.Count >= 2 && second.Average(s => s.Z) > line.Average(s => s.Z) + 1,
               $"first z {line.Average(s => s.Z):0.0}, second z {(second.Count > 0 ? second.Average(s => s.Z) : 0):0.0}");
         // right click on a stroke removes the whole stroke
         int sphBefore = _dirt.Spheres.Count;

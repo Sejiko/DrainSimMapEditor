@@ -605,7 +605,7 @@ public partial class EditorScreen
             if (_tool == Tool.DirtSphere && k.Keycode == Key.B && !k.CtrlPressed)
             {   // 2.3 brush lift: B raises the brush 30 cm above the aimed surface, Shift+B lowers it
                 _brushLift = (_brushLift + 1) % BrushLifts.Length;
-                ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.333 / 0.5)");
+                ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.4 / 0.6)");
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
@@ -1064,8 +1064,8 @@ public partial class EditorScreen
     /// <summary>2.3 brush height (product owner): B toggles three states, the centre 0, 0.333 or 0.5 of the radius above the
     /// aimed surface (half sunk, a third of the radius up, halfway between bottom and middle on the surface). Session only.</summary>
     int _brushLift;
-    static readonly double[] BrushLifts = { 0, 0.333, 0.5 };
-    string LiftText => BrushLifts[_brushLift] switch { 0 => "0 (centre on the surface)", 0.333 => "0.333 (centre a third of the radius up)", _ => "0.5 (centre half the radius up)" };
+    static readonly double[] BrushLifts = { 0, 0.4, 0.6 };
+    string LiftText => _brushLift == 0 ? "0 (centre on the surface)" : $"{BrushLifts[_brushLift]:0.0#} (centre {BrushLifts[_brushLift]:0.0#} of the radius up)";
 
     bool _blobSunk;   // Blob: sunk into the ground halfway instead of sitting on top
     double _blobSurface;   // voxel z of the surface under the blob (for the preview's ground ring)
@@ -1143,7 +1143,7 @@ public partial class EditorScreen
         }
         else
             spheres.AddRange(SmoothStroke(_strokePath, r).Select(q => new DirtAreas.Sphere(q.X, q.Y, q.Z, r, id)));
-        _dirt.AddStroke(spheres);
+        _dirt.AddStroke(DirtAreas.SimplifyStroke(spheres));   // only the points the shape needs (straight parts: one segment)
         _strokePath.Clear();
         ShowStatus(spheres.Count > 1 ? "Stroke placed. Ctrl+Z takes it back; right click removes it." : "");
     }
@@ -1628,9 +1628,11 @@ public partial class EditorScreen
         double vx = ux / Formats.GameUnits.Voxel, vy = uy / Formats.GameUnits.Voxel, vz = Formats.GameUnits.WorldZToVoxel(uz);
         int ball = -1; double best = 1.5;   // voxels outside the ball's surface still count as hitting it
         for (int i = 0; i < _dirt.Spheres.Count; i++)
-        {
+        {   // a stroke counts as its whole tube (its points can lie far apart), a loose ball as itself
             var sp = _dirt.Spheres[i];
-            double d = Math.Sqrt((vx - sp.X) * (vx - sp.X) + (vy - sp.Y) * (vy - sp.Y) + (vz - sp.Z) * (vz - sp.Z)) - sp.R;
+            if (sp.Stroke > 0 && i > 0 && _dirt.Spheres[i - 1].Stroke == sp.Stroke) continue;
+            int j = i; while (sp.Stroke > 0 && j + 1 < _dirt.Spheres.Count && _dirt.Spheres[j + 1].Stroke == sp.Stroke) j++;
+            double d = DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
             if (d < best) { best = d; ball = i; }
         }
         return ball < 0 ? null : (ball, g.DistanceTo(_camera.ProjectRayOrigin(screen)) * 100);
