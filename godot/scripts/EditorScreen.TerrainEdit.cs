@@ -19,7 +19,8 @@ public sealed class TerrainProxy : PlacedObject
     public Kinds Kind;
     public int StrokeId;                      // Stroke
     public DirtAreas.Sphere BlobValue;        // Blob
-    public WaterLayer.Body WaterValue;        // Water
+    public WaterLayer.Body WaterValue;        // Water (one of its rectangles)
+    public List<WaterLayer.Body> WaterBodies, StartWater;   // Water: all rectangles of the fill (one piece)
     public DirtAreas.Area AreaValue;          // Area
     public double StartRaise;
     // the state the box was made from (edits are applied from it, so nothing drifts)
@@ -71,7 +72,7 @@ public partial class EditorScreen
                 tp = sp.Stroke > 0 ? new TerrainProxy { Kind = TerrainProxy.Kinds.Stroke, StrokeId = sp.Stroke } : new TerrainProxy { Kind = TerrainProxy.Kinds.Blob, BlobValue = sp };
                 break;
             case Terrain.Water when AimedWater(screen) is { } w:
-                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = w.Body };
+                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = w.Body, WaterBodies = _water.GroupOf(w.Body) };
                 break;
             case Terrain.Area when i >= 0 && i < _dirt.Areas.Count:
                 tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = _dirt.Areas[i] };
@@ -107,11 +108,13 @@ public partial class EditorScreen
             }
             case TerrainProxy.Kinds.Water:
             {
-                var w = tp.WaterValue;
-                double ground = _water.LowestGround(w);
-                double C = WaterLayer.CellUu;   // water: 15 cm cells (feature 10)
-                lo = new Vector3((float)(w.X0 * C), (float)(w.Y0 * C), (float)ground);
-                hi = new Vector3((float)((w.X1 + 1) * C), (float)((w.Y1 + 1) * C), (float)w.Level);
+                tp.WaterBodies ??= _water.GroupOf(tp.WaterValue);
+                tp.StartWater = tp.WaterBodies.ToList();
+                double C = WaterLayer.CellUu;   // water: 15 cm cells (feature 10); the box around the whole fill
+                var ws = tp.WaterBodies;
+                double ground = ws.Min(b => _water.LowestGround(b));
+                lo = new Vector3((float)(ws.Min(b => b.X0) * C), (float)(ws.Min(b => b.Y0) * C), (float)ground);
+                hi = new Vector3((float)((ws.Max(b => b.X1) + 1) * C), (float)((ws.Max(b => b.Y1) + 1) * C), (float)tp.WaterValue.Level);
                 break;
             }
             default:
@@ -177,13 +180,25 @@ public partial class EditorScreen
                     int x0 = (int)Math.Round(lo.X / U), x1 = Math.Max(x0, (int)Math.Round(hi.X / U) - 1);
                     int y0 = (int)Math.Round(lo.Y / U), y1 = Math.Max(y0, (int)Math.Round(hi.Y / U) - 1);
                     double dTop = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
-                    if (tp.Kind == TerrainProxy.Kinds.Water)
+                    if (tp.Kind == TerrainProxy.Kinds.Water && tp.StartWater is { Count: > 1 } sw)
+                    {   // a fill of many rectangles: moves and its level changes as one (its shape stays)
+                        var slo = tp.Start.Pos - tp.Start.Size / 2;
+                        int dx = (int)Math.Round((lo.X - slo.X) / U), dy = (int)Math.Round((lo.Y - slo.Y) / U);
+                        var startLevel = tp.Start.Pos.Z + tp.Start.Size.Z / 2;
+                        double lvl = Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ);
+                        _water.Bodies.RemoveAll(tp.WaterBodies.Contains);
+                        var moved = sw.Select(b => b with { X0 = b.X0 + dx, X1 = b.X1 + dx, Y0 = b.Y0 + dy, Y1 = b.Y1 + dy, Level = lvl }).ToList();
+                        _water.Bodies.AddRange(moved);
+                        tp.WaterBodies = moved; tp.WaterValue = moved[0]; water = true;
+                        x0 = sw.Min(b => b.X0) + dx; x1 = sw.Max(b => b.X1) + dx; y0 = sw.Min(b => b.Y0) + dy; y1 = sw.Max(b => b.Y1) + dy;
+                    }
+                    else if (tp.Kind == TerrainProxy.Kinds.Water)
                     {
                         int i = _water.Bodies.IndexOf(tp.WaterValue);
                         if (i < 0) break;
                         var startLevel = tp.Start.Pos.Z + tp.Start.Size.Z / 2;
                         var nb = new WaterLayer.Body(x0, y0, x1, y1, Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ));
-                        _water.Bodies[i] = nb; tp.WaterValue = nb; water = true;
+                        _water.Bodies[i] = nb; tp.WaterValue = nb; tp.WaterBodies = new() { nb }; water = true;
                     }
                     else
                     {
@@ -269,7 +284,7 @@ public partial class EditorScreen
     {
         TerrainProxy.Kinds.Stroke => a.StrokeId == b.StrokeId,
         TerrainProxy.Kinds.Blob => a.BlobValue == b.BlobValue,
-        TerrainProxy.Kinds.Water => a.WaterValue == b.WaterValue,
+        TerrainProxy.Kinds.Water => a.WaterBodies != null && b.WaterBodies != null ? a.WaterBodies.Contains(b.WaterValue) : a.WaterValue == b.WaterValue,
         _ => a.AreaValue == b.AreaValue,
     };
 
@@ -287,7 +302,7 @@ public partial class EditorScreen
         {
             TerrainProxy.Kinds.Stroke => !_dirt.Spheres.Any(s => s.Stroke == tp.StrokeId),
             TerrainProxy.Kinds.Blob => !_dirt.Spheres.Contains(tp.BlobValue),
-            TerrainProxy.Kinds.Water => !_water.Bodies.Contains(tp.WaterValue),
+            TerrainProxy.Kinds.Water => !_water.Bodies.Contains(tp.WaterValue),   // moves keep WaterValue current
             _ => !_dirt.Areas.Contains(tp.AreaValue),
         }).ToList();
         if (stale.Count > 0) _objects.SetSelection(_objects.Selected.Except(stale).ToList());
@@ -304,7 +319,7 @@ public partial class EditorScreen
             {
                 case TerrainProxy.Kinds.Stroke: _dirt.Spheres.RemoveAll(s => s.Stroke == tp.StrokeId); break;
                 case TerrainProxy.Kinds.Blob: _dirt.Spheres.Remove(tp.BlobValue); break;
-                case TerrainProxy.Kinds.Water: _water.Bodies.Remove(tp.WaterValue); break;
+                case TerrainProxy.Kinds.Water: _water.Bodies.RemoveAll((tp.WaterBodies ?? new() { tp.WaterValue }).Contains); break;
                 default: _dirt.Areas.Remove(tp.AreaValue); break;
             }
         _objects.SetSelection(_objects.Selected.Except(tps).ToList());

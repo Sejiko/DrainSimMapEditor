@@ -173,6 +173,9 @@ public partial class EditorScreen
             FillWater(new Vector2I(0, 0));
             int poolCells = _water.Bodies.Sum(b => (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1));
             int poolWet = _water.Pixels().Depth.Count(v => v > 0);
+            var tpw = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = _water.Bodies[^1], WaterBodies = _water.GroupOf(_water.Bodies[^1]) }; FitProxy(tpw);
+            Check("Pool fill is one piece: its selection box covers all its rectangles", _water.Bodies.Count > 1 && tpw != null && tpw.WaterBodies.Count == _water.Bodies.Count,
+                  $"bodies {_water.Bodies.Count}, in the box {tpw?.WaterBodies?.Count}");
             _water.Bodies.Clear();
             var g = _water.Ground(0, 0);
             var (rects, _, _) = ComputeFill(new Vector2I(0, 0), int.MaxValue, rays: 5, clip: new WaterLayer.Body(-40, -40, 40, 40, g + 100));

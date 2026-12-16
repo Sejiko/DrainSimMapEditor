@@ -109,7 +109,7 @@ public partial class EditorScreen
         var g = _water.Ground(CellOf(2000), 0);
         var box = new WaterLayer.Body(CellOf(2000 - 450), CellOf(-450), CellOf(2000 + 450), CellOf(450), g + 100);
         var (rects, _, _) = ComputeFill(new Vector2I(CellOf(2000), 0), int.MaxValue, rays: 5, clip: box);
-        _water.Bodies.AddRange(rects);   // B: Box
+        int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Group = grp }));   // B: Box
         await FinishTestMap("Water 45", 1000, -1600, GroundAt(0, 0) + 1100, 90, -35);
     }
 

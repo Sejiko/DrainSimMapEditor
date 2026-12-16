@@ -148,3 +148,6 @@ iteration which map).
   the depth (the wheel while dragging a box). Bodies carry `pool` in level.json.
 - **Outline:** the editor draws a light line around the water shape it worked out (editor only).
 - Test map `--build-water-45`: two basins turned 45°, A Pool, B Box. Test: --test-aim 10.
+- **Water on the Q wheel** (it was only reachable through the hotbar prefab). A fill is **one piece**: its rectangles
+  share a `group` (level.json); select, move, change level and delete act on the whole fill. Old levels: touching
+  rectangles of one level count as one piece.

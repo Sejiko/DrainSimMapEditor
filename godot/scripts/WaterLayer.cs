@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using DrainSimMapEditor.Formats;
@@ -14,7 +15,8 @@ public partial class WaterLayer : Node3D
 {
 	/// <summary>Rectangle in 15 cm water cells (inclusive) and the water surface in uu. Cell c spans Unreal 15 c .. 15 (c + 1),
 	/// the game's water pixel c + 512 (feature 10; it was 30 cm voxel columns, which ran 15 cm into walls on the water grid).</summary>
-	public record struct Body(int X0, int Y0, int X1, int Y1, double Level, bool Pool = false);
+	public record struct Body(int X0, int Y0, int X1, int Y1, double Level, bool Pool = false, int Group = 0);
+	// Group: the rectangles of one fill share it (> 0): the editor selects, moves and deletes them as one piece of water
 	// Pool: placed by the Pool mode (one point, filled to the walls at that height): the export keeps every pixel whose
 	// centre is clear of the walls, also at turned walls (slight ripples there; PO 2026-12-16: 45° basins must work)
 
@@ -175,6 +177,26 @@ public partial class WaterLayer : Node3D
 	/// the editor shows exactly the water the game starts with (feature 10).</summary>
 	public Func<(float[] Depth, double[] Ground)> Pixels;
 	MeshInstance3D _pixelMesh, _outlineMesh;
+
+	/// <summary>A fresh group id for a new fill.</summary>
+	public int NewGroup() => Bodies.Count == 0 ? 1 : Bodies.Max(b => b.Group) + 1;
+
+	/// <summary>All rectangles of the piece of water b belongs to: its group, or (old levels, group 0) the rectangles of its
+	/// level that touch it.</summary>
+	public List<Body> GroupOf(Body b)
+	{
+		if (b.Group > 0) return Bodies.Where(o => o.Group == b.Group).ToList();
+		var group = new List<Body> { b };
+		bool grew = true;
+		while (grew)
+		{
+			grew = false;
+			foreach (var o in Bodies)
+				if (o.Group == 0 && !group.Contains(o) && Math.Abs(o.Level - b.Level) < 0.01 && group.Any(g => o.X0 <= g.X1 + 1 && g.X0 <= o.X1 + 1 && o.Y0 <= g.Y1 + 1 && g.Y0 <= o.Y1 + 1))
+				{ group.Add(o); grew = true; }
+		}
+		return group;
+	}
 	/// <summary>Milliseconds the last pixel rebuild took (the export's water pass runs over the whole map).</summary>
 	public double LastPixelMs;
 

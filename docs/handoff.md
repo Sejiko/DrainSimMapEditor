@@ -292,7 +292,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   **Water in 15 cm cells (feature 10, 2026-12-16):** bodies in 15 cm cells (format 2), the editor draws the export's
   own per-pixel water (`SceneExporter.WaterPixels`, ~0.1 s per redraw), hidden pit on the landscape surface. Test map
   for brush dirt / floors under water: `--create-level "Water under:0" --superflat --build-water-under` (PO tests in game).
-  Water tool modes (wheel): Box (drag) and Pool (click; keeps water up to turned walls; `pool` flag per body); + / -
+  Water is on the Q wheel; a fill is one piece (`group`). Water tool modes (wheel): Box (drag) and Pool (click; keeps water up to turned walls; `pool` flag per body); + / -
   depth; light outline around placed water. Test map `--build-water-45` (PO tests 45° basins in game).
   Open features: 10 (water model, critical) and 4.4 (base world swap) wait for PO approval. 7.2 done: PO saw dirt flush
   with a wall in game (one side; tops / other sides not measured).

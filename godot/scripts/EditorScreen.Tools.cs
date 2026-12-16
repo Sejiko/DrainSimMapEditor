@@ -113,7 +113,7 @@ public partial class EditorScreen
     string _lastOp;
     ulong _lastOpMs;
 
-    static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Paint", "Dirt", "Duplicate", "Delete" };   // Snap: the G key
+    static readonly string[] WheelTools = { "Select", "Move", "Rotate", "Scale", "Paint", "Dirt", "Water", "Duplicate", "Delete" };   // Snap: the G key
     static readonly string[] DefaultHotbar = { "wall", "floor", "block", "ramp", "pillar", "stairs", "dirt", "player_start", "truck_spawn" };
 
     /// <summary>Tools that drag a dirt rectangle (area or block).</summary>
@@ -202,7 +202,8 @@ public partial class EditorScreen
         "Move" => "Drag the arrows, or hold\nleft where you grab it and look",
         "Rotate" => "Drag a ring, or aim\nand scroll the wheel",
         "Scale" => "Drag a handle, or aim\nand scroll the wheel",
-        "Dirt" => "Flat dirt area\n(brush and block: Tab > Dirt)",
+        "Dirt" => "Dirt: the wheel switches\narea / brush / block / blob",
+        "Water" => "Standing water: the wheel\nswitches Box / Pool, + / - depth",
         "Duplicate" => "Hold left on an object: the\ncopy moves like with Move",
         "Delete" => "Delete tool: left click\nremoves what you aim at",
         "Snap" => "the game's 15 cm water grid,\n10° steps and edge snapping on / off",
@@ -593,6 +594,7 @@ public partial class EditorScreen
             case "Scale": SetTool(Tool.Scale); break;
             case "Paint": SetTool(Tool.Paint); break;
             case "Dirt": SetTool(Tool.Dirt); break;
+            case "Water": SetTool(Tool.Water); break;
             case "Duplicate": SetTool(Tool.Duplicate); break;
             case "Delete": SetTool(Tool.Delete); break;
         }
@@ -700,7 +702,7 @@ public partial class EditorScreen
                         else
                         {
                             Remember();
-                            _water.Bodies.AddRange(rects);
+                            int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Group = grp }));
                             string dots = LogWaterDots(box);
                             if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
                             ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
@@ -1243,7 +1245,7 @@ public partial class EditorScreen
         var (rects, cells, leaks) = ComputeFill(start, 1 << 22, rays: 1);   // no limit: the whole map at most
         if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
-        _water.Bodies.AddRange(rects.Select(r => r with { Pool = true }));
+        int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
         _water.Rebuild();
         ObjectsChanged();
         ShowStatus($"Filled {cells * 0.0225:0.0} m² with {_waterDepth:0} cm of water. Right click removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
@@ -1475,17 +1477,7 @@ public partial class EditorScreen
     void RemoveWaterAt(Vector2 screen)
     {
         if (AimedWater(screen) is not { } aimed) { ShowStatus("Aim at water to remove it."); return; }
-        // a filled room is several rectangles of one level that touch: remove them together
-        var level = aimed.Body.Level;
-        var group = new List<WaterLayer.Body> { aimed.Body };
-        bool grew = true;
-        while (grew)
-        {
-            grew = false;
-            foreach (var b in _water.Bodies)
-                if (!group.Contains(b) && Math.Abs(b.Level - level) < 0.01 && group.Any(g => b.X0 <= g.X1 + 1 && g.X0 <= b.X1 + 1 && b.Y0 <= g.Y1 + 1 && g.Y0 <= b.Y1 + 1))
-                { group.Add(b); grew = true; }
-        }
+        var group = _water.GroupOf(aimed.Body);   // one fill is several rectangles: remove them together
         Remember();
         _water.Bodies.RemoveAll(group.Contains);
         _water.Rebuild();
