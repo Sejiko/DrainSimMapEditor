@@ -92,7 +92,8 @@ public partial class EditorScreen
     Vector3 GizmoCentre()
     {
         var sel = _objects.Selected;
-        if (_tool != Tool.Rotate && _gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains)) return a;
+        if (_tool != Tool.Rotate && _gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains))
+            return GizmoFollows && _gizmoStart != null && GizmoPrimary is PlacedObject p && _gizmoStart.TryGetValue(p, out var st) ? a + (p.Position - st.Pos) : a;
         var sum = Vector3.Zero;
         foreach (var o in sel) sum += o.Position + o.TurnedOffset();
         return sum / sel.Count;
@@ -263,7 +264,7 @@ public partial class EditorScreen
             }
             var tip = gc + dir * len / 100;
             OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
-            if (_tool == Tool.Move && MoveSpheres) OBall(tip + dir * 9 * wpp, 10 * wpp * (hot ? 1.3f : 1f), col, wpp);   // 6.2 experiment
+            if (_tool == Tool.Move) OBall(tip + dir * 9 * wpp, 10 * wpp * (hot ? 1.3f : 1f), col, wpp);   // 6.2 (PO: spheres)
             else if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
             else OCube(tip, 7 * wpp * (hot ? 1.4f : 1f), col, wpp);
         }
@@ -297,7 +298,7 @@ public partial class EditorScreen
             if (h.Screen.Length == 2 && h.Screen[0].DistanceTo(h.Screen[1]) < 20) continue;   // pointing at the player: too short to grab
             if (h.Screen.Length == 1) d = aim.DistanceTo(h.Screen[0]) - 4;   // centre cube: a bit easier to hit
             else for (int j = 0; j + 1 < h.Screen.Length; j++) d = Mathf.Min(d, SegDist(aim, h.Screen[j], h.Screen[j + 1]));
-            if (_tool == Tool.Move && MoveSpheres && !h.Ring && h.Screen.Length == 2)   // 6.2: the ball's circle (+6 px) also grabs
+            if (_tool == Tool.Move && !h.Ring && h.Screen.Length == 2)   // 6.2: the ball's circle (+6 px) also grabs
                 d = Mathf.Min(d, aim.DistanceTo(h.Screen[1] + (h.Screen[1] - h.Screen[0]).Normalized() * 9) - 16);
             if (d < bestD) { bestD = d; best = i; }
         }
@@ -352,9 +353,9 @@ public partial class EditorScreen
     }
 
     /// <summary>A handle cube with a dark outline.</summary>
-    /// <summary>6.2 experiment: Move handles as balls (Arrows = false, today's look). A ball says "grab this axis" without
-    /// promising a drag direction (the drag follows the axis's on-screen direction). Switched with F7.</summary>
-    public static bool MoveSpheres;
+    /// <summary>6.1 experiment (F6): while an arrow drags, the gizmo travels with the object along the axis (and stays at
+    /// the new place after); false: it stays where the object was clicked (it was so before).</summary>
+    public static bool GizmoFollows;
 
     /// <summary>A shaded ball facing the camera, with a dark outline (discs: outline, colour, darker lower rim, highlight).</summary>
     void OBall(Vector3 c, float r, Color col, float wpp)
@@ -599,6 +600,8 @@ public partial class EditorScreen
                 _objects.UpdateTransform(o);
             }
         }
+        if (GizmoFollows && _gizmoAnchor is Vector3 ga && GizmoPrimary is PlacedObject gp && _gizmoStart != null && _gizmoStart.TryGetValue(gp, out var gs))
+            _gizmoAnchor = ga + (gp.Position - gs.Pos);   // 6.1: the gizmo stays where it travelled to
         _stretchDrag = false;
         _dragHandle = -1;
         _gizmoStart = null;

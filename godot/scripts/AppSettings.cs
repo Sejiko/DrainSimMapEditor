@@ -25,8 +25,9 @@ public class AppSettings
     /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
     /// <summary>Fly where you look (W also climbs and sinks). Off (default): level flying, height only with Space / Shift.</summary>
     public bool FlyAlongView;
-    /// <summary>6.1 / 6.2 experiments (F6 / F7): smoothed drag drawing, sphere Move handles.</summary>
-    public bool GizmoSmoothed, MoveSpheres;
+    /// <summary>6.1 experiment (F6): the Move gizmo travels with the object along the dragged axis (false: it stays where
+    /// the object was clicked).</summary>
+    public bool GizmoFollows;
     /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>
     public float FlySpeedMin = 5f, FlySpeedMax = 40f;
     /// <summary>How far an aimed surface counts as the dirt sweep's corner (m); beyond it the corner is 5 m ahead in the air.</summary>
@@ -82,8 +83,7 @@ public class AppSettings
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
                 s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
-                s.GizmoSmoothed = d.ContainsKey("gizmo_smoothed") && d["gizmo_smoothed"].AsBool();
-                s.MoveSpheres = d.ContainsKey("move_spheres") && d["move_spheres"].AsBool();
+                s.GizmoFollows = d.ContainsKey("gizmo_follows") && d["gizmo_follows"].AsBool();
                 s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool();
                 s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
                 s.DirtReachM = Mathf.Clamp((float)Num("dirt_reach", s.DirtReachM), 5, 200);
@@ -118,8 +118,7 @@ public class AppSettings
             ["invert_y"] = InvertY,
             ["fullscreen"] = Fullscreen,
             ["fly_along_view"] = FlyAlongView,
-            ["gizmo_smoothed"] = GizmoSmoothed,
-            ["move_spheres"] = MoveSpheres,
+            ["gizmo_follows"] = GizmoFollows,
             ["tour_seen"] = TourSeen,
             ["fly_speed_min"] = FlySpeedMin,
             ["fly_speed_max"] = FlySpeedMax,

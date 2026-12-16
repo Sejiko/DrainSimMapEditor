@@ -84,8 +84,7 @@ public partial class EditorScreen : Node3D
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
         bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
-        Objects.ObjectLayer.Smooth = Settings.GizmoSmoothed && !selfTest; MoveSpheres = Settings.MoveSpheres && !selfTest;
-        if (_args.Contains("--move-spheres")) MoveSpheres = true;   // pictures of the 6.2 handles
+        GizmoFollows = Settings.GizmoFollows && !selfTest;
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();

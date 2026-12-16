@@ -32,8 +32,8 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 4.4 | [Change base world](04-4-base-world-swap.md) | feature | **approve design** | medium | (10) |
 | 5.1 | [Rotate gizmo outline](05-1-rotation-outline.md) | bug | ready | medium | - |
 | 5.2 | [Rotation lands on 5°](05-2-rotation-increment.md) | fix | ready | low effort | - |
-| 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6); PO tests | medium | - |
-| 6.2 | [Sphere handles (Move)](06-2-gizmo-sphere-handles.md) | experiment | built (F7); PO tests | medium | - |
+| 6.1 | [Gizmo direct vs smoothed](06-1-gizmo-follow-experiment.md) | experiment | built (F6: gizmo follows the drag); PO tests | medium | - |
+| 6.2 | [Sphere handles (Move)](06-2-gizmo-sphere-handles.md) | experiment | done: spheres | medium | - |
 | 7.1 | [Movable dirt](07-1-movable-dirt.md) | brainstorm | **approve option** | medium | 00-b, 08 |
 | 7.2 | [Dirt and wall alignment](07-2-dirt-wall-alignment.md) | investigation + fix | investigate in game | high | 00-b |
 | 8 | [Selection system](08-selection-system.md) | investigation + brainstorm | **approve plan** | high | 00-a |
