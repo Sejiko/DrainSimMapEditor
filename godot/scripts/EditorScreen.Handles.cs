@@ -1187,6 +1187,12 @@ public partial class EditorScreen
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
+        else if (_waterPool && GroundPoint(AimPoint()) is Vector3 pp)
+        {   // Pool (PO): only a blue circle floating where the water's surface would be
+            var p = SnapPoint(pp, v);
+            p.Z = (float)(WaterStartGround(v) + _waterDepth);
+            Circle(p, blue);
+        }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
             var p = SnapPoint(gp, v);

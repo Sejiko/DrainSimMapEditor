@@ -247,7 +247,7 @@ public partial class EditorScreen
             Tool.DirtSphere => "Hold left to paint dirt.",
             Tool.DirtBlob => "Click puts a ball of dirt.",
             Tool.DirtColumn => "Hold left and sweep a dirt block.",
-            Tool.Water => "Box: drag a rectangle. Pool: click a point. The wheel switches.",
+            Tool.Water => $"Box: drag a rectangle. Pool: click inside a closed basin (max {PoolCap * 0.0225:#,0} m²). The wheel switches.",
             Tool.Place => "Click places it, the wheel turns it.",
             _ => "",
         };
@@ -341,7 +341,7 @@ public partial class EditorScreen
             case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", $"brush height, now {LiftText}")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water:
-                if (_waterPool) keys.Add(("Left click", "Pool: fill from here to the walls around"));
+                if (_waterPool) { keys.Add(("Left click", "Pool: fill the basin around this point")); keys.Add(("Pool needs", $"walls or higher ground all round, at most {PoolCap * 0.0225:#,0} m² (the map edge is no wall)")); }
                 else { keys.Add(("Left (hold)", "Box: drag a rectangle")); keys.Add(("Wheel (dragging)", "depth")); }
                 keys.Add(("+ / -", $"depth {_waterDepth:0} cm")); keys.Add(("Wheel", "mode: box / pool")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
@@ -422,6 +422,9 @@ public partial class EditorScreen
     bool _waterPool;
     /// <summary>The most cells a Pool may fill (about 2,250 m², 47 x 47 m); more counts as not enclosed.</summary>
     const int PoolCap = 100000;
+    /// <summary>The most cells the aim preview searches (about 340 m²); bigger basins show no preview, the click checks them.</summary>
+    const int PreviewCap = 15000;
+    int _fillTried = PoolCap;
     bool _waterStale;
     void ObjectsChanged()
     {
@@ -1399,7 +1402,10 @@ public partial class EditorScreen
         if (now - _fillPreviewMs < 200) return;
         _fillPreviewAt = v; _fillPreviewMs = now;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (rects, cells, leaks) = ComputeFill(v, PoolCap, rays: 1, edgeLeaks: true);   // the same search as the Pool fill: drawn only once it is enclosed
+        // the same search as the Pool fill, drawn only once it is enclosed; a smaller cap while aiming (a full search per
+        // aim took ~0.1 s and dropped the frame rate flying over open ground), the click checks up to PoolCap
+        var (rects, cells, leaks) = ComputeFill(v, PreviewCap, rays: 1, edgeLeaks: true);
+        _fillTried = PreviewCap;
         Prof("preview: fill search", sw); sw.Restart();
         _lastFillLevel = level;
         _lastFillWetKeep = leaks ? null : _lastFillWet;
@@ -1974,9 +1980,9 @@ public partial class EditorScreen
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
-                Tool.Water when _waterPool && _fillLeaks => "Pool: not enclosed here (open to the map edge or too big): no water",
+                Tool.Water when _waterPool && _fillLeaks => $"Pool: no preview: open to the map edge, or over {_fillTried * 0.0225:#,0} m² (a click checks up to {PoolCap * 0.0225:#,0} m²)",
                 Tool.Water when _waterPool && _fillPreviewAt != null && _fillCells > 0 => $"Pool: click fills the blue area, {_fillCells * 0.0225:0.0} m², {_waterDepth:0} cm deep   ·   + / - depth",
-                Tool.Water => _waterPool ? $"Pool: click fills from here to the walls, {_waterDepth:0} cm deep   ·   wheel: Box" : $"Box: drag a rectangle, {_waterDepth:0} cm deep   ·   wheel: Pool",
+                Tool.Water => _waterPool ? $"Pool: click inside a closed basin (max {PoolCap * 0.0225:#,0} m²), {_waterDepth:0} cm deep   ·   + / - depth   ·   wheel: Box" : $"Box: drag a rectangle, {_waterDepth:0} cm deep   ·   wheel: Pool",
                 _ => "",
             };
         if (swept is WaterLayer.Body wcur)

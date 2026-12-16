@@ -154,3 +154,6 @@ iteration which map).
 - **Pool (PO, later 2026-12-16):** a single click, no box. It needs an enclosing basin: the map edge is no border,
   and more than 100,000 cells (~2,250 m²) counts as not enclosed (the cap; an open area froze the editor). The blue
   preview shows only once the search found the basin closed; otherwise the hint says "not enclosed".
+- The selection box of a fill turns to fit it (a pool in a 45° basin: a 45° box like the basin). Moving keeps shape and turn.
+- Pool aim: only a blue circle floating at the water surface. The preview searches at most 15,000 cells (~340 m², ~6 ms);
+  bigger basins show no preview, the click checks up to the 2,250 m² cap. Hints name the cap.

@@ -176,6 +176,8 @@ public partial class EditorScreen
             var tpw = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = _water.Bodies[^1], WaterBodies = _water.GroupOf(_water.Bodies[^1]) }; FitProxy(tpw);
             Check("Pool fill is one piece: its selection box covers all its rectangles", _water.Bodies.Count > 1 && tpw != null && tpw.WaterBodies.Count == _water.Bodies.Count,
                   $"bodies {_water.Bodies.Count}, in the box {tpw?.WaterBodies?.Count}");
+            Check("Pool in a 45° basin: its box is turned like the basin (45°), about 6 x 6 m", Mathf.Abs(tpw.Yaw - 45) < 1.5f && tpw.Size.X < 640 && tpw.Size.Y < 640,
+                  $"yaw {tpw.Yaw}, size {tpw.Size.X:0} x {tpw.Size.Y:0}");
             _water.Bodies.Clear();
             var g = _water.Ground(0, 0);
             var (rects, _, _) = ComputeFill(new Vector2I(0, 0), int.MaxValue, rays: 5, clip: new WaterLayer.Body(-40, -40, 40, 40, g + 100));

@@ -92,6 +92,7 @@ public partial class EditorScreen
     void FitProxy(TerrainProxy tp)
     {
         Vector3 lo, hi;
+        float yaw = 0;
         switch (tp.Kind)
         {
             case TerrainProxy.Kinds.Stroke or TerrainProxy.Kinds.Blob:
@@ -115,6 +116,25 @@ public partial class EditorScreen
                 double ground = ws.Min(b => _water.LowestGround(b));
                 lo = new Vector3((float)(ws.Min(b => b.X0) * C), (float)(ws.Min(b => b.Y0) * C), (float)ground);
                 hi = new Vector3((float)((ws.Max(b => b.X1) + 1) * C), (float)((ws.Max(b => b.Y1) + 1) * C), (float)tp.WaterValue.Level);
+                // the box turned to fit the water (a pool in a 45° basin: the box lines up with the basin's walls, PO)
+                var pts = ws.SelectMany(b => new[] { new Vector2(b.X0, b.Y0), new Vector2(b.X1 + 1, b.Y0), new Vector2(b.X0, b.Y1 + 1), new Vector2(b.X1 + 1, b.Y1 + 1) })
+                            .Select(q => q * (float)C).Distinct().ToList();
+                float best = (hi.X - lo.X) * (hi.Y - lo.Y) * 0.97f;   // turned only when clearly tighter
+                for (int a = 1; a < 90; a++)
+                {
+                    var (ax, ay, _) = new PlacedObject { Yaw = a }.UnrealAxes();
+                    float u0 = float.MaxValue, u1 = float.MinValue, v0 = float.MaxValue, v1 = float.MinValue;
+                    foreach (var q in pts)
+                    {
+                        float u = q.X * ax.X + q.Y * ax.Y, v = q.X * ay.X + q.Y * ay.Y;
+                        u0 = Math.Min(u0, u); u1 = Math.Max(u1, u); v0 = Math.Min(v0, v); v1 = Math.Max(v1, v);
+                    }
+                    if ((u1 - u0) * (v1 - v0) >= best) continue;
+                    best = (u1 - u0) * (v1 - v0); yaw = a;
+                    var mid = ax * ((u0 + u1) / 2) + ay * ((v0 + v1) / 2);
+                    lo = new Vector3(mid.X - (u1 - u0) / 2, mid.Y - (v1 - v0) / 2, lo.Z);
+                    hi = new Vector3(mid.X + (u1 - u0) / 2, mid.Y + (v1 - v0) / 2, hi.Z);
+                }
                 break;
             }
             default:
@@ -131,8 +151,8 @@ public partial class EditorScreen
                 break;
             }
         }
-        tp.Position = (lo + hi) / 2; tp.Size = hi - lo; tp.Yaw = tp.Pitch = tp.Roll = 0;
-        tp.Start = tp.Applied = (tp.Position, tp.Size, 0, 0, 0);
+        tp.Position = (lo + hi) / 2; tp.Size = hi - lo; tp.Yaw = yaw; tp.Pitch = tp.Roll = 0;
+        tp.Start = tp.Applied = (tp.Position, tp.Size, yaw, 0, 0);
     }
 
     static Vector3 SphereUu(DirtAreas.Sphere s) => new((float)(s.X * V), (float)(s.Y * V), (float)GameUnits.VoxelToWorldZ(s.Z));
@@ -182,15 +202,18 @@ public partial class EditorScreen
                     double dTop = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
                     if (tp.Kind == TerrainProxy.Kinds.Water && tp.StartWater is { Count: > 1 } sw)
                     {   // a fill of many rectangles: moves and its level changes as one (its shape stays)
-                        var slo = tp.Start.Pos - tp.Start.Size / 2;
-                        int dx = (int)Math.Round((lo.X - slo.X) / U), dy = (int)Math.Round((lo.Y - slo.Y) / U);
+                        int dx = (int)Math.Round((tp.Position.X - tp.Start.Pos.X) / U), dy = (int)Math.Round((tp.Position.Y - tp.Start.Pos.Y) / U);
                         var startLevel = tp.Start.Pos.Z + tp.Start.Size.Z / 2;
                         double lvl = Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ);
                         _water.Bodies.RemoveAll(tp.WaterBodies.Contains);
                         var moved = sw.Select(b => b with { X0 = b.X0 + dx, X1 = b.X1 + dx, Y0 = b.Y0 + dy, Y1 = b.Y1 + dy, Level = lvl }).ToList();
                         _water.Bodies.AddRange(moved);
                         tp.WaterBodies = moved; tp.WaterValue = moved[0]; water = true;
-                        x0 = sw.Min(b => b.X0) + dx; x1 = sw.Max(b => b.X1) + dx; y0 = sw.Min(b => b.Y0) + dy; y1 = sw.Max(b => b.Y1) + dy;
+                        // the box keeps its shape and turn, moved by whole cells
+                        tp.Size = tp.Start.Size;
+                        tp.Position = new Vector3(tp.Start.Pos.X + (float)(dx * U), tp.Start.Pos.Y + (float)(dy * U), tp.Position.Z);
+                        tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
+                        break;
                     }
                     else if (tp.Kind == TerrainProxy.Kinds.Water)
                     {
