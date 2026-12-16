@@ -16,7 +16,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 ## Index
 | id | file | type | status | priority | depends on |
 |---|---|---|---|---|---|
-| 00-a | [Shared aim model](00-a-aim-model.md) | refactor | approve the shape | high | - |
+| 00-a | [Shared aim model](00-a-aim-model.md) | refactor | done (AimQuery; --test-aim) | high | - |
 | 00-b | [Shared grid model](00-b-grid-model.md) | investigation + refactor | decided: A (water grid), may be revisited | high | - |
 | 1.1 | [Dirt sweep reach](01-1-dirt-sweep-reach.md) | fix | done (40 m setting) | medium | - |
 | 1.2 | [Target indicator](01-2-target-indicator.md) | feature | ready after 00-a | medium | 00-a |

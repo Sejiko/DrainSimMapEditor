@@ -46,9 +46,7 @@ public partial class EditorScreen
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
+        return Aim(screen, AimKind.Solid)?.Position ?? from + dir * WaterReachM;
     }
 
     Vector2I? _waterStartCorner;   // with Snap: the sweep runs from water dot to water dot (15 cm corners, WaterCornerOf)
@@ -58,10 +56,7 @@ public partial class EditorScreen
     /// the last one. The rectangle is flat; the wheel sets the depth over its lowest ground (no longer the corner's height).</summary>
     Vector3? WaterGroundCorner(Vector2 screen)
     {
-        var from = _camera.ProjectRayOrigin(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        if (hit.Count > 0) _waterEnd = hit["position"].AsVector3();
+        if (Aim(screen, AimKind.Solid) is AimHit h) _waterEnd = h.Position;
         return _waterEnd;
     }
 
@@ -874,13 +869,16 @@ public partial class EditorScreen
     static float Wrap(float deg) => Mathf.PosMod(deg + 180, 360) - 180;
 
     // ---------------------------------------------------------------- picking
+    /// <summary>The aim ray as a physics-style result (position, normal, rid; empty when nothing), read from the shared
+    /// aim model (00-a): the mask says what is looked for, see KindsOfMask.</summary>
     Godot.Collections.Dictionary Ray(Vector2 screen, uint mask, Rid[] exclude = null)
     {
-        var from = _camera.ProjectRayOrigin(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + _camera.ProjectRayNormal(screen) * 3000, mask);
-        if (exclude != null) q.Exclude = new Godot.Collections.Array<Rid>(exclude);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q);
+        var (kinds, blockers) = KindsOfMask(mask);
+        return AimDict(Aim(screen, kinds, blockers, AimMaxM, exclude));
     }
+    static Godot.Collections.Dictionary AimDict(AimHit? h) => h is AimHit a
+        ? new Godot.Collections.Dictionary { ["position"] = a.Position, ["normal"] = a.Normal, ["rid"] = a.Rid }
+        : new Godot.Collections.Dictionary();
 
     PlacedObject PickObject(Vector2 screen)
     {

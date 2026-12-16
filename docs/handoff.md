@@ -280,6 +280,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ### Grab hand, F6 in the Move key list (2026-12-16)
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
+- **00-a shared aim model done:** `EditorScreen.Aim.cs` (`AimHits`, `Aim`); objects can't be picked through dirt, locked
+  objects let clicks pass but are surfaces; `--test-aim` in the runner (13 tests).
 - Selected box parts draw **yellow lines where they cut into another block** (`ObjectLayer.UpdateIntersections`, every frame;
   up to 16 boxes, overlap > 2 cm on every axis so flush neighbours don't count). Where both tops are level the
   overlap on the top is outlined in yellow (no filled patch); the outline is drawn slightly towards the camera (no z-fighting).

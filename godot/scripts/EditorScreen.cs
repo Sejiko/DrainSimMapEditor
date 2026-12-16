@@ -169,6 +169,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-dirt-delete")) TestDirtDeleteAndQuit();
         if (args.Contains("--test-brush")) TestBrushAndQuit();
         if (args.Contains("--test-gizmo")) TestGizmoAndQuit();
+        if (args.Contains("--test-aim")) TestAimAndQuit();
         if (App.Arg(args, "--test-pipe") is string tpp) TestPipeAndQuit(tpp);
         if (args.Contains("--test-dirt-drag")) TestDirtDragAndQuit();
         if (args.Contains("--test-stack")) TestStackAndQuit();
@@ -523,9 +524,7 @@ public partial class EditorScreen : Node3D
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * Settings.DirtReachM);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        return hit.Count > 0 ? hit["position"].AsVector3() : from + dir * WaterReachM;
+        return Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM)?.Position ?? from + dir * WaterReachM;
     }
     DirtAreas.Area? _sweptDirt;   // the sweep's current area (crosshair hint)
     double _dirtCornerZ = double.NaN;
@@ -601,9 +600,7 @@ public partial class EditorScreen : Node3D
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        if (hit.Count > 0) return hit["position"].AsVector3();
+        if (Aim(screen, AimKind.Solid) is AimHit h) return h.Position;
         float y = (float)(Formats.GameUnits.DefaultSurfaceZ / 100);
         if (Mathf.Abs(dir.Y) < 1e-4f) return null;
         float t = (y - from.Y) / dir.Y;

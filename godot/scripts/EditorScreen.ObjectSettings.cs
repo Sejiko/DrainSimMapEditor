@@ -36,7 +36,7 @@ public partial class EditorScreen
     void OpenObjectSettings()
     {
         var at = AimPoint();
-        var hit = Ray(at, ObjectLayer.PickLayer);
+        var hit = AimDict(Aim(at, AimKind.Object | AimKind.Locked, AimKind.Dirt | AimKind.Ground));   // locked ones too (read only)
         var aimed = hit.Count > 0 ? _objects.AnyObjectOf(hit["rid"].AsRid()) : null;
         // hidden objects have no colliders (everything passes through them): their boxes are tested here
         var from = _camera.ProjectRayOrigin(at); var dir = _camera.ProjectRayNormal(at);

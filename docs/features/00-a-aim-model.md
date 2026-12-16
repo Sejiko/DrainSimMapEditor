@@ -59,3 +59,15 @@ One `AimQuery` per frame (and on demand inside input events):
 ## Tests
 - New self-test `--test-aim`: object behind a dirt block, locked object in front of another, water in
   front of a floor; checks which hit each tool gets.
+
+## Result (2026-12-16, PO approved the shape)
+- `EditorScreen.Aim.cs`: `AimHits(screen)` casts one ray through all layers and returns up to 8 hits, nearest first,
+  tagged `Object`, `Locked`, `Dirt`, `Ground` (cached per frame). `Aim(screen, kinds, blockers, maxM)` gives the first
+  hit of `kinds` unless a `blockers` hit comes first.
+- `Ray(screen, mask)` now reads from it: objects-only = pickable objects blocked by dirt and ground (no picking through
+  dirt); locked objects let picks pass but stay surfaces; layer 1 = dirt and ground. `WaterReach`,
+  `WaterGroundCorner`, `GroundPoint`, `GroundAt` (select box) and `DirtReach` (40 m) use `Aim` too. The E dialog
+  still finds locked objects (read only).
+- Downward probes (`Snapped`, `SupportZ`, grid-spike feet) and the camera's own collision rays stay as they are.
+- `--test-aim`: dirt in front of a block (order, no pick through, surface is the dirt), locked wall in front of a
+  block (pick passes, surface is the wall), shared per-frame query. Water stays analytic (`AimedWater`).

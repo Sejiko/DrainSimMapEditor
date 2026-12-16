@@ -41,11 +41,7 @@ public partial class EditorScreen
     /// <summary>The aimed surface (Godot), or null on the sky.</summary>
     Vector3? GroundAt(Vector2 at)
     {
-        var from = _camera.ProjectRayOrigin(at);
-        var dir = _camera.ProjectRayNormal(at);
-        using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * 3000);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
-        return hit.Count > 0 ? hit["position"].AsVector3() : null;
+        return Aim(at, AimKind.Solid)?.Position;
     }
     Vector3? _selLast;   // the last aimed ground corner
     float _selHeight = 3;   // m: the box's height, wheel while sweeping
