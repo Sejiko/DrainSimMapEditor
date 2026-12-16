@@ -203,7 +203,7 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- blue outline
     MeshInstance3D _terrainOutline;
     ImmediateMesh _terrainOutlineMesh;
-    static readonly Color TerrainOutlineColor = new(0.25f, 0.6f, 1f);
+    static readonly Color TerrainOutlineColor = new(0.05f, 0.15f, 0.55f);   // PO: dark blue
 
     /// <summary>Blue outline of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
     void UpdateTerrainOutline()
