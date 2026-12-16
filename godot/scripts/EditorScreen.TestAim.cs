@@ -46,6 +46,41 @@ public partial class EditorScreen
         var a = AimHits(mid); var b = AimHits(mid);
         Check("one query per frame is shared", ReferenceEquals(a, b), "");
 
+        // 4) PO: the hint said "delete the Goal area" but the click took the water around it: hint and click agree
+        _objects.Objects.Clear();
+        var goal = PutAt("goal_area", 2000, 0); _objects.Rebuild();
+        var gv = DirtAreas.VoxelAt(WorldCoords.FromUnreal(2000, 0, G0));
+        int agree = 0, tries = 0; var bad = new System.Collections.Generic.List<string>();
+        foreach (var (dx, dy, dz, pitch) in new[] { (-900.0, 0.0, 300.0, -15.0), (-600.0, 0.0, 500.0, -40.0), (-300.0, 0.0, 800.0, -70.0), (-1500.0, 0.0, 150.0, -5.0), (-500.0, 200.0, 250.0, -20.0) })
+        {
+            _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(gv.X - 25, gv.Y - 25, gv.X + 25, gv.Y + 25, G0 + 60)); _water.Rebuild();
+            if (!_objects.Objects.Contains(goal)) { _objects.Objects.Add(goal); _objects.Rebuild(); }
+            SetTool(Tool.Delete);
+            Look(2000 + dx, dy, G0 + dz, 0, pitch); await Frames(3);
+            UpdateHoverAndHint(); string hint = _crosshair.Hint ?? "";
+            bool saysGoal = hint.Contains("Goal");
+            DeleteAt(mid); await Frames(2);
+            bool goalGone = !_objects.Objects.Contains(goal), waterGone = _water.Bodies.Count == 0;
+            tries++;
+            if (saysGoal == goalGone && (saysGoal || waterGone == hint.Contains("water"))) agree++;
+            else bad.Add($"pitch {pitch}: hint '{hint}', goal gone {goalGone}, water gone {waterGone}");
+        }
+        Check($"delete: hint and click agree ({agree} of {tries})", agree == tries, string.Join(" | ", bad));
+
+        // 5) PO: the ray pointed at an object that wasn't there: a deleted one (node freed at the frame's end) and the
+        // held piece's see-through ghost are not hits
+        _objects.Objects.Clear(); _water.Bodies.Clear(); _water.Rebuild();
+        var gone = PutAt("block", 600, 0); _objects.Rebuild(); Look(0, 0, gone.Position.Z, 0, 0); await Frames(4);
+        bool seenBefore = AimHits(mid, AimMaxM, new Rid[0]).Any(h => h.Object == gone);
+        _objects.Objects.Remove(gone); _objects.Rebuild();
+        var sameFrame = AimHits(mid, AimMaxM, new Rid[0]);
+        Check("a deleted object is no hit, even in the same frame", seenBefore && sameFrame.All(h => h.Position.X * 100 > 700),
+              string.Join(", ", sameFrame.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
+        SetTool(Tool.Place); Hold(Objects.Prefabs.Get("wall")); await Frames(4);
+        var withGhost = AimHits(mid, AimMaxM, new Rid[0]);
+        Check("the held piece's ghost is no hit", withGhost.All(h => h.Object == null && h.Position.X * 100 > 700), string.Join(", ", withGhost.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
+        SetTool(Tool.Select);
+
         _aimOverride = null;
         GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);

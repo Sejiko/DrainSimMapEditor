@@ -55,6 +55,7 @@ public partial class EditorScreen
             var pos = hit["position"].AsVector3();
             var obj = _objects.AnyObjectOf(rid);
             var kind = obj != null ? (obj.Locked ? AimKind.Locked : AimKind.Object) : KindOfCollider(hit["collider"].AsGodotObject());
+            if (kind == AimKind.None) { skip.Add(rid); i--; if (skip.Count > 64) break; continue; }   // not really there
             list.Add(new AimHit(kind, pos, hit["normal"].AsVector3(), rid, obj, from.DistanceTo(pos)));
             if (kind is AimKind.Ground) break;   // nothing behind the ground matters
             skip.Add(rid);
@@ -63,8 +64,15 @@ public partial class EditorScreen
         return list;
     }
 
-    AimKind KindOfCollider(GodotObject c) =>
-        c is Node n && n.Name != "DefaultSlabCollision" && _dirt.IsAncestorOf(n) ? AimKind.Dirt : AimKind.Ground;
+    /// <summary>A collider that is no live object: dirt, the ground, or None for what only looks like an object (the held
+    /// piece's ghost, an object just deleted whose node is freed at the end of the frame). PO: the aim ray stopped at
+    /// objects that were not there.</summary>
+    AimKind KindOfCollider(GodotObject c) => c switch
+    {
+        Node n when _objects.IsAncestorOf(n) || n.IsQueuedForDeletion() => AimKind.None,
+        Node n when n.Name != "DefaultSlabCollision" && _dirt.IsAncestorOf(n) => AimKind.Dirt,
+        _ => AimKind.Ground,
+    };
 
     /// <summary>The first hit of `kinds`, unless a hit of `blockers` comes first. Kinds in neither pass through.</summary>
     public AimHit? Aim(Vector2 screen, AimKind kinds, AimKind blockers = AimKind.None, float maxM = AimMaxM, Rid[] exclude = null)

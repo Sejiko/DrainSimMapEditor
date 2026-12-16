@@ -281,6 +281,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - Frame cap with focus = the monitor refresh rate (180 Hz here; was 60), 20 in the background.
+- Aim ray skips colliders that are no live object (a just-deleted object until its node is freed, ghosts): it stopped
+  at objects that were not there (PO, reproduced in --test-aim). Delete hint vs click over a goal on water: not reproduced
+  (5 angles agree, check in --test-aim).
 - **00-a shared aim model done:** `EditorScreen.Aim.cs` (`AimHits`, `Aim`); objects can't be picked through dirt, locked
   objects let clicks pass but are surfaces; `--test-aim` in the runner (13 tests).
 - Selected box parts draw **yellow lines where they cut into another block** (`ObjectLayer.UpdateIntersections`, every frame;
