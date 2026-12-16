@@ -167,18 +167,25 @@ void fragment() { ALBEDO = ink.rgb; }
     {
         var m = new ShaderMaterial { Shader = _edgeShader ??= new Shader { Code = @"
 shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_back;
+render_mode unshaded, depth_draw_never, cull_back, blend_mix;
 instance uniform vec3 half_size = vec3(0.5);   // the BoxMesh's half size (m), set per part
 uniform vec3 ink;
 uniform float px = 2.5;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
 void fragment() {
-    float w = max(0.006, px * length(fwidth(lp)) * 0.7);   // about px pixels on screen, at least 6 mm
+    // distance (m) to the nearest box edge on this face: the second smallest distance to a face plane (the smallest is
+    // this face itself, 0)
     vec3 d = half_size - abs(lp);
-    int n = int(d.x < w) + int(d.y < w) + int(d.z < w);
-    if (n < 2) discard;   // only where two faces meet: the box's edges
+    float lo = min(d.x, min(d.y, d.z)), hi = max(d.x, max(d.y, d.z));
+    float e = d.x + d.y + d.z - lo - hi;
+    float pxm = max(fwidth(e), 1e-5);              // metres per pixel here
+    // each face draws half the line, so where two faces of an edge are in view the line is not doubled
+    float half_w = max(0.003, px * 0.5 * pxm);
+    float a = 1.0 - smoothstep(half_w - pxm * 0.5, half_w + pxm * 0.5, e);   // antialiased edge of the line
+    if (a <= 0.0) discard;
     ALBEDO = ink;
+    ALPHA = a;
 }
 " } };
         m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
