@@ -127,17 +127,19 @@ public class SceneExporter
 			Touch((int)Math.Floor(sp.X - sp.R), (int)Math.Ceiling(sp.X + sp.R), (int)Math.Floor(sp.Y - sp.R), (int)Math.Ceiling(sp.Y + sp.R),
 				  (int)Math.Ceiling(sp.Z + sp.R) + M);
 
+		// brush strokes as one tube each along their spline (was a smooth union of every ball, ~4 per radius of stroke)
+		var tubes = DirtAreas.StrokesOf(spheres).Select(t => (t, x0: t.Min(q => q.X - q.R), x1: t.Max(q => q.X + q.R), y0: t.Min(q => q.Y - q.R), y1: t.Max(q => q.Y + q.R))).ToList();
 		foreach (var ((x, y), (zlo, zhi)) in cols)
 		{
-			// only the spheres that reach this column (a drag stroke makes many: checking all of them per voxel was slow)
-			var near = spheres.FindAll(sp => Math.Abs(x + 0.5 - sp.X) <= sp.R + 2 && Math.Abs(y + 0.5 - sp.Y) <= sp.R + 2);
+			// only the tubes that reach this column
+			var near = tubes.FindAll(t => x + 0.5 >= t.x0 - 2 && x + 0.5 <= t.x1 + 2 && y + 0.5 >= t.y0 - 2 && y + 0.5 <= t.y1 + 2);
 			if (UsePit && x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
 			int top = Math.Min(Math.Max(zhi, 15), 255);
 			for (int z = zlo; z <= top; z++)
 			{
 				double d = Superflat ? 1000 : z - GameUnits.DefaultSurface;    // default ground (none on superflat levels)
 				for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
-				foreach (var sp in near) d = DirtAreas.SmoothMin(d, DirtAreas.SphereDistance(sp, x, y, z), 1.0);   // spheres blend smoothly
+				foreach (var t in near) d = DirtAreas.SmoothMin(d, DirtAreas.StrokeDistance(t.t, x, y, z), 1.0);   // strokes and balls blend smoothly
 				v.SetDistance(x, y, z, d);
 			}
 		}
@@ -198,19 +200,18 @@ public class SceneExporter
 				top[py * s + px] = dirtAt(py * s + px, GameUnits.Capture(Dirt.SurfaceUu(vx, vy)));
 			}
 		}
-		foreach (var sp in AllSpheres())
-		{
-			int px0 = (int)Math.Floor(GameUnits.WorldToPixel((sp.X - sp.R) * GameUnits.Voxel));
-			int px1 = (int)Math.Ceiling(GameUnits.WorldToPixel((sp.X + sp.R) * GameUnits.Voxel));
-			int py0 = (int)Math.Floor(GameUnits.WorldToPixel((sp.Y - sp.R) * GameUnits.Voxel));
-			int py1 = (int)Math.Ceiling(GameUnits.WorldToPixel((sp.Y + sp.R) * GameUnits.Voxel));
+		foreach (var tube in DirtAreas.StrokesOf(AllSpheres()))
+		{   // the stroke tube's top (the same tube the voxel dirt has)
+			int px0 = (int)Math.Floor(GameUnits.WorldToPixel(tube.Min(q => q.X - q.R) * GameUnits.Voxel));
+			int px1 = (int)Math.Ceiling(GameUnits.WorldToPixel(tube.Max(q => q.X + q.R) * GameUnits.Voxel));
+			int py0 = (int)Math.Floor(GameUnits.WorldToPixel(tube.Min(q => q.Y - q.R) * GameUnits.Voxel));
+			int py1 = (int)Math.Ceiling(GameUnits.WorldToPixel(tube.Max(q => q.Y + q.R) * GameUnits.Voxel));
 			for (int py = Math.Max(py0, 0); py <= Math.Min(py1, s - 1); py++)
 			for (int px = Math.Max(px0, 0); px <= Math.Min(px1, s - 1); px++)
 			{
-				double hx = GameUnits.PixelToWorld(px) / GameUnits.Voxel - sp.X, hy = GameUnits.PixelToWorld(py) / GameUnits.Voxel - sp.Y;
-				double h2 = sp.R * sp.R - hx * hx - hy * hy;
-				if (h2 <= 0) continue;
-				double tz = GameUnits.VoxelToWorldZ(sp.Z + Math.Sqrt(h2));
+				double tv = DirtAreas.StrokeTop(tube, GameUnits.PixelToWorld(px) / GameUnits.Voxel, GameUnits.PixelToWorld(py) / GameUnits.Voxel);
+				if (double.IsNaN(tv)) continue;
+				double tz = GameUnits.VoxelToWorldZ(tv);
 				top[py * s + px] = dirtAt(py * s + px, GameUnits.Capture(tz));
 			}
 		}

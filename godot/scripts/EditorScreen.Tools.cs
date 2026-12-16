@@ -339,7 +339,7 @@ public partial class EditorScreen
             case Tool.Paint: keys.Add(("Wheel", $"material: {Prefabs.Materials[_paintIndex].Name}")); keys.Add(("Left click", "paint")); keys.Add(("Middle click", "copy a material")); break;
             case Tool.Dirt: keys.Add(("Left (hold)", "sweep dirt (fly up to raise it)")); keys.Add(("Wheel (sweeping)", "dirt height, 0.5 m steps")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtBlob: keys.Add(("Left click", $"a blob {(_blobSunk ? "sunk in halfway" : "on top of the ground")}")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B", _blobSunk ? "on top instead" : "sunk in halfway")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
-            case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
+            case Tool.DirtSphere: keys.Add(("Left (hold)", "paint dirt where you aim (builds up)")); keys.Add(("+ / -", $"size {_sphereRadius * 0.3:0.0} m")); keys.Add(("B / Shift+B", $"brush higher / lower (lift {LiftText})")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water: keys.Add(("Left click", "fill a room")); keys.Add(("Left (hold)", "sweep a rectangle")); keys.Add(("Wheel", $"depth {_waterDepth:0} cm")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
@@ -599,6 +599,13 @@ public partial class EditorScreen
             {
                 _blobSunk = !_blobSunk;
                 ShowStatus(_blobSunk ? "Blob: sunk into the ground halfway" : "Blob: on top of the ground");
+                UpdateKeymap(); UpdatePaintStrip();
+                return true;
+            }
+            if (_tool == Tool.DirtSphere && k.Keycode == Key.B && !k.CtrlPressed)
+            {   // 2.3 brush lift: B raises the brush 30 cm above the aimed surface, Shift+B lowers it
+                _brushLiftM = Math.Round(Math.Clamp(_brushLiftM + (k.ShiftPressed ? -BrushLiftStepM : BrushLiftStepM), -BrushLiftMaxM, BrushLiftMaxM), 2);
+                ShowStatus($"Brush lift {LiftText}   (B higher, Shift+B lower)");
                 UpdateKeymap(); UpdatePaintStrip();
                 return true;
             }
@@ -1048,10 +1055,17 @@ public partial class EditorScreen
         var v = DirtAreas.VoxelAt(p);
         if (!DirtAreas.Inside(v)) return null;
         double surface = best < float.MaxValue ? p.Y * 100 : _dirt.SurfaceUu(v.X, v.Y);
-        double z = Formats.GameUnits.WorldZToVoxel(surface) - _sphereRadius * 0.35;   // a third sunk into the surface: a gentle bump
+        double lift = Math.Clamp(-_sphereRadius * 0.35 + _brushLiftM / 0.3, -_sphereRadius, _sphereRadius);   // a third sunk, plus the B lift (voxels)
+        double z = Formats.GameUnits.WorldZToVoxel(surface) + lift;
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }
 
+
+    /// <summary>2.3 brush lift: the brush centre's height (m) above the aimed surface, added to the default "a third sunk"
+    /// (0 = today's look). Session setting; clamped at use so the ball still touches the surface.</summary>
+    double _brushLiftM;
+    const double BrushLiftStepM = 0.3, BrushLiftMaxM = 9;
+    string LiftText => _brushLiftM == 0 ? "0 m (a third sunk)" : $"{_brushLiftM:+0.0;-0.0} m";
 
     bool _blobSunk;   // Blob: sunk into the ground halfway instead of sitting on top
     double _blobSurface;   // voxel z of the surface under the blob (for the preview's ground ring)
@@ -1882,7 +1896,7 @@ public partial class EditorScreen
                 Tool.Place when _zoopStart != null || _placeHint != null && _snapEdge != null => _placeHint,
                 Tool.Place when _template?.PrefabId == "ramp" => $"Ramp tilt {_template.Pitch:0}°: scroll to change",
                 Tool.Place => _placeHint ?? "",
-                Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide   ·   + / - size",
+                Tool.DirtSphere => $"Hold: paint dirt, brush {_sphereRadius * 0.6:0.0} m wide{(_brushLiftM != 0 ? $", lift {_brushLiftM:+0.0;-0.0} m" : "")}   ·   + / - size, B higher",
                 Tool.DirtBlob => $"Click: a blob {_sphereRadius * 0.6:0.0} m wide {(_blobSunk ? "sunk in halfway" : "on top")}   ·   + / - size, B sunk",
                 Tool.Dirt or Tool.DirtColumn when _dragStart.HasValue && _sweptDirt is DirtAreas.Area sa =>
                     $"{(sa.X1 - sa.X0 + 1) * 0.3:0.0} x {(sa.Y1 - sa.Y0 + 1) * 0.3:0.0} m, {(double.IsNaN(_dirtWheelRaise) ? (double.IsNaN(sa.Raise) ? _dirt.RaiseUu : sa.Raise) : _dirtWheelRaise) / 100:0.0} m high   ·   wheel: height",

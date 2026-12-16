@@ -337,6 +337,61 @@ void fragment() {
         return b + (a - b) * h - k * h * (1 - h);
     }
 
+    /// <summary>Distance (voxels) from (vx, vy, z) to a brush stroke as one tube: capsules along its spline points (the
+    /// stroke's spheres in order), radius interpolated. Exactly the smooth tube the editor draws; the old union of every
+    /// ball with SmoothMin swelled the stroke where many balls overlap.</summary>
+    public static double StrokeDistance(IReadOnlyList<Sphere> s, double vx, double vy, double z)
+    {
+        if (s.Count == 1) return Math.Sqrt((vx - s[0].X) * (vx - s[0].X) + (vy - s[0].Y) * (vy - s[0].Y) + (z - s[0].Z) * (z - s[0].Z)) - s[0].R;
+        double best = double.MaxValue;
+        for (int i = 1; i < s.Count; i++)
+        {
+            var a = s[i - 1]; var b = s[i];
+            double ex = b.X - a.X, ey = b.Y - a.Y, ez = b.Z - a.Z, px = vx - a.X, py = vy - a.Y, pz = z - a.Z;
+            double l2 = ex * ex + ey * ey + ez * ez;
+            double t = l2 < 1e-9 ? 0 : Math.Clamp((px * ex + py * ey + pz * ez) / l2, 0, 1);
+            double dx = px - ex * t, dy = py - ey * t, dz = pz - ez * t;
+            double d = Math.Sqrt(dx * dx + dy * dy + dz * dz) - (a.R + (b.R - a.R) * t);
+            if (d < best) best = d;
+        }
+        return best;
+    }
+
+    /// <summary>Top of a stroke tube (voxels) over the point (vx, vy), NaN where the tube does not reach: per segment the
+    /// point nearest in plan view, plus the height of the round cross-section there.</summary>
+    public static double StrokeTop(IReadOnlyList<Sphere> s, double vx, double vy)
+    {
+        double top = double.NaN;
+        for (int i = 0; i < s.Count; i++)
+        {
+            var a = s[Math.Max(0, i - 1)]; var b = s[i];
+            double ex = b.X - a.X, ey = b.Y - a.Y, px = vx - a.X, py = vy - a.Y;
+            double l2 = ex * ex + ey * ey;
+            double t = l2 < 1e-9 ? 1 : Math.Clamp((px * ex + py * ey) / l2, 0, 1);
+            double dx = px - ex * t, dy = py - ey * t, r = a.R + (b.R - a.R) * t;
+            double h2 = r * r - dx * dx - dy * dy;
+            if (h2 <= 0) continue;
+            double z = a.Z + (b.Z - a.Z) * t + Math.Sqrt(h2);
+            if (double.IsNaN(top) || z > top) top = z;
+        }
+        return top;
+    }
+
+    /// <summary>Brush dirt as export primitives: each stroke (spheres sharing a stroke number, in order) one tube, each loose
+    /// ball (blobs, rungs, ladders) itself.</summary>
+    public static List<List<Sphere>> StrokesOf(IEnumerable<Sphere> spheres)
+    {
+        var res = new List<List<Sphere>>();
+        var byStroke = new Dictionary<int, List<Sphere>>();
+        foreach (var sp in spheres)
+        {
+            if (sp.Stroke == 0) { res.Add(new List<Sphere> { sp }); continue; }
+            if (!byStroke.TryGetValue(sp.Stroke, out var l)) { byStroke[sp.Stroke] = l = new List<Sphere>(); res.Add(l); }
+            l.Add(sp);
+        }
+        return res;
+    }
+
     public static double SphereDistance(Sphere sp, int vx, int vy, int z)
     {
         double dx = vx - sp.X, dy = vy - sp.Y, dz = z - sp.Z;

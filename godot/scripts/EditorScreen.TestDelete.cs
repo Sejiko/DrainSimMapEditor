@@ -37,6 +37,7 @@ public partial class EditorScreen
         _focusLost = false;
         var centre = GetViewport().GetVisibleRect().Size / 2;
         var saved = _objects.Objects.Select(o => o.Clone()).ToList();
+        if (saved.Count < 4) { GD.Print($"FAIL the test level has {saved.Count} objects; --test-delete needs a level with at least 4 (DSME_TEST_MAP)"); GetTree().Quit(1); return; }
 
         // F11 in the editor: fullscreen on, then off again (also with a tool and the mouse captured)
         {

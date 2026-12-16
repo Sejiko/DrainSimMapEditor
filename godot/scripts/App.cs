@@ -36,14 +36,15 @@ public partial class App : Node
         System.GC.Collect();
     }
 
-    /// <summary>In the background (another window has the focus) the editor draws at most 20 frames a second; test runs
-    /// (`--test-*`, often without focus) keep the full rate.</summary>
+    /// <summary>The editor draws at most 60 frames a second (it drew ~180 with the focus, the GPU ran at full load), 20 in the
+    /// background (another window has the focus); test runs (`--test-*`, often without focus) keep the full rate.</summary>
+    public const int FocusMaxFps = 60, BackgroundMaxFps = 20;
     public override void _Notification(int what)
     {
         if (what == NotificationWMCloseRequest) RememberWindow();
         if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--test"))) return;
-        if (what == NotificationApplicationFocusOut) Engine.MaxFps = 20;
-        else if (what == NotificationApplicationFocusIn) Engine.MaxFps = 0;
+        if (what == NotificationApplicationFocusOut) Engine.MaxFps = BackgroundMaxFps;
+        else if (what == NotificationApplicationFocusIn) Engine.MaxFps = FocusMaxFps;
     }
 
     /// <summary>A self-test flag (`--test-build`, `--test-round1`, ...) that may run sped up. `--test-slot` is the test-slot
@@ -61,13 +62,26 @@ public partial class App : Node
         Engine.MaxPhysicsStepsPerFrame = 32;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
     }
+
+    /// <summary>Self-tests are `async void`: an exception inside one is only logged and the window never quits (the runner
+    /// then waited 180 s per test). After WatchdogSeconds the test fails and quits; every test takes under 10 s.</summary>
+    void StartTestWatchdog()
+    {
+        GetTree().CreateTimer(WatchdogSeconds, processAlways: true, ignoreTimeScale: true).Timeout += () =>
+        {
+            GD.Print($"FAIL the test did not finish within {WatchdogSeconds} s (an exception or a hang: see the log above)");
+            GetTree().Quit(1);
+        };
+    }
+    const double WatchdogSeconds = 30;
     const int TestTicks = 600;
 
     public override void _Ready()
     {
         Settings = AppSettings.Load();
         var args = OS.GetCmdlineUserArgs();
-        if (args.Any(IsSelfTest)) SpeedUpSelfTest();
+        if (args.Any(IsSelfTest)) { SpeedUpSelfTest(); StartTestWatchdog(); }
+        else if (!args.Any(a => a.StartsWith("--test"))) Engine.MaxFps = FocusMaxFps;   // from the start, not only after a focus change
         if (Arg(args, "--projects") is string pd) Settings.ProjectsDirRunOverride = pd;
         if (Arg(args, "--game") is string g) Settings.GameDir = g;
         if (Arg(args, "--scenes") is string sd) Settings.ScenesDirOverride = sd;

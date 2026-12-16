@@ -629,7 +629,7 @@ public partial class EditorScreen
                 panel.AddChild(box);
                 var pic = new DirtModeIcon { Kind = Array.IndexOf(DirtModes, mode), CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
                 box.AddChild(pic);
-                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}" : "";
+                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}{(mode == Tool.DirtSphere && _brushLiftM != 0 ? $" {_brushLiftM:+0.0;-0.0}" : "")}" : "";
                 var l = Widgets.Lbl(DirtModeName(mode) + extra, on ? null : "Muted");
                 l.HorizontalAlignment = HorizontalAlignment.Center;
                 l.AddThemeFontSizeOverride("font_size", 14);

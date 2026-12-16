@@ -277,6 +277,16 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
+- 2.3 (part): **B** raises the brush 0.3 m above the aimed surface, **Shift+B** lowers it (`_brushLiftM`, session only,
+  0 = the old "a third sunk"; clamped so the ball touches the surface). Key list, crosshair hint, paint strip. Checks F.
+- Export: brush balls were never exported as objects (only voxel dirt). Each stroke is now **one tube along its spline**
+  in the voxel field and the water images (`DirtAreas.StrokeDistance` / `StrokeTop`, `StrokesOf`), exactly the editor's
+  tube; the old smooth union of ~4 balls per radius made strokes ~9 cm fatter (check G). Not checked in game.
+- The editor drew ~180 fps with the focus (GPU at full load): capped at 60 (`App.FocusMaxFps`; 20 in the background).
+- Self-tests are `async void`: an exception left the window open until the runner's 180 s timeout. `App.StartTestWatchdog`
+  fails and quits after 30 s. `delete` / `wheel` fail fast when the `test` level has no objects (the current one is empty).
+
 ### 2.2 Brush lands on the floor behind dirt (2026-12-16)
 - Reproduced with `--test-brush` (new, in the runner): aimed at placed strokes and raised area faces the brush already
   landed on the dirt; it fell to the floor (C) going back over the stroke **being painted** (no colliders until let go) and

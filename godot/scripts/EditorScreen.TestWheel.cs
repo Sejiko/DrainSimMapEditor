@@ -12,6 +12,7 @@ public partial class EditorScreen
         int fails = 0;
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 2) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        if (_objects.Objects.Count == 0) { GD.Print("FAIL the test level has no objects; --test-wheel needs walls in it (DSME_TEST_MAP)"); GetTree().Quit(1); return; }
         void Push(InputEvent ev) => GetViewport().PushInput(ev, true);
         void Key(Key k, bool down) => Push(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = down });
         var centre = GetViewport().GetVisibleRect().Size / 2;

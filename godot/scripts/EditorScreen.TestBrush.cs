@@ -67,6 +67,38 @@ public partial class EditorScreen
         var d = DirtSphereAt();
         Check("D: inside a ball, looking at its wall, the brush lands on the ball (not the sky or far ground)", d is Vector3 vd && vd.X > -3000 / 30.0 && vd.X < -3000 / 30.0 + 9 && vd.Z > gz + 1, Info(d));
 
+        // F: 2.3 lift: B twice raises the brush 0.6 m, Shift+B lowers it again (real key events)
+        Look(1500, -1500, G0 + 600, 0, -89); await Frames();
+        var f0 = DirtSphereAt();
+        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
+        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
+        var f1 = DirtSphereAt();
+        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true, ShiftPressed = true });
+        _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true, ShiftPressed = true });
+        var f2 = DirtSphereAt();
+        Check("F: B raises the brush 0.6 m in two presses, Shift+B lowers it back", f0 is Vector3 a0 && f1 is Vector3 a1 && f2 is Vector3 a2
+              && Mathf.Abs((a1.Z - a0.Z) * 0.3f - 0.6f) < 0.01f && Mathf.Abs(a2.Z - a0.Z) < 0.01f, $"z {f0?.Z:0.00} -> {f1?.Z:0.00} -> {f2?.Z:0.00} voxels");
+        _testLeftHeld = true; _UnhandledInput(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true });
+        PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
+        var placed = _dirt.Spheres[^1];
+        Check("F: the placed dirt sits at the lifted brush", f0 is Vector3 b0 && Mathf.Abs((float)(placed.Z - b0.Z) * 0.3f - 0.3f) < 0.01f, $"placed z {placed.Z:0.00}");
+        _brushLiftM = 0;
+
+        // G: export field of a straight stroke (24 balls of r 6, 1.5 voxels apart): top over the middle of the stroke and
+        // how much it ripples, for the old ball union and the tube; the editor's tube top is centre z + r
+        {
+            var st = Enumerable.Range(0, 24).Select(i => new DirtAreas.Sphere(i * 1.5, 0, 10, 6, 5)).ToList();
+            double Old(double x, double z) { double d = 1000; foreach (var b in st) d = DirtAreas.SmoothMin(d, DirtAreas.SphereDistance(b, (int)x, 0, (int)z), 1.0); return d; }
+            double New(double x, double z) => DirtAreas.StrokeDistance(st, x, 0, z);
+            double TopOf(System.Func<double, double, double> f, double x) { double lo = 10, hi = 30; for (int k = 0; k < 40; k++) { double m = (lo + hi) / 2; if (f(x, m) < 0) lo = m; else hi = m; } return lo; }
+            // the old field is only defined on whole voxels: compare on whole voxels for both
+            double oldTop = TopOf((x, z) => Old(x, Mathf.Floor((float)z)) + (Old(x, Mathf.Floor((float)z) + 1) - Old(x, Mathf.Floor((float)z))) * (z - Mathf.Floor((float)z)), 17);
+            double newTop = TopOf(New, 17);
+            double ripple = Enumerable.Range(0, 7).Select(i => TopOf(New, 15 + i * 0.25)).Max() - Enumerable.Range(0, 7).Select(i => TopOf(New, 15 + i * 0.25)).Min();
+            GD.Print($"INFO stroke export: editor tube top 16.0, old ball union {oldTop:0.00}, tube {newTop:0.00} voxels; tube ripple {ripple:0.000}");
+            Check("G: the exported stroke is the editor's tube (top within 0.05 voxels, no ripple)", Mathf.Abs((float)newTop - 16) < 0.05f && ripple < 0.01, $"tube top {newTop:0.00}, ripple {ripple:0.000}");
+        }
+
         GD.Print(fails == 0 ? "BRUSH ALL PASS" : $"BRUSH {fails} FAILED");
         GetTree().Quit(fails);
     }
