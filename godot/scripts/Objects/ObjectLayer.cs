@@ -191,7 +191,7 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         vec3 p = vec3(dot(oth_r0[i], h), dot(oth_r1[i], h), dot(oth_r2[i], h));
         vec3 q = abs(p) - oth_half[i];
         float sd = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
-        float w = max(0.006, px * 0.6 * pxm);
+        float w = max(0.004, px * 0.5 * pxm);   // both sides of the crossing: about px pixels in all
         float dist = abs(sd);
         // the face lies in a face of the other block (same height tops): only the overlap's outline, not the whole patch
         // (a filled patch z-fights)
@@ -215,7 +215,7 @@ void fragment() {
     vec3 d2 = d; d2[fa] = 1e9;
     int ea = smallest(d2);                           // the axis of the face across the nearest edge
     float e = d[ea];                                 // distance (m) to that edge
-    float pxm = max(fwidth(e), 1e-5);                // metres per pixel here
+    float pxm = max(length(fwidth(lp)) * 0.7071, 1e-5);   // metres per pixel here (smooth over the face, no jumps at corners)
     // Is the face across the edge seen? Facing us, and not hidden by something else (a flush neighbour wall):
     // then it draws the other half of the line; otherwise this face draws the whole line (inner edges, seams).
     vec3 q = lp; q[ea] = sign(lp[ea]) * half_size[ea]; q[fa] -= sign(lp[fa]) * min(pxm * 3.0, half_size[fa]);
