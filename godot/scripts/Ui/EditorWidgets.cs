@@ -694,7 +694,7 @@ public partial class WaterHowTo : Control
         DrawRect(r1.Grow(-6), water);
         DrawRect(r1, wall, false, 6);
         Cursor(r1.GetCenter() - new Vector2(4, 6));
-        Caption(0, "Click in a room", "fills up to the walls");
+        Caption(0, "Pool: click a point", "fills up to the walls");
         // 2: a swept rectangle with a drag arrow
         var r2 = new Rect2(w * 1.5f - 62, 16, 124, 64);
         DrawRect(r2, water with { A = 0.55f });
@@ -702,13 +702,13 @@ public partial class WaterHowTo : Control
         DrawLine(r2.Position + new Vector2(10, 10), r2.End - new Vector2(14, 14), Colors.White, 2);
         DrawColoredPolygon(new[] { r2.End - new Vector2(8, 8), r2.End - new Vector2(22, 12), r2.End - new Vector2(12, 22) }, Colors.White);
         Cursor(r2.End - new Vector2(10, 10));
-        Caption(1, "Hold and sweep", "a rectangle of water");
+        Caption(1, "Box: hold and sweep", "a rectangle of water");
         // 3: depth and removing
         float cx = w * 2.5f;
         DrawRect(new Rect2(cx - 50, 44, 100, 34), water);
         DrawLine(new Vector2(cx + 60, 44), new Vector2(cx + 60, 78), Colors.White, 2);
         DrawString(font, new Vector2(cx + 66, 66), (Depth >= 200 ? $"{Depth / 100:0.#} m" : $"{Depth:0} cm"), HorizontalAlignment.Left, -1, 14, Colors.White);
-        DrawString(font, new Vector2(cx - 50, 34), "Wheel: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
+        DrawString(font, new Vector2(cx - 50, 34), "+ / -: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
         Caption(2, "Right click on water", "removes it");
     }
 }

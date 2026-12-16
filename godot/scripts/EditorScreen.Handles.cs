@@ -686,11 +686,12 @@ public partial class EditorScreen
         if (_waterHowTo == null)
         {
             _waterHowTo = new WaterHowTo();
-            _waterHowTo.AnchorLeft = _waterHowTo.AnchorRight = 0.5f;
-            _waterHowTo.AnchorTop = _waterHowTo.AnchorBottom = 1;
-            _waterHowTo.GrowHorizontal = Control.GrowDirection.Both;
-            _waterHowTo.GrowVertical = Control.GrowDirection.Begin;
-            _waterHowTo.OffsetBottom = -112;
+            // on the left side, centred in height (it covered the middle of the view at the bottom)
+            _waterHowTo.AnchorLeft = _waterHowTo.AnchorRight = 0;
+            _waterHowTo.AnchorTop = _waterHowTo.AnchorBottom = 0.5f;
+            _waterHowTo.GrowHorizontal = Control.GrowDirection.End;
+            _waterHowTo.GrowVertical = Control.GrowDirection.Both;
+            _waterHowTo.OffsetLeft = 14;
             _hud.AddChild(_waterHowTo);
         }
         _waterHowTo.Visible = _tool == Tool.Water;
