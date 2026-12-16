@@ -281,9 +281,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
 - Frame cap with focus = the monitor refresh rate (180 Hz here; was 60), 20 in the background.
-- **1.2 target dot** (`EditorScreen.TargetDot.cs`): yellow disc with a dark ring on the point the tool acts on (PO: where it acts, not under
-  the crosshair: placing = the middle of the held piece's underside where it lands, snapped; dirt sweep = the middle of
-  the 30 cm column; object tools:
+- **1.2 target dot** (`EditorScreen.TargetDot.cs`): yellow disc with a dark ring on the point the tool acts on (object tools:
   objects only; Delete: object, dirt or the water surface; placing / dirt / water: any surface). 16 px so it shows around
   the crosshair; tilted half towards the camera (flat on the surface it vanished at grazing angles). Editor-only layer.
 - Aim ray skips colliders that are no live object (a just-deleted object until its node is freed, ghosts): it stopped
