@@ -694,7 +694,7 @@ public partial class EditorScreen
             _waterHowTo.OffsetLeft = 14;
             _hud.AddChild(_waterHowTo);
         }
-        _waterHowTo.Visible = _tool == Tool.Water;
+        _waterHowTo.Visible = false;   // PO 2026-12-16: removed (the keys panel and hints explain the tool)
         _waterHowTo.Depth = _waterDepth;
         _waterHowTo.QueueRedraw();
         _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water;
@@ -1191,7 +1191,16 @@ public partial class EditorScreen
         {   // Pool (PO): only a blue circle floating where the water's surface would be
             var p = SnapPoint(pp, v);
             p.Z = (float)(WaterStartGround(v) + _waterDepth);
-            Circle(p, new Color(0.05f, 0.15f, 0.55f, 0.95f));   // dark blue (PO)
+            p.Z += 2;
+            if (!Behind(p))
+            {   // a filled dark blue disc, 18 cm across (PO)
+                var col = new Color(0.05f, 0.15f, 0.55f, 0.95f);
+                for (int i = 0; i < 32; i++)
+                {
+                    float t0 = i * Mathf.Tau / 32, t1 = (i + 1) * Mathf.Tau / 32;
+                    Tri(G(p), G(p + new Vector3(Mathf.Cos(t0), Mathf.Sin(t0), 0) * 18), G(p + new Vector3(Mathf.Cos(t1), Mathf.Sin(t1), 0) * 18), col);
+                }
+            }
         }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
