@@ -279,8 +279,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 ## Latest work
 ### 6.1 / 6.2 gizmo experiments built (2026-12-16)
 - 6.2 decided: Move handles are **spheres** (no switch). 6.1 (PO: the test is the gizmo moving along the drag axis; a
-  smoothing build was removed): **F6** = the Move gizmo stays put / travels with the object (`GizmoFollows`, saved as
-  `gizmo_follows`). New `--test-gizmo` in the runner (4 checks). 6.1 waits for the PO's test.
+  smoothing build was removed): **F6** cycles the Move gizmo: stays put / travels with the object / travels and the view follows so the
+  crosshair stays on the grabbed handle (`GizmoFollows`, `GizmoViewFollows`; saved). New `--test-gizmo` in the runner (4 checks). 6.1 waits for the PO's test.
 
 ### Brush lift (B), strokes exported as tubes, 60 fps cap, test watchdog (2026-12-16)
 - 2.3 (PO: three states): **B** cycles the brush centre **0 / 0.4 / 0.65 of the radius** above the aimed surface

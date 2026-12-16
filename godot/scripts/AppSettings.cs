@@ -28,6 +28,8 @@ public class AppSettings
     /// <summary>6.1 experiment (F6): the Move gizmo travels with the object along the dragged axis (false: it stays where
     /// the object was clicked).</summary>
     public bool GizmoFollows;
+    /// <summary>6.1, third state: the view also turns so the crosshair stays on the dragged handle.</summary>
+    public bool GizmoViewFollows;
     /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>
     public float FlySpeedMin = 5f, FlySpeedMax = 40f;
     /// <summary>How far an aimed surface counts as the dirt sweep's corner (m); beyond it the corner is 5 m ahead in the air.</summary>
@@ -84,6 +86,7 @@ public class AppSettings
                 s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
                 s.GizmoFollows = d.ContainsKey("gizmo_follows") && d["gizmo_follows"].AsBool();
+                s.GizmoViewFollows = d.ContainsKey("gizmo_view_follows") && d["gizmo_view_follows"].AsBool();
                 s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool();
                 s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
                 s.DirtReachM = Mathf.Clamp((float)Num("dirt_reach", s.DirtReachM), 5, 200);
@@ -119,6 +122,7 @@ public class AppSettings
             ["fullscreen"] = Fullscreen,
             ["fly_along_view"] = FlyAlongView,
             ["gizmo_follows"] = GizmoFollows,
+            ["gizmo_view_follows"] = GizmoViewFollows,
             ["tour_seen"] = TourSeen,
             ["fly_speed_min"] = FlySpeedMin,
             ["fly_speed_max"] = FlySpeedMax,

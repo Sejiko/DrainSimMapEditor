@@ -65,6 +65,16 @@ public partial class FlyCamera : Camera3D
         Position = position; _yaw = yaw; _pitch = pitch; Apply();
     }
 
+    /// <summary>Turn the view to look at a point (Godot coordinates), keeping the position.</summary>
+    public void LookTowards(Vector3 target)
+    {
+        var d = (target - GlobalPosition).Normalized();
+        if (d.LengthSquared() < 1e-6f) return;
+        _yaw = Mathf.Atan2(-d.X, -d.Z);
+        _pitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(d.Y, -1, 1)), -1.55f, 1.55f);
+        Apply();
+    }
+
     /// <summary>Stop looking around (a menu opened) and give the mouse back.</summary>
     public void StopLooking()
     {

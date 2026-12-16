@@ -48,6 +48,31 @@ public partial class EditorScreen
         Check("6.1: the same drag ends at the same place with either gizmo", results[0].DistanceTo(results[1]) < 0.01f, $"{results[0]} / {results[1]}");
         GizmoFollows = false;
 
+        // 6.1 third state: the view follows, so the crosshair stays on the grabbed point through a drag in steps
+        {
+            GizmoFollows = GizmoViewFollows = true;
+            _objects.Objects.Clear();
+            var b = PutAt("block", 1000, 400); _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { b }); SetTool(Tool.Move); _snap = false;
+            Look(1000, -300, G0 + 300, 90, -20); await Frames(2);
+            AnchorGizmo(Screen(b.Position + b.TurnedOffset())); UpdateGizmo();
+            int xi = _handles.FindIndex(h => h.Axis == 0);
+            var mid = GetViewport().GetVisibleRect().Size / 2;
+            _hotHandle = xi; _aimOverride = _handles[xi].Screen[1];
+            var yaw0 = _camera.Rotation.Y; var p0 = b.Position;
+            bool started = StartGizmoDrag(); var g0 = _grabPoint;
+            float worst = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                FeedGizmoDrag(_dragDir * 20); await Frames(1);
+                if (g0 is Vector3 g) worst = Mathf.Max(worst, Screen(g + (b.Position - p0)).DistanceTo(mid));
+            }
+            EndGizmoDrag();
+            Check("6.1 view follows: the view turns with the drag and the crosshair stays on the grabbed point", started && g0 != null && (b.Position - p0).Length() > 100 && worst < 3 && Mathf.Abs(_camera.Rotation.Y - yaw0) > 0.05f,
+                  $"moved {(b.Position - p0).Length():0} uu, crosshair off by at most {worst:0.0} px, view turned {Mathf.RadToDeg(_camera.Rotation.Y - yaw0):0.0}°");
+            GizmoFollows = GizmoViewFollows = false; _aimOverride = null;
+        }
+
         // 6.2: each sphere handle grabs its own axis, from five camera angles
         _objects.Objects.Clear();
         var blk = PutAt("block", 0, 0); _objects.Rebuild(); await Frames();

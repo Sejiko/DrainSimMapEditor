@@ -356,6 +356,10 @@ public partial class EditorScreen
     /// <summary>6.1 experiment (F6): while an arrow drags, the gizmo travels with the object along the axis (and stays at
     /// the new place after); false: it stays where the object was clicked (it was so before).</summary>
     public static bool GizmoFollows;
+    /// <summary>6.1, third state (with GizmoFollows): the view turns with the drag so the crosshair (the captured mouse)
+    /// stays on the grabbed point of the handle.</summary>
+    public static bool GizmoViewFollows;
+    Vector3? _grabPoint;   // Unreal: the point of the handle under the crosshair when the drag started
 
     /// <summary>A shaded ball facing the camera, with a dark outline (discs: outline, colour, darker lower rim, highlight).</summary>
     void OBall(Vector3 c, float r, Color col, float wpp)
@@ -455,6 +459,16 @@ public partial class EditorScreen
             _dragDir = (Screen(c + _dragAxis * 100) - Screen(c)) / 100;   // pixels per uu along the axis
         }
         _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Input.IsKeyPressed(Key.Ctrl);
+        _grabPoint = null;
+        if (_tool == Tool.Move && h.Axis < 3)
+        {   // the point on the dragged axis nearest the aim ray: what the crosshair is on
+            var from = _camera.ProjectRayOrigin(AimPoint()) * 100; var rd = _camera.ProjectRayNormal(AimPoint());
+            var ro = new Vector3(from.X, from.Z, from.Y); var rdir = new Vector3(rd.X, rd.Z, rd.Y);
+            var ad = axes[h.Axis].Normalized(); var w = c - ro;
+            float b = ad.Dot(rdir), den = 1 - b * b;
+            float ta = den < 1e-6f ? 0 : (b * w.Dot(rdir) - w.Dot(ad)) / den;
+            _grabPoint = c + ad * ta;
+        }
         _camera.InputEnabled = false;
         return true;
     }
@@ -578,6 +592,8 @@ public partial class EditorScreen
             }
             _objects.Refresh(o);
         }
+        if (GizmoFollows && GizmoViewFollows && _grabPoint is Vector3 g0 && GizmoPrimary is PlacedObject vp && _gizmoStart.TryGetValue(vp, out var vs))
+            _camera.LookTowards(G(g0 + (vp.Position - vs.Pos)));   // 6.1: the crosshair stays on the grabbed point
         _crosshair.Hint = _tool switch
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",

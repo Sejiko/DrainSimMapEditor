@@ -123,6 +123,8 @@ public partial class EditorScreen
 
     /// <summary>Tools that drag a dirt rectangle (area or block).</summary>
     bool DirtMode => _tool is Tool.Dirt or Tool.DirtColumn;
+    static string GizmoModeText => !GizmoFollows ? "stays where the object was clicked" : GizmoViewFollows ? "travels with the object, the view follows it" : "travels with the object along the axis";
+
     bool ToolMenusOpen => (_menu?.Visible ?? false) || OpenRing != null;
     float AngleStep => _snap ? 10f : 1f;   // product owner 2026-12-15: 10° with Snap (5° felt slow)
 
@@ -359,7 +361,7 @@ public partial class EditorScreen
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
         keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
-        keys.Add(("F6", $"test: the Move gizmo {(GizmoFollows ? "stays put" : "travels with the object")} while dragging (now {(GizmoFollows ? "travels" : "stays")})"));
+        keys.Add(("F6", $"test: Move gizmo while dragging, now: {GizmoModeText}"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -597,9 +599,10 @@ public partial class EditorScreen
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
             if (k.Keycode == Key.F6)
             {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object
-                GizmoFollows = !GizmoFollows;
-                Settings.GizmoFollows = GizmoFollows; Settings.Save();
-                ShowStatus(GizmoFollows ? "Move gizmo travels with the object along the dragged axis   (F6)" : "Move gizmo stays where the object was clicked   (F6)");
+                // three states: stays put -> travels -> travels and the view follows -> stays put
+                (GizmoFollows, GizmoViewFollows) = (GizmoFollows, GizmoViewFollows) switch { (false, _) => (true, false), (true, false) => (true, true), _ => (false, false) };
+                Settings.GizmoFollows = GizmoFollows; Settings.GizmoViewFollows = GizmoViewFollows; Settings.Save();
+                ShowStatus($"Move gizmo: {GizmoModeText}   (F6)");
                 UpdateKeymap(); return true;
             }
             if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }

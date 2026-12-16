@@ -40,4 +40,10 @@ this file and pick A, B (with a tau), or "B only for the free grab".
   dragging) and **travels with the object** along the dragged axis (and stays at the new place after). `GizmoFollows`,
   saved as `gizmo_follows` in settings.json; self-tests start with "stays put". The drag amount is the same in both, so
   the object ends at the same place (`--test-gizmo`).
+- Third state (PO: "test if possible to move mouse as well"): the mouse is captured (the crosshair is the pointer), so
+  "moving the mouse" means turning the view: **travels + view follows** keeps the crosshair on the grabbed point of the
+  handle (`GizmoViewFollows`, `FlyCamera.LookTowards`, saved as `gizmo_view_follows`). F6 cycles stays put → travels →
+  travels + view follows. `--test-gizmo`: crosshair 0 px off after a 2 m drag in 10 steps (view turned 25°).
+  Note: the drag direction on screen is taken at the start; as the view turns, the mouse keeps moving the object along
+  that first direction. Feel to be judged by the product owner.
 - **Result: open, waiting for the product owner's test.**
