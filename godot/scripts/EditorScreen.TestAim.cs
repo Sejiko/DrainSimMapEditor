@@ -21,6 +21,7 @@ public partial class EditorScreen
         double G0 = GroundAt(0, 0);
         var mid = GetViewport().GetVisibleRect().Size / 2;
         _aimOverride = mid;
+        void KeyTap(Key key) { foreach (bool down in new[] { true, false }) { var ev = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down }; _Input(ev); _UnhandledInput(ev); } }
 
         // 1) a block behind a dirt blob: not pickable through the dirt; surfaces stop at the dirt
         _objects.Objects.Clear();
@@ -80,6 +81,23 @@ public partial class EditorScreen
         var withGhost = AimHits(mid, AimMaxM, new Rid[0]);
         Check("the held piece's ghost is no hit", withGhost.All(h => h.Object == null && h.Position.X * 100 > 700), string.Join(", ", withGhost.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
         SetTool(Tool.Select);
+
+        // 7) feature 8: two blocks at the same spot and one behind: V reaches each; the selected one is first at a tie
+        {
+            _objects.Objects.Clear(); _objects.SetSelection(new PlacedObject[0]);
+            var a1 = PutAt("block", 600, 0); var a2 = PutAt("block", 600, 0); a2.Position = a1.Position;
+            var back = PutAt("block", 1000, 0); _objects.Rebuild(); SetTool(Tool.Select);
+            Look(0, 0, a1.Position.Z, 0, 0); await Frames(4);
+            var cand = PickCandidates(mid);
+            var seen = new System.Collections.Generic.List<PlacedObject> { PickObject(mid) };
+            for (int i = 0; i < 2; i++) { KeyTap(Key.V); seen.Add(PickObject(mid)); }
+            KeyTap(Key.V); bool wraps = PickObject(mid) == seen[0];
+            Check("V cycles through every object at the spot (two coincident blocks and one behind), then wraps", cand.Count == 3 && seen.Distinct().Count() == 3 && seen.Contains(back) && wraps,
+                  $"{cand.Count} candidates, saw {seen.Distinct().Count()}, wraps {wraps}, status '{_status.Text}'");
+            _objects.SetSelection(new[] { a2 }); _cycleKey = null;
+            Check("at a tie the selected one comes first (a click keeps the selection)", PickCandidates(mid)[0] == a2, "");
+            _objects.SetSelection(new PlacedObject[0]);
+        }
 
         _aimOverride = null;
         GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");

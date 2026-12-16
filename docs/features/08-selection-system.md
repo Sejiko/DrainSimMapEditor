@@ -62,3 +62,13 @@
 
 ## Decision needed
 - Locked objects: (a) click-through or (b) blocking? Approve the staged plan.
+
+## Result (2026-12-16)
+- Locked: (a) click-through (00-a). Stage 1 done with 00-a (`Aim`, `--test-aim`).
+- Stage 2: PO wanted "better keys" than Alt+click (KDE moves windows with Alt+drag): **V** picks the next object at the
+  spot (`CycleAimedObject`, `PickCandidates`); the status says "2 of 3 objects here". Ties within 2 cm: the selected
+  one first, then the smaller, then the newest. Hover, click, Move, Delete all use the cycled one (`PickObject`). In
+  the key list of the object tools.
+- Stage 3: already in place: every object's pick collider is its game box (min 20 cm), slabbed pieces one box per slab
+  (`ObjectLayer.cs` `Collider` / slabs). Downloaded models never had model-shaped colliders.
+- `--test-aim`: V reaches two coincident blocks and one behind, wraps; at a tie the selected one comes first.

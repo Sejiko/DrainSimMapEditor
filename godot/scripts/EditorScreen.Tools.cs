@@ -351,6 +351,7 @@ public partial class EditorScreen
         keys.Add(("E", "settings of the object you aim at"));
         keys.Add(("Tab / 1-9", "prefabs / hotbar"));
         keys.Add(("G", $"snap {(_snap ? "off" : "on")}"));
+        if (_tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale or Tool.Paint or Tool.Delete or Tool.Duplicate) keys.Add(("V", "next object at this spot"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
         keys.Add(("Ctrl+Z / Ctrl+Y", "undo / redo"));
         keys.Add(("Del", "delete the selection"));
@@ -591,6 +592,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.H && k.AltPressed) { ShowOrUnlockAll(true); return true; }   // Alt+H: show every hidden object
             if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
+            if (k.Keycode == Key.V && !k.CtrlPressed) { CycleAimedObject(); return true; }   // feature 8: the next object at this spot
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
             if (k.Keycode == Key.F6)
@@ -880,10 +882,14 @@ public partial class EditorScreen
         ? new Godot.Collections.Dictionary { ["position"] = a.Position, ["normal"] = a.Normal, ["rid"] = a.Rid }
         : new Godot.Collections.Dictionary();
 
+    /// <summary>The object the tools act on: the nearest pickable one in front of dirt and ground, or the one V cycled to
+    /// (feature 8: objects at the same spot).</summary>
     PlacedObject PickObject(Vector2 screen)
     {
-        var hit = Ray(screen, ObjectLayer.PickLayer);
-        return hit.Count > 0 ? _objects.ObjectOf(hit["rid"].AsRid()) : null;
+        var list = PickCandidates(screen);
+        if (list.Count == 0) return null;
+        if (_cycleKey != CycleKey(list)) { _cycleKey = CycleKey(list); _cycle = 0; }
+        return list[_cycle % list.Count];
     }
 
     /// <summary>Surface point under the crosshair (ground, dirt or objects) in Unreal uu, null when nothing is hit.</summary>

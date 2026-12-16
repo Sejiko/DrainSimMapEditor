@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using DrainSimMapEditor.Objects;
 
@@ -84,6 +85,44 @@ public partial class EditorScreen
             if ((blockers & h.Kind) != 0) return null;
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------- feature 8: overlapping objects
+    /// <summary>The pickable objects along the aim, in front of dirt and ground, each once, in pick order: nearest first;
+    /// hits within 2 cm of each other count as the same spot, where the selected one comes first (a click keeps the
+    /// selection), then the smaller, then the newest.</summary>
+    public List<PlacedObject> PickCandidates(Vector2 screen)
+    {
+        var hits = new List<AimHit>();
+        foreach (var h in AimHits(screen))
+        {
+            if (h.Kind is AimKind.Dirt or AimKind.Ground) break;
+            if (h.Kind == AimKind.Object && !hits.Exists(x => x.Object == h.Object)) hits.Add(h);
+        }
+        var order = new List<AimHit>();
+        for (int i = 0; i < hits.Count;)
+        {   // a group of hits within 2 cm of the first one
+            int j = i; while (j < hits.Count && hits[j].Dist - hits[i].Dist < 0.02f) j++;
+            order.AddRange(hits.GetRange(i, j - i)
+                .OrderByDescending(h => _objects.Selected.Contains(h.Object))
+                .ThenBy(h => h.Object.Size.X * h.Object.Size.Y * h.Object.Size.Z)
+                .ThenByDescending(h => _objects.Objects.IndexOf(h.Object)));
+            i = j;
+        }
+        return order.ConvertAll(h => h.Object);
+    }
+    int _cycle; string _cycleKey;
+    static string CycleKey(List<PlacedObject> list) => string.Join("|", list.ConvertAll(o => o.GetHashCode()));
+
+    /// <summary>V: the next object under the crosshair (they stand at the same spot or behind each other).</summary>
+    void CycleAimedObject()
+    {
+        var list = PickCandidates(AimPoint());
+        if (list.Count < 2) { ShowStatus(list.Count == 1 ? "Only one object here." : "No object here."); return; }
+        if (_cycleKey != CycleKey(list)) { _cycleKey = CycleKey(list); _cycle = 0; }
+        _cycle = (_cycle + 1) % list.Count;
+        var o = list[_cycle];
+        ShowStatus($"{_cycle + 1} of {list.Count} objects here: the {o.Prefab?.Name ?? o.PrefabId}   (V: next)");
     }
 
     /// <summary>What a physics mask meant before 00-a, as aim kinds: objects only = pickable objects, blocked by dirt and
