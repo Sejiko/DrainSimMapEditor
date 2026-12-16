@@ -35,7 +35,7 @@ public partial class EditorScreen
     bool _keymapHidden, _keymapFull;
     double _sphereRadius = 6;      // voxels (0.3 m)
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
-    double _waterDepth = 50;       // uu of water above the lowest ground in the swept rectangle
+    double _waterDepth = 250;      // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
     double _waterStartZ;           // uu: height of the point where the sweep started
     const float WaterReachM = 5;   // sweep aimed at the sky: the box corner is 5 m in front of the camera

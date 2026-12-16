@@ -1191,7 +1191,7 @@ public partial class EditorScreen
         {   // Pool (PO): only a blue circle floating where the water's surface would be
             var p = SnapPoint(pp, v);
             p.Z = (float)(WaterStartGround(v) + _waterDepth);
-            Circle(p, blue);
+            Circle(p, new Color(0.05f, 0.15f, 0.55f, 0.95f));   // dark blue (PO)
         }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {

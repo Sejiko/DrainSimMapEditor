@@ -175,7 +175,7 @@ public partial class EditorScreen
             Piece("wall", x0, y0, x1, y0, 300, 30); Piece("wall", x1, y0, x1, y1, 300, 30);
             Piece("wall", x1, y1, x0, y1, 300, 30); Piece("wall", x0, y1, x0, y0, 300, 30);
             _objects.Rebuild(); await Frames();
-            SetTool(Tool.Water); _waterPool = true;
+            SetTool(Tool.Water); _waterPool = true; _waterDepth = 50;
             Look(x0 + 300, y0 + 200, G0 + 900, 0, -89); await Frames();
             centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
             _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
@@ -184,7 +184,7 @@ public partial class EditorScreen
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
 
         // water: preview inside a closed room, leak outside
-        SetTool(Tool.Water); _waterPool = true;
+        SetTool(Tool.Water); _waterPool = true; _waterDepth = 50;
         Piece("wall", 3000, 0, 3600, 0, 200, 60); Piece("wall", 3600, 0, 3600, 400, 200, 60);
         Piece("wall", 3600, 400, 3000, 400, 200, 60); Piece("wall", 3000, 400, 3000, 0, 200, 60);
         _objects.Rebuild(); await Frames();
