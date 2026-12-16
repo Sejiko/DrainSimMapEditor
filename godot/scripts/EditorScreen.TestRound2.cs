@@ -238,6 +238,10 @@ public partial class EditorScreen
         {
             int objs = _objects.Objects.Count;
             SetBaseWorld(2); await Frames(2);
+            bool sf = _project.Superflat; _project.Superflat = true; UpdateFlyFloor();
+            var hillIn = WorldCoords.FromUnreal(0, 0, (float)(_landscape.HeightAtUnreal(0, 0) ?? 0) - 100);
+            Check("base world with Superflat: flying passes through the hills", _camera.TestKeepAbove(hillIn).DistanceTo(hillIn) < 0.01f || hillIn.Y < (_camera.FlyFloorY ?? 1e9f) + 1, $"floor {_camera.FlyFloorY}");
+            _project.Superflat = sf; UpdateFlyFloor();
             bool on = _landscape.Level == 2 && _project.BaseWorld == 2 && _camera.FlyFloorY != null && IsInstanceValid(_boundsFrame) && _objects.Objects.Count == objs;
             SetBaseWorld(0); await Frames(2);
             Check("base world: switch to Grass hills and back (landscape, border, flying floor; objects kept)", on && _landscape.Level == 0 && _camera.FlyFloorY == null && _project.BaseWorld == 0, $"level {_landscape.Level}");

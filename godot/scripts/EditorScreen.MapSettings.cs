@@ -173,6 +173,6 @@ public partial class EditorScreen
     void UpdateFlyFloor()
     {
         if (_camera == null) return;
-        _camera.FlyFloorY = !_project.Superflat && _landscape.LowestZ is double z ? WorldCoords.FromUnreal(0, 0, (float)z).Y : null;
+        _camera.FlyFloorY = _landscape.LowestZ is double z ? WorldCoords.FromUnreal(0, 0, (float)z).Y : null;
     }
 }
