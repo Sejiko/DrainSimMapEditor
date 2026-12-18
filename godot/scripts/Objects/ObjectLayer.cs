@@ -215,7 +215,11 @@ void fragment() {
     vec3 d2 = d; d2[fa] = 1e9;
     int ea = smallest(d2);                           // the axis of the face across the nearest edge
     float e = d[ea];                                 // distance (m) to that edge
-    float pxm = max(length(fwidth(lp)) * 0.7071, 1e-5);   // metres per pixel here (smooth over the face, no jumps at corners)
+    vec3 ddx = dFdx(lp), ddy = dFdy(lp);
+    float pxm = max(length(abs(ddx) + abs(ddy)) * 0.7071, 1e-5);   // metres per pixel here (smooth over the face, no jumps at corners)
+    // metres per pixel across this edge: at a grazing view pxm is the long stretch along the face, and a line that wide
+    // grew into a big wedge on far edges
+    float pxe = max(length(vec2(ddx[ea], ddy[ea])), 1e-5);
     // Is the face across the edge seen? Facing us, and not hidden by something else (a flush neighbour wall):
     // then it draws the other half of the line; otherwise this face draws the whole line (inner edges, seams).
     vec3 q = lp; q[ea] = sign(lp[ea]) * half_size[ea]; q[fa] -= sign(lp[fa]) * min(pxm * 3.0, half_size[fa]);
@@ -230,8 +234,8 @@ void fragment() {
         float sceneZ = vp.z / vp.w;
         seen = sceneZ <= qv.z + max(0.02, pxm * 4.0);   // nothing in front of the point across the edge
     }
-    float w = max(0.004, px * pxm * (seen ? 0.5 : 1.0));
-    float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, e);
+    float w = max(0.004, px * pxe * (seen ? 0.5 : 1.0));
+    float a = 1.0 - smoothstep(w - pxe * 0.5, w + pxe * 0.5, e);
     vec3 yc = vec3(0.0); float ya = 0.0;
     if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);
         intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
