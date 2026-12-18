@@ -44,8 +44,12 @@ public partial class EditorScreen
         }
     }
 
+    /// <summary>Off for comparison pictures (--shot-list).</summary>
+    bool _noMidpoints;
+
     void UpdateMidpoints()
     {
+        if (_noMidpoints) { if (_midNode != null) _midNode.Visible = false; return; }
         if (_midNode == null)
         {
             _midMesh = new ImmediateMesh();

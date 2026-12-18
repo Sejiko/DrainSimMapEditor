@@ -133,16 +133,28 @@ public static class Widgets
 
     public static void Confirm(Node parent, string title, string text, string okText, Action onOk)
     {
-        var d = new ConfirmationDialog { Title = title, DialogText = text, OkButtonText = okText, DialogAutowrap = true, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };   // the editor's look: under a 3D node a dialog got the gray default
+        var d = new ConfirmationDialog { Title = title, DialogText = text, OkButtonText = okText, DialogAutowrap = true, MinSize = new Vector2I(DialogWidth, 0), Theme = UiTheme.Shared };   // the editor's look: under a 3D node a dialog got the gray default
+        Readable(d);
         d.Confirmed += () => { onOk(); d.QueueFree(); };
         d.Canceled += () => d.QueueFree();
         parent.AddChild(d);
         d.PopupCentered();
     }
 
+    /// <summary>Dialog text: wide enough for a sentence a line, a little air between lines and around the text (PO 2026-12-18:
+    /// the pak dialogs were hard to read).</summary>
+    const int DialogWidth = 600;
+    static void Readable(AcceptDialog d)
+    {
+        var l = d.GetLabel();
+        l.AddThemeConstantOverride("line_spacing", 8);
+        l.CustomMinimumSize = new Vector2(DialogWidth - 60, 0);
+    }
+
     public static void Info(Node parent, string title, string text)
     {
-        var d = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
+        var d = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new Vector2I(DialogWidth, 0), Theme = UiTheme.Shared };
+        Readable(d);
         d.Confirmed += () => d.QueueFree();
         d.Canceled += () => d.QueueFree();
         parent.AddChild(d);

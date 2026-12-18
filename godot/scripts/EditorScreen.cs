@@ -122,6 +122,7 @@ public partial class EditorScreen : Node3D
         _dirt.Rebuild();
         _water.Bodies.AddRange(_project.Water);
         _water.Rebuild();
+        _waterShapeKey = WaterShapeKey();   // drawn for these walls: the first placed lamp or pak model needs no redraw
         UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red
         _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _water.Rebuild(); };   // water follows the dirt
         UpdateDirtLabel();
@@ -140,6 +141,7 @@ public partial class EditorScreen : Node3D
 
         SceneExporter.BoxCorners = args.Contains("--box-corners");   // corner posts on each game object's box in the export
         if (App.Arg(args, "--shot") is string shot) TakeShotAndQuit(shot, App.Arg(args, "--size"));
+        if (App.Arg(args, "--shot-list") is string shotList) TakeShotListAndQuit(shotList, App.Arg(args, "--size"));
         else if (args.Contains("--export-test-slot")) ExportTestSlot(quit: true);
         else if (App.Arg(args, "--fill-water") is string fw) FillWaterThenExport(fw, App.Arg(args, "--export-scene"));
         else if (App.Arg(args, "--export-scene") is string sceneName) ExportScene(sceneName, quit: true);
@@ -161,6 +163,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--build-open-models")) BuildOpenModelsAndQuit();
         if (args.Contains("--build-asset-gallery")) BuildAssetGalleryAndQuit();
         if (args.Contains("--build-barn-outlines")) BuildBarnOutlinesAndQuit();
+        if (args.Contains("--build-model-outlines")) BuildModelOutlinesAndQuit();
         if (App.Arg(args, "--fps-probe") is string fp) FpsProbeAndQuit(double.Parse(fp, CultureInfo.InvariantCulture));
         if (args.Contains("--build-floor-probe")) BuildFloorProbeAndQuit();
         if (args.Contains("--build-practice")) BuildPracticeAndQuit();
@@ -191,6 +194,7 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--test-build") is string tb) TestBuildAndQuit(tb);
         if (args.Contains("--test-block-snap")) TestBlockSnapAndQuit();
         if (args.Contains("--test-water-lag")) TestWaterLagAndQuit();
+        if (args.Contains("--test-pak-lag")) TestPakLagAndQuit();
         if (args.Contains("--test-delete")) TestDeleteAndQuit();
         if (args.Contains("--test-wheel")) TestWheelAndQuit();
         if (args.Contains("--test-walk")) TestWalkAndQuit();
@@ -1139,6 +1143,34 @@ public partial class EditorScreen : Node3D
         for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"saved {path}");
+        GetTree().Quit();
+    }
+
+    /// <summary>`--shot-list FILE`: one picture per line `path x y z yaw pitch` (camera in Unreal cm and degrees, as
+    /// --cam), all in one run.</summary>
+    async void TakeShotListAndQuit(string file, string size)
+    {
+        if (size != null)
+        {
+            var wh = size.Split('x').Select(int.Parse).ToArray();
+            DisplayServer.WindowSetSize(new Vector2I(wh[0], wh[1]));
+        }
+        _ui.Visible = false;
+        _objects.SetSelection(Array.Empty<Objects.PlacedObject>());
+        SetTool(Tool.Select);
+        _gizmo.Visible = false;   // no handles or midpoint dots in the pictures
+        _noMidpoints = true;
+        for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        foreach (var line in System.IO.File.ReadAllLines(file))
+        {
+            var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 6) continue;
+            double D(int k) => double.Parse(f[k], CultureInfo.InvariantCulture);
+            _camera.Set(WorldCoords.FromUnreal(D(1), D(2), D(3)), WorldCoords.YawFromUnreal((float)D(4)), Mathf.DegToRad((float)D(5)));
+            for (int i = 0; i < 8; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetViewport().GetTexture().GetImage().SavePng(f[0]);
+        }
+        GD.Print($"saved the pictures of {file}");
         GetTree().Quit();
     }
 }

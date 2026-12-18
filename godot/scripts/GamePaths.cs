@@ -52,6 +52,9 @@ public class GamePaths
         catch { return null; }
     }
 
+    /// <summary>Where Steam keeps DrainSim's Workshop downloads (one folder per item; maps with models carry their .pak).</summary>
+    public string WorkshopDir => Path.Combine(SteamApps, "workshop", "content", AppId);
+
     public string WorkshopItemDir(string item) => Path.Combine(SteamApps, "workshop", "content", AppId, item);
 
     /// <summary>The scene name inside a downloaded workshop item (its .json file), or null.</summary>

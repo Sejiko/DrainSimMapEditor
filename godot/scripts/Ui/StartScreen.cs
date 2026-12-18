@@ -32,7 +32,7 @@ public partial class StartScreen : Control
 
         col.AddChild(Btn("Create level", app.ShowCreate, "AccentButton", 340));
         col.AddChild(Btn("Edit level", app.ShowBrowser, null, 340));
-        col.AddChild(Btn("Paks", () => AddChild(new PaksPanel()), null, 340));
+        col.AddChild(Btn("Paks", () => AddChild(new PaksPanel(app.Settings.GameValid ? app.Settings.Game.WorkshopDir : null)), null, 340));
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
         col.AddChild(Btn("Quit", app.QuitApp, null, 340));
 

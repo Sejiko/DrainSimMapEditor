@@ -147,6 +147,61 @@ public partial class EditorScreen
         _objects.Objects.Remove(o);
         _objects.Rebuild();
 
+        // the Paks page (PO 2026-12-18): no Workshop folder button and no list of other maps' paks; "Add pak..." opens
+        // the file picker first; a picked pak asks for a yes on its licence every time, and Cancel adds nothing
+        {
+            string ws = Path.Combine(tmp, "workshop"), item = Path.Combine(ws, "3000000001");
+            Directory.CreateDirectory(item);
+            File.WriteAllText(Path.Combine(item, "Kit_Map.json"), "{}");
+            PakWriter.Write(Path.Combine(item, "WsKit.pak"), Good("WsKit"), 11, false);
+            PakLibrary.HintSeen = true;   // seen before: it asks anyway
+            var page = new Ui.PaksPanel(ws);
+            AddChild(page);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            List<Node> All(Node n) { var l = new List<Node> { n }; foreach (var c in n.GetChildren()) l.AddRange(All(c)); return l; }
+            Check("Paks page: no Workshop folder button, other maps' paks are not offered",
+                  !All(page).OfType<Label>().Any(l => l.Text == "Kit Map") && !All(page).OfType<Button>().Any(b => b.Text == "Add" || b.Text.Contains("Workshop")), "");
+            var addPak = All(page).OfType<Button>().First(b => b.Text == "Add pak...");
+            addPak.EmitSignal(BaseButton.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var picker = All(page).OfType<FileDialog>().FirstOrDefault();
+            bool askedFirst = All(page).OfType<ConfirmationDialog>().Any(d => d is not FileDialog && d.Visible);
+            Check("Paks page: Add pak opens the file picker first", picker != null && !askedFirst, $"picker {picker != null}, asked first {askedFirst}");
+            picker?.EmitSignal(AcceptDialog.SignalName.Canceled);
+            int asked = 0, before = PakLibrary.Paks.Count;
+            for (int round = 0; round < 2; round++)
+            {
+                page.AddPakFile(Path.Combine(item, "WsKit.pak"));
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                var dlg = All(page).OfType<ConfirmationDialog>().FirstOrDefault(d => d is not FileDialog && d.Visible && d.OkButtonText == "Yes, add it");
+                if (dlg != null && dlg.DialogText.Contains("WsKit.pak")) asked++;
+                dlg?.EmitSignal(AcceptDialog.SignalName.Canceled);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            Check("Paks page: a picked pak asks for a yes on its licence every time, naming the file; Cancel adds nothing",
+                  asked == 2 && PakLibrary.Paks.Count == before, $"asked {asked} of 2, paks {before} -> {PakLibrary.Paks.Count}");
+            page.QueueFree();
+            var wsInfo = PakLibrary.Check(Path.Combine(item, "WsKit.pak"), cache, PakLibrary.Paks);
+            PakLibrary.Put(wsInfo);
+            var ws1 = PakLibrary.ByPlugin("WsKit");
+            Check("a pak added is in the Tab menu at once", ws1 != null && Prefabs.Menu(false).Any(p => p.Id == PakLibrary.IdOf(ws1, ws1.Models[0])), wsInfo.Reason);
+        }
+
+        // placing a pak model (or any object that holds no water) leaves the drawn water alone; a wall redraws it
+        // (PO 2026-12-18: "placing models down is laggy": every click redrew the water, ~0.6 s on the dam level)
+        {
+            _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-10, -10, 10, 10, GroundAt(0, 0) + 100));
+            _waterStale = false; ObjectsChanged(); _waterStale = false;
+            var ws1 = PakLibrary.ByPlugin("WsKit");
+            var pakObj = PlacedObject.Create(Prefabs.Get(PakLibrary.IdOf(ws1, ws1.Models[0])), new Vector3(300, 300, (float)GroundAt(300, 300)));
+            _objects.Objects.Add(pakObj); _objects.Rebuild(); ObjectsChanged();
+            bool afterPak = _waterStale;
+            var wall = PlacedObject.Create(Prefabs.Get("wall"), new Vector3(-300, 300, (float)GroundAt(-300, 300) + 150));
+            _objects.Objects.Add(wall); _objects.Rebuild(); ObjectsChanged();
+            Check("water: a placed pak model does not redraw it, a placed wall does", !afterPak && _waterStale, $"after pak {afterPak}, after wall {_waterStale}");
+            _objects.Objects.Remove(pakObj); _objects.Objects.Remove(wall); _water.Bodies.Clear(); _objects.Rebuild(); ObjectsChanged();
+        }
+
         try { Directory.Delete(tmp, true); } catch (Exception) { }
         GD.Print(fails == 0 ? "paks: all passed" : $"paks: {fails} failed");
         GetTree().Quit(fails == 0 ? 0 : 1);

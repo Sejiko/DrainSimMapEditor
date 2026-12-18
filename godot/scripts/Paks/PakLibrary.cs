@@ -54,8 +54,8 @@ public sealed class PakInfo
 public static class PakLibrary
 {
     public const string IdPrefix = "pak:";
-    public const string LicenceHint = "Only use paks you may share. Fab assets and other mappers' paks have licences; publishing a map " +
-                                      "uploads the pak with it. You are responsible for what you upload.";
+    public const string LicenceHint = "The models in a pak belong to the person who made them. Only use them if you are allowed to; " +
+                                      "publishing your map uploads its paks with it.";
     static readonly string[] Reserved = { "Game", "Engine", "Script", "Temp", "Memory" };
     static readonly string[] Allowed = { ".uasset", ".umap", ".uexp", ".ubulk", ".uptnl" };
 
@@ -65,6 +65,8 @@ public static class PakLibrary
 
     static List<PakInfo> _paks;
     public static bool HintSeen;
+    /// <summary>Folder of the last pak picked: "Add pak..." opens there next time ("" = none yet).</summary>
+    public static string LastDir = "";
     public static event Action Changed;
 
     public static IReadOnlyList<PakInfo> Paks { get { Load(); return _paks; } }
@@ -81,6 +83,7 @@ public static class PakLibrary
             if (!File.Exists(file)) return;
             var root = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             HintSeen = (bool?)root["hint_seen"] ?? false;
+            LastDir = (string)root["last_dir"] ?? "";
             foreach (var n in root["paks"]?.AsArray() ?? new JsonArray())
             {
                 var p = new PakInfo
@@ -121,7 +124,7 @@ public static class PakLibrary
                     ["color"] = new JsonArray(m.Color.R, m.Color.G, m.Color.B),
                 }).ToArray()),
             });
-        var root = new JsonObject { ["hint_seen"] = HintSeen, ["paks"] = arr };
+        var root = new JsonObject { ["hint_seen"] = HintSeen, ["last_dir"] = LastDir, ["paks"] = arr };
         string file = ProjectSettings.GlobalizePath(LibraryFile);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         File.WriteAllText(file, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -140,10 +143,11 @@ public static class PakLibrary
         Load();
         _paks.RemoveAll(p => SamePath(p.Path, info.Path));
         if (info.Ok) _paks.Add(info);
+        _prefabs = null;   // its models are offered at once (Prefabs() indexed a list built before it was added)
         Save();
     }
 
-    public static void Remove(PakInfo info) { Load(); _paks.Remove(info); Save(); }
+    public static void Remove(PakInfo info) { Load(); _paks.Remove(info); _prefabs = null; Save(); }
 
     static bool SamePath(string a, string b) => string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b), StringComparison.Ordinal);
 

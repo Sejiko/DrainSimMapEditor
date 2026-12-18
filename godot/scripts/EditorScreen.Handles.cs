@@ -614,16 +614,7 @@ public partial class EditorScreen
                         o.Size = sz;
                         o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
                     }
-                    else
-                    {
-                        float d = 2 * amount;   // the handle sits at the centre: the size grows on both sides
-                        var sz = s.Size;
-                        float v = Mathf.Clamp(sz[h.Axis] + d, 5, 20000);
-                        if (_snap) v = Mathf.Max(WaterGrid, Mathf.Snapped(v, WaterGrid));
-                        sz[h.Axis] = v;
-                        o.Size = sz;
-                        if (h.Axis < 2) AlignToWaterGrid(o, size: true);   // width / length in whole water-grid steps
-                    }
+                    else ScaleBothSides(o, s.Pos, s.Size, h.Axis, 2 * amount);   // the handle sits at the centre
                     break;
             }
             _objects.Refresh(o);
@@ -636,6 +627,23 @@ public partial class EditorScreen
             Tool.Rotate => GizmoPrimary is PlacedObject r ? $"{_lastTurn:+0;-0}°   (yaw {r.Yaw:0}°, pitch {r.Pitch:0}°, roll {r.Roll:0}°)" : $"{_lastTurn:+0;-0}°",
             _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m{(_snap && OnWaterGridShape(p) ? "   (water grid: 15 cm steps)" : "")}" : "",
         };
+    }
+
+    /// <summary>Scale handle without Ctrl: the size changes by `d` along `axis`, half on each side, from the drag's start
+    /// (`pos0`, `size0`). With Snap a water-grid piece changes in 30 cm steps (15 cm, one water pixel, on each side) so both
+    /// edges stay on the grid; 15 cm steps put the centre half a pixel off and the grid alignment then pinned one edge,
+    /// so the piece only grew to one side (product owner, 2026-12-18).</summary>
+    void ScaleBothSides(PlacedObject o, Vector3 pos0, Vector3 size0, int axis, float d)
+    {
+        o.Position = pos0;
+        var sz = size0;
+        bool grid = _snap && axis < 2 && OnWaterGridShape(o);
+        if (grid) d = Mathf.Snapped(d, 2 * WaterGrid);
+        float v = Mathf.Clamp(sz[axis] + d, 5, 20000);
+        if (_snap) v = Mathf.Max(WaterGrid, grid ? v : Mathf.Snapped(v, WaterGrid));
+        sz[axis] = v;
+        o.Size = sz;
+        if (axis < 2) AlignToWaterGrid(o, size: true);   // width / length in whole water-grid steps, edges on the grid
     }
 
     void EndGizmoDrag()

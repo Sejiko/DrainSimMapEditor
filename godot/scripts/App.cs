@@ -25,7 +25,7 @@ public partial class App : Node
     Control _screen;
     EditorScreen _editor;
 
-    static readonly string[] EditorArgs = { "--level", "--shot", "--cam", "--dirt", "--sphere", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot", "--fps-probe" };
+    static readonly string[] EditorArgs = { "--level", "--shot", "--shot-list", "--cam", "--dirt", "--sphere", "--export-scene", "--zscale", "--weather", "--export-test-slot", "--test-slot", "--fps-probe" };
 
     /// <summary>On quit, let .NET finalise the editor's meshes and materials while the C# layer still runs: with many
     /// objects on the map, finalisers left for after its shutdown aborted the exit ("script_bindings" FATAL).</summary>
@@ -143,7 +143,12 @@ public partial class App : Node
                     break;
             }
 
-        if (args.Contains("--paks-page")) _menuLayer.AddChild(new PaksPanel());   // dev: UI shots of the pak library page
+        if (args.Contains("--paks-page"))
+        {   // dev: UI shots of the pak library page (--paks-dialog: with the licence question shown after a pak is picked)
+            var pp = new PaksPanel(Settings.GameValid ? Settings.Game.WorkshopDir : null);
+            _menuLayer.AddChild(pp);
+            if (args.Contains("--paks-dialog")) pp.AddPakFile("/home/me/Downloads/FantasyVillage.pak");
+        }
         if (Arg(args, "--ui-shot") is string shot) UiShotAndQuit(shot);
     }
 

@@ -460,10 +460,28 @@ public partial class EditorScreen
     const int PreviewCap = 15000;
     int _fillTried = PoolCap;
     bool _waterStale;
+    string _waterShapeKey;
+
+    /// <summary>What the export's water depends on among the objects (SceneExporter.WriteImages): water-holding building
+    /// pieces and water blockers, with their place, turn, size and settings; plus the water bodies themselves.</summary>
+    string WaterShapeKey()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var o in _objects.Objects)
+            if (o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")
+                sb.Append(o.PrefabId).Append(o.Position).Append(o.Size).Append(o.Yaw).Append(',').Append(o.Pitch).Append(',').Append(o.Roll)
+                  .Append(o.Settings == null ? "" : string.Join(",", o.Settings.Select(kv => kv.Key + "=" + kv.Value))).Append(';');
+        foreach (var b in _water.Bodies) sb.Append(b).Append('|');
+        return sb.ToString();
+    }
     void ObjectsChanged()
     {
         _fillPreviewAt = null; _lastFillWetKeep = null; _lastFillSeenLeak = null;   // pieces changed: the fill preview searches again
-        _waterStale = _water.Bodies.Count > 0;   // the drawn water is the export's: walls cut it (redrawn once per frame at most)
+        // the drawn water is the export's: walls cut it (redrawn once per frame at most). Only pieces that hold water and
+        // water blockers shape it: placing a pak model, cone or lamp redrew it too, ~0.6 s a click on the dam level (PO
+        // 2026-12-18: "placing models down is laggy")
+        string key = WaterShapeKey();
+        if (key != _waterShapeKey) { _waterShapeKey = key; _waterStale = _water.Bodies.Count > 0; }
         UpdateRequired();
         _dirty = true;
         UpdateSavedLabel();
@@ -565,7 +583,7 @@ public partial class EditorScreen
     void OpenPaks()
     {
         if (IsInstanceValid(_paksPanel)) return;
-        _paksPanel = new Ui.PaksPanel();
+        _paksPanel = new Ui.PaksPanel(Settings.GameValid ? Settings.Game.WorkshopDir : null);
         _paksPanel.Closed += () => { Paks.PakLibrary.ClearMeshes(); _objects.Rebuild(); _menu.Refresh(); _hotbar.Refresh(); };
         _menu.AddChild(_paksPanel);
     }

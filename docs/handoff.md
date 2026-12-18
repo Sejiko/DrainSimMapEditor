@@ -622,7 +622,7 @@ failures and the broken `--test-tools` were there before.
 ## Snowwie and the pak library (2026-12-18)
 
 Later the same day:
-- Game "crash": DrainSim quits about 10 s after every start since its update at 18:39 (Steam log), before any map loads, also with the test slot emptied. Not caused by our export; cause unknown, no log yet (PROTON_LOG=1 not yet in the launch options; the PO is reinstalling). The test slot files were moved to ~/Documents/DrainSimMapEditor/removed_test_slot_2026-12-18/, saves backed up to savegames_backup_2026-12-18_1935/.
+- Game crash (solved 20:50): DrainSim quit about 10 s after every Steam start since its update at 18:39, before any map loads. Proton log: `vkQueuePresentKHR Exception 0xc0000005`, 4 s after the Steam overlay hooked in; started without Steam's launcher it ran. Fix: `DISABLE_VK_LAYER_VALVE_steam_overlay_1=1` in DrainSim's Steam launch options (the overlay's Vulkan layer crashes on present). Not our export. Launch options now also carry PROTON_LOG=1 (log in /mnt/games-fast/SteamLibrary/dsme_protonlog/); localconfig backup in ~/Documents/DrainSimMapEditor/localconfig.vdf.bak_2026-12-18. The test slot files were moved to ~/Documents/DrainSimMapEditor/removed_test_slot_2026-12-18/, saves backed up to savegames_backup_2026-12-18_1935/.
 - Tint materials now use 32-hex GUID keys (MD5 of the colour) and the game's naming (MID_MI_CubicMetal_<n>, MI_CubicMetal_Child); every Workshop map uses such keys.
 - Snowwie reshaped after the profile picture (900 px version): crooked tall hat, small round eyes, long carrot to the viewer's left, lopsided grin, scarf end with stripes and fringe on the viewer's right, forked arms, four buttons. Face parts are stuck to the head along its surface normal (Stuck/On/Om in Snowman.cs) so they read from every side; the grin is a chain of thin rods with beads, running into a sunken dark mouth with a white tooth, with a curled corner. He waves the shovel: raised in his -Y hand (the viewer's right), blade up and facing forward; it reaches about 2.7 m, above the object's 2.32 m box. 63 actors. In Snowman.cs +Y is his right (Unreal). Checked from 6 angles plus face close-ups; icon re-rendered.
 - Snowwie's body measured on the 900 px picture (1 px = 0.262 uu): balls round seen from above but lower than wide (bottom 143 x 84, middle 105 x 76, head 74 round), hat pulled down over his head (brim at z 181), nose straight forward, face scaled onto the bigger head, mouth = thin wavy line into a set-in black triangle with a white tooth, scarf end follows the balls' surface (Front()), crooked tapering twig arms with forks and side twigs (Branch()). DefaultSize is now 145 x 210 x 226 (was 90 x 170 x 232): a snowman placed earlier keeps its old size and looks squashed until its size is reset (the dam level has one).
@@ -636,3 +636,65 @@ Later the same day:
   in game.** First game test: add a Workshop pak (e.g. Winter Wonderland's) under Paks, place a model with an obvious
   front, Test in game, compare turn / place / scale; read `Logs/QuietPakImportReport.txt`.
 - Dev: `--pak-library FILE` (another library and cache), `--pak-check PAK`, `--pak-add PAK`, `--paks-page` (UI shot).
+
+## Game input tooling and in-game model check (2026-12-18, evening)
+- `game_input.py` (in /mnt/games/projects/DrainSimMapEditor-dev/, outside the repo): keys, text (German layout), clicks, double-clicks, drags and the wheel for the game, through a
+  virtual device on `/dev/uinput` (the user has rw on it; nothing installed). Coordinates are logical desktop pixels
+  (DP-1 2294x960 at 0,0 is the game's monitor; `spectacle -b -n -m` grabs it at 1.5x). Used to get past "press any key",
+  decline the crash-report prompt and drive the whiteboard and the game's level editor.
+- The game's level editor is `DrainSim.exe -DrainSimEditor` (`flatpak run com.valvesoftware.Steam -applaunch 2963800
+  -DrainSimEditor`). File > Open Scene lists SaveScenes. Outliner search + click selects (Details shows the transform);
+  a double-click frames it, but the camera often lags one selection behind or frames from far away.
+- Pak test from another map: Villagetest.pak (Fantastic Village Pack) models placed in our editor show placed and turned
+  the same in the game's level editor and in the test slot map (Workshop item 3853867804).
+- `--build-model-outlines` (TestMaps): all 64 game-model prefabs except barns, each in a black frame of our box with a
+  white cube at its +X face; `--shot-list FILE` (lines `path x y z yaw pitch`) takes many pictures in one run without
+  gizmo or midpoint dots. Result in game (scene dsme_models): 41 fit their frame and stand on the ground, long axes
+  along the frame (cone, shovel, radio, pump, hydrant, hanging lamp, light switch box, lamp post, sandbag, fern, site
+  light, construction light, inflatable barrier, both generators, fridge, pallets, grate cover, box pile, city street
+  light, road closed, TV, wheelbarrow, snowman, bush, the three water tanks, town square lamp, street light, stairs,
+  flood light trailer, concrete pipe, police car, car, passenger van, fountain, windmill, both firs, tree). Not seen
+  clearly (camera): copper pipe, leak, wrench, bucket, safe, water vacuum, both clogged drains, rake, squeegee, drain
+  grate, storm drain, storm drain (dirt), pump MK2-4, spillway, storage pipe, bulldozer. No model in game: point and
+  spot light, water source, flood inflow.
+- Findings: water_depot's stand-in (a water tower on stilts) does not look like the game's (a horizontal tank on a low
+  wooden stand); its box matches. The light switch box's door stands open in game. The game's bush is smaller than its
+  box.
+- Scale handle fix (PO: "scaling on the red axis only scales to the right"): with Snap on a water-grid piece the
+  handle grew the size in 15 cm steps and then aligned the edges to the grid; half a step per side rounded (half to
+  even) back onto the same left edge every frame, so the piece only grew to one side. Now `ScaleBothSides` measures
+  from the drag's start and changes water-grid pieces in 30 cm steps (15 cm each side). Check in the gizmo suite (fails
+  on the old code: left 15, right 135 out).
+- Paks page readability (PO 2026-12-18): the intro is a lead line plus short bullets; the licence warning sits in its
+  own box as bullets (`PakLibrary.LicenceLines`); each pak card shows name, size, plugin, model count and "Workshop map
+  <id>" instead of the long path. New "Open Workshop folder" button (`GamePaths.WorkshopDir`,
+  steamapps/workshop/content/2963800, one folder per item with its .pak); Add pak... starts the file picker there.
+  Shared Confirm / Info dialogs are 600 px wide with more line spacing. Dev: `--paks-page --paks-dialog` shoots the
+  dialog shown before the first pak.
+- Paks page, second pass (PO: "a human with simple knowledge should understand"): plain intro ("A pak is a file with
+  3D models inside ... Tab menu under PAKS"), box "Who may use these models" (`LicenceLines`, also the dialog before the first pak),
+  "Your paks". A one-click list of every downloaded Workshop map's paks was tried and removed (PO 2026-12-18: own maps
+  only; publishing re-uploads the pak). "Open Workshop folder" is a bordered button under the intro (own published
+  maps keep their pak there); "Add pak..." starts its picker there and asks "Did you make this pak, or did its maker
+  allow you to use it?" (Yes, add it / Cancel) before every pak, not only the first (`hint_seen` is still written). "Your
+  own models" note at the bottom (Unreal 5.6, one content plugin, Use Io Store and encryption off).
+  `PakLibrary.Put/Remove` now reset the prefab list (a newly added pak's models were only offered after closing).
+- Placing lag (PO: "placing models down is laggy af"): every placed object redrew the level's water (the whole export
+  water image, ~0.6 s on the dam level). `ObjectsChanged` now redraws it only when water-holding pieces, water blockers
+  or water bodies changed (`WaterShapeKey`). Dam level copy, 30 pak models placed: 30 frames over 33 ms (max 0.8 s)
+  -> none (max 19 ms). Walls still redraw (~0.6 s there). Dev: `--test-pak-lag` (opened level + pak library) prints
+  frame times. Checks in the paks suite (Workshop Add; water left alone for a pak model, redrawn for a wall).
+- Paks page, third pass (PO 2026-12-18: "description is not readable", "open workshop folder is stupid", "Add pak
+  should first select then agree that you own license"): header "Paks / Extra 3D models for your maps", one lead
+  sentence, then "Your paks (N)" as cards (name without .pak, size, model count, "From your Workshop map X" or "In
+  <folder>"; plugin and left-out blueprints in the card's tooltip; Check again / Remove stacked on the right; a missing
+  pak says "File not found ... Locate..."). Empty library: a "No paks yet" card. Three short muted lines at the bottom
+  (licence, export copies paks next to the scene, keep the original where it is, making your own). The licence box and the "Open Workshop folder" button are
+  gone. "Add pak..." opens the file picker first (starts in the last folder picked, `last_dir` in pak_library.json,
+  else Downloads); then `AddPakFile` asks "Can you use these models?" naming the file (Yes, add it / Cancel), every
+  time; then the check. `PakLibrary.LicenceLines` and `PaksPanel.ShowLicenceDialog` removed. Refusal dialog: "This pak
+  can't be used ... Why: <reason>". Dev: `--paks-page --paks-dialog` now shows the question for a sample file. Paks
+  suite: 38 passed (picker first, the question names the file, Cancel adds nothing, no Workshop button).
+- Pak card location line (PO: "the description for a pak's folder location is a bit weird"): now "Location: Steam
+  Workshop › Village Classic" or "Location: ~/Downloads/..." (home as ~ on Linux); a missing pak says "Last location:
+  <path>". Full path stays in the card's tooltip.

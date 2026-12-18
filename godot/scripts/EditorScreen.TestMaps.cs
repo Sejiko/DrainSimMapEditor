@@ -17,6 +17,7 @@ namespace DrainSimMapEditor;
 ///                        feature 10: does the game's water treat brush dirt and floors as ground?)
 ///   --build-water-45     two basins turned 45° (6 x 6 m inside, 3 m walls), 1 m of water: A filled with Pool, B with Box
 ///   --build-open-models  the game's objects whose model is still open, numbered by black cubes
+///   --build-model-outlines  every game-model prefab (no barns) in a black frame of its editor box, a white cube in front
 /// e.g. `--create-level "Blocker test:0" --build-blocker-test`.
 /// </summary>
 public partial class EditorScreen
@@ -308,6 +309,60 @@ public partial class EditorScreen
             y += w + gap;
         }
         await FinishTestMap("Asset gallery", -7300, 0, GroundAt(0, 0) + 600, 0, -10);
+    }
+
+    /// <summary>`--build-model-outlines` (on a superflat level): every game-model prefab in the menu except the barns and the
+    /// invisible zones, each at yaw 0 inside the 12 edges of its editor box (black 3 cm bars, not blocking water) with a
+    /// white 20 cm cube against the middle of its +X (front) face on the ground. In the game's editor a model that fills its
+    /// frame and faces its white cube checks out for position, height and turn. Rows along Y, smallest first; the order
+    /// is printed and written to model_outlines.txt in the project folder.</summary>
+    async void BuildModelOutlinesAndQuit()
+    {
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _objects.Objects.Clear();
+        _water.Bodies.Clear();
+        _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
+        var ids = Prefabs.All
+            .Where(p => p.Kind == PrefabKind.Game && p.Shape != PrefabShape.Zone && !p.Legacy && !p.Id.StartsWith("barn"))
+            .OrderBy(p => Math.Max(p.Size.X, p.Size.Y)).Select(p => p.Id).ToList();
+        const double T = 3, RowLimit = 13000;
+        PutAt("player_start", -7000, 0);
+        var legend = new System.Text.StringBuilder();
+        double x = -6000, y = -RowLimit / 2, rowDepth = 0;
+        int row = 1, col = 0;
+        foreach (var id in ids)
+        {
+            var p = Prefabs.Get(id);
+            double w = p.Size.Y, d = p.Size.X, gap = Math.Max(250, Math.Max(w, d) * 0.4);
+            if (y + w > RowLimit / 2) { x += rowDepth + 500; y = -RowLimit / 2; rowDepth = 0; row++; col = 0; }
+            var off = PlacedObject.Create(p, Vector3.Zero).ScaledOffset;
+            var o = PutAt(id, x + d / 2 - off.X, y + w / 2 - off.Y, 0);
+            var (ax, ay, az) = o.UnrealAxes();
+            var c = o.Position + o.TurnedOffset();
+            var h = o.Size / 2;
+            PlacedObject Block(Vector3 at, Vector3 size, string material)
+            {
+                var b = PutAt("block", at.X, at.Y, 0);
+                b.Size = size; b.Material = material; b.BlocksWater = false; b.Position = at;
+                return b;
+            }
+            foreach (int s1 in new[] { -1, 1 })
+            foreach (int s2 in new[] { -1, 1 })
+            {
+                Block(c + ay * (s1 * h.Y) + az * (s2 * h.Z), new Vector3(o.Size.X + (float)T, (float)T, (float)T), "black");
+                Block(c + ax * (s1 * h.X) + az * (s2 * h.Z), new Vector3((float)T, o.Size.Y + (float)T, (float)T), "black");
+                Block(c + ax * (s1 * h.X) + ay * (s2 * h.Y), new Vector3((float)T, (float)T, o.Size.Z + (float)T), "black");
+            }
+            float g = (float)GroundAt(c.X, c.Y);
+            Block(new Vector3(c.X + h.X + 10 + (float)T, c.Y, g + 10), new Vector3(20, 20, 20), "white");   // front (+X) marker
+            col++;
+            legend.AppendLine($"row {row} #{col}: {id} ({p.Name}) box {o.Size.X:0}x{o.Size.Y:0}x{o.Size.Z:0} centre {c.X:0},{c.Y:0},{c.Z - g:0} above ground");
+            rowDepth = Math.Max(rowDepth, d);
+            y += w + gap;
+        }
+        GD.Print(legend.ToString());
+        System.IO.File.WriteAllText(System.IO.Path.Combine(_project.Folder, "model_outlines.txt"), legend.ToString());
+        await FinishTestMap("Model outlines", -7300, 0, GroundAt(0, 0) + 600, 0, -10);
     }
 
     /// <summary>`--build-barn-outlines` (on a superflat level): each barn with the 12 edges of its editor box as thin

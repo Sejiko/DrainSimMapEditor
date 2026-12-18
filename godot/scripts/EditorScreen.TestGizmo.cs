@@ -114,6 +114,36 @@ public partial class EditorScreen
             Check("hold ring: hidden, about half full halfway through the hold, hidden again", none < 0 && half > 0.4f && half < 0.65f && after < 0, $"{none:0.00} / {half:0.00} / {after:0.00}");
         }
 
+        // scale handle (no Ctrl) with Snap on a water-grid wall: it grows on both sides, edges on the grid (PO 2026-12-18:
+        // dragging the red axis only grew the dam wall to the right)
+        {
+            _objects.Objects.Clear();
+            var w = PutAt("dam_wall", 1000, 400);
+            _snap = true; AlignToWaterGrid(w, size: true); _objects.Rebuild(); await Frames();
+            _objects.SetSelection(new[] { w }); SetTool(Tool.Scale);
+            Look(1000, -400, G0 + 300, 90, -20); await Frames(2);
+            AnchorGizmo(Screen(w.Position + w.TurnedOffset())); UpdateGizmo();
+            float l0 = w.Position.X - w.Size.X / 2, r0 = w.Position.X + w.Size.X / 2;
+            int xi = _handles.FindIndex(h => h.Axis == 0);
+            _hotHandle = xi; _aimOverride = _handles[xi].Screen[1];
+            bool started = StartGizmoDrag();
+            int lopsided = 0, offGrid = 0, steps = 0;
+            string worst = "";
+            for (int i = 0; i < 12; i++)
+            {
+                FeedGizmoDrag(_dragDir * 6);   // 6 uu more along X each time
+                float l = w.Position.X - w.Size.X / 2, r = w.Position.X + w.Size.X / 2;
+                if (Mathf.Abs((l0 - l) - (r - r0)) > 0.5f) { lopsided++; worst = $"left {l0 - l:0.0} out, right {r - r0:0.0} out"; }
+                if (!OnWaterGrid(w)) offGrid++;
+                steps++;
+            }
+            EndGizmoDrag();
+            float grew = w.Size.X - (r0 - l0);
+            Check("scale handle with Snap: a water-grid wall grows on both sides, edges stay on the grid", started && grew >= 60 && lopsided == 0 && offGrid == 0,
+                  $"grew {grew:0} uu over {steps} steps, lopsided {lopsided} ({worst}), off the grid {offGrid}");
+            _snap = false; _aimOverride = null;
+        }
+
         GD.Print(fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {fails} FAILED");
         GetTree().Quit(fails);
     }
