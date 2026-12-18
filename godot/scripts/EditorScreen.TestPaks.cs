@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using DrainSimMapEditor.Formats;
+using DrainSimMapEditor.Objects;
+using DrainSimMapEditor.Paks;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>`--test-paks` (feature 13): small paks written by the test (PakWriter) go through the check: each rule the game
+/// enforces refuses its pak with a reason; a good pak lists its model with shape, box and colour. The model is placed,
+/// drawn turned like the export, exported with MountedPaks and copied beside the scene; a missing pak keeps the object
+/// but leaves it out of the export. Uses its own library and folders under the system temp folder. Prints PASS / FAIL.</summary>
+public partial class EditorScreen
+{
+    async void TestPaksAndQuit()
+    {
+        int fails = 0;
+        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        string tmp = Path.Combine(Path.GetTempPath(), $"dsme-paks-{System.Environment.ProcessId}");
+        Directory.CreateDirectory(tmp);
+        PakLibrary.LibraryFile = Path.Combine(tmp, "lib.json");
+        PakLibrary.CacheDir = Path.Combine(tmp, "cache");
+        PakLibrary.Reset();
+        string cache = PakLibrary.CacheDir;
+
+        // a 4-vertex arrow: tip at +X 100 cm, base 40 cm wide (Y) and 30 cm high (Z); two sections, two material slots
+        var pos = new[] { new Vector3(100, 0, 10), new Vector3(0, -20, 0), new Vector3(0, 20, 0), new Vector3(0, 0, 30) };
+        var nor = new[] { new Vector3(1, 0, 0), new Vector3(0, -1, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) };
+        var tri = new[] { 0, 1, 2, 0, 2, 3, 0, 3, 1, 1, 3, 2 };
+        PakWriter.File_ Mesh(string plugin, int legacy = -9)
+        {
+            var imps = new List<PakWriter.Imp>
+            {
+                new("/Script/CoreUObject", "Package", 0, "/Script/Engine"),
+                new("/Script/CoreUObject", "Class", -1, "StaticMesh"),
+                new("/Script/CoreUObject", "Package", 0, $"/{plugin}/Materials/M_Red"),
+                new("/Script/Engine", "Material", -3, "M_Red"),
+                new("/Script/CoreUObject", "Package", 0, "/Game/Other/M_Steel"),
+                new("/Script/Engine", "Material", -5, "M_Steel"),
+            };
+            var data = PakWriter.MeshData(pos, nor, tri, new[] { (0, 2), (1, 2) }, new[] { -4, -6 });
+            var head = PakWriter.Package($"/{plugin}/Meshes/SM_Arrow", legacy, imps, -2, "SM_Arrow", data.Length);
+            return new PakWriter.File_($"DrainSim/Plugins/{plugin}/Content/Meshes/SM_Arrow.uasset", head);
+        }
+        PakWriter.File_ MeshExp(string plugin) =>
+            new($"DrainSim/Plugins/{plugin}/Content/Meshes/SM_Arrow.uexp", PakWriter.MeshData(pos, nor, tri, new[] { (0, 2), (1, 2) }, new[] { -4, -6 }), Zlib: true);
+        PakWriter.File_ Material(string plugin) => new($"DrainSim/Plugins/{plugin}/Content/Materials/M_Red.uasset",
+            PakWriter.Package($"/{plugin}/Materials/M_Red", -9, new() { new("/Script/CoreUObject", "Package", 0, "/Script/Engine"), new("/Script/CoreUObject", "Class", -1, "Material") }, -2, "M_Red", 0));
+        PakWriter.File_ Registry(string plugin) => new($"DrainSim/Plugins/{plugin}/AssetRegistry.bin", new byte[64]);
+        List<PakWriter.File_> Good(string plugin) => new() { Registry(plugin), Mesh(plugin), MeshExp(plugin), Material(plugin) };
+
+        PakInfo Try(string file, IEnumerable<PakWriter.File_> files, int version = 11, bool encrypted = false)
+        {
+            string p = Path.Combine(tmp, file);
+            PakWriter.Write(p, files, version, encrypted);
+            return PakLibrary.Check(p, cache, PakLibrary.Paks);
+        }
+        void Refused(string what, PakInfo r, string word) =>
+            Check($"refused: {what}", !r.Ok && r.Reason.Contains(word, StringComparison.OrdinalIgnoreCase), r.Ok ? "accepted" : r.Reason);
+
+        // ---- the rules
+        Refused("pak version 8", Try("Old.pak", Good("Old"), version: 8), "version 8");
+        Refused("encrypted index", Try("Secret.pak", Good("Secret"), encrypted: true), "Encrypted");
+        Refused("two plugins", Try("Two.pak", Good("TwoA").Concat(Good("TwoB"))), "exactly one content plugin");
+        Refused("a config file", Try("Conf.pak", Good("Conf").Append(new PakWriter.File_("DrainSim/Plugins/Conf/Config/DefaultGame.ini", new byte[8]))), "refuses");
+        Refused("a dll", Try("Code.pak", Good("Code").Append(new PakWriter.File_("DrainSim/Plugins/Code/Content/x.dll", new byte[8]))), "refuses");
+        Refused("outside a plugin", Try("Loose.pak", Good("Loose").Append(new PakWriter.File_("DrainSim/Content/Maps/x.umap", new byte[8]))), "outside");
+        Refused("no asset registry", Try("NoReg.pak", Good("NoReg").Skip(1)), "AssetRegistry");
+        Refused("reserved name", Try("Engine.pak", Good("Engine")), "reserved");
+        Refused("upper / lower case twins", Try("Case.pak", Good("Case").Append(new PakWriter.File_("DrainSim/Plugins/Case/Content/Meshes/sm_arrow.uasset", new byte[8]))), "case");
+        Refused("no models", Try("Empty.pak", new List<PakWriter.File_> { Registry("Empty"), Material("Empty") }), "No models");
+        Refused("older Unreal package format", Try("Ue50.pak", new List<PakWriter.File_> { Registry("Ue50"), Mesh("Ue50", -8), MeshExp("Ue50"), Material("Ue50") }), "another Unreal version");
+        File.WriteAllBytes(Path.Combine(tmp, "Io.utoc"), new byte[4]);
+        Refused("IoStore", Try("Io.pak", Good("Io")), "IoStore");
+
+        // ---- a good pak
+        var good = Try("TestKit.pak", Good("TestKit"));
+        Check("good pak accepted", good.Ok && good.Plugin == "TestKit", good.Reason);
+        var model = good.Models.FirstOrDefault();
+        Check("its model is listed with its shape", good.Models.Count == 1 && model?.Readable == true && model.Asset == "/TestKit/Meshes/SM_Arrow", model?.Asset);
+        Check("model box from the mesh", model != null && model.Min.IsEqualApprox(new Vector3(0, -20, 0)) && model.Max.IsEqualApprox(new Vector3(100, 20, 30)), $"{model?.Min} {model?.Max}");
+        Check("colour: red from M_Red (half), steel from M_Steel (half)", model != null && model.Color.R > model.Color.B + 0.05f, model?.Color.ToHtml(false));
+        PakLibrary.Put(good);
+        Refused("plugin name already in the library", Try("TestKitCopy.pak", Good("TestKit")), "taken");
+        Check("library saved and read back", File.Exists(PakLibrary.LibraryFile) && Reload().Any(p => p.Plugin == "TestKit" && p.Models.Count == 1), PakLibrary.LibraryFile);
+        static IReadOnlyList<PakInfo> Reload() { PakLibrary.Reset(); return PakLibrary.Paks; }
+
+        string id = PakLibrary.IdOf(PakLibrary.ByPlugin("TestKit"), PakLibrary.ByPlugin("TestKit").Models[0]);
+        var prefab = Prefabs.Get(id);
+        Check("prefab from the library", prefab is { Kind: PrefabKind.Pak } && prefab.Size.IsEqualApprox(new Vector3(100, 40, 30)) && prefab.Offset.IsEqualApprox(new Vector3(50, 0, 15)), $"{prefab?.Size} {prefab?.Offset}");
+        Check("prefab menu offers it", Prefabs.Menu(false).Contains(prefab) && PakLibrary.Groups().Contains("Pak: TestKit"), "");
+
+        // ---- placed: drawn turned like the export
+        var o = PlacedObject.Create(prefab, new Vector3(1000, 2000, (float)GameUnits.BaseFloorZ));
+        o.Yaw = 90; o.Size = new Vector3(200, 40, 30);   // twice as long
+        _objects.Objects.Add(o);
+        _objects.Rebuild();
+        var node = _objects.BuildLook(o);   // the same drawing, in the world for its global transform
+        AddChild(node);
+        var mi = node?.FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>().FirstOrDefault(m => m.Mesh is ArrayMesh);
+        Check("drawn with its shape (two surfaces)", mi != null && mi.Mesh.GetSurfaceCount() == 2, mi == null ? "no mesh" : $"{mi.Mesh.GetSurfaceCount()} surfaces");
+        if (mi != null)
+        {   // the tip (Unreal local +X 100) is 200 cm along the turned X: yaw 90 points it along Unreal +Y
+            var tipGodot = mi.GlobalTransform * (new Vector3(100, 10, 0) / 100);
+            var want = WorldCoords.FromUnreal(1000, 2000 + 200, (float)GameUnits.BaseFloorZ + 10);
+            Check("tip points along Unreal +Y after a 90° turn, stretched x2", tipGodot.DistanceTo(want) < 0.02f, $"{tipGodot} vs {want}");
+        }
+
+        // ---- export
+        string scenes = Path.Combine(tmp, "scenes");
+        var ex = new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water };
+        ex.Export(scenes, "pak_test");
+        string copied = PakLibrary.CopyBeside(scenes, ex.UsedPaks);
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(scenes, "pak_test.json")))!;
+        var mounted = json["MountedPaks"]!.AsArray().Select(n => (string)n).ToList();
+        Check("MountedPaks lists the pak by file name", mounted.SequenceEqual(new[] { "TestKit.pak" }), string.Join(",", mounted));
+        var actor = json["Actors"]!.AsArray().FirstOrDefault(a => ((string)a["ComponentsTree"]?["StaticMesh"] ?? "").Contains("/TestKit/"));
+        Check("actor uses the pak mesh", (string)actor?["ComponentsTree"]?["StaticMesh"] == "/Script/Engine.StaticMesh'/TestKit/Meshes/SM_Arrow.SM_Arrow'", (string)actor?["ComponentsTree"]?["StaticMesh"]);
+        var tr = actor?["Transform"];
+        Check("actor at the pivot, turned 90°, scale 2 x 1 x 1", tr != null && Math.Abs((double)tr["translation"]["x"] - 1000) < 0.01 && Math.Abs((double)tr["translation"]["y"] - 2000) < 0.01
+              && Math.Abs((double)tr["rotation"]["z"] - Math.Sqrt(0.5)) < 1e-4 && Math.Abs((double)tr["scale3D"]["x"] - 2) < 1e-4 && Math.Abs((double)tr["scale3D"]["y"] - 1) < 1e-4,
+              tr?.ToJsonString());
+        Check("actor keeps the pak's own materials", actor?["ComponentsTree"]?["Materials"] == null, "");
+        Check("pak copied beside the scene", File.Exists(Path.Combine(scenes, "TestKit.pak")) && new FileInfo(Path.Combine(scenes, "TestKit.pak")).Length == new FileInfo(good.Path).Length, copied);
+        string again = PakLibrary.CopyBeside(scenes, ex.UsedPaks);
+        Check("second export: the copy is already there", again.Contains("0 copied") && again.Contains("1 already there"), again);
+
+        // ---- the pak goes missing
+        File.Move(good.Path, good.Path + ".moved");
+        PakLibrary.ClearMeshes();
+        Check("missing pak: not usable, still known", PakLibrary.Usable(id) == null && Prefabs.Get(id)?.Kind == PrefabKind.Pak && !Prefabs.Menu(false).Any(p => p.Id == id), "");
+        ex.Export(scenes, "pak_test");
+        json = JsonNode.Parse(File.ReadAllText(Path.Combine(scenes, "pak_test.json")))!;
+        Check("missing pak: left out of the export", json["MountedPaks"]!.AsArray().Count == 0 && !json["Actors"]!.AsArray().Any(a => ((string)a["ComponentsTree"]?["StaticMesh"] ?? "").Contains("/TestKit/")), "");
+        Check("missing pak: the Finish check says so", RunChecks().Any(c => c.Level == Severity.Warning && c.Text.Contains("pak", StringComparison.OrdinalIgnoreCase) && c.Text.Contains("missing")),
+              string.Join(" | ", RunChecks().Select(c => c.Text).Where(t => t.Contains("pak", StringComparison.OrdinalIgnoreCase))));
+        File.Move(good.Path + ".moved", good.Path);
+        var unknown = Prefabs.Get("pak:Nowhere:/Nowhere/SM_X");
+        Check("model of a pak never added: red box marked missing", unknown?.NotInGame != null && unknown.Kind == PrefabKind.Pak, unknown?.Name);
+        Check("level keeps the object id", o.ToJson()["prefab"]?.ToString() == id, "");
+        node.QueueFree();
+        _objects.Objects.Remove(o);
+        _objects.Rebuild();
+
+        try { Directory.Delete(tmp, true); } catch (Exception) { }
+        GD.Print(fails == 0 ? "paks: all passed" : $"paks: {fails} failed");
+        GetTree().Quit(fails == 0 ? 0 : 1);
+    }
+}

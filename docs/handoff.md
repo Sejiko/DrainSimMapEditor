@@ -580,3 +580,59 @@ failures and the broken `--test-tools` were there before.
 - PO: the metal still sat slightly in the dirt: `CoverClearance` 2 -> 3 cm (grate covers and the grate / storm drain
   frames). Export only; the maps are unchanged.
 
+## Church flood stone and custom terrain (2026-12-17, research only)
+- **Church stone** = `BP_FloodTrigger` (`/Game/DrainSim/Blueprints`, same folder as `BP_Grate`, so a scene can probably
+  spawn it). Mesh: Megascans small stone Var5, interactable (`DS_Interact_Flood`). Its code (name constants and calls read
+  from the cooked uexp, scratch tool `names3.py`): `GetAllActorsWithTag("cutSceneSystem")`, then on each the
+  `BPI_StartOnTag` calls `SkipSequenceTo` and `AdjustTimer`; the stone turns physical, gets an impulse and is destroyed.
+  In 07_Church the tagged actor is `BP_CutsceneSystem`, which plays `Sequence_07_Church_Flood` (turns on
+  `BP_FluxModifierSourceActor` 1/2/4/5 = the water, `BP_SuperDigger` destroys voxels, sounds, player teleport). That
+  sequence is bound to the church map's own actors, and scenes can't bring new sequences: the stone alone floods nothing
+  in a custom scene. Open: whether any editor actor (fountain, water source, dam breach) reacts when tagged
+  `cutSceneSystem` (all carry the interface stubs; whether they implement `SkipSequenceTo` can't be told from names).
+  Needs a game test. No Workshop map uses `BP_FloodTrigger`.
+- **Custom terrain:** the voxel save already holds a real 3D distance field over the 153.6 m square, so any shape of
+  diggable dirt (hills, valleys, slopes, from a heightmap image too) is possible with what `VoxelWriter` writes. Limits: it
+  is all dirt (diggable; near the landscape drawn with the landscape's material), the water sim sees one ground height
+  per position, digging drops the dirt above. Hard (undiggable) custom ground would need the newer voxel layout with a
+  material block (not written yet) or meshes. The base world landscapes are fixed (Level 0-7), new ones impossible.
+  Proposal only (needs PO approval).
+
+- **How Eldwick has custom terrain (2026-12-17):** not voxels: it ships its own Unreal content paks in the Workshop item
+  (`EldwickScenery.pak` 121 MB, `MedievalVillageScenery.pak` 2.4 GB, mounted as `DrainSim/Plugins/<Name>`), listed in the
+  scene JSON under `"MountedPaks"`. The terrain is one StaticMeshActor `/EldwickScenery/Groundwork/SM_Eldwick` (117 MB
+  mesh, NoCollision) plus riverbed / deck / limit meshes; the water is held by 411 `WaterBlocker`s; dirt and digging
+  still come from its `_voxel.sav`. 14 other Workshop items ship paks the same way (Dome, Asian Village, Muehlenbach,
+  Highway Valley, Bucks Castle, Lenny's Arcade, Glasshouse Cascade, Deadwood, ...). Making such a pak needs Unreal Editor
+  (cooked assets for the game's engine version); our editor could at most reference an existing pak's meshes. Not built.
+- **Pak import idea (PO 2026-12-18, research only, not approved/built):** the game has a checked importer
+  ("QuietPak Selective Import 1.1.6", strings in `DrainSim-Win64-DebugGame.exe`): a scene's `MountedPaks` are file
+  names **beside the scene JSON**; only legacy `.pak` (no IoStore), unencrypted, cooked Windows content of the matching
+  engine (the game is UE 5.6.0); exactly one content plugin `Plugins/<Name>/` with one `AssetRegistry.bin`; only
+  uasset/umap/uexp/ubulk/uptnl (no config, no binaries); `/Game`, `/Engine`, `/Script` roots refused, existing content
+  can't be replaced; **imported Blueprint classes are not supported** (meshes, materials, textures only); it mounts a
+  filtered private copy and writes `Logs/QuietPakImportReport.txt` / `QuietPakImportBlocked.txt`. Asset paths in the
+  scene look like `/EldwickScenery/Groundwork/SM_Eldwick`. Workshop paks seen use Zlib (we can read it; Oodle only with
+  the dev-only decoder). Eldwick's meshes: positions readable (`SM_Deck` 264 vertices in the uexp; the 700 KB ubulk is
+  probably Nanite data, not decoded). Fab gives uncooked assets: someone must cook them in UE 5.6.
+- Plan written: `docs/features/13-pak-library.md` (PO decisions: licence is the user's, show a hint; orientation and
+  basic colour must work; size unlimited; reject paks the game would refuse). Waiting for approval; stage 1 is a manual
+  game test with a pak from the PO. Snowwie88 avatar model: none found online (2026-12-18).
+
+## Snowwie and the pak library (2026-12-18)
+
+Later the same day:
+- Game "crash": DrainSim quits about 10 s after every start since its update at 18:39 (Steam log), before any map loads, also with the test slot emptied. Not caused by our export; cause unknown, no log yet (PROTON_LOG=1 not yet in the launch options; the PO is reinstalling). The test slot files were moved to ~/Documents/DrainSimMapEditor/removed_test_slot_2026-12-18/, saves backed up to savegames_backup_2026-12-18_1935/.
+- Tint materials now use 32-hex GUID keys (MD5 of the colour) and the game's naming (MID_MI_CubicMetal_<n>, MI_CubicMetal_Child); every Workshop map uses such keys.
+- Snowwie reshaped after the profile picture (900 px version): crooked tall hat, small round eyes, long carrot to the viewer's left, lopsided grin, scarf end with stripes and fringe on the viewer's right, forked arms, four buttons. Face parts are stuck to the head along its surface normal (Stuck/On/Om in Snowman.cs) so they read from every side; the grin is a chain of thin rods with beads, running into a sunken dark mouth with a white tooth, with a curled corner. He waves the shovel: raised in his -Y hand (the viewer's right), blade up and facing forward; it reaches about 2.7 m, above the object's 2.32 m box. 63 actors. In Snowman.cs +Y is his right (Unreal). Checked from 6 angles plus face close-ups; icon re-rendered.
+- Snowwie's body measured on the 900 px picture (1 px = 0.262 uu): balls round seen from above but lower than wide (bottom 143 x 84, middle 105 x 76, head 74 round), hat pulled down over his head (brim at z 181), nose straight forward, face scaled onto the bigger head, mouth = thin wavy line into a set-in black triangle with a white tooth, scarf end follows the balls' surface (Front()), crooked tapering twig arms with forks and side twigs (Branch()). DefaultSize is now 145 x 210 x 226 (was 90 x 170 x 232): a snowman placed earlier keeps its old size and looks squashed until its size is reset (the dam level has one).
+- **Snowwie (snowman)** prefab in Decoration (`Objects/Snowman.cs`): three snow balls, top hat with a purple band, carrot
+  nose, coal eyes / smile / buttons, red-green scarf, twig arms and the game's shovel (`SM_Shovel_01`, for looks: the
+  player can't pick it up) in his right hand. Exported as ~30 basic-shape actors with dynamic `MI_CubicMetal` tints
+  (`templates/tint_material.json`, keys `EDITORTINT<hex>` in `Materials` / `DynamicMaterialLibrary`). Icon rendered.
+  Not checked in game (the tint materials follow the Workshop maps' working pattern).
+- **Feature 13 built** (`docs/features/13-pak-library.md`, "What was built"): pak library, check like the game's importer,
+  models with their shape and colour in the menu, export with `MountedPaks` and the copy beside the scene. **Not checked
+  in game.** First game test: add a Workshop pak (e.g. Winter Wonderland's) under Paks, place a model with an obvious
+  front, Test in game, compare turn / place / scale; read `Logs/QuietPakImportReport.txt`.
+- Dev: `--pak-library FILE` (another library and cache), `--pak-check PAK`, `--pak-add PAK`, `--paks-page` (UI shot).

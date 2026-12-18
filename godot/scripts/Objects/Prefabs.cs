@@ -3,7 +3,8 @@ using Godot;
 
 namespace DrainSimMapEditor.Objects;
 
-public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn, Goal, WaterFill }
+/// <summary>Pak: a model from a pak in the user's pak library (Paks/PakLibrary), exported as a StaticMeshActor of its mesh.</summary>
+public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn, Goal, WaterFill, Pak }
 public enum PrefabShape { Spot, Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
 
 /// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
@@ -198,6 +199,9 @@ public static class Prefabs
         G("cone", "Traffic cone", "Decoration", PrefabShape.Cone, 40, 40, 70, Orange, "stands upright on slopes and ramps") with { StandsOn = true },
         G("road_closed", "Road closed sign", "Decoration", PrefabShape.Box, 150, 40, 120, Red),
         G("construction_light", "Construction light", "Decoration", PrefabShape.Lamp, 100, 100, 300, Yellow, "a light mast with two lamps"),
+        G(Snowman.Id, "Snowwie (snowman)", "Decoration", PrefabShape.Box, Snowman.DefaultSize.X, Snowman.DefaultSize.Y, Snowman.DefaultSize.Z, Snowman.Snow,
+            "Snowwie the snowman: top hat, carrot nose, scarf, twig arms and a shovel in his hand. Built from the game's basic shapes; the shovel is only for looks (the player can't pick it up)")
+            with { Template = null },
         G("pallets", "Pallet stack", "Decoration", PrefabShape.Box, 120, 100, 60, Wood),
         G("crate_pile", "Box pile", "Decoration", PrefabShape.Box, 120, 80, 80, new Color(0.70f, 0.55f, 0.35f), "cardboard boxes and a crate (size estimated)"),
         G("wheelbarrow", "Wheelbarrow", "Decoration", PrefabShape.Box, 185, 76, 84, new Color(0.30f, 0.45f, 0.65f)),
@@ -352,16 +356,20 @@ public static class Prefabs
 
     /// <summary>What the prefab menu offers: the casual groups, plus the advanced ones when asked (never legacy prefabs).</summary>
     public static System.Collections.Generic.IEnumerable<Prefab> Menu(bool advanced) =>
-        All.Where(p => !p.Legacy && (Groups.Contains(p.Group) || advanced && AdvancedGroups.Contains(p.Group)));
+        All.Where(p => !p.Legacy && (Groups.Contains(p.Group) || advanced && AdvancedGroups.Contains(p.Group)))
+           .Concat(Paks.PakLibrary.Prefabs());
 
-    public static Prefab Get(string id) => All.FirstOrDefault(p => p.Id == id);
+    static readonly System.Collections.Generic.Dictionary<string, Prefab> _byId = All.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+
+    /// <summary>A prefab by id: the catalogue, or a model from the pak library ("pak:Plugin:/Plugin/Dir/SM_X").</summary>
+    public static Prefab Get(string id) => id == null ? null : _byId.TryGetValue(id, out var p) ? p : Paks.PakLibrary.Get(id);
 
     public static Color ColorOf(Prefab p) => p.Kind switch
     {
         PrefabKind.PlayerStart => new Color(0.30f, 0.65f, 0.95f),
         PrefabKind.TruckSpawn => new Color(0.95f, 0.62f, 0.20f),
         PrefabKind.DirtArea or PrefabKind.DirtSphere or PrefabKind.DirtColumn => new Color(0.45f, 0.33f, 0.22f),
-        PrefabKind.Game or PrefabKind.Goal or PrefabKind.WaterFill => p.Color ?? Steel,
+        PrefabKind.Game or PrefabKind.Goal or PrefabKind.WaterFill or PrefabKind.Pak => p.Color ?? Steel,
         _ => Material(p.Material).Color,
     };
 }

@@ -484,6 +484,11 @@ public class SceneExporter
 					if (GameActor(core, $"Editor_rung_core_{n++}") is JsonObject rc) actors.Add(rc);
 				continue;
 			}
+			if (o.PrefabId == DrainSimMapEditor.Objects.Snowman.Id)
+			{
+				foreach (var sa in SnowmanActors(o, $"Editor_snowman_{n++}", data)) actors.Add(sa);
+				continue;
+			}
 			if (o.PrefabId == "water_sink")
 			{   // one round drain per circle inside the box (the game's patch is round)
 				var (dx, dy, _) = o.UnrealAxes();
@@ -516,7 +521,36 @@ public class SceneExporter
 				}
 			}
 		}
+		// models from the user's paks: the pak's own mesh at the object's pivot (its origin), the pak listed in MountedPaks
+		// (by file name; the game looks for it beside the scene JSON, Export copies it there)
+		UsedPaks.Clear();
+		foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Pak))
+		{
+			var pak = DrainSimMapEditor.Paks.PakLibrary.Usable(o.PrefabId);
+			if (pak == null) continue;   // pak missing: left out (the Finish window says so)
+			var (_, model) = DrainSimMapEditor.Paks.PakLibrary.Find(o.PrefabId);
+			actors.Add(PakActor(o, model, $"Editor_pak_{n++}"));
+			if (!UsedPaks.Contains(pak)) UsedPaks.Add(pak);
+		}
+		data["MountedPaks"] = new JsonArray(UsedPaks.Select(p => (JsonNode)p.FileName).ToArray());
 		File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+	}
+
+	/// <summary>The paks the last WriteJson listed in MountedPaks.</summary>
+	public readonly System.Collections.Generic.List<DrainSimMapEditor.Paks.PakInfo> UsedPaks = new();
+
+	/// <summary>A pak model: StaticMeshActor of its mesh with its own materials; scale = placed size / the mesh's size.</summary>
+	static JsonObject PakActor(Objects.PlacedObject o, DrainSimMapEditor.Paks.PakModel model, string name)
+	{
+		var p = o.Prefab;
+		var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, 100, 100, 100, "");
+		var q = o.UnrealQuat();
+		a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+		a["Transform"]!["scale3D"] = Vec(Math.Round(o.Size.X / p.Size.X, 5), Math.Round(o.Size.Y / p.Size.Y, 5), Math.Round(o.Size.Z / p.Size.Z, 5));
+		var ct = a["ComponentsTree"]!.AsObject();
+		ct["StaticMesh"] = model.GamePath;
+		ct.Remove("Materials");   // the mesh's own materials from the pak
+		return a;
 	}
 
 	/// <summary>Mud drains: the mud actor this far over the drain's bottom (cm). 30 and 50 floated in game (PO's screenshots,
@@ -1021,6 +1055,75 @@ public class SceneExporter
 	}
 
 	static string NewGuid() => Guid.NewGuid().ToString("N").ToUpperInvariant();
+
+	static JsonObject _tint;
+
+	/// <summary>A tinted material in the scene (the game's cubic material, not metallic, Diffuse Color = `c` in linear
+	/// light), shared by everything of that colour: its key in "Materials" (and "DynamicMaterialLibrary").</summary>
+	static string Tint(JsonObject data, Color c)
+	{
+		_tint ??= JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/tint_material.json"))!["material"]!.AsObject();
+		var lin = c.SrgbToLinear();
+		string tag = $"{(int)(c.R * 255):X2}{(int)(c.G * 255):X2}{(int)(c.B * 255):X2}";
+		var mats = data["Materials"] as JsonObject ?? (JsonObject)(data["Materials"] = new JsonObject());
+		var lib = data["DynamicMaterialLibrary"] as JsonObject ?? (JsonObject)(data["DynamicMaterialLibrary"] = new JsonObject());
+		// keys are GUIDs (32 hex digits) in every map the game wrote; "EDITORTINT..." keys crashed the game (PO, 2026-12-18)
+		string key = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.ASCII.GetBytes("DSME tint " + tag)));
+		if (mats.ContainsKey(key)) return key;
+		var m = _tint.DeepClone().AsObject();
+		string name = $"MID_MI_CubicMetal_{9000 + mats.Count}";   // the game's own pattern: MID_<parent>_<number>
+		m["Name"] = name;
+		foreach (var v in m["VectorParameters"]!.AsArray())
+			if (v!["parameterInfo"]!["name"]!.GetValue<string>() == "Diffuse Color")
+				v["parameterValue"] = new JsonObject { ["r"] = lin.R, ["g"] = lin.G, ["b"] = lin.B, ["a"] = 0 };
+		mats[key] = m;
+		lib[key] = new JsonObject { ["Material"] = $"/Script/Engine.MaterialInstanceDynamic'/Engine/Transient.{name}'", ["Guid"] = NewGuid(), ["Name"] = "MI_CubicMetal_Child" };
+		return key;
+	}
+
+	/// <summary>Snowwie the snowman (Objects/Snowman.cs): one basic-shape actor per part in its tinted colour, the shovel
+	/// as the game's own mesh. Tiny parts (eyes, buttons, fingers) don't collide; nothing blocks the water.</summary>
+	static System.Collections.Generic.IEnumerable<JsonObject> SnowmanActors(Objects.PlacedObject o, string name, JsonObject data)
+	{
+		var (ax, ay, az) = o.UnrealAxes();
+		Vector3 W(Vector3 v) => ax * v.X + ay * v.Y + az * v.Z;
+		const string Basic = "/Script/Engine.StaticMesh'/Game/QuietRuntimeEditor/UserContent/BasicAssets/";
+		int k = 0;
+		foreach (var sp in DrainSimMapEditor.Objects.Snowman.Of(o.Size))
+		{
+			var c = o.Position + W(sp.Centre);
+			var q = DrainSimMapEditor.Objects.Slabs.Quat(W(sp.X), W(sp.Y), W(sp.Z));
+			JsonObject a;
+			if (sp.Shape == DrainSimMapEditor.Objects.Snowman.Shape.Shovel)
+			{   // the game's shovel at its own scale (its box 20 x 6 x 134), keeping its own material
+				a = Cube($"{name}_shovel", c.X, c.Y, c.Z, 100, 100, 100, "");
+				a["Transform"]!["scale3D"] = Vec(sp.Size.X / 20, sp.Size.Y / 6, sp.Size.Z / 134);
+				var ct = a["ComponentsTree"]!.AsObject();
+				ct["StaticMesh"] = DrainSimMapEditor.Objects.Snowman.ShovelMesh;
+				ct.Remove("Materials");
+			}
+			else
+			{
+				a = Cube($"{name}_{k++}", c.X, c.Y, c.Z, sp.Size.X, sp.Size.Y, sp.Size.Z, "");
+				var ct = a["ComponentsTree"]!.AsObject();
+				ct["StaticMesh"] = Basic + sp.Shape switch
+				{
+					DrainSimMapEditor.Objects.Snowman.Shape.Sphere => "SM_Sphere.SM_sphere'",
+					DrainSimMapEditor.Objects.Snowman.Shape.Cylinder => "SM_Cylinder.SM_Cylinder'",
+					DrainSimMapEditor.Objects.Snowman.Shape.Cone => "SM_Cone.SM_Cone'",
+					_ => "SM_Cube.SM_Cube'",
+				};
+				ct["Materials"] = new JsonArray(new JsonObject
+				{
+					["Class"] = "/Script/CoreUObject.Class'/Script/Engine.MaterialInstanceDynamic'",
+					["Material"] = Tint(data, sp.Color),
+				});
+				if (sp.Size.X < 10 && sp.Size.Y < 10 && sp.Size.Z < 20) ct["CollisionProfileName"] = "NoCollision";
+			}
+			a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+			yield return a;
+		}
+	}
 
 	/// <summary>A placed mesh prefab as the game's StaticMeshActor (basic shapes are 100 uu with a centred pivot).</summary>
 	static JsonObject MeshActor(Objects.PlacedObject o, string name)

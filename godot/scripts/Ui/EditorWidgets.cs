@@ -13,6 +13,9 @@ public partial class PrefabIcon : Control
     public Prefab Prefab;
     public PrefabIcon(Prefab p, float size = 44) { Prefab = p; CustomMinimumSize = new Vector2(size, size); MouseFilter = MouseFilterEnum.Ignore; }
 
+    public override void _EnterTree() => Paks.PakIcons.Rendered += QueueRedraw;
+    public override void _ExitTree() => Paks.PakIcons.Rendered -= QueueRedraw;
+
     public override void _Draw() => DrawPrefab(this, new Rect2(Vector2.Zero, Size), Prefab);
 
     /// <summary>Material for new building pieces (prefab menu / paint tool): building-piece icons show its colour.</summary>
@@ -38,6 +41,7 @@ public partial class PrefabIcon : Control
     static Texture2D Icon(Prefab p)
     {
         if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null) return null;
+        if (p.Kind == PrefabKind.Pak) return Paks.PakIcons.Get(p);   // rendered on first use, kept in the pak cache
         if (_icons.TryGetValue(p.Id, out var t)) return t;
         string file = LooseFiles.Path($"res://assets/icons/{p.Id}.png");
         if (System.IO.File.Exists(file) && Image.LoadFromFile(file) is Image img) { img.GenerateMipmaps(); t = ImageTexture.CreateFromImage(img); }
@@ -560,7 +564,8 @@ public partial class PrefabMenu : Control
     {
         _detailIcon.Prefab = p; _detailIcon.QueueRedraw();
         _detailName.Text = p?.Name ?? "Point at a prefab";
-        _detailHint.Text = p == null ? "Its description appears here." : (p.Hint.Length > 0 ? p.Hint : p.Group) + (p.Kind == PrefabKind.Mesh ? "   ·   Building piece: takes the chosen material." : "");
+        _detailHint.Text = p == null ? "Its description appears here." : (p.Hint.Length > 0 ? p.Hint : p.Group) + (p.Kind == PrefabKind.Mesh ? "   ·   Building piece: takes the chosen material." : "")
+                           + (p.Kind == PrefabKind.Pak ? "   ·   " + Paks.PakLibrary.LicenceHint : "");
     }
 
     public void Open() { Visible = true; _search.Text = ""; Build(); _search.CallDeferred(Control.MethodName.GrabFocus); }
@@ -568,12 +573,16 @@ public partial class PrefabMenu : Control
     public void ShowGroup(string g)
     {
         if (Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) _advanced.ButtonPressed = true;
-        if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) { _group = g; _search.Text = ""; Build(); }
+        if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0 || Paks.PakLibrary.Groups().Contains(g)) { _group = g; _search.Text = ""; Build(); }
     }
     public bool Advanced { get => _advanced.ButtonPressed; set { _advanced.SetPressedNoSignal(value); _advanced.Text = value ? "✓ Advanced" : "Advanced"; } }
     /// <summary>Show a material chosen elsewhere (the paint tool).</summary>
     public void SetMaterial(string id) => _material.Select(id == null ? 0 : Array.FindIndex(Prefabs.Materials, m => m.Id == id) + 1);
     public void Close() { Visible = false; HoveredPrefab = null; _search.ReleaseFocus(); }
+    /// <summary>"Manage paks..." was clicked.</summary>
+    public event Action PaksRequested;
+    /// <summary>Show the menu again after the pak library changed.</summary>
+    public void Refresh() => Build();
 
     void Build()
     {
@@ -581,12 +590,13 @@ public partial class PrefabMenu : Control
         foreach (var c in _items.GetChildren()) c.QueueFree();
         string q = _search.Text.Trim().ToLowerInvariant();
         bool adv = _advanced.ButtonPressed;
-        var groups = adv ? Prefabs.Groups.Concat(Prefabs.AdvancedGroups) : Prefabs.Groups;
+        var pakGroups = Paks.PakLibrary.Groups().ToList();
+        var groups = (adv ? Prefabs.Groups.Concat(Prefabs.AdvancedGroups) : Prefabs.Groups).Concat(pakGroups);
         foreach (var g in groups)
         {
-            if (g == Prefabs.AdvancedGroups[0])
+            if (g == Prefabs.AdvancedGroups[0] || pakGroups.Count > 0 && g == pakGroups[0])
             {
-                var sep = Lbl("ADVANCED", "Muted"); sep.AddThemeFontSizeOverride("font_size", 13);
+                var sep = Lbl(g == Prefabs.AdvancedGroups[0] ? "ADVANCED" : "PAKS", "Muted"); sep.AddThemeFontSizeOverride("font_size", 13);
                 _groups.AddChild(sep);
             }
             int count = Prefabs.Menu(adv).Count(p => p.Group == g);
@@ -594,6 +604,11 @@ public partial class PrefabMenu : Control
             b.Alignment = HorizontalAlignment.Left;
             _groups.AddChild(b);
         }
+        var manage = Btn(pakGroups.Count == 0 ? "+ Models from paks..." : "Manage paks...", () => PaksRequested?.Invoke(), "FlatButton");
+        manage.Alignment = HorizontalAlignment.Left;
+        manage.TooltipText = "Add your own cooked .pak files and place their models";
+        _groups.AddChild(manage);
+        if (!groups.Contains(_group)) _group = Prefabs.Groups[0];
         var items = q.Length > 0
             ? Prefabs.Menu(adv).Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
             : Prefabs.Menu(adv).Where(p => p.Group == _group).ToList();

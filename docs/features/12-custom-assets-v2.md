@@ -18,7 +18,7 @@
 |---|---|---|
 | **A. User prefabs / kits**: save a group of placed objects (e.g. a pump house) and place it again | yes, it is made of game actors | references by prefab id, relative transforms, materials, settings; works with today's export |
 | **B. Editor-only reference models** (glTF import): show a model as a guide while building | no | exported like `NotInGame` helpers (nothing), clearly marked |
-| **C. Real custom meshes/textures in the game** | not possible today | needs pak mounting in DrainSim; out of reach without the game's support |
+| **C. Real custom meshes/textures in the game** | yes, through paks (2026-12-18) | DrainSim mounts a scene's `MountedPaks` itself: see [13 Pak library](13-pak-library.md) |
 
 ## Recommendation
 V2 "custom assets" = **A (user prefabs)**, optionally **B** as a building aid. C only if DrainSim adds mod

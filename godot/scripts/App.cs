@@ -92,6 +92,7 @@ public partial class App : Node
         var args = OS.GetCmdlineUserArgs();
         if (args.Any(IsSelfTest)) { SpeedUpSelfTest(); StartTestWatchdog(); }
         else if (!args.Any(a => a.StartsWith("--test"))) Engine.MaxFps = FocusMaxFps;   // from the start, not only after a focus change
+        if (Paks.PakCli.Run(args, GetTree())) return;
         if (Arg(args, "--projects") is string pd) Settings.ProjectsDirRunOverride = pd;
         if (Arg(args, "--game") is string g) Settings.GameDir = g;
         if (Arg(args, "--scenes") is string sd) Settings.ScenesDirOverride = sd;
@@ -142,6 +143,7 @@ public partial class App : Node
                     break;
             }
 
+        if (args.Contains("--paks-page")) _menuLayer.AddChild(new PaksPanel());   // dev: UI shots of the pak library page
         if (Arg(args, "--ui-shot") is string shot) UiShotAndQuit(shot);
     }
 

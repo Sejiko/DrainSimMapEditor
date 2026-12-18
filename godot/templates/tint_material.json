@@ -1,0 +1,320 @@
+{
+ "note": "a tinted copy of the game's basic cubic material (MI_CubicMetal with Metallic 0): the parameter set the game's own editor saves (Workshop maps use it 29 times); SceneExporter.Tint sets Diffuse Color and the name",
+ "material": {
+  "Parent": "/Script/Engine.MaterialInstanceConstant'/Game/QuietRuntimeEditor/UserContent/Materials/CubicMaterials/MI_CubicMetal.MI_CubicMetal'",
+  "ScalarParameters": [
+   {
+    "parameterInfo": {
+     "name": "Desaturation",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Diffuse Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Emissive Multiplier",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Emissive Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Fuzzy Shading",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Core Darkness",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 1.0499999523162842,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Edge Brightness",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 18,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Flatten Normal",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Power",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 12,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Shading Weight",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0.5,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Metallic Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Metallic",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Additional Flatten Normal",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Additional Normal Tiling",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 1,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Additional Normal",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Flatten Normal",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Enable Roughness Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Roughness",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0.75,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Roughness Power",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 1,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Specular",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0.3,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Angle",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Tiling",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 1,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "U Offset",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "V Offset",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "RefractionDepthBias",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": 0,
+    "expressionGUId": "00000000000000000000000000000000"
+   }
+  ],
+  "VectorParameters": [
+   {
+    "parameterInfo": {
+     "name": "Diffuse Color",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": {
+     "r": 0.30000001192092896,
+     "g": 0.30000001192092896,
+     "b": 0.30000001192092896,
+     "a": 0
+    },
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Fuzzy Color",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": {
+     "r": 1,
+     "g": 0.9027169942855835,
+     "b": 0.6390060186386108,
+     "a": 1
+    },
+    "expressionGUId": "00000000000000000000000000000000"
+   }
+  ],
+  "TextureParameters": [
+   {
+    "parameterInfo": {
+     "name": "Diffuse Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_BC.T_Dummy_BC'",
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Emissive Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_BC.T_Dummy_BC'",
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Metallic Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_BC.T_Dummy_BC'",
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Additional Normal Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_N.T_Dummy_N'",
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Normal Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_N.T_Dummy_N'",
+    "expressionGUId": "00000000000000000000000000000000"
+   },
+   {
+    "parameterInfo": {
+     "name": "Roughness Texture",
+     "association": "GlobalParameter",
+     "index": -1
+    },
+    "parameterValue": "/Script/Engine.Texture2D'/Game/QuietRuntimeEditor/Common/Textures/T_Dummy_BC.T_Dummy_BC'",
+    "expressionGUId": "00000000000000000000000000000000"
+   }
+  ],
+  "Name": "MID_MI_CubicMetal_Tint"
+ }
+}

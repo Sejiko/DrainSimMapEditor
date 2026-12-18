@@ -205,6 +205,7 @@ public partial class EditorScreen
         _menu.AdvancedChanged = on => { Settings.AdvancedPrefabs = on; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
         _menu.MaterialChosen = id => SetPlaceMaterial(id);
         _menu.Assigned = (slot, p) => { _hotbar.Ids[slot] = p.Id; _hotbar.Refresh(); Settings.Hotbar = _hotbar.Ids.ToArray(); if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
+        _menu.PaksRequested += OpenPaks;
         _ui.AddChild(_menu);
 
         BuildGizmo();
@@ -497,6 +498,7 @@ public partial class EditorScreen
             // letters belong to a text field (Q/G opened the toolbelt while typing); but Tab and Esc still close the prefab
             // menu, whose search box has the keyboard (the menu got stuck)
             if (TypingInField() && !_menu.Visible) return;
+            if (IsInstanceValid(_paksPanel)) return;   // the pak library page (over the menu) handles its keys
             if (k.Keycode == Key.Tab && k.Pressed && !k.AltPressed && !Input.IsKeyPressed(Key.Alt)) { if (_menu.Visible) CloseMenu(); else OpenMenu(); GetViewport().SetInputAsHandled(); return; }
             if (_menu.Visible)
             {
@@ -556,6 +558,17 @@ public partial class EditorScreen
 
     /// <summary>A text or number field has the keyboard: no tool keys, no flying.</summary>
     bool TypingInField() => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox;
+
+    Ui.PaksPanel _paksPanel;
+
+    /// <summary>The pak library page over the prefab menu; on closing, models of changed paks are drawn again.</summary>
+    void OpenPaks()
+    {
+        if (IsInstanceValid(_paksPanel)) return;
+        _paksPanel = new Ui.PaksPanel();
+        _paksPanel.Closed += () => { Paks.PakLibrary.ClearMeshes(); _objects.Rebuild(); _menu.Refresh(); _hotbar.Refresh(); };
+        _menu.AddChild(_paksPanel);
+    }
 
     void OpenMenu() { _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
     void CloseMenu() { _menu.Close(); _camera.InputEnabled = true; }

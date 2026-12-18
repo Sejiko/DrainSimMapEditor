@@ -373,6 +373,21 @@ public partial class EditorScreen
         var unknown = _objects.Objects.Where(o => o.Prefab == null).Select(o => o.PrefabId).Distinct().ToList();
         if (unknown.Count > 0)
             list.Add(new(Severity.Warning, $"{_objects.Objects.Count(o => o.Prefab == null)} unknown object(s) ({string.Join(", ", unknown)}): not exported."));
+        // models from paks: which paks get copied beside the scene (and uploaded with it), which are missing
+        var pakObjects = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Pak).ToList();
+        if (pakObjects.Count > 0)
+        {
+            var usedPaks = pakObjects.Select(o => Paks.PakLibrary.Usable(o.PrefabId)).Where(p => p != null).Distinct().ToList();
+            var lost = pakObjects.Where(o => Paks.PakLibrary.Usable(o.PrefabId) == null).ToList();
+            if (usedPaks.Count > 0)
+                list.Add(new(Severity.Ok, $"{pakObjects.Count - lost.Count} model(s) from {usedPaks.Count} pak(s): " +
+                                          string.Join(", ", usedPaks.Select(p => $"{p.FileName} ({Paks.PakLibrary.Gb(p.Size)})")) +
+                                          $". They are copied beside the scene and uploaded with it (about {Paks.PakLibrary.Gb(usedPaks.Sum(p => p.Size))})."));
+            if (lost.Count > 0)
+                list.Add(new(Severity.Warning, $"{lost.Count} pak model(s) whose pak is missing ({string.Join(", ", lost.Select(o => Paks.PakLibrary.PluginOf(o.PrefabId)).Distinct())}): " +
+                                               "left out of the export. Add or locate the pak under Tab > Manage paks."));
+            if (usedPaks.Count > 0) list.Add(new(Severity.Info, Paks.PakLibrary.LicenceHint));
+        }
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
         // the game's water sees no ground above about 21 m (GameUnits.WaterCeilingZ): water on a floor up there falls through
         int high = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && o.Position.Z + o.Size.Z / 2 > GameUnits.WaterCeilingZ

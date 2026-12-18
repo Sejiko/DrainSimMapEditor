@@ -345,6 +345,8 @@ void fragment() {
 
     /// <summary>Materials shared by all objects that use them (built once per colour and state).</summary>
     static readonly Dictionary<string, StandardMaterial3D> _mats = new();
+    static readonly Dictionary<Snowman.Shape, Mesh> SnowmanMeshes = new();
+
     static StandardMaterial3D Shared(string key, System.Func<StandardMaterial3D> make)
     {
         if (!_mats.TryGetValue(key, out var m)) _mats[key] = m = make();
@@ -435,7 +437,42 @@ void fragment() {
             }
             if (p.Id == "spillway") Part(Cyl(Mathf.Min(size.X, size.Z) * 0.18f, 0.02f), new Vector3(0, 0.01f, 0), dark);   // the drain in the throat
         }
-        if (!slabbed && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
+        if (p.Id == Snowman.Id)
+        {   // Snowwie: the same parts as the export (basic shapes, the shovel drawn as handle and blade), one box to pick him
+            asset = true;
+            static Vector3 G(Vector3 u) => new(u.X, u.Z, u.Y);
+            Mesh MeshOf(Snowman.Shape s) => SnowmanMeshes.TryGetValue(s, out var m) ? m : SnowmanMeshes[s] = s switch
+            {
+                Snowman.Shape.Sphere => new SphereMesh { Radius = 0.5f, Height = 1, RadialSegments = 24, Rings = 12 },
+                Snowman.Shape.Cylinder => new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 1, RadialSegments = 20 },
+                Snowman.Shape.Cone => new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.5f, Height = 1, RadialSegments = 16 },
+                _ => new BoxMesh { Size = Vector3.One },
+            };
+            void Draw(Snowman.Part sp, Transform3D frame)
+            {
+                var b = new Basis(G(sp.X) * sp.Size.X / 100, G(sp.Z) * sp.Size.Z / 100, G(sp.Y) * sp.Size.Y / 100);
+                var mi = new MeshInstance3D { Mesh = MeshOf(sp.Shape), MaterialOverride = Mat(sp.Color), Transform = frame * new Transform3D(b, G(sp.Centre) / 100) };
+                if (ghost) mi.Layers = DirtAreas.EditorOnlyLayer;
+                shift.AddChild(mi);
+            }
+            foreach (var sp in Snowman.Of(o.Size))
+            {
+                if (sp.Shape != Snowman.Shape.Shovel) { Draw(sp, Transform3D.Identity); continue; }
+                var frame = new Transform3D(new Basis(G(sp.X), G(sp.Z), G(sp.Y)), G(sp.Centre) / 100);
+                foreach (var part in Snowman.ShovelLook(sp.Size)) Draw(part, frame);
+            }
+            Collider(new BoxShape3D { Size = size }, c0);
+        }
+        if (p.Kind == PrefabKind.Pak && Paks.PakLibrary.GodotMesh(p.Id) is ArrayMesh pakMesh)
+        {   // a pak model: its own shape around its own origin (the pivot), stretched with the object's size
+            asset = true;
+            var k = new Vector3(o.Size.X / p.Size.X, o.Size.Z / p.Size.Z, o.Size.Y / p.Size.Y);
+            var sOff = o.ScaledOffset;
+            var mi = new MeshInstance3D { Mesh = pakMesh, Scale = k, Position = new Vector3(-sOff.X / 100, 0, -sOff.Y / 100) };
+            if (ghost) { mi.MaterialOverride = mat; mi.Layers = DirtAreas.EditorOnlyLayer; mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+            shift.AddChild(mi);
+        }
+        if (!slabbed && !asset && p.Kind is PrefabKind.Game or PrefabKind.PlayerStart && AssetModels.Fitted(p.Id, size, bottom) is Node3D model)
         {   // a downloaded stand-in model (assets/models) instead of the drawn shape; in hand (ghost) half see-through, red
             // where it cannot be placed
             if (ghost)

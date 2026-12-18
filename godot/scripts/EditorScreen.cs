@@ -175,6 +175,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-fly")) TestFlyAndQuit();
         if (args.Contains("--test-controls")) TestControlsAndQuit();
         if (args.Contains("--test-rename")) TestRenameAndQuit();
+        if (args.Contains("--test-paks")) TestPaksAndQuit();
         if (args.Contains("--test-water-sweep")) TestWaterSweepAndQuit();
         if (args.Contains("--test-dirt-delete")) TestDirtDeleteAndQuit();
         if (args.Contains("--test-brush")) TestBrushAndQuit();
@@ -901,6 +902,12 @@ public partial class EditorScreen : Node3D
             var minimap = await CaptureMinimap();
             var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
+            if (ex.UsedPaks.Count > 0)
+            {   // the paks go beside the scene JSON (GBs: copied in the background)
+                var paks = ex.UsedPaks.ToList();
+                ShowStatus($"Copying {paks.Count} pak(s) beside the scene ...");
+                msg += await Task.Run(() => Paks.PakLibrary.CopyBeside(dir, paks, t => Callable.From(() => ShowStatus(t)).CallDeferred()));
+            }
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
             GD.Print(_status.Text);
