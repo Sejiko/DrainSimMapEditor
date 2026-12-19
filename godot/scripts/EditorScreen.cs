@@ -75,10 +75,17 @@ public partial class EditorScreen : Node3D
         _water.Pixels = () => new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels();
         _water.PixelJob = () =>
         {   // copies, so the pass can run while the editor goes on
-            var d = _dirt.Snapshot(); var w = _water.Snapshot(d);
+            var d = _dirt.Snapshot(); var w = _water.Snapshot(d, pools: false);   // pools are drawn as boxes
             var ex = new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = d, Objects = _objects.Objects.Select(o => o.Clone()).ToList(), Water = w };
             return (ex.WaterPixels, () => { w.Free(); d.Free(); });
         };
+        _water.DrawPixels = () =>
+        {   // the drawn water without the pools (boxes, WaterLayer.RebuildPools)
+            var w = _water.Snapshot(_dirt, pools: false);
+            try { return new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = w }.WaterPixels(); }
+            finally { w.Free(); }
+        };
+        _water.PoolFloorOf = rects => PoolFloor(rects, rects[0].Level, out _);
         AddChild(_dirt);
         AddChild(_water);
         _camera = new FlyCamera

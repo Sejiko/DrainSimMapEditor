@@ -1316,8 +1316,9 @@ public partial class EditorScreen
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
         else if (_waterPool && _poolPreview is { Leaks: false, Cells: > 0 } pv && _fillPreviewAt != null)
-        {   // Pool, the basin found (PO 2026-12-19): a blue circle on the water's surface in the middle of the basin
-            var m = new Vector3((pv.Middle.X + 0.5f) * vox, (pv.Middle.Y + 0.5f) * vox, (float)pv.Level + 2);
+        {   // Pool, the basin found (PO 2026-12-19): a blue circle on the planned surface at the crosshair (not the basin's
+            // middle: on the dam that was far off to the side)
+            var m = new Vector3((v.X + 0.5f) * vox, (v.Y + 0.5f) * vox, (float)pv.Level + 2);
             if (!Behind(m))
             {
                 var gm = G(m); float wpp = WorldPerPixel(gm), r = 22 * wpp;
@@ -1329,21 +1330,7 @@ public partial class EditorScreen
                 PoolTag(0, Uu(gm + Vector3.Up * r), $"Pool {pv.Cells * 0.0225:#,0} m²   ·   {_waterDepth / 100:0.00} m deep   ·   click fills", 0);
             }
         }
-        else if (_waterPool && GroundPoint(AimPoint()) is Vector3 pp)
-        {   // Pool (PO): only a blue circle floating where the water's surface would be
-            var p = SnapPoint(pp, v);
-            p.Z = (float)(WaterStartGround(v) + _waterDepth);
-            p.Z += 2;
-            if (!Behind(p))
-            {   // a filled dark blue disc, 18 cm across (PO)
-                var col = new Color(0.05f, 0.15f, 0.55f, 0.95f);
-                for (int i = 0; i < 32; i++)
-                {
-                    float t0 = i * Mathf.Tau / 32, t1 = (i + 1) * Mathf.Tau / 32;
-                    Tri(G(p), G(p + new Vector3(Mathf.Cos(t0), Mathf.Sin(t0), 0) * 18), G(p + new Vector3(Mathf.Cos(t1), Mathf.Sin(t1), 0) * 18), col);
-                }
-            }
-        }
+        else if (_waterPool) { }   // Pool, no basin (yet): nothing (the hint says why)
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
             var p = SnapPoint(gp, v);

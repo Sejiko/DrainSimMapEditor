@@ -1440,9 +1440,9 @@ public partial class EditorScreen
     }
 
     /// <summary>A fill search's answer: the rectangles, the wet columns (or, when it leaked, the columns it saw), where it
-    /// ran out of the build area, and the wet column nearest the middle of the wet ones (the preview's circle).</summary>
+    /// ran out of the build area.</summary>
     sealed record FillResult(List<WaterLayer.Body> Rects, int Cells, bool Leaks, HashSet<Vector2I> Wet, HashSet<Vector2I> Seen,
-                             Vector2I? LeakEdge, Vector2I Middle, double Level);
+                             Vector2I? LeakEdge, double Level);
 
     /// <summary>The fill search on its own (no editor state: the blocker boxes and the ground come in), so the Pool preview
     /// runs it on a worker thread with a dirt snapshot. See ComputeFill.</summary>
@@ -1456,11 +1456,11 @@ public partial class EditorScreen
         var wet = new List<Vector2I>();
         while (queue.Count > 0)
         {
-            if ((wet.Count & 4095) == 0 && cancel.IsCancellationRequested) return new FillResult(rects, wet.Count, true, null, seen, null, start, level);
+            if ((wet.Count & 4095) == 0 && cancel.IsCancellationRequested) return new FillResult(rects, wet.Count, true, null, seen, null, level);
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new FillResult(rects, wet.Count, true, null, seen, c, start, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
-            if (wet.Count > maxCells) return new FillResult(rects, wet.Count, true, null, seen, null, start, level);   // too big to work out
+            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new FillResult(rects, wet.Count, true, null, seen, c, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
+            if (wet.Count > maxCells) return new FillResult(rects, wet.Count, true, null, seen, null, level);   // too big to work out
             if (ground(c.X, c.Y) >= level) continue;
             int blocked = BlockedRays(index, c, level, rays);
             if (blocked == rays) continue;
@@ -1471,12 +1471,7 @@ public partial class EditorScreen
                 if (seen.Add(c + step)) queue.Enqueue(c + step);
         }
         var wetSet = new HashSet<Vector2I>(wet);
-        if (wet.Count == 0) return new FillResult(rects, 0, false, wetSet, null, null, start, level);
-        // the middle: the wet column nearest the wet columns' mean (a bent basin: still on the water)
-        double mx = 0, my = 0; foreach (var c in wet) { mx += c.X; my += c.Y; }
-        mx /= wet.Count; my /= wet.Count;
-        var middle = wet[0]; double bestD = double.MaxValue;
-        foreach (var c in wet) { double d = (c.X - mx) * (c.X - mx) + (c.Y - my) * (c.Y - my); if (d < bestD) { bestD = d; middle = c; } }
+        if (wet.Count == 0) return new FillResult(rects, 0, false, wetSet, null, null, level);
         // runs of columns per row, merged with the same run of the row before into rectangles
         var open = new Dictionary<(int Y0, int Y1), (int X0, int LastX)>();
         void Close((int Y0, int Y1) r, (int X0, int LastX) o) => rects.Add(new WaterLayer.Body(o.X0, r.Y0, o.LastX, r.Y1, level));
@@ -1495,7 +1490,7 @@ public partial class EditorScreen
             foreach (var key in open.Keys.ToList()) if (open[key].LastX < row.Key) { Close(key, open[key]); open.Remove(key); }
         }
         foreach (var (r, o) in open) Close(r, o);
-        return new FillResult(rects, wet.Count, false, wetSet, null, null, middle, level);
+        return new FillResult(rects, wet.Count, false, wetSet, null, null, level);
     }
 
     /// <summary>Where the last fill ran out of the build area (null: it did not, or it stopped at the size cap).</summary>
@@ -1516,8 +1511,6 @@ public partial class EditorScreen
     int _previewWorld, _previewJobWorld;
     /// <summary>Tests: the preview search runs at once, on this thread.</summary>
     bool _previewSync;
-    /// <summary>A preview this big is shown as the circle only (one mesh per rectangle).</summary>
-    const int PreviewMaxRects = 300;
 
     bool PreviewCovers(FillResult r, Vector2I v, double level) =>
         r != null && Math.Abs(r.Level - level) < 1 && (r.Leaks ? r.Seen?.Contains(v) == true : r.Wet?.Contains(v) == true);
@@ -1526,7 +1519,7 @@ public partial class EditorScreen
     {
         _poolPreview = r;
         _fillLeaks = r.Leaks; _fillCells = r.Cells; _fillTried = PoolCap;
-        _water.ShowPreviewMany(r.Leaks || r.Rects.Count > PreviewMaxRects ? null : r.Rects);
+        _water.ShowPreviewMany(null);   // the circle only, no blue area (PO 2026-12-19)
     }
 
     void UpdateFillPreview()

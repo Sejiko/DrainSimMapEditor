@@ -194,12 +194,12 @@ public partial class EditorScreen
         {   // PO 2026-12-19: the blue circle in the basin's middle; a click places from the preview's search, the new pool
             // is selected (its gauge shows)
             var pv = _poolPreview;
-            bool circleIn = pv != null && pv.Wet.Contains(pv.Middle) && Math.Abs(pv.Middle.X - CellOf(3300)) < 4 && Math.Abs(pv.Middle.Y - CellOf(200)) < 4;
+            bool circleIn = pv != null && GroundCell(AimPoint()) is Vector2I aimCell && pv.Wet.Contains(aimCell) && !_water.PreviewVisible;
             _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = GetViewport().GetVisibleRect().Size / 2 });
             _testLeftHeld = null;
             int wetNow = 0; foreach (var wb in _water.Bodies) wetNow += (wb.X1 - wb.X0 + 1) * (wb.Y1 - wb.Y0 + 1);
-            Check("Pool preview: circle in the room's middle, a click fills from it and selects the new pool", circleIn && pv != null && wetNow == pv.Cells && SelectedPool != null,
-                  $"middle {pv?.Middle} (room middle {CellOf(3300)}, {CellOf(200)}), filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
+            Check("Pool preview: circle at the crosshair (no blue area), a click fills from it and selects the new pool", circleIn && pv != null && wetNow == pv.Cells && SelectedPool != null,
+                  $"aim in the basin, no area: {circleIn}, filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
             _water.Bodies.Clear(); _water.Rebuild(); _objects.SetSelection(System.Array.Empty<PlacedObject>());
         }
         Look(3000, 200, G0 + 1500, 0, -60); await Frames(); UpdateHoverAndHint(); await Shot("water_preview");

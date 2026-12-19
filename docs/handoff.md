@@ -339,18 +339,17 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   release ~55 ms, selecting ~0.1 s once (overflow search). Also fixed: a one-rectangle pool lost its Pool mark and
   group on any level change (SyncTerrainProxies built a new Body). Probe: `--test-pool-lag` (`--mid-shot`,
   `--after-shot` PNGs). Debug prints: DSME_POOL_DEBUG.
-- Pool placement (PO 2026-12-19: "the main placement gizmo should be a blue circle in the middle of the basin; on
-  select the gauge can be dragged"): in the Water tool's Pool mode the aimed basin is searched on a worker thread
+- Pool placement (PO 2026-12-19): in the Water tool's Pool mode the aimed basin is searched on a worker thread
   (`RunFill`, the fill search without editor state: blocker index + dirt snapshot; ComputeFill uses it too) up to
-  PoolCap (was 338 m² for the preview); the result is kept while the aim stays in it at the same level. A blue
-  circle with a label (area, depth, "click fills") sits on the surface at the wet column nearest the basin's middle;
-  the blue area shows too unless it is over 300 rectangles. A click inside places from that search (no second one)
-  and selects the new pool, whose gauge then drags the level. Aiming at an existing pool shows no preview (a click
-  selects it). Dam: search ~0.24 s off-thread, aiming ~2 ms/frame. Tests: round2 "Pool preview: circle ..." and
-  the preview checks (run the search on the main thread with `_previewSync`).
- Open: which style stays (PO to pick, then remove the other and F7).
-  Shots: `--select-terrain` (water / dirt under the screen centre), `--cam2` (look from elsewhere after selecting),
-  `--pool-gizmo gauge`, with `--shot-ui` for the tags.
+  PoolCap; the result is kept while the aim stays in it at the same level. Only a blue circle with a label (area,
+  depth, "click fills") shows, on the planned surface at the crosshair (PO picked that over the basin's middle) - no
+  blue area, no grid spikes, no midpoint dots while aiming. A click inside places from that search (no second one)
+  and selects the new pool, whose gauge then drags the level. Aiming at an existing pool shows no preview.
+- Pools are drawn as boxes (PO: "it renders the 15 cm grid, make it only a simple box"): `WaterLayer.RebuildPools`,
+  a top per rectangle at the level, sides down to the pool's floor where it ends, a light rim line (editor only).
+  The export's per-pixel pass (`DrawPixels`, the background `PixelJob`) leaves pools out; the export itself is
+  unchanged. A level drag moves the pool's box (BeginLift/LiftTo), redrawn at release. Dam: drag ~2.3 ms/frame,
+  release ~60 ms, water redraw with only the pool ~1 ms (was ~0.45 s).
 - Pick order (PO 2026-12-19 "on goal / floor the floor was selected first"): the nearest hit comes first, volumes
   (goal area, glow) too; they used to go last, so a goal area on a floor piece lost to the floor. An object inside or
   behind a volume: V. Check: aim 8b.

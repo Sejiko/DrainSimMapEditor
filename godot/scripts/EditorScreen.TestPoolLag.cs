@@ -40,7 +40,7 @@ public partial class EditorScreen
         SetTool(Tool.Water); _waterPool = true;
         if (App.Arg(_args, "--clear-water") != null) { _water.Bodies.Clear(); _water.Rebuild(); ObjectsChanged(); }   // aiming at the empty basin
         await Run("water pool mode, nothing selected", 90);
-        GD.Print($"POOLLAG preview: {(_poolPreview == null ? "none" : $"{_poolPreview.Cells} cells, leaks {_poolPreview.Leaks}, middle {_poolPreview.Middle}")}, job {_previewJob != null}");
+        GD.Print($"POOLLAG preview: {(_poolPreview == null ? "none" : $"{_poolPreview.Cells} cells, leaks {_poolPreview.Leaks}")}, job {_previewJob != null}");
         if (App.Arg(_args, "--preview-shot") is string ps)
         {
             _camera.GlobalTransform = cam0; _ui.Visible = true;

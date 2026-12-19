@@ -67,6 +67,7 @@ public partial class EditorScreen
         }
         _midMesh.ClearSurfaces();
         if (_camera == null || ToolMenusOpen) return;
+        if (_tool == Tool.Water && _waterPool && _waterStart == null && SelectedPool == null) return;   // Pool aiming: the circle only (PO 2026-12-19)
         var cam = _camera.GlobalPosition;
         bool any = false;
         foreach (var o in _objects.Objects)
