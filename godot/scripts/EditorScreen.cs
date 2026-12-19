@@ -212,6 +212,8 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
         if (int.TryParse(App.Arg(args, "--select"), out int selIndex) && selIndex < _objects.Objects.Count)
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
+        if (App.Arg(args, "--pool-gizmo") == "gauge") PoolGauge = true;   // pictures of style B
+        if (args.Contains("--select-terrain")) SelectTerrainForShot(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--rotate-tool") ? Tool.Rotate : Tool.Move);   // pictures of a selected pool / dirt
         if (args.Contains("--object-settings")) Callable.From(OpenObjectSettings).CallDeferred();   // screenshots of the E dialog (with --select)
         // the first time: the short tour (not in command-line runs: tests and screenshots)
         if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(() => ShowTour()).CallDeferred();
@@ -1143,6 +1145,23 @@ public partial class EditorScreen : Node3D
             GD.Print($"click {p.X:0},{p.Y:0} -> voxel {v} -> dirt drawn at screen {back.X:0},{back.Y:0}  (off by {(back - p).Length():0.0} px)");
         }
         GetTree().Quit();
+    }
+
+    /// <summary>`--select-terrain` (with `--cam`, `--shot`): selects the water or dirt under the screen's centre once the
+    /// colliders are in place, with the Move tool (`--scale-tool`, `--rotate-tool` for the others).</summary>
+    async void SelectTerrainForShot(Tool tool)
+    {
+        for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        _focusLost = false;
+        var tp = TerrainProxyAt(GetViewport().GetVisibleRect().Size / 2);
+        GD.Print($"select-terrain: {(tp == null ? "nothing under the centre" : tp.Name)}");
+        if (tp == null) return;
+        _objects.SetSelection(new Objects.PlacedObject[] { tp }); SetTool(tool);
+        if (App.Arg(_args, "--cam2") is string cam)
+        {   // then look from here (the first --cam only had to aim at it)
+            var cv = cam.Split(',').Select(t => float.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+            _camera.Set(WorldCoords.FromUnreal(cv[0], cv[1], cv[2]), WorldCoords.YawFromUnreal(cv[3]), Mathf.DegToRad(cv[4]));
+        }
     }
 
     async void TakeShotAndQuit(string path, string size)

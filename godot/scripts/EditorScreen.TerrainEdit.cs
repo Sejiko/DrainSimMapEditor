@@ -280,10 +280,11 @@ public partial class EditorScreen
             var h = tp.Size / 2; var c = tp.Position;
             Vector3 P(int sx, int sy, int sz) => G(c + ax * h.X * sx + ay * h.Y * sy + az * h.Z * sz);
             var col = TerrainOutlineColor with { A = a };
-            foreach (var (p, q) in new[] {
+            bool pool = IsPool(tp);   // a Pool: only the rim (its level is all that changes; the box down to the ground was clutter)
+            foreach (var (p, q) in (pool ? new[] { (P(-1,-1,1),P(1,-1,1)),(P(-1,1,1),P(1,1,1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)) } : new[] {
                 (P(-1,-1,-1),P(1,-1,-1)),(P(-1,1,-1),P(1,1,-1)),(P(-1,-1,1),P(1,-1,1)),(P(-1,1,1),P(1,1,1)),
                 (P(-1,-1,-1),P(-1,1,-1)),(P(1,-1,-1),P(1,1,-1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)),
-                (P(-1,-1,-1),P(-1,-1,1)),(P(1,-1,-1),P(1,-1,1)),(P(-1,1,-1),P(-1,1,1)),(P(1,1,-1),P(1,1,1)) })
+                (P(-1,-1,-1),P(-1,-1,1)),(P(1,-1,-1),P(1,-1,1)),(P(-1,1,-1),P(-1,1,1)),(P(1,1,-1),P(1,1,1)) }))
             {
                 // PO: low contrast next to water: a dark rim (7 px) under a 4 px orange core, like the object outline
                 float px = WorldPerPixel((p + q) / 2) * (a < 1 ? 0.75f : 1f);

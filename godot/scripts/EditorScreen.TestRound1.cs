@@ -50,6 +50,36 @@ public partial class EditorScreen
         Look(-500, -500, G0 + 600, 40, -35); await Frames(); await Shot("water_fill");
         Look(300, 200, G0 + 800, 0, -89); await Frames();
         _aimOverride = Centre();
+        {   // the Pool gizmo (PO 2026-12-19: only the level changes): one handle, stops at the floor and the overflow, fills again
+            var tp = TerrainProxyAt(Centre());
+            _objects.SetSelection(new PlacedObject[] { tp }); SetTool(Tool.Move); await Frames(2);
+            bool snapWasP = _snap; _snap = true;
+            foreach (bool gauge in new[] { false, true })
+            {
+                PoolGauge = gauge; _poolInfo = null; UpdateGizmo();
+                var info = InfoOf(SelectedPool);
+                string style = gauge ? "B gauge" : "A arrow";
+                Check($"Pool gizmo {style}: one level handle, floor and overflow found", _handles.Count == 1 && Math.Abs(info.Floor - G0) < 20
+                      && info.SpillFound && Math.Abs(info.Spill - (G0 + 200)) < 20, $"handles {_handles.Count}, floor {info.Floor - G0:0}, overflow {info.Spill - G0:0} cm above ground ({info.Ms} ms)");
+                double lv0 = _water.Bodies[0].Level;
+                _hotHandle = 0; StartGizmoDrag(); FeedGizmoDrag(_dragDir * 60); EndGizmoDrag(); await Frames(2);
+                double lv1 = _water.Bodies[0].Level;
+                Check($"Pool gizmo {style}: drag up 60 cm raises the level (15 cm steps), the room fills again", lv1 - lv0 is > 45 and < 75
+                      && Math.Abs(lv1 / 15 - Math.Round(lv1 / 15)) < 1e-3 && _water.Bodies.All(b => b.Pool && b.Level == lv1) && SelectedPool != null,
+                      $"{lv0 - G0:0} -> {lv1 - G0:0} cm, bodies {_water.Bodies.Count}: {_status.Text}");
+                _hotHandle = 0; StartGizmoDrag(); FeedGizmoDrag(_dragDir * 5000); EndGizmoDrag(); await Frames(2);
+                double lv2 = _water.Bodies[0].Level;
+                Check($"Pool gizmo {style}: dragged far up it stops at the wall top", Math.Abs(lv2 - (G0 + 200)) < 2, $"{lv2 - G0:0} cm (walls 200)");
+                _hotHandle = 0; StartGizmoDrag(); FeedGizmoDrag(_dragDir * -5000); EndGizmoDrag(); await Frames(2);
+                double lv3 = _water.Bodies[0].Level;
+                Check($"Pool gizmo {style}: dragged far down it stops above the floor", _water.Bodies.Count > 0 && lv3 > G0 && lv3 < G0 + 20, $"{lv3 - G0:0} cm");
+                UndoRedo(false); UndoRedo(false); UndoRedo(false); await Frames(2);
+                Check($"Pool gizmo {style}: undo brings the level back", _water.Bodies.Count > 0 && Math.Abs(_water.Bodies[0].Level - lv0) < 0.5, $"{_water.Bodies[0].Level - G0:0} cm (was {lv0 - G0:0})");
+                _objects.SetSelection(new PlacedObject[] { TerrainProxyAt(Centre()) }); await Frames(2);
+            }
+            PoolGauge = false; _snap = snapWasP; _objects.SetSelection(System.Array.Empty<PlacedObject>());
+            gapWall = _objects.Objects.First(o => o.PrefabId == "wall" && o.Position == gapWall.Position);   // undo put copies in the list
+        }
         RemoveWaterAt(Centre());
         Check("remove water", _water.Bodies.Count == 0, $"bodies {_water.Bodies.Count}");
         _objects.Objects.Remove(gapWall); _objects.Rebuild(); await Frames();

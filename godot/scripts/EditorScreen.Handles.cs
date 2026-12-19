@@ -193,6 +193,7 @@ public partial class EditorScreen
     {
         _gizmoMesh.ClearSurfaces();
         _handles.Clear();
+        HidePoolTags();
         if (_snapEdge is var (ea, eb) && _tool == Tool.Place && !Behind(ea))
         {   // the edge the held piece snapped to
             float w = 6 * WorldPerPixel(G(ea));
@@ -213,6 +214,7 @@ public partial class EditorScreen
         var axes = GizmoAxes(o);
         var aim = AimPoint();
         var camPos = _camera.GlobalPosition;
+        if (SelectedPool is TerrainProxy pool) { DrawPoolGizmo(pool, c); return; }   // a Pool: only its level
 
         // screen-space handles for picking
         if (_tool == Tool.Rotate)
@@ -459,6 +461,7 @@ public partial class EditorScreen
     bool StartGizmoDrag()
     {
         if (!GizmoTool || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
+        if (SelectedPool is TerrainProxy pool) return StartPoolDrag(pool);
         // the gizmo's middle belongs to the object (after a click the gizmo sits under the crosshair, and a short arrow
         // pointing at the player took the next press there)
         if (_tool != Tool.Rotate && !Behind(GizmoCentre()) && Screen(GizmoCentre()).DistanceTo(AimPoint()) < 24) return false;
@@ -571,6 +574,7 @@ public partial class EditorScreen
 
     void FeedGizmoDrag(Vector2 relative)
     {
+        if (_poolDrag) { FeedPoolDrag(relative); return; }
         _dragAcc += relative;
         var h = _handles.Count > _dragHandle ? _handles[_dragHandle] : default;
         float dl = _dragDir.LengthSquared();
@@ -694,6 +698,7 @@ public partial class EditorScreen
 
     void EndGizmoDrag()
     {
+        if (_poolDrag) { EndPoolDrag(); return; }
         if (_stretchDrag && _snap && _gizmoStart != null && _handles.Count > _dragHandle && _dragHandle >= 0 && _handles[_dragHandle].Axis < 2)
         {   // width / length on the water grid (the height may sit on a neighbour's top: SnapHeight)
             int axis = _handles[_dragHandle].Axis;

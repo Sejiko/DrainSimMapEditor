@@ -364,6 +364,7 @@ public partial class EditorScreen
                 keys.Add(("Left (drag a ball)", "move along its axis")); keys.Add(("Left (hold)", "drag where you grabbed it"));
                 keys.Add(("Look up / down (dragging)", "lift / slide on the floor")); keys.Add(("Wheel (while dragging)", "push away / pull closer")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
                 keys.Add(("F6 (experiment)", $"gizmo while dragging: {GizmoModeText}"));
+                if (SelectedPool != null) keys.Add(("F7 (test)", $"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}"));
                 break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); break;
             case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); break;
@@ -398,6 +399,7 @@ public partial class EditorScreen
         keys.Add(("Esc", "menu"));
         keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
         keys.Add(("F6", $"test: Move gizmo while dragging, now: {GizmoModeText}"));
+        keys.Add(("F7", $"test: Pool gizmo, now: {(PoolGauge ? "B, level gauge" : "A, one arrow")}"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -689,6 +691,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.V && !k.CtrlPressed) { CycleAimedObject(); return true; }   // feature 8: the next object at this spot
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
+            if (k.Keycode == Key.F7) { PoolGauge = !PoolGauge; ShowStatus($"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}   (F7 switches)"); UpdateKeymap(); return true; }
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
             if (k.Keycode == Key.F6)
             {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object
@@ -2028,6 +2031,7 @@ public partial class EditorScreen
         string name = aimed?.Prefab?.Name;
         if (GizmoDragging || _goalDrag) return;
         if (_goalHot && GoalSelected is PlacedObject gs) { _crosshair.Hint = $"Hold left and drag: target water depth {TargetOf(gs):0} cm"; return; }
+        if (_hotHandle >= 0 && !GizmoDragging && SelectedPool != null) { _crosshair.Hint = "Hold left and drag: water level up / down"; return; }
         if (_hotHandle >= 0 && GizmoTool && _handles.Count > _hotHandle)
         {
             int a = _handles[_hotHandle].Axis;
