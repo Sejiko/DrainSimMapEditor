@@ -454,8 +454,10 @@ public partial class EditorScreen
     }
     /// <summary>Water mode: Pool (one point, filled to the walls around it) or Box (a dragged rectangle).</summary>
     bool _waterPool;
-    /// <summary>The most cells a Pool may fill (about 2,250 m², 47 x 47 m); more counts as not enclosed.</summary>
-    const int PoolCap = 100000;
+    /// <summary>The most cells a Pool may fill (about 9,000 m², 95 x 95 m); more counts as not enclosed. Was 100,000
+    /// (2,250 m²): the dam's 3,776 m² basin (153 x 25 m) was refused (PO 2026-12-19). A fill takes about 1.4 ms per
+    /// 1,000 cells (240 ms for the dam), so a click on open ground costs at most about 0.6 s.</summary>
+    const int PoolCap = 400000;
     /// <summary>The most cells the aim preview searches (about 340 m²); bigger basins show no preview, the click checks them.</summary>
     const int PreviewCap = 15000;
     int _fillTried = PoolCap;
@@ -1326,7 +1328,13 @@ public partial class EditorScreen
         // Pool: one sample per cell, its centre: a cell is water when its centre is clear of walls (as close to turned walls
         // as the grid allows); the bodies are marked so the export keeps exactly these cells
         var (rects, cells, leaks) = ComputeFill(start, PoolCap, rays: 1, edgeLeaks: true);   // capped: an open area froze the editor
-        if (leaks) { ShowStatus($"No pool here: the water is not enclosed (it runs to the map edge or past {PoolCap * 0.0225:#,0} m²). Close the basin with walls or higher ground."); return; }
+        if (leaks)
+        {   // say which: the way out (to close it), or the size (PO 2026-12-19: "can't add a pool into the dam")
+            ShowStatus(_fillLeakEdge is Vector2I edge
+                ? $"No pool here: the water is not enclosed, it runs out of the build area at x {edge.X * WaterLayer.CellUu / 100:0.0}, y {edge.Y * WaterLayer.CellUu / 100:0.0} m (the map edge is no wall). Close the basin there with a wall or higher ground."
+                : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (wheel).");
+            return;
+        }
         if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
         Remember();
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
@@ -1409,7 +1417,7 @@ public partial class EditorScreen
 
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks = false)
     {
-        _lastFillSeen = null; _lastFillWet = null;
+        _lastFillSeen = null; _lastFillWet = null; _fillLeakEdge = null;
         var rects = new List<WaterLayer.Body>();
         double level = clip?.Level ?? WaterStartGround(start) + _waterDepth;
         var seen = new HashSet<Vector2I> { start };
@@ -1420,7 +1428,7 @@ public partial class EditorScreen
         {
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) { if (edgeLeaks) { _lastFillSeen = seen; return (rects, wet.Count, true); } continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
+            if (!WaterLayer.Inside(c)) { if (edgeLeaks) { _lastFillSeen = seen; _fillLeakEdge = c; return (rects, wet.Count, true); } continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
             if (wet.Count > maxCells) { _lastFillSeen = seen; return (rects, wet.Count, true); }   // only too big to work out (the preview)
             if (_water.Ground(c.X, c.Y) >= level) continue;
             int blocked = WaterBlockedRays(c, level, rays);
@@ -1454,6 +1462,8 @@ public partial class EditorScreen
         return (rects, wet.Count, false);
     }
 
+    /// <summary>Where the last fill ran out of the build area (null: it did not, or it stopped at the size cap).</summary>
+    Vector2I? _fillLeakEdge;
     HashSet<Vector2I> _lastFillSeen, _lastFillWet, _lastFillSeenLeak, _lastFillWetKeep;
     double _lastFillLevel = double.NaN;
 

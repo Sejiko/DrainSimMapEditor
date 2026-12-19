@@ -791,10 +791,16 @@ public partial class EditorScreen : Node3D
     async void FillWaterThenExport(string arg, string scene)
     {
         var v = arg.Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+        // like a click: the camera 30 m above the spot looks straight down, so the fill starts on the surface there (a floor
+        // piece's top, not the dirt under it)
+        _camera.Set(WorldCoords.FromUnreal((float)v[0], (float)v[1], 6000), 0, -1.5707f);
+        _focusLost = false;
         for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // colliders in place
         _waterDepth = v.Length > 2 ? v[2] : 50;
         int before = _water.Bodies.Count;
-        FillWater(WaterLayer.CellAt(WorldCoords.FromUnreal((float)v[0], (float)v[1], (float)_dirt.SurfaceUu(0, 0))));
+        var cell = WaterLayer.CellAt(WorldCoords.FromUnreal((float)v[0], (float)v[1], (float)_dirt.SurfaceUu(0, 0)));
+        GD.Print($"fill-water: aim cell {GroundCell(AimPoint())} (spot {cell}), surface {(SurfaceAt(AimPoint()) is Vector3 h ? h.Z.ToString("0") : "none")} uu");
+        FillWater(cell);
         GD.Print($"fill-water: {_water.Bodies.Count - before} bodies added, {_water.VolumeM3():0} m³; status '{_status.Text}'");
         if (_water.Bodies.Count > before) { CopyToProject(); _project.Save(Settings.BackupsToKeep); }
         if (scene != null) ExportScene(scene, quit: true); else GetTree().Quit();

@@ -315,6 +315,13 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   (`SnapHeight`). The 15 cm steps count from the start (Move) or keep the middle (Scale), so a face could not meet a
   neighbour's face off those steps. A stretched height is no longer rounded to 15 cm on release (only width / length,
   for the water grid). Check in `--test-build`.
+- Pool limit 2,250 -> 9,000 m² (`PoolCap` 400,000 cells; PO 2026-12-19 "can't add a pool into the dam": the dam basin is
+  3,776 m², closed by its walls, and was refused as "not enclosed"). The fill takes ~240 ms there; a click on open
+  ground stops at the cap in ~0.6 s at most. The refusal now says whether the water ran out of the build area (and
+  where) or hit the size limit. `--fill-water` aims the camera straight down at the spot first, so it starts on a
+  floor piece's top like a click (it started on the dirt under the floor and found nothing to fill).
+- Open: `WaterLayer.VolumeM3` counts depth from the dirt ground, not from floor pieces: the dam pool, 3 m deep, reads
+  135,000 m³ (really ~11,000), just under the 136,000 m³ warning.
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)
