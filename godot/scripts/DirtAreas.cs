@@ -36,7 +36,7 @@ public partial class DirtAreas : Node3D
 
     public Landscape Landscape;
     /// <summary>No default dirt layer: the ground is the landscape or the game's base floor.</summary>
-    public bool Superflat { get => _superflat; set { _superflat = value; _tops.Clear(); UpdateSlab(); } }
+    public bool Superflat { get => _superflat; set { _superflat = value; ClearTops(); UpdateSlab(); } }
     bool _superflat;
     MeshInstance3D _slab;
     StaticBody3D _slabBody;
@@ -44,7 +44,14 @@ public partial class DirtAreas : Node3D
     MeshInstance3D _preview;
     StandardMaterial3D _dirtMat, _columnMat, _previewMat, _slabMat, _brushPreviewMat;
     /// <summary>Per column: the top of every area there (NaN where an area does not cover it), in placing order.</summary>
-    readonly Dictionary<(int, int), double[]> _tops = new();
+    /// <summary>Per column: the areas covering it (indices, in order) and their tops. Only the covering ones: an array with a
+    /// slot for every area, per column, took gigabytes on an imported map with 3000 areas.</summary>
+    readonly Dictionary<(int, int), (int[] Index, double[] Top)> _tops = new();
+    /// <summary>Area indices per 16 x 16 voxel block (built when needed): a column only tests the areas near it.</summary>
+    List<int>[] _blocks;
+    int _blocksFor = -1;
+    const int Block = 16, Blocks = 2 * GameUnits.HalfVoxels / Block;
+    void ClearTops() { _tops.Clear(); _blocks = null; }
 
     public override void _Ready()
     {
@@ -218,29 +225,54 @@ void fragment() {
 
     public double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
 
-    double[] ColumnTops(int vx, int vy)
+    static int BlockOf(int v) => Math.Clamp((v + GameUnits.HalfVoxels) / Block, 0, Blocks - 1);
+
+    (int[] Index, double[] Top) ColumnTops(int vx, int vy)
     {
         if (_tops.TryGetValue((vx, vy), out var t)) return t;
-        t = new double[Areas.Count];
-        double under = GroundUu(vx, vy);
-        for (int i = 0; i < Areas.Count; i++)
+        if (_blocks == null || _blocksFor != Areas.Count)
         {
-            if (!Areas[i].Covers(vx, vy)) { t[i] = double.NaN; continue; }
-            t[i] = Math.Min(under + RaiseOf(Areas[i]), GameUnits.MaxTopZ);
-            under = Math.Max(under, t[i]);
+            _blocks = new List<int>[Blocks * Blocks];
+            for (int i = 0; i < Areas.Count; i++)
+            {
+                var a = Areas[i];
+                for (int by = BlockOf(a.Y0); by <= BlockOf(a.Y1); by++)
+                for (int bx = BlockOf(a.X0); bx <= BlockOf(a.X1); bx++)
+                    (_blocks[by * Blocks + bx] ??= new List<int>()).Add(i);
+            }
+            _blocksFor = Areas.Count;
+            _tops.Clear();
         }
+        var near = _blocks[BlockOf(vy) * Blocks + BlockOf(vx)];
+        var idx = new List<int>(); var top = new List<double>();
+        double under = GroundUu(vx, vy);
+        if (near != null)
+            foreach (int i in near)   // in area order: later areas stack on earlier ones
+            {
+                if (!Areas[i].Covers(vx, vy)) continue;
+                double h = Math.Min(under + RaiseOf(Areas[i]), GameUnits.MaxTopZ);
+                idx.Add(i); top.Add(h);
+                under = Math.Max(under, h);
+            }
+        t = (idx.ToArray(), top.ToArray());
         _tops[(vx, vy)] = t;
         return t;
     }
 
-    /// <summary>Top (uu) of area `index` in a column it covers: stacked on the ground and on earlier areas there.</summary>
-    public double TopUu(int index, int vx, int vy) => ColumnTops(vx, vy)[index];
+    /// <summary>Top (uu) of area `index` in a column it covers (NaN where it does not): stacked on the ground and on earlier
+    /// areas there.</summary>
+    public double TopUu(int index, int vx, int vy)
+    {
+        var (idx, top) = ColumnTops(vx, vy);
+        int k = Array.IndexOf(idx, index);
+        return k >= 0 ? top[k] : double.NaN;
+    }
 
     /// <summary>The highest surface in a column: the ground or the top of the dirt there (uu).</summary>
     public double SurfaceUu(int vx, int vy)
     {
         double s = GroundUu(vx, vy);
-        foreach (double t in ColumnTops(vx, vy)) if (!double.IsNaN(t)) s = Math.Max(s, t);
+        foreach (double t in ColumnTops(vx, vy).Top) s = Math.Max(s, t);
         return s;
     }
 
@@ -486,7 +518,7 @@ void fragment() {
     public void Rebuild()
     {
         Version++;
-        _tops.Clear();
+        ClearTops();
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();
         // areas and stroke tubes whose shape did not change keep their mesh and collider (building them, the trimesh
