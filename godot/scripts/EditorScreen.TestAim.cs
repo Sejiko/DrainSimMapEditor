@@ -138,6 +138,23 @@ public partial class EditorScreen
             SetTool(Tool.Select);
         }
 
+        // 8b) PO 2026-12-19: a goal area standing on a floor piece: the floor was picked first (volumes went last). The one in
+        // front comes first, V goes on to the one behind
+        {
+            _objects.Objects.Clear();
+            var fl = PutAt("floor", 1500, 0); fl.Size = new Vector3(1200, 1200, 20); fl.Position = fl.Position with { Z = (float)(G0 + 10) };
+            var gz = PutAt("goal_area", 1500, 0); gz.Position = gz.Position with { Z = (float)(G0 + 20) };
+            _objects.Rebuild(); _objects.SetSelection(new PlacedObject[0]);
+            SetTool(Tool.Select); Look(1000, 0, G0 + 700, 0, -50); await Frames(4);
+            _cycleKey = null; _cycle = 0;
+            var first = PickObject(mid);
+            CycleAimedObject();
+            var second = PickObject(mid);
+            Check("goal area on a floor piece: the goal (in front) first, V then the floor", first == gz && second == fl,
+                  $"first {first?.PrefabId ?? "none"}, after V {second?.PrefabId ?? "none"}");
+            _cycleKey = null; _cycle = 0;
+        }
+
         // 9) feature 10: the editor draws the placed water on the export's 15 cm pixels: a wall face at x -2025 cuts the voxel
         // column -2040..-2010; the drawn water must stop at the face (it ran 15 cm into the wall), as the export's does
         {

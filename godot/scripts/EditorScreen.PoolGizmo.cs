@@ -9,15 +9,13 @@ namespace DrainSimMapEditor;
 
 /// <summary>
 /// The gizmo of a selected Pool (PO 2026-12-19: "make the pool gizmo simpler, the only thing we change is the height"):
-/// instead of the box with three arrows, one handle for the water level, in two styles to try (F7):
-/// A arrow: one up / down arrow on the surface; B gauge: a ruler from the pool's floor to where it overflows, with a tab
-/// at the level. Both show the level and depth, stop at the floor and at the overflow, and on release fill the basin
-/// again at the new level (a higher level reaches over low steps and pillars, a lower one leaves them dry).
+/// instead of the box with three arrows, a gauge: a ruler from the pool's floor to where it overflows, with a tab at the
+/// level (PO picked it over one up / down arrow). It shows the level and depth, stops at the floor and at the overflow,
+/// and on release fills the basin again at the new level (a higher level reaches over low steps and pillars, a lower
+/// one leaves them dry).
 /// </summary>
 public partial class EditorScreen
 {
-    /// <summary>F7 test: false = A (arrow), true = B (gauge).</summary>
-    public static bool PoolGauge;
 
     static bool IsPool(TerrainProxy tp) => tp.Kind == TerrainProxy.Kinds.Water && tp.WaterBodies is { Count: > 0 } ws && ws.All(b => b.Pool);
     TerrainProxy SelectedPool => _objects.Selected.Count == 1 && GizmoPrimary is TerrainProxy tp && IsPool(tp) ? tp : null;
@@ -43,7 +41,7 @@ public partial class EditorScreen
         if (AimedWater(at) is { } w && w.Body.Pool)
         {
             SelectPool(w.Body);
-            ShowStatus("Pool selected: drag its handle for the water level   ·   F7: arrow / gauge   ·   click elsewhere fills a new pool");
+            ShowStatus("Pool selected: drag its handle for the water level   ·   click elsewhere fills a new pool");
             return true;
         }
         return false;
@@ -252,20 +250,7 @@ public partial class EditorScreen
         var col = hot ? HotColor : AxisColors[2];
         string over = info.SpillFound ? $"overflows at {info.Rim / 100:0.00} m" : $"holds to at least {info.Rim / 100:0.00} m";
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        if (!PoolGauge)
-        {   // A: one arrow, both ways
-            float len = 70 * wpp, th = 5 * wpp * (hot ? 1.5f : 1f);
-            var top = gat + up * len; var bot = gat - up * len;
-            OLine(bot, top, th, col, cam);
-            OCone(top, up, 10 * wpp, 22 * wpp, col, wpp);
-            OCone(bot, -up, 10 * wpp, 22 * wpp, col, wpp);
-            OBall(gat, 7 * wpp, Colors.White, wpp);
-            _handles.Add(new Handle(0, new[] { Screen(Uu(bot - up * 22 * wpp)), Screen(Uu(top + up * 22 * wpp)) }, false));
-            PoolTag(0, Uu(top + up * 26 * wpp), PoolText(level, info), 0);
-            PoolTag(1, Uu(bot - up * 40 * wpp), $"drag up / down   ·   {over}", 0);
-        }
-        else
-        {   // B: a gauge from the floor to the overflow, a tab at the level
+        {   // a gauge from the floor to the overflow, a tab at the level (PO 2026-12-19 picked it over one arrow)
             double hi = info.Rim + 50;
             var g0 = G(new Vector3(at.X, at.Y, (float)info.Floor)); var g1 = G(new Vector3(at.X, at.Y, (float)hi));
             float w = WorldPerPixel((g0 + g1) / 2);

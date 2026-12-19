@@ -364,7 +364,7 @@ public partial class EditorScreen
                 keys.Add(("Left (drag a ball)", "move along its axis")); keys.Add(("Left (hold)", "drag where you grabbed it"));
                 keys.Add(("Look up / down (dragging)", "lift / slide on the floor")); keys.Add(("Wheel (while dragging)", "push away / pull closer")); keys.Add(("X / Y / Z (hold)", "only along that axis"));
                 keys.Add(("F6 (experiment)", $"gizmo while dragging: {GizmoModeText}"));
-                if (SelectedPool != null) keys.Add(("F7 (test)", $"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}"));
+                if (SelectedPool != null) keys.Add(("Drag the gauge", "water level of the selected pool"));
                 break;
             case Tool.Rotate: keys.Add(("Left (drag ring)", "turn")); keys.Add(("Wheel", $"turn {AngleStep:0}°")); break;
             case Tool.Scale: keys.Add(("Left (drag handle)", "resize")); keys.Add(("Ctrl + drag", "stretch: the other side stays")); keys.Add(("Wheel", "bigger / smaller")); break;
@@ -377,7 +377,7 @@ public partial class EditorScreen
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water:
                 if (_waterPool) { keys.Add(("Left click", "Pool: fill the basin around this point")); keys.Add(("Pool needs", $"walls or higher ground all round, at most {PoolCap * 0.0225:#,0} m² (the map edge is no wall)")); }
-                if (_waterPool && SelectedPool != null) { keys.Add(("Drag the handle", "water level of the selected pool")); keys.Add(("F7 (test)", $"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}")); }
+                if (_waterPool && SelectedPool != null) { keys.Add(("Drag the gauge", "water level of the selected pool")); }
                 else { keys.Add(("Left (hold)", "Box: drag a rectangle")); keys.Add(("Wheel (dragging)", "depth")); }
                 keys.Add(("+ / -", $"depth {_waterDepth:0} cm")); keys.Add(("Wheel", "mode: box / pool")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
@@ -400,7 +400,6 @@ public partial class EditorScreen
         keys.Add(("Esc", "menu"));
         keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
         keys.Add(("F6", $"test: Move gizmo while dragging, now: {GizmoModeText}"));
-        keys.Add(("F7", $"test: Pool gizmo, now: {(PoolGauge ? "B, level gauge" : "A, one arrow")}"));
         keys.Add(("F2", $"box markers and FPS {(ObjectLayer.BoxMarkers ? "off" : "on")} (the game's box, coloured by side)"));
         _keymap.Show($"All keys   ·   snap {(_snap ? "on" : "off")}", keys, "F1: fewer keys   ·   H hides this");
     }
@@ -692,7 +691,6 @@ public partial class EditorScreen
             if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
             if (k.Keycode == Key.V && !k.CtrlPressed) { CycleAimedObject(); return true; }   // feature 8: the next object at this spot
             if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
-            if (k.Keycode == Key.F7) { PoolGauge = !PoolGauge; ShowStatus($"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}   (F7 switches)"); UpdateKeymap(); return true; }
             if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
             if (k.Keycode == Key.F6)
             {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object

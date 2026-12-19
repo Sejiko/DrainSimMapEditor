@@ -315,7 +315,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   (`SnapHeight`). The 15 cm steps count from the start (Move) or keep the middle (Scale), so a face could not meet a
   neighbour's face off those steps. A stretched height is no longer rounded to 15 cm on release (only width / length,
   for the water grid). Check in `--test-build`.
-- Pool gizmo, two styles to try (PO 2026-12-19 "make the pool gizmo simpler, the only thing we change is the
+- Pool gizmo: the gauge (PO 2026-12-19 picked B; the arrow A and its F7 switch are removed). History: two styles to try (PO 2026-12-19 "make the pool gizmo simpler, the only thing we change is the
   height"; asked to test A and B). A selected Pool shows only its rim (no box down to the ground) and one level handle
   with any gizmo tool; F7 switches A (one up / down arrow on the surface) and B (a gauge from the floor to the
   overflow, a tab at the level, red dashes where it overflows). Tags show level, depth, floor, overflow. Code:
@@ -345,6 +345,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
  Open: which style stays (PO to pick, then remove the other and F7).
   Shots: `--select-terrain` (water / dirt under the screen centre), `--cam2` (look from elsewhere after selecting),
   `--pool-gizmo gauge`, with `--shot-ui` for the tags.
+- Pick order (PO 2026-12-19 "on goal / floor the floor was selected first"): the nearest hit comes first, volumes
+  (goal area, glow) too; they used to go last, so a goal area on a floor piece lost to the floor. An object inside or
+  behind a volume: V. Check: aim 8b.
 - Pool limit 2,250 -> 9,000 m² (`PoolCap` 400,000 cells; PO 2026-12-19 "can't add a pool into the dam": the dam basin is
   3,776 m², closed by its walls, and was refused as "not enclosed"). The fill takes ~240 ms there; a click on open
   ground stops at the cap in ~0.6 s at most. The refusal now says whether the water ran out of the build area (and

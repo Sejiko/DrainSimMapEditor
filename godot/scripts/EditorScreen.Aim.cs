@@ -110,8 +110,9 @@ public partial class EditorScreen
                 .ThenByDescending(h => _objects.Objects.IndexOf(h.Object)));
             i = j;
         }
-        // volumes (goal area, glow) last: they are no solid things (PO), so an object inside or behind one is picked first
-        return order.Where(h => h.Kind != AimKind.Zone).Concat(order.Where(h => h.Kind == AimKind.Zone)).Select(h => h.Object).ToList();
+        // nearest first, volumes (goal area, glow) too (PO 2026-12-19: a goal area on a floor piece took the floor first;
+        // volumes used to go last); an object inside or behind one: V
+        return order.Select(h => h.Object).ToList();
     }
     int _cycle; string _cycleKey;
     static string CycleKey(List<PlacedObject> list) => string.Join("|", list.ConvertAll(o => o.GetHashCode()));

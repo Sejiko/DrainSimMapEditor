@@ -54,11 +54,10 @@ public partial class EditorScreen
             var tp = TerrainProxyAt(Centre());
             _objects.SetSelection(new PlacedObject[] { tp }); SetTool(Tool.Move); await Frames(2);
             bool snapWasP = _snap; _snap = true;
-            foreach (bool gauge in new[] { false, true })
             {
-                PoolGauge = gauge; _poolInfo = null; UpdateGizmo();
+                _poolInfo = null; UpdateGizmo();
                 var info = InfoOf(SelectedPool);
-                string style = gauge ? "B gauge" : "A arrow";
+                const string style = "gauge";
                 Check($"Pool gizmo {style}: one level handle, floor and overflow found", _handles.Count == 1 && Math.Abs(info.Floor - G0) < 20
                       && info.SpillFound && Math.Abs(info.Spill - (G0 + 200)) < 20, $"handles {_handles.Count}, floor {info.Floor - G0:0}, overflow {info.Spill - G0:0} cm above ground ({info.Ms} ms)");
                 double lv0 = _water.Bodies[0].Level;
@@ -77,15 +76,13 @@ public partial class EditorScreen
                 Check($"Pool gizmo {style}: undo brings the level back", _water.Bodies.Count > 0 && Math.Abs(_water.Bodies[0].Level - lv0) < 0.5, $"{_water.Bodies[0].Level - G0:0} cm (was {lv0 - G0:0})");
                 _objects.SetSelection(new PlacedObject[] { TerrainProxyAt(Centre()) }); await Frames(2);
             }
-            {   // the Water tool in Pool mode (the wheel): a click on the pool selects it, its gizmo shows, F7 switches it
-                SetTool(Tool.Water); _waterPool = true; _objects.SetSelection(System.Array.Empty<PlacedObject>()); PoolGauge = false;
+            {   // the Water tool in Pool mode (the wheel): a click on the pool selects it, its gauge shows
+                SetTool(Tool.Water); _waterPool = true; _objects.SetSelection(System.Array.Empty<PlacedObject>());
                 bool took = PoolToolClick(Centre());
                 Look(300, -500, G0 + 400, 90, -30); await Frames(); UpdateGizmo();   // from the side: the handle is upright
                 float segA = _handles.Count == 1 ? _handles[0].Screen[0].DistanceTo(_handles[0].Screen[^1]) : 0;
-                HandleToolInput(new InputEventKey { Keycode = Key.F7, Pressed = true }); UpdateGizmo();
-                float segB = _handles.Count == 1 ? _handles[0].Screen[0].DistanceTo(_handles[0].Screen[^1]) : 0;
-                Check("Water tool, Pool mode: a click on a pool shows its level gizmo, F7 switches arrow / gauge", took && PoolInWaterTool && PoolGauge && segA > 0 && segB > 0 && Math.Abs(segA - segB) > 5,
-                      $"took {took}, handle {segA:0} px -> {segB:0} px, gauge {PoolGauge}");
+                Check("Water tool, Pool mode: a click on a pool shows its gauge", took && PoolInWaterTool && segA > 40,
+                      $"took {took}, gauge {segA:0} px tall");
                 Look(300, 200, G0 + 800, 0, -89); await Frames();
                 double wl0 = _water.Bodies[0].Level;
                 _hotHandle = 0; bool wd = PoolToolClick(Centre()); FeedGizmoDrag(_dragDir * 30); EndGizmoDrag(); await Frames(2);
@@ -95,7 +92,7 @@ public partial class EditorScreen
                 gapWall = _objects.Objects.First(o => o.PrefabId == "wall" && o.Position == gapWall.Position);
                 SetTool(Tool.Move); _waterPool = false;
             }
-            PoolGauge = false; _snap = snapWasP; _objects.SetSelection(System.Array.Empty<PlacedObject>());
+            _snap = snapWasP; _objects.SetSelection(System.Array.Empty<PlacedObject>());
             // a floor piece under the pool: the click takes the water in front of it, V then the floor (PO 2026-12-19:
             // after the Q wheel a click on the dam's pool selected the floor under it, so F7 had no Pool gizmo to switch)
             var under = Piece("floor", 150, 200, 450, 200, 20, 200); _objects.Rebuild(); await Frames();
