@@ -113,9 +113,11 @@ public partial class EditorScreen
         FillWater(new Vector2I(CellOf(300), CellOf(200)));
         ulong ms = Time.GetTicksMsec() - t0;
         // product owner 2026-12-16 (later): Pool needs an enclosing basin; the map edge is no border; capped (no freeze)
-        var swp = System.Diagnostics.Stopwatch.StartNew();
-        for (int k = 0; k < 5; k++) ComputeFill(new Vector2I(CellOf(300) + k * 200, CellOf(200)), PreviewCap, rays: 1, edgeLeaks: true);
-        Check("Pool preview on open ground is cheap (flying with the Pool tool)", swp.ElapsedMilliseconds / 5 < 40, $"{swp.ElapsedMilliseconds / 5} ms per aim");
+        // the aim preview searches up to PoolCap in the background (it was a small synchronous search): open ground is
+        // reported as open, wherever the aim is
+        bool allOpen = true;
+        for (int k = 0; k < 5; k++) allOpen &= ComputeFill(new Vector2I(CellOf(300) + k * 200, CellOf(200)), PoolCap, rays: 1, edgeLeaks: true).Leaks;
+        Check("Pool preview on open ground: not enclosed", allOpen, $"all open {allOpen}");
         Check("Pool in an open room: refused (not enclosed), quickly", _water.Bodies.Count == 0 && _status.Text.Contains("not enclosed") && ms < 1500, $"{ms} ms, {_status.Text}");
         _water.Bodies.Clear(); _water.Rebuild();
 

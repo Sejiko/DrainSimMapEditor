@@ -53,70 +53,6 @@ public partial class EditorScreen
     }
     bool? _testSizeHeld;
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
-    double _waterDepth = 250;      // uu of water above the lowest ground in the swept rectangle
-    Vector2I? _waterStart;
-    double _waterStartZ;           // uu: height of the point where the sweep started
-    const float WaterReachM = 5;   // sweep aimed at the sky: the box corner is 5 m in front of the camera
-
-    /// <summary>Water sweep: where the box's far corner is: the aimed surface at any distance (big boxes reach far), else
-    /// (aiming at the sky) the point 5 m in front of the camera along the cursor ray (Godot coordinates).</summary>
-    Vector3 WaterReach(Vector2 screen)
-    {
-        var from = _camera.ProjectRayOrigin(screen);
-        var dir = _camera.ProjectRayNormal(screen);
-        return Aim(screen, AimKind.Solid)?.Position ?? from + dir * WaterReachM;
-    }
-
-    Vector2I? _waterStartCorner;   // with Snap: the sweep runs from water dot to water dot (15 cm corners, WaterCornerOf)
-    Vector3? _waterEnd;            // Godot: the last aimed ground corner (aiming at the sky keeps it)
-
-    /// <summary>Water sweep, like the select box: the far corner is the aimed ground (any distance); aiming at the sky keeps
-    /// the last one. The rectangle is flat; the wheel sets the depth over its lowest ground (no longer the corner's height).</summary>
-    Vector3? WaterGroundCorner(Vector2 screen)
-    {
-        if (Aim(screen, AimKind.Solid) is AimHit h) _waterEnd = h.Position;
-        return _waterEnd;
-    }
-
-    /// <summary>Debug (product owner 2026-12-15, to check which dots a sweep used against the export): the two snapped water
-    /// dots of the sweep just made, in metres, also appended to water-dots.log in the project folder with the columns and
-    /// the level. Returns the short text for the status line.</summary>
-    string LogWaterDots(WaterLayer.Body box)
-    {
-        double g = Formats.GameUnits.CapturePixel / 100, v = WaterLayer.CellUu / 100;
-        string D(Vector2I c) => $"({c.X * g:0.00}, {c.Y * g:0.00})";
-        Vector2I? end = _waterEnd is Vector3 e ? WaterCornerOf(e) : null;
-        string text = _waterStartCorner is Vector2I c0
-            ? $"dots {D(c0)} to {(end is Vector2I c1 ? D(c1) : "?")} m"
-            : "no snap (Snap off): columns only";
-        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}  ->  cells x {box.X0}..{box.X1} ({box.X0 * v:0.00}..{(box.X1 + 1) * v:0.00} m), "
-                    + $"y {box.Y0}..{box.Y1} ({box.Y0 * v:0.00}..{(box.Y1 + 1) * v:0.00} m), level {box.Level / 100:0.00} m";
-        GD.Print("water-dots: " + line);
-        if (!_project.IsTemporary)
-            try { System.IO.File.AppendAllText(System.IO.Path.Combine(_project.Folder, "water-dots.log"), line + System.Environment.NewLine); }
-            catch (Exception err) { GD.PrintErr("water-dots.log: " + err.Message); }
-        return text;
-    }
-
-    /// <summary>The swept rectangle's columns (inclusive) and the column the fill starts from (inside it).</summary>
-    (Vector2I A, Vector2I B, Vector2I Start)? SweptWaterCells(Vector2 screen)
-    {
-        if (_waterStart is not Vector2I s0) return null;
-        if (WaterGroundCorner(screen) is not Vector3 end) return (s0, s0, s0);
-        if (_waterStartCorner is not Vector2I c0) return (s0, WaterLayer.CellAt(end), s0);
-        var c1 = WaterCornerOf(end);
-        var (a, b) = WaterCornerCells(c0, c1);
-        return (a, b, new Vector2I(c1.X >= c0.X ? a.X : b.X, c1.Y >= c0.Y ? a.Y : b.Y));   // the column at the start dot
-    }
-
-    /// <summary>The box being swept: the flat rectangle, filled to the wheel's depth over the lowest ground in it.</summary>
-    WaterLayer.Body? SweptWater(Vector2 screen)
-    {
-        if (SweptWaterCells(screen) is not var (a, b, s0)) return null;
-        // started on a floor above the dirt (a raised basin): the depth counts from that floor, not from the dirt under it
-        double top = _waterStartZ > _dirt.SurfaceUu(s0.X, s0.Y) + 5 ? _waterStartZ + _waterDepth : double.MinValue;
-        return _water.MakeBody(a, b, _waterDepth, top);
-    }
     // move drag
     bool _moving;
     PlacedObject _movePrimary;
@@ -945,7 +881,7 @@ public partial class EditorScreen
                 Tool.DirtColumn => "Sweep: a block (straight sides, digs away quickly)   ·   fly up to raise it",
                 Tool.Water when swept is WaterLayer.Body wb =>
                     $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} x {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, surface {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m over the lowest ground   ·   the corner follows the cursor",
-                Tool.Water when _waterPool && _fillLeaks => $"Pool: no preview: open to the map edge, or over {_fillTried * 0.0225:#,0} m² (a click checks up to {PoolCap * 0.0225:#,0} m²)",
+                Tool.Water when _waterPool && _fillLeaks => $"Pool: no preview: open to the map edge, or over {PoolCap * 0.0225:#,0} m² (a click checks the same)",
                 Tool.Water when _waterPool && _fillPreviewAt != null && _fillCells > 0 => $"Pool: click fills the basin (blue circle), {_fillCells * 0.0225:#,0.0} m², {_waterDepth:0} cm deep   ·   + / - depth",
                 Tool.Water when _waterPool && _previewJob != null => "Pool: looking at the basin ...",
                 Tool.Water => _waterPool ? $"Pool: click inside a closed basin (max {PoolCap * 0.0225:#,0} m²), {_waterDepth:0} cm deep   ·   + / - depth   ·   wheel: Box" : $"Box: drag a rectangle, {_waterDepth:0} cm deep   ·   wheel: Pool",
