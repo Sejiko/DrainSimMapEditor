@@ -32,6 +32,9 @@ public partial class WaterLayer : Node3D
 	/// <summary>The ground (uu) under a water cell: the dirt surface of its voxel column.</summary>
 	public double Ground(int cx, int cy) => Dirt.SurfaceUu(cx >> 1, cy >> 1);
 
+	/// <summary>The same ground over another dirt (a copy for a worker thread): a water cell is half a voxel.</summary>
+	public static Func<int, int, double> GroundOf(DirtAreas dirt) => (cx, cy) => dirt.SurfaceUu(cx >> 1, cy >> 1);
+
 	public readonly List<Body> Bodies = new();
 	public DirtAreas Dirt;
 	readonly List<Node3D> _meshes = new();

@@ -56,7 +56,7 @@ public partial class EditorScreen
         if (all.Count == 0) return null;
         // V may have cycled past the objects to the 2nd, 3rd ... piece of dirt / water here
         var objs = PickCandidates(screen);
-        string key = CycleKey(objs) + TerrainCycleKey(screen);
+        int key = CycleKey(objs, screen);
         int i = _cycleKey == key ? _cycle % (objs.Count + all.Count) : 0;
         if (objs.Count > 0 && WaterBeforeObject(screen) && all.FindIndex(t => t.Kind == Terrain.Water) is int w and >= 0)
         {   // the water in front comes first, then the objects, then the other dirt (PickObject counts the same way)

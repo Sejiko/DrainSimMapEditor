@@ -49,7 +49,7 @@ public partial class EditorScreen
 
     /// <summary>What the gizmo shows of a pool: its level, the lowest floor under it and the level it overflows at
     /// (SpillFound false: it still had not run out at the last level tried).</summary>
-    sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms, double FirstBarrier, double Unused)
+    sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms, double FirstBarrier)
     {
         /// <summary>The top of what holds the water (the fill counts water up to 3 cm over a wall as held; Spill is past that).</summary>
         public double Rim => Spill - 4;
@@ -59,7 +59,9 @@ public partial class EditorScreen
     List<WaterLayer.Body> _dragStartBodies;
     double _poolDragLevel;
 
-    static string PoolKey(TerrainProxy tp) => $"{tp.WaterBodies.Count}:{tp.WaterBodies[0]}";
+    /// <summary>The pool and what shapes it (pieces, dirt): moving a wall works its overflow out again (the old key, the
+    /// pool alone, kept the spill height of before).</summary>
+    string PoolKey(TerrainProxy tp) => $"{tp.WaterBodies.Count}:{tp.WaterBodies[0]}:{_objects.ShapeVersion}:{_dirtVersion}";
     static double PoolLevel(TerrainProxy tp) => tp.Position.Z + tp.Size.Z / 2;
 
     PoolInfo InfoOf(TerrainProxy tp)
@@ -70,7 +72,7 @@ public partial class EditorScreen
         double level = tp.WaterBodies[0].Level;
         double floor = PoolFloor(tp.WaterBodies, level, out _);
         var (spill, found, first) = FindSpill(tp.WaterBodies, level);
-        _poolInfo = new PoolInfo(key, floor, spill, found, sw.ElapsedMilliseconds, first, double.NaN);
+        _poolInfo = new PoolInfo(key, floor, spill, found, sw.ElapsedMilliseconds, first);
         if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[pool] info {_poolInfo.Ms} ms: floor {floor:0}, overflow {spill:0} ({found})");
         return _poolInfo;
     }
@@ -81,10 +83,9 @@ public partial class EditorScreen
     /// <summary>The boxes of the water-blocking pieces that stand in a column (its centre), with their bottom and top (uu).</summary>
     IEnumerable<(float Bottom, float Top)> PiecesIn(Vector2I c)
     {
-        _blockerIndex ??= BlockerIndex();
         float v = (float)WaterLayer.CellUu;
         var p = new Vector2((c.X + 0.5f) * v, (c.Y + 0.5f) * v);
-        if (!_blockerIndex.TryGetValue(BlockerTile(p.X, p.Y), out var boxes)) yield break;
+        if (!Blockers.TryGetValue(WaterFill.Tile(p.X, p.Y), out var boxes)) yield break;
         foreach (var b in boxes)
         {
             var d = new Vector3(p.X - b.C.X, p.Y - b.C.Y, 0);
@@ -129,55 +130,40 @@ public partial class EditorScreen
     /// <summary>The lowest floor under the pool, and its column (where a fill at another level starts).</summary>
     double PoolFloor(IEnumerable<WaterLayer.Body> rects, double level, out Vector2I deepest)
     {
-        _blockerIndex = BlockerIndex();
-        try
+        double low = double.MaxValue; deepest = default;
+        foreach (var r in rects)
         {
-            double low = double.MaxValue; deepest = default;
-            foreach (var r in rects)
+            int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 64);
+            for (int x = r.X0; x <= r.X1; x += step)
+            for (int y = r.Y0; y <= r.Y1; y += step)
             {
-                int step = Math.Max(1, Math.Max(r.X1 - r.X0, r.Y1 - r.Y0) / 64);
-                for (int x = r.X0; x <= r.X1; x += step)
-                for (int y = r.Y0; y <= r.Y1; y += step)
-                {
-                    var c = new Vector2I(x, y);
-                    double f = FloorUnder(c, level);
-                    if (f < low) { low = f; deepest = c; }
-                }
+                var c = new Vector2I(x, y);
+                double f = FloorUnder(c, level);
+                if (f < low) { low = f; deepest = c; }
             }
-            return low;
         }
-        finally { _blockerIndex = null; }
+        return low;
     }
 
     /// <summary>The highest floor under the pool (every column): below it a lower level leaves ground dry.</summary>
     double PoolFloorMax(IEnumerable<WaterLayer.Body> rects, double level)
     {
-        _blockerIndex = BlockerIndex();
-        try
-        {
-            double high = double.MinValue;
-            foreach (var c in CellsOf(rects)) high = Math.Max(high, FloorUnder(c, level));
-            return high;
-        }
-        finally { _blockerIndex = null; }
+        double high = double.MinValue;
+        foreach (var c in CellsOf(rects)) high = Math.Max(high, FloorUnder(c, level));
+        return high;
     }
 
     /// <summary>The lowest barrier around a set of wet columns.</summary>
     double LowestBarrier(HashSet<Vector2I> wet, double level)
     {
-        _blockerIndex = BlockerIndex();
-        try
-        {
-            double low = double.MaxValue;
-            foreach (var c in wet)
-                foreach (var s in Neighbours)
-                {
-                    var n = c + s;
-                    if (!wet.Contains(n)) low = Math.Min(low, Barrier(n, level));
-                }
-            return low;
-        }
-        finally { _blockerIndex = null; }
+        double low = double.MaxValue;
+        foreach (var c in wet)
+            foreach (var s in WaterFill.Neighbours)
+            {
+                var n = c + s;
+                if (!wet.Contains(n)) low = Math.Min(low, Barrier(n, level));
+            }
+        return low;
     }
 
     /// <summary>The level at which the pool overflows: the lowest barrier around it, checked with a fill just above it;

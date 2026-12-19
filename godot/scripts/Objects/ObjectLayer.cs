@@ -35,10 +35,13 @@ public partial class ObjectLayer : Node3D
     /// <summary>Goes up whenever objects, their look, the selection or the hover may have changed: what is drawn from
     /// them (midpoint dots) is built again only then.</summary>
     public int Version { get; private set; }
+    /// <summary>Goes up when objects were added, removed, moved or resized (not on hover or selection): what is worked
+    /// out from their shapes (the water blockers, a pool's overflow) is worked out again only then.</summary>
+    public int ShapeVersion { get; private set; }
 
     public void Rebuild()
     {
-        Version++;
+        Version++; ShapeVersion++;
         var live = new HashSet<PlacedObject>(Objects);
         Selected.RemoveWhere(o => !live.Contains(o) && o is not TerrainProxy);   // dirt / water boxes are not in Objects
         var spare = new Dictionary<string, Stack<Entry>>();
@@ -91,6 +94,7 @@ public partial class ObjectLayer : Node3D
     public void Refresh(PlacedObject o)
     {
         Version++;
+        if (_nodes.ContainsKey(o)) ShapeVersion++;   // a placed object (a dirt / water box being dragged is none)
         if (_nodes.TryGetValue(o, out var e))
         {
             if (Objects.Contains(o) && e.Key == LookKey(o)) { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }

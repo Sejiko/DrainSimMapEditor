@@ -24,23 +24,23 @@ public partial class Landscape : Node3D
     public Godot.Collections.Dictionary Meta { get; private set; }
 
     // height grid of the loaded level, Unreal units (for dirt areas and export)
-    float[] _gridZ;      // uu
-    int _gw, _gh;
-    double _ox, _oy, _spacing;
+    // one object, swapped whole: background water passes read it while a level loads
+    sealed record HeightGrid(float[] Z, int W, int H, double Ox, double Oy, double Spacing);   // Z in uu
+    HeightGrid _grid;
+
+    /// <summary>The lowest landscape height in uu, null without a landscape.</summary>
+    public double? LowestZ => _grid?.Z.Min();
 
     /// <summary>Landscape height in uu at Unreal (x, y), bilinear; null when there is no landscape there.</summary>
-    /// <summary>The lowest landscape height in uu, null without a landscape.</summary>
-    public double? LowestZ => _gridZ == null ? null : _gridZ.Min();
-
     public double? HeightAtUnreal(double x, double y)
     {
-        if (_gridZ == null) return null;
-        double fx = (x - _ox) / _spacing, fy = (y - _oy) / _spacing;
-        if (fx < 0 || fy < 0 || fx > _gw - 1 || fy > _gh - 1) return null;
-        int x0 = Math.Min((int)fx, _gw - 2), y0 = Math.Min((int)fy, _gh - 2);
+        if (_grid is not HeightGrid g) return null;
+        double fx = (x - g.Ox) / g.Spacing, fy = (y - g.Oy) / g.Spacing;
+        if (fx < 0 || fy < 0 || fx > g.W - 1 || fy > g.H - 1) return null;
+        int x0 = Math.Min((int)fx, g.W - 2), y0 = Math.Min((int)fy, g.H - 2);
         double tx = fx - x0, ty = fy - y0;
-        double a = _gridZ[y0 * _gw + x0], b = _gridZ[y0 * _gw + x0 + 1];
-        double c = _gridZ[(y0 + 1) * _gw + x0], d = _gridZ[(y0 + 1) * _gw + x0 + 1];
+        double a = g.Z[y0 * g.W + x0], b = g.Z[y0 * g.W + x0 + 1];
+        double c = g.Z[(y0 + 1) * g.W + x0], d = g.Z[(y0 + 1) * g.W + x0 + 1];
         return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
     }
 
@@ -57,7 +57,7 @@ public partial class Landscape : Node3D
         Level = level;
         _body?.QueueFree(); _body = null;
         _trees?.QueueFree(); _trees = null;
-        _gridZ = null;
+        _grid = null;
         if (level <= 0) { _mesh.Mesh = null; return; }
 
         var levels = Meta["levels"].AsGodotDictionary();
@@ -77,13 +77,14 @@ public partial class Landscape : Node3D
 
         // heights in Godot metres (mesh) and uu (queries)
         var heights = new float[w * h];
-        _gridZ = new float[w * h]; _gw = w; _gh = h; _ox = ox; _oy = oy; _spacing = spacing;
+        var gridZ = new float[w * h];
         for (int i = 0; i < w * h; i++)
         {
             int v = raw[2 * i] | (raw[2 * i + 1] << 8);
-            _gridZ[i] = (float)(z0 + (v - 32768) * ZScale / 128.0);
-            heights[i] = (float)(_gridZ[i] / WorldCoords.UnitsPerMetre);
+            gridZ[i] = (float)(z0 + (v - 32768) * ZScale / 128.0);
+            heights[i] = (float)(gridZ[i] / WorldCoords.UnitsPerMetre);
         }
+        _grid = new HeightGrid(gridZ, w, h, ox, oy, spacing);
 
         float step = (float)(spacing / WorldCoords.UnitsPerMetre);
         var verts = new Vector3[w * h];

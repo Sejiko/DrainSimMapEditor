@@ -134,13 +134,17 @@ public partial class EditorScreen
         // volumes used to go last); an object inside or behind one: V
         return order.Select(h => h.Object).ToList();
     }
-    int _cycle; string _cycleKey;
-    static string CycleKey(List<PlacedObject> list) => string.Join("|", list.ConvertAll(o => o.GetHashCode()));
+    int _cycle; int? _cycleKey;
 
-    /// <summary>The dirt / water behind the objects at the aim as part of the cycle key ("#" alone: none).</summary>
-    string TerrainCycleKey(Vector2 screen)
+    /// <summary>What stands at the aim (the objects, then the dirt / water behind them): V's count restarts when it
+    /// changes. A number, not a string: it is worked out several times a frame.</summary>
+    int CycleKey(List<PlacedObject> list, Vector2 screen)
     {
-        return "#" + string.Join(",", AimedTerrains(screen).Select(t => $"{t.Kind}{t.Index}"));
+        var h = new HashCode();
+        foreach (var o in list) h.Add(o);
+        h.Add('#');
+        foreach (var t in AimedTerrains(screen)) { h.Add(t.Kind); h.Add(t.Index); }
+        return h.ToHashCode();
     }
 
     /// <summary>V: the next object under the crosshair (they stand at the same spot or behind each other); after the
@@ -152,7 +156,7 @@ public partial class EditorScreen
         var terr = AimedTerrains(screen);
         int total = list.Count + terr.Count;
         if (total < 2) { ShowStatus(total == 1 ? "Only one piece here." : "Nothing here."); return; }
-        string key = CycleKey(list) + TerrainCycleKey(screen);
+        int key = CycleKey(list, screen);
         if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
         _cycle = (_cycle + 1) % total;
         string name = _cycle < list.Count ? list[_cycle].Prefab?.Name ?? list[_cycle].PrefabId : TerrainProxyOf(screen, terr[_cycle - list.Count])?.Name ?? "dirt";

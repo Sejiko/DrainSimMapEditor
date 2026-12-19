@@ -482,6 +482,7 @@ public partial class EditorScreen
     {
         InvalidateAim();
         _fillPreviewAt = null; _poolPreview = null; _previewWorld++;   // pieces changed: the fill preview searches again
+        _previewCancel?.Cancel();   // (a search still running is out of date)
         // the drawn water is the export's: walls cut it (redrawn once per frame at most). Only pieces that hold water and
         // water blockers shape it: placing a pak model, cone or lamp redrew it too, ~0.6 s a click on the dam level (PO
         // 2026-12-18: "placing models down is laggy")
@@ -1007,7 +1008,7 @@ public partial class EditorScreen
     {
         var list = PickCandidates(screen);
         if (list.Count == 0) return null;
-        string key = CycleKey(list) + TerrainCycleKey(screen);
+        int key = CycleKey(list, screen);
         if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
         int total = list.Count + AimedTerrains(screen).Count;
         int i = _cycle % total;
@@ -1335,7 +1336,7 @@ public partial class EditorScreen
     /// column reachable from it whose ground lies below the water level and that no water-blocking piece (building pieces
     /// with "Water flows around it", water blockers) stands in. Stored as rectangles of one level. Refuses when the water
     /// would run out of the map or spread too far (no walls around).</summary>
-    void FillWater(Vector2I start, FillResult pre = null)
+    void FillWater(Vector2I start, WaterFill.Result pre = null)
     {
         if (!WaterLayer.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         // Pool: one sample per cell, its centre: a cell is water when its centre is clear of walls (as close to turned walls
@@ -1367,36 +1368,19 @@ public partial class EditorScreen
             : null;
     }
 
-    static readonly Vector2I[] Neighbours = { Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down };
-    /// <summary>A water-blocking piece's collision box (Unreal: centre, unit axes, half sizes).</summary>
-    readonly record struct BlockerBox(Vector3 C, Vector3 X, Vector3 Y, Vector3 Z, Vector3 Half);
-    Dictionary<Vector2I, List<BlockerBox>> _blockerIndex;   // during a fill: the boxes by 4 m tile
-    const float BlockerTileUu = 400;
-    static Vector2I BlockerTile(float x, float y) => new(Mathf.FloorToInt(x / BlockerTileUu), Mathf.FloorToInt(y / BlockerTileUu));
-
-    /// <summary>The collision boxes of the water-blocking pieces (building pieces that hold water, water blockers) in
-    /// every 4 m tile they may reach into.</summary>
-    Dictionary<Vector2I, List<BlockerBox>> BlockerIndex()
+    /// <summary>The water-blocking boxes by 4 m tile, built again only when the pieces changed (it was built per fill
+    /// and handed around in a field). Never changed after it is built: the Pool preview's worker reads it.</summary>
+    Dictionary<Vector2I, List<WaterFill.BlockerBox>> Blockers
     {
-        var index = new Dictionary<Vector2I, List<BlockerBox>>();
-        foreach (var o in _objects.Objects)
+        get
         {
-            if (!(o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")) continue;
-            var (ax, ay, az) = o.UnrealAxes();
-            var half = o.Size.Max(new Vector3(20, 20, 20)) / 2;   // the colliders are at least 20 cm
-            var box = new BlockerBox(o.Position + o.TurnedOffset(), ax, ay, az, half);
-            float r = half.Length() + 1;
-            var t0 = BlockerTile(box.C.X - r, box.C.Y - r); var t1 = BlockerTile(box.C.X + r, box.C.Y + r);
-            for (int x = t0.X; x <= t1.X; x++)
-            for (int y = t0.Y; y <= t1.Y; y++)
-            {
-                var key = new Vector2I(x, y);
-                if (!index.TryGetValue(key, out var list)) index[key] = list = new List<BlockerBox>();
-                list.Add(box);
-            }
+            var key = (_objects.ShapeVersion, _objects.Objects.Count);
+            if (_blockers == null || key != _blockersKey) { _blockers = WaterFill.BuildIndex(_objects.Objects); _blockersKey = key; }
+            return _blockers;
         }
-        return index;
     }
+    Dictionary<Vector2I, List<WaterFill.BlockerBox>> _blockers;
+    (int, int) _blockersKey;
 
     /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
     /// (`_waterDepth` above the start's ground) and that no water-blocking piece stands in, as merged rectangles. Leaks
@@ -1405,13 +1389,8 @@ public partial class EditorScreen
     /// dam fills on the dam's side only.</summary>
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFill(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip = null, bool edgeLeaks = false)
     {
-        _blockerIndex = BlockerIndex();
-        try
-        {
-            if (clip is WaterLayer.Body box) start = FreeStart(start, box, rays);
-            return ComputeFillInner(start, maxCells, rays, clip, edgeLeaks);
-        }
-        finally { _blockerIndex = null; }
+        if (clip is WaterLayer.Body box) start = FreeStart(start, box, rays);
+        return ComputeFillInner(start, maxCells, rays, clip, edgeLeaks);
     }
 
     /// <summary>A box sweep starts at the column of its first dot. With the dot on (or just inside) a wall face that column is
@@ -1433,65 +1412,11 @@ public partial class EditorScreen
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks = false)
     {
         double level = clip?.Level ?? WaterStartGround(start) + _waterDepth;
-        var r = RunFill(_blockerIndex ?? BlockerIndex(), _water.Ground, start, level, maxCells, rays, clip, edgeLeaks);
+        var r = WaterFill.Run(Blockers, _water.Ground, start, level, maxCells, rays, clip, edgeLeaks);
         _fillLeakEdge = r.LeakEdge;
         _lastFillSeen = r.Leaks ? r.Seen : null;
         _lastFillWet = r.Leaks ? null : r.Wet;
         return (r.Rects, r.Cells, r.Leaks);
-    }
-
-    /// <summary>A fill search's answer: the rectangles, the wet columns (or, when it leaked, the columns it saw), where it
-    /// ran out of the build area.</summary>
-    sealed record FillResult(List<WaterLayer.Body> Rects, int Cells, bool Leaks, HashSet<Vector2I> Wet, HashSet<Vector2I> Seen,
-                             Vector2I? LeakEdge, double Level);
-
-    /// <summary>The fill search on its own (no editor state: the blocker boxes and the ground come in), so the Pool preview
-    /// runs it on a worker thread with a dirt snapshot. See ComputeFill.</summary>
-    static FillResult RunFill(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I start, double level,
-                              int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks, System.Threading.CancellationToken cancel = default)
-    {
-        var rects = new List<WaterLayer.Body>();
-        var seen = new HashSet<Vector2I> { start };
-        var queue = new Queue<Vector2I>();
-        queue.Enqueue(start);
-        var wet = new List<Vector2I>();
-        while (queue.Count > 0)
-        {
-            if ((wet.Count & 4095) == 0 && cancel.IsCancellationRequested) return new FillResult(rects, wet.Count, true, null, seen, null, level);
-            var c = queue.Dequeue();
-            if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new FillResult(rects, wet.Count, true, null, seen, c, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
-            if (wet.Count > maxCells) return new FillResult(rects, wet.Count, true, null, seen, null, level);   // too big to work out
-            if (ground(c.X, c.Y) >= level) continue;
-            int blocked = BlockedRays(index, c, level, rays);
-            if (blocked == rays) continue;
-            wet.Add(c);
-            if (blocked > 0) continue;   // a wall stands in part of it (a dry strip along walls off the 30 cm grid):
-                                         // wet up to the wall, but the water does not spread on from here (thin walls still hold)
-            foreach (var step in Neighbours)
-                if (seen.Add(c + step)) queue.Enqueue(c + step);
-        }
-        var wetSet = new HashSet<Vector2I>(wet);
-        if (wet.Count == 0) return new FillResult(rects, 0, false, wetSet, null, null, level);
-        // runs of columns per row, merged with the same run of the row before into rectangles
-        var open = new Dictionary<(int Y0, int Y1), (int X0, int LastX)>();
-        void Close((int Y0, int Y1) r, (int X0, int LastX) o) => rects.Add(new WaterLayer.Body(o.X0, r.Y0, o.LastX, r.Y1, level));
-        foreach (var row in wet.GroupBy(c => c.X).OrderBy(g => g.Key))
-        {
-            var ys = row.Select(c => c.Y).OrderBy(y => y).ToList();
-            var runs = new List<(int, int)>();
-            int ra = ys[0], rb = ys[0];
-            foreach (int y in ys.Skip(1)) { if (y == rb + 1) rb = y; else { runs.Add((ra, rb)); ra = rb = y; } }
-            runs.Add((ra, rb));
-            foreach (var r in runs)
-            {
-                if (open.TryGetValue(r, out var o) && o.LastX == row.Key - 1) open[r] = (o.X0, row.Key);
-                else { if (open.TryGetValue(r, out var old)) Close(r, old); open[r] = (row.Key, row.Key); }
-            }
-            foreach (var key in open.Keys.ToList()) if (open[key].LastX < row.Key) { Close(key, open[key]); open.Remove(key); }
-        }
-        foreach (var (r, o) in open) Close(r, o);
-        return new FillResult(rects, wet.Count, false, wetSet, null, null, level);
     }
 
     /// <summary>Where the last fill ran out of the build area (null: it did not, or it stopped at the size cap).</summary>
@@ -1506,17 +1431,19 @@ public partial class EditorScreen
     /// runs on a worker thread over a dirt snapshot, up to PoolCap (the dam's 3,776 m² basin: ~0.25 s, which froze aiming
     /// when it ran here; the preview stopped at 338 m² before), and is kept while the aim stays in the same basin at the
     /// same level, so aiming around costs nothing. A click inside it places from it at once.</summary>
-    FillResult _poolPreview;
-    System.Threading.Tasks.Task<FillResult> _previewJob;
+    WaterFill.Result _poolPreview;
+    System.Threading.Tasks.Task<WaterFill.Result> _previewJob;
     DirtAreas _previewDirt;
+    System.Threading.CancellationTokenSource _previewCancel;
+    System.Diagnostics.Stopwatch _previewStarted;
     int _previewWorld, _previewJobWorld;
     /// <summary>Tests: the preview search runs at once, on this thread.</summary>
     bool _previewSync;
 
-    bool PreviewCovers(FillResult r, Vector2I v, double level) =>
+    bool PreviewCovers(WaterFill.Result r, Vector2I v, double level) =>
         r != null && Math.Abs(r.Level - level) < 1 && (r.Leaks ? r.Seen?.Contains(v) == true : r.Wet?.Contains(v) == true);
 
-    void ApplyPreview(FillResult r)
+    void ApplyPreview(WaterFill.Result r)
     {
         _poolPreview = r;
         _fillLeaks = r.Leaks; _fillCells = r.Cells; _fillTried = PoolCap;
@@ -1533,6 +1460,8 @@ public partial class EditorScreen
         if (_previewJob is { IsCompleted: true } job)
         {   // a search ended: shown unless the pieces or dirt changed meanwhile
             _previewJob = null; _previewDirt?.Free(); _previewDirt = null;
+            if (OS.HasEnvironment("DSME_POOL_DEBUG") && job.IsCompletedSuccessfully)
+                GD.Print($"[pool] preview search {_previewStarted.ElapsedMilliseconds} ms, {job.Result.Cells} cells, leaks {job.Result.Leaks}");
             if (job.IsCompletedSuccessfully && _previewJobWorld == _previewWorld) ApplyPreview(job.Result);
             else _poolPreview = null;
         }
@@ -1548,17 +1477,15 @@ public partial class EditorScreen
         if (PreviewCovers(_poolPreview, v, level)) { if (_fillPreviewAt == null) ApplyPreview(_poolPreview); _fillPreviewAt = v; return; }
         if (_fillPreviewAt != null) { _water.ShowPreviewMany(null); _fillPreviewAt = null; }   // another basin: the old one's area goes
         if (_previewJob != null) return;   // the aim of the frame it ends in is searched next
-        var index = BlockerIndex();
-        if (_previewSync) { ApplyPreview(RunFill(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
+        var index = Blockers;
+        if (_previewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
         var d = _dirt.Snapshot(); _previewDirt = d;
         _previewJobWorld = _previewWorld;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        _previewJob = System.Threading.Tasks.Task.Run(() =>
-        {
-            var r = RunFill(index, (x, y) => d.SurfaceUu(x >> 1, y >> 1), v, level, PoolCap, 1, null, true);
-            if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[pool] preview search {sw.ElapsedMilliseconds} ms, {r.Cells} cells, leaks {r.Leaks}");
-            return r;
-        });
+        _previewStarted = System.Diagnostics.Stopwatch.StartNew();
+        _previewCancel = new System.Threading.CancellationTokenSource();
+        var cancel = _previewCancel.Token;
+        var ground = WaterLayer.GroundOf(d);
+        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.Run(index, ground, v, level, PoolCap, 1, null, true, cancel));
     }
 
     /// <summary>The ground a fill started at this column measures its depth from: the surface under the crosshair when it
@@ -1570,31 +1497,11 @@ public partial class EditorScreen
         return dirt;
     }
 
-    static readonly (float X, float Y)[] ColumnSamples = { (0.5f, 0.5f), (0.1f, 0.1f), (0.9f, 0.1f), (0.1f, 0.9f), (0.9f, 0.9f) };
-
     /// <summary>How many of the column's sample points (centre, then corners) lie in a water-blocking piece just under the
     /// water level: only a piece that reaches up through the surface (a wall) blocks; one whose top lies below it (a
     /// floor) is the ground the water stands on. The same answer as rays down from the surface hitting a piece at once,
     /// without the physics queries (the click preview took 100-150 ms per search with them).</summary>
-    int WaterBlockedRays(Vector2I c, double level, int rays = 5) => BlockedRays(_blockerIndex ?? BlockerIndex(), c, level, rays);
-
-    static int BlockedRays(Dictionary<Vector2I, List<BlockerBox>> index, Vector2I c, double level, int rays)
-    {
-        float v = (float)WaterLayer.CellUu, z = (float)level - 1;
-        int hits = 0;
-        for (int k = 0; k < rays; k++)
-        {
-            var p = new Vector3((c.X + ColumnSamples[k].X) * v, (c.Y + ColumnSamples[k].Y) * v, z);
-            if (!index.TryGetValue(BlockerTile(p.X, p.Y), out var boxes)) continue;
-            foreach (var b in boxes)
-            {
-                var d = p - b.C;
-                float lx = d.Dot(b.X), ly = d.Dot(b.Y), lz = d.Dot(b.Z);
-                if (Mathf.Abs(lx) <= b.Half.X && Mathf.Abs(ly) <= b.Half.Y && lz >= -b.Half.Z && lz <= b.Half.Z + 3) { hits++; break; }
-            }
-        }
-        return hits;
-    }
+    int WaterBlockedRays(Vector2I c, double level, int rays = 5) => WaterFill.BlockedRays(Blockers, c, level, rays);
 
     /// <summary>The water under the crosshair and how far away its surface is (uu): where the view ray crosses a body's
     /// surface over a wet column, unless ground or an object is in front of it. Water has no collider, so the ground ray
