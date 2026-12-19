@@ -78,6 +78,17 @@ public partial class EditorScreen
                 _objects.SetSelection(new PlacedObject[] { TerrainProxyAt(Centre()) }); await Frames(2);
             }
             PoolGauge = false; _snap = snapWasP; _objects.SetSelection(System.Array.Empty<PlacedObject>());
+            // a floor piece under the pool: the click takes the water in front of it, V then the floor (PO 2026-12-19:
+            // after the Q wheel a click on the dam's pool selected the floor under it, so F7 had no Pool gizmo to switch)
+            var under = Piece("floor", 150, 200, 450, 200, 20, 200); _objects.Rebuild(); await Frames();
+            _cycleKey = null; _cycle = 0;
+            var first = TerrainProxyAt(Centre());
+            Check("click on a pool over a floor piece takes the water", PickObject(Centre()) == null && first is { Kind: TerrainProxy.Kinds.Water },
+                  $"object {PickObject(Centre())?.PrefabId ?? "none"}, terrain {first?.Name ?? "none"}");
+            CycleAimedObject();
+            Check("V after it: the floor piece", PickObject(Centre()) == under, $"object {PickObject(Centre())?.PrefabId ?? "none"}");
+            _cycleKey = null; _cycle = 0;
+            _objects.Objects.Remove(under); _objects.Rebuild(); await Frames();
             gapWall = _objects.Objects.First(o => o.PrefabId == "wall" && o.Position == gapWall.Position);   // undo put copies in the list
         }
         RemoveWaterAt(Centre());

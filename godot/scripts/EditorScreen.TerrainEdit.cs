@@ -57,7 +57,15 @@ public partial class EditorScreen
         // V may have cycled past the objects to the 2nd, 3rd ... piece of dirt / water here
         var objs = PickCandidates(screen);
         string key = CycleKey(objs) + TerrainCycleKey(screen);
-        int k = _cycleKey == key ? _cycle % (objs.Count + all.Count) - objs.Count : 0;
+        int i = _cycleKey == key ? _cycle % (objs.Count + all.Count) : 0;
+        if (objs.Count > 0 && WaterBeforeObject(screen) && all.FindIndex(t => t.Kind == Terrain.Water) is int w and >= 0)
+        {   // the water in front comes first, then the objects, then the other dirt (PickObject counts the same way)
+            if (i == 0) return TerrainProxyOf(screen, all[w]);
+            var rest = all.Where((_, j) => j != w).ToList();
+            if (rest.Count == 0) return null;
+            return TerrainProxyOf(screen, rest[Math.Clamp(i - objs.Count - 1, 0, rest.Count - 1)]);
+        }
+        int k = i - objs.Count;
         return TerrainProxyOf(screen, all[Math.Clamp(k, 0, all.Count - 1)]);
     }
 
