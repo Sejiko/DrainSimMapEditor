@@ -178,7 +178,7 @@ public partial class EditorScreen
             SetTool(Tool.Water); _waterPool = true; _waterDepth = 50;
             Look(x0 + 300, y0 + 200, G0 + 900, 0, -89); await Frames();
             centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
-            _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+            _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
             Check($"water preview: 30 cm walls hold (offset {off})", !_fillLeaks && _fillCells > 100, $"leaks {_fillLeaks}, {_fillCells} cells");
         }
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
@@ -189,11 +189,22 @@ public partial class EditorScreen
         Piece("wall", 3600, 400, 3000, 400, 200, 60); Piece("wall", 3000, 400, 3000, 0, 200, 60);
         _objects.Rebuild(); await Frames();
         Look(3300, 200, G0 + 900, 0, -89); await Frames();
-        _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+        _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
         Check("water preview: room", !_fillLeaks && _fillCells > 150, $"{_fillCells} cells");
+        {   // PO 2026-12-19: the blue circle in the basin's middle; a click places from the preview's search, the new pool
+            // is selected (its gauge shows)
+            var pv = _poolPreview;
+            bool circleIn = pv != null && pv.Wet.Contains(pv.Middle) && Math.Abs(pv.Middle.X - CellOf(3300)) < 4 && Math.Abs(pv.Middle.Y - CellOf(200)) < 4;
+            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = GetViewport().GetVisibleRect().Size / 2 });
+            _testLeftHeld = null;
+            int wetNow = 0; foreach (var wb in _water.Bodies) wetNow += (wb.X1 - wb.X0 + 1) * (wb.Y1 - wb.Y0 + 1);
+            Check("Pool preview: circle in the room's middle, a click fills from it and selects the new pool", circleIn && pv != null && wetNow == pv.Cells && SelectedPool != null,
+                  $"middle {pv?.Middle} (room middle {CellOf(3300)}, {CellOf(200)}), filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
+            _water.Bodies.Clear(); _water.Rebuild(); _objects.SetSelection(System.Array.Empty<PlacedObject>());
+        }
         Look(3000, 200, G0 + 1500, 0, -60); await Frames(); UpdateHoverAndHint(); await Shot("water_preview");
         Look(3300, -1500, G0 + 900, 0, -89); await Frames();
-        _fillPreviewAt = null; _fillPreviewMs = 0; UpdateFillPreview();
+        _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
         Check("water preview: open ground leaks", _fillLeaks, "");
         UpdateHoverAndHint(); await Shot("water_leak");
 

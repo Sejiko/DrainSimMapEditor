@@ -339,9 +339,15 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   release ~55 ms, selecting ~0.1 s once (overflow search). Also fixed: a one-rectangle pool lost its Pool mark and
   group on any level change (SyncTerrainProxies built a new Body). Probe: `--test-pool-lag` (`--mid-shot`,
   `--after-shot` PNGs). Debug prints: DSME_POOL_DEBUG.
-  Open (PO asked): the arrow / gauge on the Pool preview before placing, dragging it sets the planned level. Needs the
-  preview search for big basins (dam 3,776 m², preview stops at 338 m²) off the main thread: ComputeFill reads
-  editor fields, to be moved into a self-contained search over a dirt snapshot and the blocker index.
+- Pool placement (PO 2026-12-19: "the main placement gizmo should be a blue circle in the middle of the basin; on
+  select the gauge can be dragged"): in the Water tool's Pool mode the aimed basin is searched on a worker thread
+  (`RunFill`, the fill search without editor state: blocker index + dirt snapshot; ComputeFill uses it too) up to
+  PoolCap (was 338 m² for the preview); the result is kept while the aim stays in it at the same level. A blue
+  circle with a label (area, depth, "click fills") sits on the surface at the wet column nearest the basin's middle;
+  the blue area shows too unless it is over 300 rectangles. A click inside places from that search (no second one)
+  and selects the new pool, whose gauge then drags the level. Aiming at an existing pool shows no preview (a click
+  selects it). Dam: search ~0.24 s off-thread, aiming ~2 ms/frame. Tests: round2 "Pool preview: circle ..." and
+  the preview checks (run the search on the main thread with `_previewSync`).
  Open: which style stays (PO to pick, then remove the other and F7).
   Shots: `--select-terrain` (water / dirt under the screen centre), `--cam2` (look from elsewhere after selecting),
   `--pool-gizmo gauge`, with `--shot-ui` for the tags.

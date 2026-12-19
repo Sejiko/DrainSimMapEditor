@@ -1315,6 +1315,20 @@ public partial class EditorScreen
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
+        else if (_waterPool && _poolPreview is { Leaks: false, Cells: > 0 } pv && _fillPreviewAt != null)
+        {   // Pool, the basin found (PO 2026-12-19): a blue circle on the water's surface in the middle of the basin
+            var m = new Vector3((pv.Middle.X + 0.5f) * vox, (pv.Middle.Y + 0.5f) * vox, (float)pv.Level + 2);
+            if (!Behind(m))
+            {
+                var gm = G(m); float wpp = WorldPerPixel(gm), r = 22 * wpp;
+                var ring = new Vector3[48];
+                for (int i = 0; i < 48; i++) { float t = i * Mathf.Tau / 48; ring[i] = gm + new Vector3(Mathf.Cos(t), 0, Mathf.Sin(t)) * r; }
+                for (int i = 0; i < 48; i++) Tri(gm, ring[i], ring[(i + 1) % 48], new Color(0.15f, 0.45f, 1f, 0.9f));
+                RingStrip(ring, 6 * wpp, OutlineColor with { A = 0.8f }, cam);
+                RingStrip(ring, 3 * wpp, Colors.White, cam);
+                PoolTag(0, Uu(gm + Vector3.Up * r), $"Pool {pv.Cells * 0.0225:#,0} m²   ·   {_waterDepth / 100:0.00} m deep   ·   click fills", 0);
+            }
+        }
         else if (_waterPool && GroundPoint(AimPoint()) is Vector3 pp)
         {   // Pool (PO): only a blue circle floating where the water's surface would be
             var p = SnapPoint(pp, v);

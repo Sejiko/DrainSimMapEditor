@@ -38,7 +38,16 @@ public partial class EditorScreen
         SetTool(Tool.Move); _objects.SetSelection(System.Array.Empty<PlacedObject>());
         await Run("move tool, nothing selected", 90);
         SetTool(Tool.Water); _waterPool = true;
+        if (App.Arg(_args, "--clear-water") != null) { _water.Bodies.Clear(); _water.Rebuild(); ObjectsChanged(); }   // aiming at the empty basin
         await Run("water pool mode, nothing selected", 90);
+        GD.Print($"POOLLAG preview: {(_poolPreview == null ? "none" : $"{_poolPreview.Cells} cells, leaks {_poolPreview.Leaks}, middle {_poolPreview.Middle}")}, job {_previewJob != null}");
+        if (App.Arg(_args, "--preview-shot") is string ps)
+        {
+            _camera.GlobalTransform = cam0; _ui.Visible = true;
+            for (int i = 0; i < 60 && (_previewJob != null || _poolPreview == null); i++) await Frame();
+            for (int i = 0; i < 5; i++) await Frame();
+            GetViewport().GetTexture().GetImage().SavePng(ps); GetTree().Quit(); return;
+        }
         if (pool is WaterLayer.Body pb) SelectPool(pb);
         await Run("water pool mode, pool selected", 90);
         SetTool(Tool.Move); if (pool is WaterLayer.Body pb2) SelectPool(pb2);
