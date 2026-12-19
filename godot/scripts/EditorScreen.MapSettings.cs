@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using DrainSimMapEditor.Ui;
 using Godot;
@@ -102,7 +103,7 @@ public partial class EditorScreen
         foreach (var bw in BaseWorlds.All) world.AddItem(bw.Name, bw.Level);
         world.Select(world.GetItemIndex(_project.BaseWorld));
         world.ItemSelected += i =>
-        {   // warn first (PO 2026-12-16): heights stay, the user fixes what no longer fits
+        {   // warn first: heights stay, the user fixes what no longer fits
             int to = world.GetItemId((int)i);
             if (to == _project.BaseWorld) return;
             world.Select(world.GetItemIndex(_project.BaseWorld));   // stays until confirmed
@@ -121,9 +122,9 @@ public partial class EditorScreen
             if (_project.Superflat == flat) return;
             _project.Superflat = flat; _dirt.Superflat = flat; _dirt.Rebuild(); _water.RebuildSoon(); _dirty = true; UpdateSavedLabel();
             UpdateFlyFloor();
-            // the water keeps its height (PO 2026-12-16): after a ground change the user fixes source and depth
+            // the water keeps its height: after a ground change the user fixes source and depth
             if (_water.Bodies.Count > 0)
-                ShowStatus($"Ground changed: the standing water kept its height ({System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)))} piece(s)); check it and fix the water's source and depth.");
+                ShowStatus($"Ground changed: the standing water kept its height ({WaterPieceCount} piece(s)); check it and fix the water's source and depth.");
         }
         foreach (var (flat, name, note) in new[] { (false, "Dirt ground", "The 153.6 m dirt square"), (true, "Superflat", "Base floor, dirt only where placed") })
         {
@@ -161,7 +162,7 @@ public partial class EditorScreen
     string BaseWorldWarning(int to)
     {
         int objs = _objects.Objects.Count, brush = _dirt.Spheres.Count, areas = _dirt.Areas.Count;
-        int water = System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)));
+        int water = WaterPieceCount;
         var parts = new System.Collections.Generic.List<string>();
         if (objs > 0) parts.Add($"{objs} object(s) keep their height: they may float or end up in a hill");
         if (brush > 0) parts.Add($"{brush} brush / blob dirt piece(s) keep their height");
@@ -187,7 +188,7 @@ public partial class EditorScreen
         UpdateFlyFloor();
         ObjectsChanged();
         _dirty = true; UpdateSavedLabel();
-        int pieces = System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(_water.Bodies, b => b.Group)));
+        int pieces = WaterPieceCount;
         ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. Objects, dirt and water kept their heights" + (pieces > 0 ? $"; check the {pieces} water piece(s) and fix their source and depth." : "."));
     }
 
@@ -196,4 +197,7 @@ public partial class EditorScreen
         if (_camera == null) return;
         _camera.FlyFloorY = _landscape.LowestZ is double z ? WorldCoords.FromUnreal(0, 0, (float)z).Y : null;
     }
+
+    /// <summary>How many pieces of standing water there are (one fill is several rectangles of one group).</summary>
+    int WaterPieceCount => _water.Bodies.Select(b => b.Group).Distinct().Count();
 }

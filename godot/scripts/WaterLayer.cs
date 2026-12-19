@@ -204,9 +204,6 @@ public partial class WaterLayer : Node3D
 	/// <summary>A background rebuild is running or waiting to be shown.</summary>
 	public bool Rebuilding => _job != null;
 
-	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
-	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
-	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
 	/// <summary>Set: the export's water pass for drawing, without the pools (null: Pixels). Pools are drawn as simple
 	/// boxes (PO 2026-12-19: "it renders the 15 cm grid, make it only a simple box; the export knows how to export it").</summary>
 	public Func<(float[] Depth, double[] Ground)> DrawPixels;
@@ -305,6 +302,9 @@ public partial class WaterLayer : Node3D
 		m.Water.Position = m.Rim.Position = new Vector3(0, (float)(delta / 100), 0);
 	}
 
+	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
+	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
+	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
 	public void RebuildSoon()
 	{
 		if (Pixels == null || PixelJob == null || !Bodies.Any(b => !b.Pool)) { Rebuild(); return; }
@@ -361,7 +361,7 @@ public partial class WaterLayer : Node3D
 		if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
 		_pixelMesh.Mesh = mesh;
 		if (_outlineMesh == null)
-		{   // the shape the water was worked out to (PO 2026-12-16): a light line around it on the surface, editor only
+		{   // the shape the water was worked out to: a light line around it on the surface, editor only
 			_outlineMesh = new MeshInstance3D { Name = "WaterOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
 				MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.97f, 1f), CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
 			AddChild(_outlineMesh);

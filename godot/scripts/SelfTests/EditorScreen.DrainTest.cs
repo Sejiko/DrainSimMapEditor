@@ -7,7 +7,7 @@ namespace DrainSimMapEditor;
 
 /// <summary>
 /// `--build-drain-test` (use with `--create-level "Drain test:0"`, add `--superflat` for the ground without dirt): every
-/// drain side by side, for a test in game (PO 2026-12-16). Five basins of 4.2 x 4.2 m (the clogging drain's 12.6 x 12.6 m; walls 1 m high, 30 cm thick, inner
+/// drain side by side, for a test in game. Five basins of 4.2 x 4.2 m (the clogging drain's 12.6 x 12.6 m; walls 1 m high, 30 cm thick, inner
 /// faces on the 15 cm grid) along X, 80 cm of water in each (the game measures a goal from 30 cm up), one drain in the
 /// middle of each floor, on the ground as the editor places it (on the dirt, or on the floor without dirt):
 /// Drain grate, Storm drain, Storm drain (dirt in it), Clogged drain (clogs again), Clogged drain (stays open).
@@ -46,7 +46,7 @@ public partial class EditorScreen
             ("clogged_drain", "Clogged drain (clogs again)"), ("clogged_drain_open", "Clogged drain (stays open)"),
         };
 
-        // the clogging drain's basin is three times as wide (PO 2026-12-16): more water, time to see the mud grow back
+        // the clogging drain's basin is three times as wide: more water, time to see the mud grow back
         double[] halves = { Half, Half, Half, 3 * Half, Half };
         const double Gap = Pitch - 2 * Half;   // between neighbouring basins
         double width = 0;

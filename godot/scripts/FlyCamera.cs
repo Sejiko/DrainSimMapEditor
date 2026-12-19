@@ -162,7 +162,7 @@ public partial class FlyCamera : Camera3D
     public const float FloorClearance = 0.5f;
     public Vector3 TestKeepAbove(Vector3 target) => KeepAboveGround(target);
 
-    /// <summary>On a landscape map (PO 2026-12-16): flying goes through hills and stops only at the map's lowest point
+    /// <summary>On a landscape map: flying goes through hills and stops only at the map's lowest point
     /// (Godot Y); null: stay above the ground under the camera.</summary>
     public float? FlyFloorY;
 

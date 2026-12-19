@@ -147,7 +147,7 @@ public partial class EditorScreen
     }
 
 
-    /// <summary>2.3 brush height (product owner): B toggles three states, the centre 0, 0.333 or 0.5 of the radius above the
+    /// <summary>2.3 brush height: B toggles three states, the centre 0, 0.333 or 0.5 of the radius above the
     /// aimed surface (half sunk, a third of the radius up, halfway between bottom and middle on the surface). Session only.</summary>
     int _brushLift;
     static readonly double[] BrushLifts = { 0, 0.4, 0.65 };

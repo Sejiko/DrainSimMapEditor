@@ -31,11 +31,6 @@ fi
 
 # the level delete and wheel run on (the product owner's "test" map, copied so the test can't change it)
 map=${DSME_TEST_MAP:-$REPO/tests/level}   # a fixed level in the repo (was the PO's own "test" map, which changes)
-if [ -z "$map" ]; then
-  settings=$HOME/.local/share/godot/app_userdata/DrainSimMapEditor/settings.json
-  pd=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("projects_dir",""))' "$settings" 2>/dev/null)
-  [ -n "$pd" ] && map=$pd/test
-fi
 
 run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.time
   local t=$1 d=$OUT/$1 args

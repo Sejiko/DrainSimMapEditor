@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DrainSimMapEditor.Formats;
 using Godot;
+using PlacedObject = DrainSimMapEditor.Objects.PlacedObject;
+using PrefabKind = DrainSimMapEditor.Objects.PrefabKind;
 
 namespace DrainSimMapEditor;
 
@@ -31,7 +33,6 @@ public class SceneExporter
 	public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
 	/// <summary>Standing water (may be null).</summary>
 	public WaterLayer Water;
-	/// <summary>Real goals placed by the user replace the hidden never-met pit.</summary>
 	/// <summary>Floor of the pit (world uu). On voxel dirt: a hole 4 voxels deep. Where the landscape is the ground (a base
 	/// world's hills, Superflat on a landscape) the voxel hole cannot cut it: the pit's water then stands on the landscape's
 	/// highest point under the pit. (PO 2026-12-16, tttteest on world 2: the floor was 9 m under the hill and the game
@@ -49,7 +50,8 @@ public class SceneExporter
 		}
 	}
 	bool PitOnLandscape => PitFloorZ > GameUnits.VoxelToWorldZ(PitFloor + GameUnits.DefaultSurface) + 1;
-	bool UsePit => !Objects.Any(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal);
+	/// <summary>Real goals placed by the user replace the hidden never-met pit.</summary>
+	bool UsePit => !Objects.Any(o => o.Prefab?.Kind == PrefabKind.Goal);
 	public Image Thumbnail;
 	/// <summary>Top-down picture for the game's minimap (written as _minimap.jpg; without it the game shows an old one).</summary>
 	public Image Minimap;
@@ -173,7 +175,6 @@ public class SceneExporter
 		return cols.Count;
 	}
 
-	/// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
 	/// <summary>The standing water the export writes, per 15 cm pixel (1024 x 1024, row = Unreal Y): depth (uu, 0 = dry; the
 	/// hidden pit left out) and the ground under it (world uu). The editor draws its water from this (feature 10: the
 	/// editor drew 30 cm columns, 15 cm inside wall faces the game's water stops at).</summary>
@@ -184,6 +185,7 @@ public class SceneExporter
 	}
 	bool _keep; float[] _keptDepth; double[] _keptGround;
 
+	/// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
 	void WriteImages(string prefix)
 	{
 		int s = GameUnits.CaptureSize, n = s * s;
@@ -259,7 +261,7 @@ public class SceneExporter
 			for (int px = 0; px < s; px++)
 				levelPx[py * s + px] = WaterLayer.LevelIn(grid, px - 512, py - 512);   // pixel p = water cell p - 512 (15 cm, feature 10)
 		}
-		// pixels of Pool water (PO 2026-12-16): wet wherever the pixel's centre is clear of pieces, also at turned or off-grid
+		// pixels of Pool water: wet wherever the pixel's centre is clear of pieces, also at turned or off-grid
 		// walls (no partly-covered dry pixels, no margin): a 45° basin keeps its water up to the wall, with slight ripples
 		var poolPx = new bool[n];
 		if (levelPx != null)
@@ -275,7 +277,7 @@ public class SceneExporter
 		var pieceTop = new double[n];        // highest top of a water-holding piece over each pixel, also where it hangs
 		Array.Fill(pieceTop, double.MinValue);
 		if (Objects != null)
-			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
+			foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
 				RasterTop(o, top, s, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
 		// pieces off the water grid: only the pixels they partly cover stay dry (pieces on the grid: the water touches their faces)
 		var partialTop = new double[n];   // pixels partly under an off-grid piece in 90° steps
@@ -283,7 +285,7 @@ public class SceneExporter
 		if (Objects != null)
 		{
 			var scratch = (double[])top.Clone();
-			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
+			foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
 			{
 				// off the grid (product owner 2026-12-16: as close as possible, at any angle): no margin, only the pixels the
 				// piece partly covers stay dry. Each side grows by a half pixel's reach along that side's normal (7.5 uu at
@@ -391,7 +393,7 @@ public class SceneExporter
 
 		// player start: where the user placed it, else on the first dirt area, else at the world centre
 		var ps = actors.First(a => Class(a).Contains("PlayerStart"));
-		var placedStart = Objects.FirstOrDefault(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.PlayerStart);
+		var placedStart = Objects.FirstOrDefault(o => o.Prefab?.Kind == PrefabKind.PlayerStart);
 		double sx = 0, sy = 0;
 		if (placedStart != null) { sx = placedStart.Position.X; sy = placedStart.Position.Y; }
 		else if (Dirt.Areas.Count > 0)
@@ -421,7 +423,7 @@ public class SceneExporter
 		// vehicle spawn: next to the player start on free ground (the template's fixed spot can end up inside dirt, and its
 		// fixed height left the truck in the air), 20 uu above the ground like on the prototype's concrete slab
 		var vl = actors.FirstOrDefault(a => Class(a).Contains("VehicleLoader"));
-		var placedTruck = Objects.FirstOrDefault(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.TruckSpawn);
+		var placedTruck = Objects.FirstOrDefault(o => o.Prefab?.Kind == PrefabKind.TruckSpawn);
 		if (vl != null && placedTruck != null)
 		{
 			var uprightTruck = placedTruck.Clone(); uprightTruck.Pitch = uprightTruck.Roll = 0;
@@ -439,19 +441,19 @@ public class SceneExporter
 
 		if (UsePit) actors.Add(MeasureArea(measureTemplate));
 		int goalNo = 1;
-		foreach (var g in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Goal))
+		foreach (var g in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Goal))
 			actors.Add(GoalArea(measureTemplate.DeepClone(), g, goalNo++));
 		int n = 0;
 		foreach (var o in Objects.Where(o => DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
 			foreach (var sa in SlabActors(o, $"Editor_{o.PrefabId}_{n++}")) actors.Add(sa);
-		foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && !DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
+		foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && !DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
 		{
 			actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
 			if (o.PrefabId == "ladder")
 				foreach (var core in LadderCores(o))
 					if (GameActor(core, $"Editor_ladder_core_{n++}") is JsonObject cb) actors.Add(cb);
 		}
-		foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Game))
+		foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Game))
 		{
 			if (o.PrefabId == "climb_rungs")
 			{   // dirt balls in the voxel world (RungSpheres), with a blocker core in each
@@ -484,7 +486,7 @@ public class SceneExporter
 			bool withCover = !(o.Settings != null && o.Settings.TryGetValue("Cover", out var cv) && cv == 0);   // Cover 0: no grate (flicker check)
 			if (withCover && o.Prefab?.Template is "clogged_drain" or "mud_drain_2" or "dig_spot" && o.PrefabId != "dig_spot" && DrainSimMapEditor.Objects.Prefabs.Get("grate_cover") is { } gc)
 			{   // the game's mud and dig drains are only effects: a grate (the game's mesh) under them so they look like a drain
-				var cover = DrainSimMapEditor.Objects.PlacedObject.Create(gc, Vector3.Zero);
+				var cover = PlacedObject.Create(gc, Vector3.Zero);
 				cover.Yaw = o.Yaw;
 				bool storm = o.PrefabId == "storm_drain_dirt";
 				if (storm) cover.Size *= 2;   // the big cover: twice the grate's
@@ -499,7 +501,7 @@ public class SceneExporter
 		// models from the user's paks: the pak's own mesh at the object's pivot (its origin), the pak listed in MountedPaks
 		// (by file name; the game looks for it beside the scene JSON, Export copies it there)
 		UsedPaks.Clear();
-		foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Pak))
+		foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Pak))
 		{
 			var pak = DrainSimMapEditor.Paks.PakLibrary.Usable(o.PrefabId);
 			if (pak == null) continue;   // pak missing: left out (the Finish window says so)
@@ -536,11 +538,11 @@ public class SceneExporter
 	/// <summary>Grate covers and frames lie this far over the ground (cm): resting on it, their bars flickered against the
 	/// ground; at 2 cm the metal still looked sunk in the dirt (PO, 2026-12-16), so 1 cm more.</summary>
 	public const float CoverClearance = 3;
-	public static double MudLiftOf(DrainSimMapEditor.Objects.PlacedObject o) =>
+	public static double MudLiftOf(PlacedObject o) =>
 		o.Settings != null && o.Settings.TryGetValue("MudLift", out var v) ? v : MudDrainLift;
 
 	/// <summary>Storm drain (dirt in it): the dirt ball over the dig drain (voxels), half sunk at its bottom.</summary>
-	public static DirtAreas.Sphere StormDirt(DrainSimMapEditor.Objects.PlacedObject o)
+	public static DirtAreas.Sphere StormDirt(PlacedObject o)
 	{
 		double bottom = o.Position.Z - o.HalfHeightUu();
 		double r = Math.Min(o.Size.X, o.Size.Y) / 2 / GameUnits.Voxel + 0.5;
@@ -552,7 +554,7 @@ public class SceneExporter
 	/// can be climbed; balls of 30 cm radius sticking out 65 cm, 1.1 m apart left/right, first top 1.3 m, then every 1.8 m). Tops at ObjectLayer.RungHeights above the helper's bottom; the
 	/// outer side of each ball at the helper's front (its depth = how far the balls stick out).
 	/// </summary>
-	public static System.Collections.Generic.IEnumerable<DirtAreas.Sphere> RungSpheres(DrainSimMapEditor.Objects.PlacedObject o)
+	public static System.Collections.Generic.IEnumerable<DirtAreas.Sphere> RungSpheres(PlacedObject o)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
 		var off = o.ScaledOffset;
@@ -567,7 +569,7 @@ public class SceneExporter
 	}
 
 	/// <summary>Ladder: its frame (centre, axes) and the dirt balls on its +Y face (voxel units).</summary>
-	public static System.Collections.Generic.IEnumerable<DirtAreas.Sphere> LadderSpheres(DrainSimMapEditor.Objects.PlacedObject o)
+	public static System.Collections.Generic.IEnumerable<DirtAreas.Sphere> LadderSpheres(PlacedObject o)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
 		var centre = o.Position + o.TurnedOffset();
@@ -581,11 +583,11 @@ public class SceneExporter
 
 	/// <summary>Ladder: a dirt blocker cube (70 cm, corners poke out) in the core of each ball (inside the dirt, so the surface stays climbable;
 	/// the shovel stops at the core, which stays as a foothold).</summary>
-	public static System.Collections.Generic.IEnumerable<DrainSimMapEditor.Objects.PlacedObject> LadderCores(DrainSimMapEditor.Objects.PlacedObject o) =>
+	public static System.Collections.Generic.IEnumerable<PlacedObject> LadderCores(PlacedObject o) =>
 		BallCores(o.PrefabId == "ladder" ? LadderSpheres(o) : RungSpheres(o), o);
 
 	/// <summary>A dirt blocker cube in the core of each ball (the first one doubled, turned 45°: it can be dug from the ground).</summary>
-	static System.Collections.Generic.IEnumerable<DrainSimMapEditor.Objects.PlacedObject> BallCores(System.Collections.Generic.IEnumerable<DirtAreas.Sphere> balls, DrainSimMapEditor.Objects.PlacedObject o)
+	static System.Collections.Generic.IEnumerable<PlacedObject> BallCores(System.Collections.Generic.IEnumerable<DirtAreas.Sphere> balls, PlacedObject o)
 	{
 		float c = DrainSimMapEditor.Objects.Prefabs.ClimbCore;
 		bool first = true;
@@ -594,7 +596,7 @@ public class SceneExporter
 			var centre = new Vector3((float)(sp.X * GameUnits.Voxel), (float)(sp.Y * GameUnits.Voxel), (float)(GameUnits.Z0 + sp.Z * GameUnits.Voxel));
 			foreach (float turn in first ? new[] { 0f, 45f } : new[] { 0f })
 			{
-				var b = DrainSimMapEditor.Objects.PlacedObject.Create(DrainSimMapEditor.Objects.Prefabs.Get("dirt_blocker"), Vector3.Zero);
+				var b = PlacedObject.Create(DrainSimMapEditor.Objects.Prefabs.Get("dirt_blocker"), Vector3.Zero);
 				b.Yaw = o.Yaw + turn; b.Pitch = o.Pitch; b.Roll = o.Roll;
 				b.Size = new Vector3(c, c, c);
 				b.Position = centre - b.TurnedOffset();
@@ -661,7 +663,7 @@ public class SceneExporter
 	}
 
 	/// <summary>Raise the capture ground to a building piece's top face where the piece stands on the ground there.</summary>
-	static double Bottom(DrainSimMapEditor.Objects.PlacedObject o)
+	static double Bottom(PlacedObject o)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
 		return o.Position.Z - Math.Abs(az.Z) * o.Size.Z / 2 - Math.Abs(ax.Z) * o.Size.X / 2 - Math.Abs(ay.Z) * o.Size.Y / 2;
@@ -671,7 +673,7 @@ public class SceneExporter
 	const int NearDeepPx = 20;
 
 	/// <summary>Upright, turned in 90° steps, every edge on the water pixels' edges (multiples of 15 uu, within 1 uu).</summary>
-	static bool OnPixelGrid(DrainSimMapEditor.Objects.PlacedObject o)
+	static bool OnPixelGrid(PlacedObject o)
 	{
 		if (Math.Abs(o.Pitch) > 0.01f || Math.Abs(o.Roll) > 0.01f || Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f) return false;
 		bool swap = Mathf.PosMod(Mathf.RoundToInt(o.Yaw / 90f), 2) == 1;
@@ -683,7 +685,7 @@ public class SceneExporter
 
 	const double LandDrop = 100;   // uu: dry landscape pixels start this far below our hill height
 
-	static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, double[] pieceTop = null, double[] levelPx = null)
+	static void RasterTop(PlacedObject o, double[] top, int s, bool hanging = false, double[] pieceTop = null, double[] levelPx = null)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
 		float hx = o.Size.X / 2, hy = o.Size.Y / 2, hz = o.Size.Z / 2;
@@ -767,7 +769,6 @@ public class SceneExporter
 		return (x + 800, y);   // no free spot found: beside the start
 	}
 
-	/// <summary>A StaticMeshActor with the editor's basic cube (100 uu, centred pivot), solid, ignored by the water sim.</summary>
 	/// <summary>`--box-corners` on an export: four 1.5 cm posts on the vertical edges of each game object's editor box (black,
 	/// no collision, hidden from the water), to compare the editor's box with the game's own model in play and in the
 	/// game's level editor. Dev aid for the model review (2026-12-12), off by default.</summary>
@@ -792,6 +793,7 @@ public class SceneExporter
 			}
 	}
 
+	/// <summary>A StaticMeshActor with the editor's basic cube (100 uu, centred pivot), solid, ignored by the water sim.</summary>
 	static JsonObject Cube(string name, double x, double y, double z, double sx, double sy, double sz, string material) => new()
 	{
 		["QuietComponent"] = new JsonObject { ["Guid"] = Guid.NewGuid().ToString("N").ToUpperInvariant(), ["Name"] = name },
@@ -843,7 +845,7 @@ public class SceneExporter
 			q = (q.x * bw + q.y * bz, q.y * bw - q.x * bz, q.z * bw + q.w * bz, q.w * bw - q.z * bz);
 		}
 		var at = o.Position;
-		// the mud drain sat too low in game (PO 2026-12-16): its actor 50 cm over the drain's bottom (was the box centre,
+		// the mud drain sat too low in game: its actor 50 cm over the drain's bottom (was the box centre,
 		// 17.5 cm); the game's own test level has it 0 to 76 cm over the ground. Estimate, check in game
 		if (p.Template is "clogged_drain" or "mud_drain_2") at = at with { Z = o.Position.Z - o.HalfHeightUu() + (float)MudLiftOf(o) };
 		if (o.PrefabId == "storm_drain_dirt") at = at with { Z = o.Position.Z - o.HalfHeightUu() };   // on the ground, under its dirt
@@ -864,7 +866,7 @@ public class SceneExporter
 			["scale3D"] = Vec((double)s0["x"] * k(o.Size.X, unit.X), (double)s0["y"] * k(o.Size.Y, unit.Y), (double)s0["z"] * k(o.Size.Z, unit.Z)),
 		};
 		if (p.Collision != null && a["ComponentsTree"] is JsonObject ct) ct["CollisionProfileName"] = p.Collision;   // no-hose plate: IgnoreOnlyPawn
-		if (p.ExtraTags != null && p.Kind == DrainSimMapEditor.Objects.PrefabKind.Game)   // e.g. the no-hose plate's NoPlace
+		if (p.ExtraTags != null && p.Kind == PrefabKind.Game)   // e.g. the no-hose plate's NoPlace
 		{
 			var tags = a["Tags"] as JsonArray ?? new JsonArray();
 			foreach (var tg in p.ExtraTags) if (!tags.Any(x => x?.GetValue<string>() == tg)) tags.Add(tg);
@@ -926,7 +928,7 @@ public class SceneExporter
 	static System.Collections.Generic.IEnumerable<JsonObject> SlabActors(Objects.PlacedObject o, string name)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
-		string mat = DrainSimMapEditor.Objects.Prefabs.Material(o.Prefab.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh ? o.Material : "concrete").Path;
+		string mat = DrainSimMapEditor.Objects.Prefabs.Material(o.Prefab.Kind == PrefabKind.Mesh ? o.Material : "concrete").Path;
 		int k = 0;
 		foreach (var sl in DrainSimMapEditor.Objects.Slabs.Of(o.PrefabId, o.Size))
 		{

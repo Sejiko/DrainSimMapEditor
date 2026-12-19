@@ -8,7 +8,7 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>A box standing in for a brush stroke, a blob, a water body or a dirt area, so the selection, the gizmo, the
-/// wheel, undo and delete work on them like on objects (PO 2026-12-16). Not in the level's object list, never saved or
+/// wheel, undo and delete work on them like on objects. Not in the level's object list, never saved or
 /// exported: the edits go to the dirt and water data. Outlined in blue. What the game allows (see the feature 7.1 page):
 /// strokes move, turn and scale evenly; blobs move and scale evenly; water and dirt areas move and resize on their
 /// 30 cm columns, never turn (axis-aligned rectangles in the game); the top of water (level) and of an area (raise) moves

@@ -7,8 +7,8 @@ namespace DrainSimMapEditor.Objects;
 public enum PrefabKind { Mesh, Game, PlayerStart, TruckSpawn, DirtArea, DirtSphere, DirtColumn, Goal, WaterFill, Pak }
 public enum PrefabShape { Spot, Box, Cylinder, Sphere, Capsule, Truck, Cone, Tree, Fir, Steps, Lamp, Pipe, Glow, Dirt, Plate, Zone }
 
-/// <summary>A material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the texture).</summary>
-/// <summary>A paint material. Hint: a short note shown with its name (e.g. "emits light").</summary>
+/// <summary>A paint material the game's level editor offers, with the colour the editor draws it in (a lookalike, not the
+/// texture). Hint: a short note shown with its name (e.g. "emits light").</summary>
 public record GameMaterial(string Id, string Name, string Path, Color Color, string Hint = null);
 
 /// <summary>

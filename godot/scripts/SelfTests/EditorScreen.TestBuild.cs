@@ -350,7 +350,7 @@ public partial class EditorScreen
             _objects.SetSelection(Array.Empty<PlacedObject>()); _aimOverride = centre;
         }
 
-        // the gizmo rules (product owner): one arrow per axis in the same relation from every side: red right on screen,
+        // the gizmo rules: one arrow per axis in the same relation from every side: red right on screen,
         // green towards the player, blue up; walking sideways past the object flips nothing; always at the centre
         {
             _objects.Objects.Clear();

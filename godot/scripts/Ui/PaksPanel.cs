@@ -182,7 +182,7 @@ public partial class PaksPanel : Control
         return card;
     }
 
-    /// <summary>"Add pak...": pick the file first, then say yes to its licence (PO 2026-12-18), then it is checked.</summary>
+    /// <summary>"Add pak...": pick the file first, then say yes to its licence, then it is checked.</summary>
     void AddPak()
     {
         if (_working) return;

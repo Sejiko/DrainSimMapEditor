@@ -23,7 +23,7 @@ public partial class EditorScreen
         Locked = 2,   // a locked object: clicks pass through, but it is a surface
         Dirt = 4,     // dirt areas, blocks, brush strokes, blobs
         Ground = 8,   // landscape, slab, superflat floor
-        Zone = 16,    // a volume (goal area, glow): pickable, but no surface: you place and paint inside it (PO)
+        Zone = 16,    // a volume (goal area, glow): pickable, but no surface: you place and paint inside it
         Solid = Object | Locked | Dirt | Ground,
     }
 

@@ -49,8 +49,6 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- removing dirt and water
     enum Terrain { None, Water, Ball, Area }
 
-    /// <summary>The dirt or water under the crosshair: water when the aimed column holds some, else the dirt ball the
-    /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
     /// <summary>The dirt ball (or brush stroke) the crosshair's ray hits, and how far away (uu); null when the ray hits
     /// something else first. Water has no collider: a ball under water is hit through it.</summary>
     (int Index, float Dist)? AimedBall(Vector2 screen) => AimMemo("ball", screen, () => AimedBallNow(screen));
@@ -77,6 +75,8 @@ public partial class EditorScreen
     /// <summary>A dirt ball is aimed at and nothing (no object) stands in front of it.</summary>
     bool BallBeforeObject(Vector2 screen) => AimedBall(screen) is { } b && b.Dist <= ObjectDist(screen) + 1;
 
+    /// <summary>The dirt or water under the crosshair: water when the aimed column holds some, else the dirt ball the
+    /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
     (Terrain Kind, int Index) AimedTerrain(Vector2 screen)
     {
         // a ball under water: the ball (the visible dirt; the water is removed by aiming beside it)

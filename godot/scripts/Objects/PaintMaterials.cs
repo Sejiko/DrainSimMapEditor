@@ -71,8 +71,7 @@ public static class PaintMaterials
     }
 
     /// <summary>A material for a building piece painted `material` with the colour `color` (Prefabs.Material), or null
-    /// to keep the plain colour.</summary>
-    /// <summary>Shared: one material per paint and colour (callers must not change it).</summary>
+    /// to keep the plain colour. Shared: one material per paint and colour (callers must not change it).</summary>
     public static StandardMaterial3D Make(string material, Color color)
     {
         var key = (material, color);

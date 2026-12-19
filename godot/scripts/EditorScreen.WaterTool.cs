@@ -232,7 +232,7 @@ public partial class EditorScreen
         ShowStatus("Water removed. Ctrl+Z brings it back.");
     }
 
-    /// <summary>Water tool (product owner 2026-12-15): a circle around the snapped point (the spike a sweep starts from:
+    /// <summary>Water tool: a circle around the snapped point (the spike a sweep starts from:
     /// the nearest voxel corner with Snap, else the aimed column's centre) and a blue square at the height the water would
     /// reach there. While sweeping: the start and the far corner each get a circle.</summary>
     void DrawWaterAim()
@@ -285,7 +285,7 @@ public partial class EditorScreen
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
         else if (_waterPool && _poolPreview is { Leaks: false, Cells: > 0 } pv && _fillPreviewAt != null)
-        {   // Pool, the basin found (PO 2026-12-19): a blue circle on the planned surface at the crosshair (not the basin's
+        {   // Pool, the basin found: a blue circle on the planned surface at the crosshair (not the basin's
             // middle: on the dam that was far off to the side)
             var m = new Vector3((v.X + 0.5f) * vox, (v.Y + 0.5f) * vox, (float)pv.Level + 2);
             if (!Behind(m))

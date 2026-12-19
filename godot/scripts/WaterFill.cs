@@ -63,7 +63,7 @@ public static class WaterFill
             if ((++steps & 4095) == 0 && cancel.IsCancellationRequested) return new Result(rects, wet.Count, true, null, seen, null, level);
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new Result(rects, wet.Count, true, null, seen, c, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border (PO 2026-12-16)
+            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new Result(rects, wet.Count, true, null, seen, c, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border
             if (wet.Count > maxCells) return new Result(rects, wet.Count, true, null, seen, null, level);   // too big to work out
             if (ground(c.X, c.Y) >= level) continue;
             int blocked = BlockedRays(index, c, level, rays);

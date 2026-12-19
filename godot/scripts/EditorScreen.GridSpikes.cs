@@ -67,7 +67,7 @@ public partial class EditorScreen
     {
         if (_tool == Tool.Water) _spikesWater = true;
         else if (DirtTool) _spikesWater = false;
-        bool poolAim = _tool == Tool.Water && _waterPool && _waterStart == null;   // Pool: the circle only (PO 2026-12-19)
+        bool poolAim = _tool == Tool.Water && _waterPool && _waterStart == null;   // Pool: the circle only
         bool show = (_tool == Tool.Water && !poolAim || DirtTool || _spikesToggled) && !ToolMenusOpen && _camera != null;
         Vector3? aim = show ? SurfaceAt(AimPoint()) : null;
         if (aim is not Vector3 at) { if (_spikes != null) _spikes.Visible = false; _spikeCell = null; return; }

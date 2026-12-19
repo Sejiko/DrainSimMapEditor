@@ -32,7 +32,6 @@ public class LevelProject
     public DateTime? LastExported;
     /// <summary>Scene name of the last export (null in projects saved before it was recorded).</summary>
     public string ExportedScene;
-    /// <summary>True when the scene `name` in the game was written by this project (old projects: any exported one counts).</summary>
     /// <summary>A stable id of this project (written next to exported scenes as their owner mark).</summary>
     public string Id = Guid.NewGuid().ToString("N");
     /// <summary>True when the scene `name` in `dir` was written by this project: its owner mark is this project's id. Scenes

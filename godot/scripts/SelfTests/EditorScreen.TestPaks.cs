@@ -147,7 +147,7 @@ public partial class EditorScreen
         _objects.Objects.Remove(o);
         _objects.Rebuild();
 
-        // the Paks page (PO 2026-12-18): no Workshop folder button and no list of other maps' paks; "Add pak..." opens
+        // the Paks page: no Workshop folder button and no list of other maps' paks; "Add pak..." opens
         // the file picker first; a picked pak asks for a yes on its licence every time, and Cancel adds nothing
         {
             string ws = Path.Combine(tmp, "workshop"), item = Path.Combine(ws, "3000000001");

@@ -108,7 +108,7 @@ public partial class EditorScreen
             Check("H: a straight stroke keeps its 2 end points", DirtAreas.SimplifyStroke(straight).Count == 2, "");
         }
 
-        {   // I: changing the brush size (+ / -) must not stutter (PO 2026-12-16): the slowest frame while stepping
+        {   // I: changing the brush size (+ / -) must not stutter: the slowest frame while stepping
             SetTool(Tool.DirtSphere); Look(0, 0, G0 + 400, 0, -40); await Frames();
             var sw = new System.Diagnostics.Stopwatch(); double worstStep = 0, worstFrame = 0;
             for (int i = 0; i < 24; i++)

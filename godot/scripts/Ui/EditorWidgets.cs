@@ -205,7 +205,7 @@ public partial class ToolWheel : Control
     public string Key = "Q";
     Vector2 _dir;   // the cursor, in mouse pixels from the middle (at most Reach)
     const float Radius = 200, Slot = 50, Reach = 120, DeadZone = 30;   // DeadZone: the no-choice circle, in mouse pixels
-    const float Scale = Radius / Reach;   // mouse pixels to ring pixels: the cursor reaches the slot centres
+    const float RingScale = Radius / Reach;   // mouse pixels to ring pixels: the cursor reaches the slot centres
 
     public ToolWheel() { MouseFilter = MouseFilterEnum.Ignore; Visible = false; }
 
@@ -236,7 +236,7 @@ public partial class ToolWheel : Control
         int n = Items.Count;
         // the no-choice circle: letting go here changes nothing
         bool inside = Hovered < 0;
-        float rIn = DeadZone * Scale;
+        float rIn = DeadZone * RingScale;
         for (int i = 0; i < n; i++)
         {
             float a = -Mathf.Pi / 2 + i * Mathf.Tau / n;
@@ -255,7 +255,7 @@ public partial class ToolWheel : Control
         if (_dir.Length() > 4)
         {
             var d = _dir.Normalized();
-            DrawLine(c, c + d * (DeadZone * Scale + 45), UiTheme.Accent with { A = inside ? 0.5f : 0.85f }, 4, true);   // from the middle, fixed length
+            DrawLine(c, c + d * (DeadZone * RingScale + 45), UiTheme.Accent with { A = inside ? 0.5f : 0.85f }, 4, true);   // from the middle, fixed length
         }
         // the tool's hint (or the help) below the circle
         string mid = Hovered >= 0 ? Items[Hovered].Hint : $"Point at one, then let go of {Key}\nor click (right click: cancel)";

@@ -382,7 +382,6 @@ public partial class EditorScreen
         Cone(tip, dir, r, h, col);
     }
 
-    /// <summary>A handle cube with a dark outline.</summary>
     /// <summary>6.1 experiment (F6): while an arrow drags, the gizmo travels with the object along the axis (and stays at
     /// the new place after); false: it stays where the object was clicked (it was so before).</summary>
     public static bool GizmoFollows;
@@ -410,6 +409,7 @@ public partial class EditorScreen
         Disc(c + (up - right) * r * 0.35f, r * 0.28f, col.Lightened(0.45f));
     }
 
+    /// <summary>A handle cube with a dark outline.</summary>
     void OCube(Vector3 c, float h, Color col, float wpp)
     {
         Cube(c, h + 2.5f * wpp, OutlineColor with { A = col.A * 0.75f });

@@ -29,9 +29,6 @@ public partial class ObjectLayer : Node3D
     static string LookKey(PlacedObject o) =>
         $"{o.PrefabId}|{o.Size}|{o.Material}|{o.Text}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
 
-    /// <summary>Bring the drawn objects in line with Objects: unchanged ones are only moved, nodes of removed objects are
-    /// reused for new objects that look the same (undo restores copies), and only the rest is built. A full rebuild of every
-    /// model on each click was slow on maps with many models.</summary>
     /// <summary>Goes up whenever objects, their look, the selection or the hover may have changed: what is drawn from
     /// them (midpoint dots) is built again only then.</summary>
     public int Version { get; private set; }
@@ -39,6 +36,9 @@ public partial class ObjectLayer : Node3D
     /// out from their shapes (the water blockers, a pool's overflow) is worked out again only then.</summary>
     public int ShapeVersion { get; private set; }
 
+    /// <summary>Bring the drawn objects in line with Objects: unchanged ones are only moved, nodes of removed objects are
+    /// reused for new objects that look the same (undo restores copies), and only the rest is built. A full rebuild of every
+    /// model on each click was slow on maps with many models.</summary>
     public void Rebuild()
     {
         Version++; ShapeVersion++;
@@ -70,7 +70,6 @@ public partial class ObjectLayer : Node3D
         foreach (var o in Objects) { ApplyGlow(o); ApplyHidden(o); }
     }
 
-    /// <summary>Hidden objects: not drawn, and their colliders off (picking and the ground ray pass through).</summary>
     /// <summary>Hidden objects: only a faint see-through shape with a light outline (so you still see where they are), no
     /// shadow, and their colliders off (picking and the ground ray pass through).</summary>
     void ApplyHidden(PlacedObject o)
@@ -423,8 +422,7 @@ void fragment() {
     // ---------------------------------------------------------------- ghost
     public void ShowGhost(PlacedObject o, bool ok) => ShowGhosts(o == null ? null : new[] { o }, ok);
 
-    /// <summary>Several see-through copies at once (zoop: a row of building pieces).</summary>
-    /// <summary>Rebuilt only when its look changes (prefab, size, material, settings, placeable); otherwise only moved.
+    /// <summary>Several see-through copies at once (zoop: a row of building pieces). Rebuilt only when its look changes (prefab, size, material, settings, placeable); otherwise only moved.
     /// Rebuilding on every mouse move loaded a whole model per frame (slow with the street lamps).</summary>
     public void ShowGhosts(IReadOnlyList<PlacedObject> list, bool ok)
     {

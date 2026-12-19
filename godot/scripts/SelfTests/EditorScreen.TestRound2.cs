@@ -252,7 +252,7 @@ public partial class EditorScreen
                   $"cedars {cedars?.Multimesh.InstanceCount}, pines {pines?.Multimesh.InstanceCount}");
         }
         _landscape.Load(0); UpdateFlyFloor();
-        // 3.1 (PO): a held ramp runs along the view, rising away from the camera; for each of four view directions
+        // 3.1: a held ramp runs along the view, rising away from the camera; for each of four view directions
         {
             bool ok = true; string why = "";
             foreach (float vy in new[] { 0f, 90f, 180f, 270f })
@@ -447,7 +447,7 @@ public partial class EditorScreen
         SelectAt(cAim, false, same: true);
         Check("ctrl+click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
-        // water sweep (product owner 2026-12-15): a flat rectangle between aimed ground points, like the select box; the
+        // water sweep: a flat rectangle between aimed ground points, like the select box; the
         // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner
         SetTool(Tool.Water); _waterPool = false;
         _water.Bodies.Clear(); _waterDepth = 10;

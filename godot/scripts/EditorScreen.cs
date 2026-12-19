@@ -171,7 +171,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-slot-check")) ExportTestSlot(quit: false);   // the needs check (a level without missing needs exports!)
         if (args.Contains("--photo")) StartPhoto();
         StartJobs(args, TestJobs);   // command-line jobs: self-tests and probes
-        if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0]), float.Parse(xy[1]))); } else _wheel.Feed(new Vector2(60, -60)); }
+        if (args.Contains("--wheel")) { _wheel.Open(); if (App.Arg(args, "--wheel-at") is string wa) { var xy = wa.Split(','); _wheel.Feed(new Vector2(float.Parse(xy[0], CultureInfo.InvariantCulture), float.Parse(xy[1], CultureInfo.InvariantCulture))); } else _wheel.Feed(new Vector2(60, -60)); }
         if (args.Contains("--box-markers")) ToggleBoxMarkers();
         if (App.Arg(args, "--tool") is string tn && System.Enum.TryParse<Tool>(tn, true, out var tl)) SetTool(tl);   // pictures with a tool held
         if (args.Contains("--tab")) { OpenMenu(); if (App.Arg(args, "--tab-group") is string tg) _menu.ShowGroup(tg); }
@@ -753,7 +753,6 @@ public partial class EditorScreen : Node3D
     }
 
     // ---------------------------------------------------------------- export
-    /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
     /// <summary>`--fill-water x,y,depth` (uu; dev aid): the Water tool's fill at that spot, saved to the project; then
     /// `--export-scene NAME` when given, else quits.</summary>
     async void FillWaterThenExport(string arg, string scene)
@@ -774,6 +773,7 @@ public partial class EditorScreen : Node3D
         if (scene != null) ExportScene(scene, quit: true); else GetTree().Quit();
     }
 
+    /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
     void ExportScene(string name, bool quit, Action<bool> done = null)
     {
         string dir = Settings.ScenesDir;
@@ -996,7 +996,7 @@ public partial class Crosshair : Control
         }
         if (!_blocked && _hint.Length > 0)
         {
-            _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };   // bolder strokes over a lighter plate (PO)
+            _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };   // bolder strokes over a lighter plate
             var f = _thin;
             // on a dark rounded plate (PO 2026-12-16: hard to read over bright ground and water)
             const int Fs = 15;
@@ -1005,7 +1005,7 @@ public partial class Crosshair : Control
             var plate = new Rect2(hp + new Vector2(-10, -f.GetAscent(Fs) - 5), new Vector2(hs.X + 20, f.GetHeight(Fs) + 10));
             DrawStyleBox(new StyleBoxFlat { BgColor = new Color(0.06f, 0.08f, 0.11f, 0.45f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 }, plate);
             DrawString(f, hp + new Vector2(1, 1), _hint, HorizontalAlignment.Left, -1, Fs, new Color(0, 0, 0, 0.6f));
-            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, Fs, Colors.White);   // lighter than bold white (PO)
+            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, Fs, Colors.White);   // lighter than bold white
         }
     }
 }

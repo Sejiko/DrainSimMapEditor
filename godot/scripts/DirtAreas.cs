@@ -22,10 +22,10 @@ public partial class DirtAreas : Node3D
     }
 
     public readonly List<Area> Areas = new();
-    /// <summary>Dirt balls (voxel coordinates, radius in voxels), like the game editor's dirt brush.</summary>
     /// <summary>Stroke: spheres of one brush stroke share a number (0 = a single sphere); a stroke is drawn as one smooth
     /// tube and removed as a whole.</summary>
     public record struct Sphere(double X, double Y, double Z, double R, int Stroke = 0);
+    /// <summary>Dirt balls (voxel coordinates, radius in voxels), like the game editor's dirt brush.</summary>
     public readonly List<Sphere> Spheres = new();
     /// <summary>Rounding radius of area edges in voxels (smooth edges dig like the game's own dirt).</summary>
     public const double EdgeRound = 1.0;

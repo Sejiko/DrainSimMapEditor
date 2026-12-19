@@ -22,7 +22,6 @@ public class AppSettings
     public bool TourSeen;
     public float MouseSensitivity = 1f;   // 1 = default speed
     public bool InvertY;
-    /// <summary>Classic look: only while the right mouse button is held (default: mouse always looks, Alt frees it).</summary>
     /// <summary>Fly where you look (W also climbs and sinks). Off (default): level flying, height only with Space / Shift.</summary>
     public bool FlyAlongView;
     /// <summary>Fly speed (m/s) at the start of a move and the most it ramps up to.</summary>

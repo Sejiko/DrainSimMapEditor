@@ -51,7 +51,7 @@ public partial class EditorScreen
     void WaterDepthStep(int dir)
     {
             double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
-            // at most up to the game's water ceiling (product owner 2026-12-16): the surface stops at WaterCeilingZ over the
+            // at most up to the game's water ceiling: the surface stops at WaterCeilingZ over the
             // ground under the sweep's start (or the aim)
             double ground = _waterStart != null ? _waterStartZ
                 : GroundCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
@@ -64,7 +64,7 @@ public partial class EditorScreen
     /// <summary>Water mode: Pool (one point, filled to the walls around it) or Box (a dragged rectangle).</summary>
     bool _waterPool;
     /// <summary>The most cells a Pool may fill (about 9,000 m², 95 x 95 m); more counts as not enclosed. Was 100,000
-    /// (2,250 m²): the dam's 3,776 m² basin (153 x 25 m) was refused (PO 2026-12-19). A fill takes about 1.4 ms per
+    /// (2,250 m²): the dam's 3,776 m² basin (153 x 25 m) was refused. A fill takes about 1.4 ms per
     /// 1,000 cells (240 ms for the dam), so a click on open ground costs at most about 0.6 s.</summary>
     const int PoolCap = 400000;
     /// <summary>The most cells the aim preview searches (about 340 m²); bigger basins show no preview, the click checks them.</summary>
