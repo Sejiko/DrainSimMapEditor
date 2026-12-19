@@ -171,6 +171,7 @@ public partial class EditorScreen : Node3D
         StartJobs(args, BuildJobs);   // command-line jobs: levels and pictures (SelfTests/EditorScreen.Jobs.cs)
         if (args.Contains("--finish")) { OpenFinish(); ShowFinishForm(); }
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
+        if (int.TryParse(App.Arg(args, "--tour"), out int tourCard)) Callable.From(() => ShowTour(tourCard)).CallDeferred();   // a tour card (pictures)
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
         if (args.Contains("--paint-tool")) SetTool(Tool.Paint);
         if (args.Contains("--test-slot-check")) ExportTestSlot(quit: false);   // the needs check (a level without missing needs exports!)

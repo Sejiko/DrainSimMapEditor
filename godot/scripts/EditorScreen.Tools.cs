@@ -375,7 +375,7 @@ public partial class EditorScreen
             if (k.Keycode == Key.E && !k.CtrlPressed && k.Pressed && OpenRing == null) { OpenObjectSettings(); GetViewport().SetInputAsHandled(); }
             else if (k.Keycode == Key.Q && !k.CtrlPressed)
             {
-                // the ring is open while Q (tools) or E (actions) is held; letting go picks the slot the cursor points at
+                // the ring is open while Q is held; letting go picks the slot the cursor points at
                 // (none in the middle circle). A click picks too. While a mouse button is held (zoop, move, a water box) it waits.
                 // X11 (also Godot's Game tab) can send a release and a new press while a held key repeats: a release only
                 // counts when no press follows within WheelReleaseMs (checked in WatchWheelRelease)

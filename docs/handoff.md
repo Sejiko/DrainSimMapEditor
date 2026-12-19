@@ -47,7 +47,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   `--export-test-slot`, `--test-slot ID`.
 - Pictures: `--shot out.png [--size WxH] [--cam x,y,z,yaw,pitch] [--shot-ui]`, `--ui-shot out.png`, `--tab [--tab-group G]`,
   `--wheel [--wheel-at x,y]`, `--select N [--move-tool|--scale-tool]`, `--tool NAME`, `--object-settings`, `--prefab-menu`, `--finish`,
-  `--tutorial-page N`, `--esc`, `--map-settings`, `--box-markers` (F2: object boxes coloured by side + frame rate).
+  `--tutorial-page N`, `--tour N` (a tour card), `--esc`, `--map-settings`, `--box-markers` (F2: object boxes coloured by side + frame rate).
 - Dev aids: `--render-icons res://assets/icons` (then run `icon_touchup.py` again: a render overwrites the touch-ups),
   `--fps-probe SECONDS`, `--box-corners` (black posts on each game object's box in the export), `DSME_MODEL_DEBUG=1`
   (prints every model fit), `--list-screens`.
@@ -303,6 +303,14 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Tour covers every main menu (2026-12-19)
+- The first-start tour (`EditorScreen.Tour.cs`, Esc: "Show the tour") has nine cards, each a lead and key -> meaning
+  rows: look and fly, Q toolbelt, Tab prefab menu, placing, E object settings, selecting, dirt and water, Esc menu,
+  what a level needs. Back / Skip / Next; the old card said "hold E for actions" (E opens the object settings now).
+  Check in the controls suite (Back, Next, Skip).
+- Editor shadows: the sun's shadow over 200 m (was 600) and at least 0.6 opacity in bad weather. SSAO did not show in
+  the editor (computed, not applied; works in a bare scene in this project), left out.
+
 ### Code review refactor, two passes (2026-12-19)
 - An independent reviewer wrote `docs/code-review-2026-12-19.md` (top 10) and, after those were done,
   `docs/code-review-2026-12-19-pass2.md` (top 20). All 30 are done (commits 636e8c7 .. "Review pass 2, 19-20").

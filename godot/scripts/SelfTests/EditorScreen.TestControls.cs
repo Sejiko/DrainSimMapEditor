@@ -87,6 +87,23 @@ public partial class EditorScreen
         _propsDialog.Hide();
         Check("E on a hidden object: read-only settings, Unhide shows it", hOpen && unhide != null && !c.Hidden, $"open {hOpen}, unhide {unhide != null}, hidden {c.Hidden}");
 
+        {   // the tour: Next, Back and Skip
+            AcceptDialog Tour() => _ui.GetChildren().OfType<AcceptDialog>().FirstOrDefault(x => x.Visible && x.Title.StartsWith("Tour") && !x.IsQueuedForDeletion());
+            void Press(AcceptDialog d, string text) => d?.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(x => x.Text == text)?.EmitSignal(BaseButton.SignalName.Pressed);
+            bool seen = Settings.TourSeen; Settings.TourSeen = false;
+            ShowTour(1); await Frames();
+            string t0 = Tour()?.Title;
+            Press(Tour(), "Back"); await Frames();
+            string t1 = Tour()?.Title;
+            Tour()?.GetOkButton().EmitSignal(BaseButton.SignalName.Pressed); await Frames();
+            string t2 = Tour()?.Title;
+            Press(Tour(), "Skip the tour"); await Frames();
+            bool gone = Tour() == null, marked = Settings.TourSeen;
+            Settings.TourSeen = seen;
+            Check("tour: Back, Next and Skip", t0 == "Tour   2 / 9" && t1 == "Tour   1 / 9" && t2 == "Tour   2 / 9" && gone && marked,
+                  $"'{t0}' -> back '{t1}' -> next '{t2}', closed {gone}, seen {marked}");
+        }
+
         GD.Print(fails == 0 ? "CONTROLS ALL PASS" : $"CONTROLS {fails} FAILED");
         GetTree().Quit(fails == 0 ? 0 : 1);
     }
