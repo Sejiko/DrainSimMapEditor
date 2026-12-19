@@ -229,13 +229,15 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         // (a filled patch z-fights)
         int fa2 = q.x >= q.y && q.x >= q.z ? 0 : q.y >= q.z ? 1 : 2;
         vec3 ax = vec3(oth_r0[i][fa2], oth_r1[i][fa2], oth_r2[i][fa2]);
-        if (abs(dot(ax, wn)) > 0.999) {
-            vec3 q2 = q; q2[fa2] = -1e9;
-            dist = max(dist, min(abs(max(q2.x, max(q2.y, q2.z))), own_edge));
-        }
+        vec3 q2 = q; q2[fa2] = -1e9;
+        float s2 = max(q2.x, max(q2.y, q2.z));   // signed: inside the other block's face outline below 0
+        // metres per pixel from the signed distances: smooth across the line (the gradient of abs() cancels out between
+        // the pixels on either side, and the line's middle came out as dark dots, PO 2026-12-19)
+        float g1 = max(length(vec2(dFdx(sd), dFdy(sd))), 1e-6), g2 = max(length(vec2(dFdx(s2), dFdy(s2))), 1e-6);
+        float dpx = dist / g1;
+        if (abs(dot(ax, wn)) > 0.999) dpx = max(dpx, min(abs(s2) / g2, own_edge / g1));
         // in pixels across the line (the distance's own screen gradient): the same width at any angle and distance (pxm,
         // the pixel size along the face, made them wide at grazing views)
-        float dpx = dist / max(length(vec2(dFdx(dist), dFdy(dist))), 1e-6);
         float hw = px * 0.5;   // both sides of the crossing: px pixels in all
         float a = 1.0 - smoothstep(hw - 0.5, hw + 0.5, dpx);
         if (a > alpha || a > 0.0) {
