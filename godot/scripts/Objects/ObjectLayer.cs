@@ -224,7 +224,6 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         vec3 p = vec3(dot(oth_r0[i], h), dot(oth_r1[i], h), dot(oth_r2[i], h));
         vec3 q = abs(p) - oth_half[i];
         float sd = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
-        float w = max(0.004, px * 0.5 * pxm);   // both sides of the crossing: about px pixels in all
         float dist = abs(sd);
         // the face lies in a face of the other block (same height tops): only the overlap's outline, not the whole patch
         // (a filled patch z-fights)
@@ -234,9 +233,13 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
             vec3 q2 = q; q2[fa2] = -1e9;
             dist = max(dist, min(abs(max(q2.x, max(q2.y, q2.z))), own_edge));
         }
-        float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, dist);
+        // in pixels across the line (the distance's own screen gradient): the same width at any angle and distance (pxm,
+        // the pixel size along the face, made them wide at grazing views)
+        float dpx = dist / max(length(vec2(dFdx(dist), dFdy(dist))), 1e-6);
+        float hw = px * 0.5;   // both sides of the crossing: px pixels in all
+        float a = 1.0 - smoothstep(hw - 0.5, hw + 0.5, dpx);
         if (a > alpha || a > 0.0) {
-            float rim = smoothstep(w * 0.5, w * 0.8, dist);
+            float rim = smoothstep(hw * 0.5, hw * 0.8, dpx);
             col = mix(vec3(1.0), vec3(0.08), rim);   // white (PO 2026-12-19: was yellow)
             alpha = max(alpha, a);
         }
@@ -259,26 +262,29 @@ void fragment() {
     vec3 nrm = vec3(0.0); nrm[ea] = sign(lp[ea]);
     vec4 qv = VIEW_MATRIX * MODEL_MATRIX * vec4(q, 1.0);
     vec3 nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nrm, 0.0)).xyz);
+    // the nearest point on the edge (world): an edge deep inside a neighbour block is drawn through it, by both faces
+    vec3 ep = lp; ep[ea] = sign(lp[ea]) * half_size[ea]; ep[fa] = sign(lp[fa]) * half_size[fa];
+    vec3 wep = (MODEL_MATRIX * vec4(ep, 1.0)).xyz;
+    float edge_sd = nb_n > 0 ? nb_sd(wep) : 1e9;
     bool seen = dot(nv, -qv.xyz) > 0.0;
-    if (seen) {
+    if (seen && edge_sd >= -0.012) {
         vec4 cp = PROJECTION_MATRIX * qv; vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
         float raw = texture(depth_tex, uv).r;
         vec4 vp = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, raw, 1.0);
         float sceneZ = vp.z / vp.w;
         seen = sceneZ <= qv.z + max(0.02, pxm * 4.0);   // nothing in front of the point across the edge
     }
-    float w = max(0.004, px * pxe * (seen ? 0.5 : 1.0));
+    // px pixels wide everywhere (no metre minimum: close up it made lines thicker than further away)
+    float w = px * pxe * (seen ? 0.5 : 1.0);
     float a = 1.0 - smoothstep(w - pxe * 0.5, w + pxe * 0.5, e);
     if (a > 0.0 && nb_n > 0) {
         // the nearest point on the edge, and 1 cm outside each of its two faces (moved 1 cm back from the edge along the
         // other face): inside a neighbour there, that face lies against it (or in it), and the edge is a seam, not an outline
-        vec3 ep = lp; ep[ea] = sign(lp[ea]) * half_size[ea]; ep[fa] = sign(lp[fa]) * half_size[fa];
         vec3 nf = vec3(0.0); nf[fa] = sign(lp[fa]);
         vec3 ne = vec3(0.0); ne[ea] = sign(lp[ea]);
-        vec3 wep = (MODEL_MATRIX * vec4(ep, 1.0)).xyz;
         vec3 wnf = normalize((MODEL_MATRIX * vec4(nf, 0.0)).xyz), wne = normalize((MODEL_MATRIX * vec4(ne, 0.0)).xyz);
         // a seam only when the edge lies on the neighbour's surface; an edge deep inside it is drawn through it (below)
-        if ((in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) && nb_sd(wep) > -0.012) a = 0.0;
+        if ((in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) && edge_sd > -0.012) a = 0.0;
     }
     vec3 yc = vec3(0.0); float ya = 0.0;
     if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);

@@ -304,6 +304,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   that block, white at 60 % (PO chose "outline through the block"); the shader does its own depth test for this and
   only shows a hidden edge when what hides it is the surface of the block it is buried in. The crossing lines (inside
   corners where the selection enters a block) stay, now white instead of yellow (PO).
+- Outline line widths are in pixels everywhere (PO 2026-12-19: "make line thickness everywhere work"): crossing lines
+  measure their width with the distance's own screen gradient (were metres per pixel along the face: wide at grazing
+  views), a buried edge is split between its two faces like a visible one (was drawn full width by both), and the 4 mm
+  minimum is gone (lines got thicker close up).
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)
