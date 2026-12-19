@@ -480,6 +480,7 @@ public partial class EditorScreen
     }
     void ObjectsChanged()
     {
+        InvalidateAim();
         _fillPreviewAt = null; _poolPreview = null; _previewWorld++;   // pieces changed: the fill preview searches again
         // the drawn water is the export's: walls cut it (redrawn once per frame at most). Only pieces that hold water and
         // water blockers shape it: placing a pak model, cone or lamp redrew it too, ~0.6 s a click on the dam level (PO
@@ -1599,7 +1600,9 @@ public partial class EditorScreen
     /// surface over a wet column, unless ground or an object is in front of it. Water has no collider, so the ground ray
     /// passes through it; at a low angle that ray lands beyond the water's edge, which is why water could not be removed.
     /// Falls back to the water standing in the column the ground ray hits (the camera inside the water, looking down).</summary>
-    (WaterLayer.Body Body, float Dist)? AimedWater(Vector2 screen)
+    (WaterLayer.Body Body, float Dist)? AimedWater(Vector2 screen) => AimMemo("water", screen, () => AimedWaterNow(screen));
+
+    (WaterLayer.Body Body, float Dist)? AimedWaterNow(Vector2 screen)
     {
         var o = _camera.ProjectRayOrigin(screen); var r = _camera.ProjectRayNormal(screen);
         var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100); var dir = new Vector3(r.X, r.Z, r.Y);
@@ -1623,11 +1626,11 @@ public partial class EditorScreen
     }
 
     /// <summary>How far away the object under the crosshair is (uu), MaxValue when none.</summary>
-    float ObjectDist(Vector2 screen)
+    float ObjectDist(Vector2 screen) => AimMemo("objdist", screen, () =>
     {
         var hit = Ray(screen, ObjectLayer.PickLayer);
         return hit.Count > 0 ? hit["position"].AsVector3().DistanceTo(_camera.ProjectRayOrigin(screen)) * 100 : float.MaxValue;
-    }
+    });
 
     /// <summary>Water in front of the aimed object (or no object aimed): the delete tool and Del take the water.</summary>
     bool WaterBeforeObject(Vector2 screen) => AimedWater(screen) is { } w && w.Dist < ObjectDist(screen);
@@ -1819,7 +1822,9 @@ public partial class EditorScreen
     /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
     /// <summary>The dirt ball (or brush stroke) the crosshair's ray hits, and how far away (uu); null when the ray hits
     /// something else first. Water has no collider: a ball under water is hit through it.</summary>
-    (int Index, float Dist)? AimedBall(Vector2 screen)
+    (int Index, float Dist)? AimedBall(Vector2 screen) => AimMemo("ball", screen, () => AimedBallNow(screen));
+
+    (int Index, float Dist)? AimedBallNow(Vector2 screen)
     {
         var hit = Ray(screen, 1u);
         if (hit.Count == 0) return null;
@@ -1832,7 +1837,7 @@ public partial class EditorScreen
             var sp = _dirt.Spheres[i];
             if (sp.Stroke > 0 && i > 0 && _dirt.Spheres[i - 1].Stroke == sp.Stroke) continue;
             int j = i; while (sp.Stroke > 0 && j + 1 < _dirt.Spheres.Count && _dirt.Spheres[j + 1].Stroke == sp.Stroke) j++;
-            double d = DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
+            double d = j == i ? DirtAreas.StrokeDistance(new[] { sp }, vx, vy, vz) : DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
             if (d < best) { best = d; ball = i; }
         }
         return ball < 0 ? null : (ball, g.DistanceTo(_camera.ProjectRayOrigin(screen)) * 100);
@@ -1860,7 +1865,9 @@ public partial class EditorScreen
         return list;
     }
 
-    (Terrain Kind, int Index) AimedArea(Vector2 screen)
+    (Terrain Kind, int Index) AimedArea(Vector2 screen) => AimMemo("area", screen, () => AimedAreaNow(screen));
+
+    (Terrain Kind, int Index) AimedAreaNow(Vector2 screen)
     {
         var hit = Ray(screen, 1u);
         if (hit.Count == 0) return (Terrain.None, -1);

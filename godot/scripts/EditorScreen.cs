@@ -137,7 +137,7 @@ public partial class EditorScreen : Node3D
         _water.Rebuild();
         _waterShapeKey = WaterShapeKey();   // drawn for these walls: the first placed lamp or pak model needs no redraw
         UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red
-        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale = true; };   // water follows the dirt (once a frame at most, in the background)
+        _dirt.Changed += () => { InvalidateAim(); _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale = true; };   // water follows the dirt (once a frame at most, in the background)
         UpdateDirtLabel();
 
         if (_project.Camera is { Length: 5 } c) _camera.Set(new Vector3(c[0], c[1], c[2]), c[3], c[4]);

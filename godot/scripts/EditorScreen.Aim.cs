@@ -35,6 +35,24 @@ public partial class EditorScreen
     // one query per frame and aim point: the hint, crosshair, preview and bubble share it
     ulong _aimFrame = ulong.MaxValue; Vector2 _aimAt; List<AimHit> _aimCache;
 
+    // the answers built on it (pick candidates, aimed water / ball / dirt area, object distance), also once per frame and
+    // aim point: hover, hint, ghost, snapping and the delete tool each asked again, several times a frame
+    readonly Dictionary<(string What, Vector2 At), object> _aimMemo = new();
+    ulong _aimMemoFrame = ulong.MaxValue;
+
+    T AimMemo<T>(string what, Vector2 screen, Func<T> work)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame != _aimMemoFrame) { _aimMemo.Clear(); _aimMemoFrame = frame; }
+        if (_aimMemo.TryGetValue((what, screen), out var known)) return (T)known;
+        var r = work();
+        _aimMemo[(what, screen)] = r;
+        return r;
+    }
+
+    /// <summary>Objects, dirt or water changed: the aim answers of this frame are out of date.</summary>
+    void InvalidateAim() { _aimCache = null; _aimMemo.Clear(); }
+
     /// <summary>The hits along the aim ray through `screen`, nearest first (at most 8), within `maxM` metres.</summary>
     public List<AimHit> AimHits(Vector2 screen, float maxM = AimMaxM, Rid[] exclude = null)
     {
@@ -92,7 +110,9 @@ public partial class EditorScreen
     /// <summary>The pickable objects along the aim, in front of dirt and ground, each once, in pick order: nearest first;
     /// hits within 2 cm of each other count as the same spot, where the selected one comes first (a click keeps the
     /// selection), then the smaller, then the newest.</summary>
-    public List<PlacedObject> PickCandidates(Vector2 screen)
+    public List<PlacedObject> PickCandidates(Vector2 screen) => AimMemo("pick", screen, () => PickCandidatesNow(screen));
+
+    List<PlacedObject> PickCandidatesNow(Vector2 screen)
     {
         var hits = new List<AimHit>();
         foreach (var h in AimHits(screen))
