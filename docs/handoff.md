@@ -309,6 +309,12 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   middle showed dark dots) (were metres per pixel along the face: wide at grazing
   views), a buried edge is split between its two faces like a visible one (was drawn full width by both), and the 4 mm
   minimum is gone (lines got thicker close up).
+- Height magnet (PO 2026-12-19: "I don't get this properly aligned vertically", dam walls 25/26 with tops 15 cm apart):
+  with Snap on, Move along the up arrow, Scale on height (both sides) and Ctrl-stretch of the top or bottom put the
+  moving face exactly on the top or bottom of an upright box piece within 2 m beside it, when it comes within 12 cm
+  (`SnapHeight`). The 15 cm steps count from the start (Move) or keep the middle (Scale), so a face could not meet a
+  neighbour's face off those steps. A stretched height is no longer rounded to 15 cm on release (only width / length,
+  for the water grid). Check in `--test-build`.
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)

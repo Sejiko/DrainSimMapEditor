@@ -592,6 +592,7 @@ public partial class EditorScreen
                         if (Mathf.Abs(_dragAxis.Z) > 0.99f) q.Z = Mathf.Snapped(q.Z, WaterGrid);
                         o.Position = q;
                     }
+                    if (_snap && Mathf.Abs(_dragAxis.Z) > 0.99f) SnapHeight(o, 0);   // up / down: top or bottom onto a neighbour's
                     break;
                 case Tool.Rotate:
                     o.Yaw = s.Yaw; o.Pitch = s.Pitch; o.Roll = s.Roll; o.Position = s.Pos;
@@ -613,8 +614,13 @@ public partial class EditorScreen
                         sz[h.Axis] = v;
                         o.Size = sz;
                         o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
+                        if (_snap && h.Axis == 2 && Mathf.Abs(_dragAxis.Z) > 0.99f) SnapHeight(o, _dragAxis.Z > 0 ? 1 : -1);   // the dragged face
                     }
-                    else ScaleBothSides(o, s.Pos, s.Size, h.Axis, 2 * amount);   // the handle sits at the centre
+                    else
+                    {
+                        ScaleBothSides(o, s.Pos, s.Size, h.Axis, 2 * amount);   // the handle sits at the centre
+                        if (_snap && h.Axis == 2) SnapHeight(o, 2);
+                    }
                     break;
             }
             _objects.Refresh(o);
@@ -627,6 +633,46 @@ public partial class EditorScreen
             Tool.Rotate => GizmoPrimary is PlacedObject r ? $"{_lastTurn:+0;-0}°   (yaw {r.Yaw:0}°, pitch {r.Pitch:0}°, roll {r.Roll:0}°)" : $"{_lastTurn:+0;-0}°",
             _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m{(_snap && OnWaterGridShape(p) ? "   (water grid: 15 cm steps)" : "")}" : "",
         };
+    }
+
+    /// <summary>Height magnet (Snap on), PO 2026-12-19 "I don't get this properly aligned vertically": the 15 cm steps
+    /// count from where the piece started (Move) or keep its middle (Scale), so a top could never meet a neighbour's top
+    /// that lies 7.5 cm off those steps. Within 12 cm (more than half a step, so it always catches) the moving face lands
+    /// exactly on the top or bottom of an upright box piece nearby. mode 0: move the piece (top or bottom, whichever is
+    /// nearer); 1 / -1: only the top / bottom (the other face stays); 2: top or bottom, the size changes on both sides.</summary>
+    void SnapHeight(PlacedObject o, int mode)
+    {
+        static bool Upright(PlacedObject p) => Mathf.Abs(p.Pitch) < 0.01f && Mathf.Abs(p.Roll) < 0.01f;
+        if (!IsPiece(o) || !Upright(o)) return;
+        const float Reach = 12;
+        var c = o.Position + o.TurnedOffset();
+        float half = o.Size.Z / 2, bottom = c.Z - half, top = c.Z + half;
+        float rO = new Vector2(o.Size.X, o.Size.Y).Length() / 2;
+        float best = Reach + 1, delta = 0; int face = 0;
+        foreach (var t in _objects.Objects)
+        {
+            if (t == o || _gizmoStart?.ContainsKey(t) == true || t.Hidden || !IsPiece(t) || !Upright(t)) continue;
+            var tc = t.Position + t.TurnedOffset();
+            float rT = new Vector2(t.Size.X, t.Size.Y).Length() / 2;
+            if (new Vector2(tc.X - c.X, tc.Y - c.Y).Length() > rO + rT + 200) continue;   // near: within 2 m beside it
+            foreach (float hgt in new[] { tc.Z - t.Size.Z / 2, tc.Z + t.Size.Z / 2 })
+            {
+                if (mode != -1 && Mathf.Abs(hgt - top) < best) { best = Mathf.Abs(hgt - top); delta = hgt - top; face = 1; }
+                if (mode != 1 && Mathf.Abs(hgt - bottom) < best) { best = Mathf.Abs(hgt - bottom); delta = hgt - bottom; face = -1; }
+            }
+        }
+        if (best > Reach || Mathf.Abs(delta) < 1e-3f) return;
+        if (mode == 0) { o.Position += new Vector3(0, 0, delta); return; }
+        var sz = o.Size;
+        if (mode == 2)
+        {   // both sides: the size grows by twice the gap, the middle stays
+            sz.Z = Mathf.Max(5, sz.Z + 2 * face * delta);
+            o.Size = sz;
+            return;
+        }
+        sz.Z = Mathf.Max(5, sz.Z + face * delta);   // one face moves, the other stays
+        o.Position += new Vector3(0, 0, delta / 2);
+        o.Size = sz;
     }
 
     /// <summary>Scale handle without Ctrl: the size changes by `d` along `axis`, half on each side, from the drag's start
@@ -648,8 +694,8 @@ public partial class EditorScreen
 
     void EndGizmoDrag()
     {
-        if (_stretchDrag && _snap && _gizmoStart != null && _handles.Count > _dragHandle && _dragHandle >= 0)
-        {
+        if (_stretchDrag && _snap && _gizmoStart != null && _handles.Count > _dragHandle && _dragHandle >= 0 && _handles[_dragHandle].Axis < 2)
+        {   // width / length on the water grid (the height may sit on a neighbour's top: SnapHeight)
             int axis = _handles[_dragHandle].Axis;
             foreach (var (o, s) in _gizmoStart)
             {

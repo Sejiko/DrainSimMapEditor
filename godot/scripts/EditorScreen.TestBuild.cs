@@ -408,6 +408,41 @@ public partial class EditorScreen
             _objects.SetSelection(Array.Empty<PlacedObject>());
         }
 
+        // height magnet (PO 2026-12-19: wall tops could not be lined up): two walls on the same ground, 11.10 and 11.30 m high. Stretching the lower one's top, scaling it on both sides and moving it up land its top on the other's.
+        {
+            _objects.Objects.Clear();
+            var wa = PutAt("wall", 400, 400); var wb = PutAt("wall", 400 + 405, 400);
+            wa.Size = wa.Size with { Z = 1110 }; wb.Size = wb.Size with { Z = 1130 };   // 20 cm apart: no 15 cm step meets it
+            wa.Position = wa.Position with { Z = (float)G0 + 555 }; wb.Position = wb.Position with { Z = (float)G0 + 565 };
+            _objects.Rebuild(); await Frames();
+            float Top(PlacedObject o) => o.Position.Z + o.Size.Z / 2;
+            float Bottom(PlacedObject o) => o.Position.Z - o.Size.Z / 2;
+            bool snapWasH = _snap; _snap = true;
+            var startPos = wa.Position; var startSize = wa.Size;
+            string res = "";
+            bool ok = true;
+            foreach (var (tool, ctrl, name) in new[] { (Tool.Scale, true, "stretch"), (Tool.Scale, false, "both sides"), (Tool.Move, false, "move") })
+            {
+                wa.Position = startPos; wa.Size = startSize; _objects.UpdateTransform(wa);
+                _objects.SetSelection(new[] { wa }); SetTool(tool);
+                Look(400, -1400, G0 + 900, 90, 0); await Frames(2); UpdateGizmo();
+                int zi = _handles.FindIndex(h => h.Axis == 2);
+                if (zi < 0) { ok = false; res += $"{name}: no up handle; "; continue; }
+                _hotHandle = zi; _aimOverride = _handles[zi].Screen[1];
+                if (ctrl) { Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = true }); await Frames(1); }
+                bool st = StartGizmoDrag();
+                FeedGizmoDrag(_dragDir * (tool == Tool.Move ? 8 : 12));
+                EndGizmoDrag();
+                if (ctrl) { Input.ParseInputEvent(new InputEventKey { Keycode = Godot.Key.Ctrl, PhysicalKeycode = Godot.Key.Ctrl, Pressed = false }); await Frames(1); }
+                bool good = st && Mathf.Abs(Top(wa) - Top(wb)) < 0.01f && (name != "stretch" || Mathf.Abs(Bottom(wa) - Bottom(wb)) < 0.01f);
+                ok &= good;
+                res += $"{name}: started {st}, top {Top(wa) - Top(wb):+0.00;-0.00} from the other's, bottom {Bottom(wa) - Bottom(wb):+0.00;-0.00}; ";
+            }
+            _snap = snapWasH;
+            _objects.SetSelection(Array.Empty<PlacedObject>());
+            Check("height magnet: stretching, scaling or moving a wall up puts its top on the neighbour's top", ok, res);
+        }
+
         // Scale: the white "all sides" arm
         {
             _objects.Objects.Clear();
