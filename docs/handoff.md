@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-19 (code review refactor, see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -51,7 +51,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - Dev aids: `--render-icons res://assets/icons` (then run `icon_touchup.py` again: a render overwrites the touch-ups),
   `--fps-probe SECONDS`, `--box-corners` (black posts on each game object's box in the export), `DSME_MODEL_DEBUG=1`
   (prints every model fit), `--list-screens`.
-- Test-map builders (`EditorScreen.TestMaps.cs`, `EditorScreen.Showcase.cs`; use with `--create-level "Name:0"`):
+- Test-map builders (`SelfTests/EditorScreen.TestMaps.cs`, `SelfTests/EditorScreen.Showcase.cs`; use with `--create-level "Name:0"`):
   `--build-showcase`, `--build-gallery`, `--build-asset-gallery [--gallery-copies N]`, `--build-model-reference`,
   `--build-open-models`, `--build-barn-outlines`, `--build-material-test`, `--build-blocker-test`, `--build-dam-breach`,
   `--build-floor-probe`, `--build-practice` (the map-creation-test reference "Flooded workshop"). Builders clear the dirt
@@ -62,7 +62,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap paks`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
-- **Run only the tests for the area you changed** (PO 2026-12-19), e.g. `./run_tests.sh gizmo build`. Which test covers what:
+- **Run only the tests for the area you changed** (product owner's rule), e.g. `./run_tests.sh gizmo build`. Which test covers what:
   gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap wheel`; selection,
   E ring, keys: `controls`; aim / picking: `aim`; delete: `delete dirt-delete`; water tool and water drawing:
   `water-sweep round1`; dirt brush / blobs: `brush`; dirt / water boxes: `terrain`; pipes: `pipe`; map rename / save:
@@ -72,9 +72,10 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   physics frames. Before: 111 s for all 16 flags in a row (round2 9 s alone, now ~4 s).
 - Print-only diagnostics, not in the runner: `--test-fly`, `--test-walk`, `--test-climb` (these three count frames as time,
   so they keep the normal rate), `--test-stack`, `--test-dirt-drag` (adds no area since 2026-12-10), `--test-water-lag`, `--test-gizmo-lag` (on an opened level with water, e.g. a copy of projects/dam: frame times around a gizmo drag and release, and checks the background water redraw)
-  (profiles the water tool on an opened level), `--probe-dirt`. `--test-tools` is broken (throws on an empty list at its
-  first click, EditorScreen.cs ~line 970) and replaced by `--test-build`.
-- Test code: `EditorScreen.Test*.cs`. Tests feed real input events (`_aimOverride`, `_testLeftHeld`, `_focusLost`); read the
+  (profiles the water tool on an opened level), `--probe-dirt`. (`--test-tools`, broken for long, was removed on 2026-12-19;
+  `--test-build` covers it.)
+- Test code: `SelfTests/EditorScreen.Test*.cs`. Tests feed real input events (`_aimOverride`, `_test.LeftHeld` and the other
+  `TestHooks`, `_focusLost`); read the
   screen centre from the current window size each time (the window can grow after start).
 - **Failing as of 2026-12-15:** `--test-wheel`, 2 checks ("holding left on a wall makes a copy beside it", "captured: the zoop
   placed a row"), probably out of date after the 0.3 s zoop hold and the Move/gizmo grab changes. Known flake: the build
@@ -191,9 +192,18 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 ## Editor (godot/scripts)
 - `App.cs` screens and flags; `AppSettings.cs` (user://settings.json); `LevelProject.cs` (`projects/<slug>/level.json`
   format 1, `thumbnail.jpg`, `preview.jpg`, `backups/`; newer formats refused; unreadable entries kept on save).
-- `EditorScreen*.cs`: the editor (partial class): `Tools` (tools, input, placing, water/dirt tools), `Handles` (gizmos),
-  `SelectBox`, `ObjectSettings` (E dialog), `MapSettings`, `Required` (needs bar), `Finish` (finish level, photo, export,
-  tutorial), `WaterGrid`, `Icons`, `Tour`, `Showcase`, `TestMaps`, `Test*`.
+- `EditorScreen*.cs`: the editor (partial class). `Tools` (setup, keymap, input dispatch: `HandleToolInput` ->
+  `ToolKey` / `ToolClick`, the per-frame loop), `Undo`, `Changes` (`ObjectsChanged` / `ObjectsEdited`, `WaterShapeKey`),
+  `Aim` (per-frame aim memo keyed on frame + object / dirt / water versions), `Picking`, `Placing`, `Moving` (incl.
+  Duplicate), `Delete`, `Props` (properties panel), `Paint`, `Snapping`, `GoalArea`, `Gizmo` (was Handles), `PoolGizmo`,
+  `WaterTool` (Box / Pool, preview job, `WaterToolClick`), `DirtSweep`, `TerrainEdit`, `SelectBox`, `ObjectSettings`
+  (E dialog), `MapSettings`, `Required` (needs bar), `Finish`, `WaterGrid`, `Tour`, `TestHooks` (the few test stand-ins
+  for real input). `WaterFill.cs`: the pure flood-fill (blocker index, BFS, cancellable). Self-tests, probes, builders and
+  the job tables (`StartJobs`, `BuildJobs` / `TestJobs`) are in `SelfTests/`.
+- Caches and their keys: `ObjectLayer.Version` (objects, transforms, selection, hover), `ObjectLayer.ShapeVersion`
+  (object shapes; also bumped by `ShapeChanged()` when a water-shape setting changes), `DirtAreas.Version` (every dirt
+  rebuild), `WaterLayer.Version`. A new way of changing objects, dirt or water must end in one of those bumps
+  (`Refresh`, `Rebuild`, `UpdateTransform`, `ObjectsChanged`, `_dirt.Rebuild()`, `RebuildSoon` / `Rebuild`).
 - `DirtAreas.cs` (areas, spheres/strokes, columns, map border, superflat grid, undo snapshots), `WaterLayer.cs` (bodies,
   fill, previews, volume), `Landscape.cs`, `FlyCamera.cs`, `WorldCoords.cs` (UE cm Z-up -> Godot m Y-up, not mirrored),
   `GamePaths.cs` (all paths from the DrainSim folder; `TestSlotItem` = 3853867804), `BaseWorlds.cs`, `Weathers.cs`.
@@ -274,7 +284,12 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   `9999999901` can be deleted.
 
 ## Open points
-- `--test-wheel` 2 failures, `--test-tools` broken, `--test-dirt-drag` adds no area (see Tests).
+- `--test-dirt-drag` adds no area (see Tests).
+- Flakes under the parallel runner (pass alone): `brush` (timing checks I/J), `block-snap` ("Shift flies down again"), and
+  since 2026-12-19 `wheel` three times in eight full runs (Q-ring checks that wait on real timers; not seen in two runs of the
+  code before the second review pass, so not proven unrelated).
+- Not done from the reviews: mutable statics as settings, UndoHistory / Hud classes, gizmo mesh caching, SurfaceTool
+  building inside Task.Run, tabs vs spaces (owner's call). Pool drag worst frame ~16 ms is one .NET gen-1 GC.
 - **Water:** blocky start that sloshes ~10 s on dirt-ground maps (FloodedHouse; not on superflat), cause unknown. bigDam
   (stopped, product owner out of ideas): water appears on top of the dam walls and pours down, the hill water source makes
   spikes; suspected: water touching the build-area edge. Not played yet: hard-walled pool and the 2x variants.
@@ -288,6 +303,22 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Code review refactor, two passes (2026-12-19)
+- An independent reviewer wrote `docs/code-review-2026-12-19.md` (top 10) and, after those were done,
+  `docs/code-review-2026-12-19-pass2.md` (top 20). All 30 are done (commits 636e8c7 .. "Review pass 2, 19-20").
+- Pass 1: dead export code gone; dirt edits / undo redraw water once in the background; aim answers once per frame;
+  midpoints / outline rebuilt on change only; `WaterFill.cs` with a cached blocker index and a cancellable Pool preview
+  job; tests and jobs to `SelfTests/` started from tables; Tools.cs / Handles.cs split (see Editor); comment cleanup.
+- Pass 2 fixes: "water flows around it" now reaches the fill and gauge (regression; round2 check, shown to fail without
+  the fix); dirt / water box drags no longer redraw all water per frame; version counters on dirt, water and object moves
+  (pool overflow key, aim memo, midpoints); typing in the properties panel updates water (`ObjectsEdited`); cheaper
+  `ObjectsChanged` (hash key, needs bar on change); scale drags stretch the node and build once on release (gizmo check);
+  unchanged pool boxes and floors are kept; pak prefabs in a ConcurrentDictionary (background water pass);
+  zones / dialogs / intersections / dirt-ball aim cached; export pit check hoisted; split leftovers moved;
+  `WaterLayer.Pixels` removed (tests: `ExportWaterPixels()`); `HandleToolInput` split; test hooks in `TestHooks`;
+  `--test-tools` removed; dated "PO yyyy-mm-dd" tags stripped from comments (reasons kept).
+- All 16 suites pass (flakes above). Not measured on the dam level after pass 2.
+
 ### Gizmo release no longer freezes; box outline at grazing angles (2026-12-19)
 - Moving a water-holding piece redrew the water on the main thread: the export's water pass runs over the whole
   1024 x 1024 map, ~0.4 s on the dam level, one frozen frame after every gizmo release (PO: "gizmo lags after using it").

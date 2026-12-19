@@ -152,8 +152,8 @@ public static class Prefabs
         G("spillway", "Spillway drain", "Water", PrefabShape.Pipe, 300, 300, 200, new Color(0.62f, 0.62f, 0.60f),
             "a concrete funnel with a drain in its throat: water that reaches it runs away; fill it with dirt to plug it")
             with { Template = "water_source", Settings = WaterSettings(-60, 0) },
-        // the drains (PO 2026-12-16, after a test in game; Eldwick, a Workshop map, uses the game's mud drain and dig drain):
-        // BP_Grate is an openable grate, a way in (into a building: PO 2026-12-16), not a drain; our sink under it always
+        // the drains (after a test in game; Eldwick, a Workshop map, uses the game's mud drain and dig drain):
+        // BP_Grate is an openable grate, a way in (into a building: ), not a drain; our sink under it always
         // drains. Each drain is marked with a game model (grate, grate cover)
         G("grate", "Drain grate", "Water", PrefabShape.Box, 60, 60, 8, Dark,
             "a drain under the game's grate: water that reaches it runs away from the start (a sink under it, intensity -40). The grate opens with E like a hatch, a way in (into a building, a cellar); opening it does not change the drain"),

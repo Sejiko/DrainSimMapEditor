@@ -173,7 +173,7 @@ public partial class EditorScreen
              + "\n\nYou can switch back afterwards.";
     }
 
-    /// <summary>Switch the map's base world (feature 4.4, PO 2026-12-16): the landscape, border, dirt, water and the
+    /// <summary>Switch the map's base world (feature 4.4): the landscape, border, dirt, water and the
     /// flying floor follow; objects, brush dirt and water keep their absolute heights; the user fixes water source and depth.</summary>
     void SetBaseWorld(int level)
     {

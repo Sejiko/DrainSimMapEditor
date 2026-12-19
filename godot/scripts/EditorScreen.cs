@@ -979,7 +979,7 @@ public partial class Crosshair : Control
         {
             _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };   // bolder strokes over a lighter plate
             var f = _thin;
-            // on a dark rounded plate (PO 2026-12-16: hard to read over bright ground and water)
+            // on a dark rounded plate (hard to read over bright ground and water)
             const int Fs = 15;
             var hs = f.GetStringSize(_hint, HorizontalAlignment.Left, -1, Fs);
             var hp = c + new Vector2(-hs.X / 2, 40);

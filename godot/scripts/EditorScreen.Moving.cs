@@ -43,7 +43,7 @@ public partial class EditorScreen
     {
         if (_pendingGrabMs != 0 && !_moving)
         {
-            bool held = _testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left);
+            bool held = LeftHeld();
             if (!held || _tool != Tool.Move) _pendingGrabMs = 0;
             else if (GizmoDragging) _pendingGrabMs = 0;
             else if (Time.GetTicksMsec() - _pendingGrabMs >= GrabDelayMs) { _pendingGrabMs = 0; StartMove(_pendingGrabAt); }

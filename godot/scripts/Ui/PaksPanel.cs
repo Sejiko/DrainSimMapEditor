@@ -11,7 +11,7 @@ namespace DrainSimMapEditor.Ui;
 /// The pak library page (start screen "Paks", prefab menu "Paks..."): your paks as cards (models, size, where the file
 /// is), "Add pak..." (pick the file, then say yes to its licence, then it is checked like the game checks it; a refused
 /// pak says why), locate a moved pak, check again, remove (forgets it, deletes nothing).
-/// PO 2026-12-18: the page was hard to read; no Workshop folder button; pick the file first, then agree to the licence.
+/// the page was hard to read; no Workshop folder button; pick the file first, then agree to the licence.
 /// </summary>
 public partial class PaksPanel : Control
 {
@@ -82,7 +82,7 @@ public partial class PaksPanel : Control
         Refresh();
     }
 
-    /// <summary>Where a pak's file is, short (PO 2026-12-18: "From your Workshop map X" / "In /full/folder" read oddly):
+    /// <summary>Where a pak's file is, short ("From your Workshop map X" / "In /full/folder" read oddly):
     /// "Location: Steam Workshop › Village Classic" for a downloaded Workshop map's pak, else "Location: ~/Downloads".</summary>
     string Where(string path)
     {

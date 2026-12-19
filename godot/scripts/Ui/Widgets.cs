@@ -141,7 +141,7 @@ public static class Widgets
         d.PopupCentered();
     }
 
-    /// <summary>Dialog text: wide enough for a sentence a line, a little air between lines and around the text (PO 2026-12-18:
+    /// <summary>Dialog text: wide enough for a sentence a line, a little air between lines and around the text (
     /// the pak dialogs were hard to read).</summary>
     const int DialogWidth = 600;
     static void Readable(AcceptDialog d)

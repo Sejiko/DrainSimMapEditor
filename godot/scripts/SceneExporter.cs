@@ -35,7 +35,7 @@ public class SceneExporter
 	public WaterLayer Water;
 	/// <summary>Floor of the pit (world uu). On voxel dirt: a hole 4 voxels deep. Where the landscape is the ground (a base
 	/// world's hills, Superflat on a landscape) the voxel hole cannot cut it: the pit's water then stands on the landscape's
-	/// highest point under the pit. (PO 2026-12-16, tttteest on world 2: the floor was 9 m under the hill and the game
+	/// highest point under the pit. (tttteest on world 2: the floor was 9 m under the hill and the game
 	/// pushed that water up as a column inside the measuring box.)</summary>
 	double PitFloorZ
 	{
@@ -288,7 +288,7 @@ public class SceneExporter
 			var scratch = (double[])top.Clone();
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater && !OnPixelGrid(o)).OrderBy(Bottom))
 			{
-				// off the grid (product owner 2026-12-16: as close as possible, at any angle): no margin, only the pixels the
+				// off the grid (as close as possible, at any angle): no margin, only the pixels the
 				// piece partly covers stay dry. Each side grows by a half pixel's reach along that side's normal (7.5 uu at
 				// 90° steps, up to 10.6 at 45°), so a pixel square touching the piece has its centre inside the grown piece.
 				var (ax, ay, _) = o.UnrealAxes();
@@ -321,7 +321,7 @@ public class SceneExporter
 				double level = levelPx[i];
 				depth = double.IsNaN(level) ? 0 : Math.Max(0, GameUnits.Capture(level) - g);   // to the same surface, over the true ground
 				if (depth > 0 && blockTop[i] >= GameUnits.Capture(level)) depth = 0;   // inside a water blocker
-				// (the 30 cm strip along turned pieces is gone: product owner 2026-12-16, partly covered pixels only, at any angle)
+				// (the 30 cm strip along turned pieces is gone: partly covered pixels only, at any angle)
 				// no water under or inside a piece that reaches over the
 				// surface. The export counted such a piece as hanging (water below it), but the game's water has one height
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
@@ -533,11 +533,11 @@ public class SceneExporter
 
 	/// <summary>Mud drains: the mud actor this far over the drain's bottom (cm). 30 and 50 floated in game (PO's screenshots,
 	/// 2026-12-16; the earlier "too low" was the grate sunk in the ground); Eldwick has its mud at the ground (0 to -24).
-	/// The check row (-10 / 0 / 10 cm) settled it: 10 cm looks right in game (PO, 2026-12-16). A setting per drain (MudLift,
+	/// The check row (-10 / 0 / 10 cm) settled it: 10 cm looks right in game. A setting per drain (MudLift,
 	/// not written to the game).</summary>
 	public const double MudDrainLift = 10;
 	/// <summary>Grate covers and frames lie this far over the ground (cm): resting on it, their bars flickered against the
-	/// ground; at 2 cm the metal still looked sunk in the dirt (PO, 2026-12-16), so 1 cm more.</summary>
+	/// ground; at 2 cm the metal still looked sunk in the dirt, so 1 cm more.</summary>
 	public const float CoverClearance = 3;
 	public static double MudLiftOf(PlacedObject o) =>
 		o.Settings != null && o.Settings.TryGetValue("MudLift", out var v) ? v : MudDrainLift;
@@ -955,7 +955,7 @@ public class SceneExporter
 		string tag = $"{(int)(c.R * 255):X2}{(int)(c.G * 255):X2}{(int)(c.B * 255):X2}";
 		var mats = data["Materials"] as JsonObject ?? (JsonObject)(data["Materials"] = new JsonObject());
 		var lib = data["DynamicMaterialLibrary"] as JsonObject ?? (JsonObject)(data["DynamicMaterialLibrary"] = new JsonObject());
-		// keys are GUIDs (32 hex digits) in every map the game wrote; "EDITORTINT..." keys crashed the game (PO, 2026-12-18)
+		// keys are GUIDs (32 hex digits) in every map the game wrote; "EDITORTINT..." keys crashed the game
 		string key = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.ASCII.GetBytes("DSME tint " + tag)));
 		if (mats.ContainsKey(key)) return key;
 		var m = _tint.DeepClone().AsObject();

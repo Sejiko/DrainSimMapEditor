@@ -41,7 +41,7 @@ public partial class EditorScreen
 
         // C: painting back over the stroke being drawn (from above): it should build on itself
         Look(-1500, -1500, G0 + 600, 0, -89); await Frames();
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         PlaceDirtSphere();
         var first = _strokePath[0];
         for (int i = 1; i <= 10; i++) { Look(-1500 + i * 30, -1500, G0 + 600, 0, -89); await Frames(1); UpdateSphereStroke(); }
@@ -49,16 +49,16 @@ public partial class EditorScreen
         var c = DirtSphereAt();
         Check("C: brush aimed back over the stroke being painted lands on that stroke", c is Vector3 vc && vc.Z > first.Z + 1,
               $"{Info(c)}, first point z {first.Z:0.0}");
-        _testLeftHeld = false; UpdateSphereStroke(); await Frames();
+        _test.LeftHeld = false; UpdateSphereStroke(); await Frames();
 
         // E: a plain forward stroke on flat ground stays flat (the aim must not climb the stroke's own end)
         Look(-1500, 1500, G0 + 600, 0, -89); await Frames();
-        _testLeftHeld = true; PlaceDirtSphere();
+        _test.LeftHeld = true; PlaceDirtSphere();
         float z0 = _strokePath[0].Z;
         for (int i = 1; i <= 30; i++) { Look(-1500 + i * 30, 1500, G0 + 600, 0, -89); await Frames(1); UpdateSphereStroke(); }
         float zMax = _strokePath.Max(q => q.Z);
         Check("E: a forward stroke on flat ground stays flat", zMax - z0 < 0.5f, $"{_strokePath.Count} points, z {z0:0.0} .. {zMax:0.0}");
-        _testLeftHeld = false; UpdateSphereStroke(); await Frames();
+        _test.LeftHeld = false; UpdateSphereStroke(); await Frames();
 
         // D: the camera inside a ball, aiming out at the ground through it
         _dirt.AddStroke(new[] { new DirtAreas.Sphere(-3000 / 30.0, 0, gz, 8, 0) });
@@ -77,7 +77,7 @@ public partial class EditorScreen
         Check("F: B cycles the brush centre 0 / 0.4 / 0.65 of the radius above the surface, then back to 0",
               Mathf.Abs(h[1] - surf - 0.4f * r6) < 0.01f && Mathf.Abs(h[2] - surf - 0.65f * r6) < 0.01f && Mathf.Abs(h[3] - surf) < 0.01f,
               $"centre z {string.Join(" -> ", h.Select(q => q.ToString("0.00")))} voxels, r {r6}");
-        _brushLift = 2; _testLeftHeld = true; PlaceDirtSphere(); _testLeftHeld = false; UpdateSphereStroke(); await Frames();
+        _brushLift = 2; _test.LeftHeld = true; PlaceDirtSphere(); _test.LeftHeld = false; UpdateSphereStroke(); await Frames();
         var placed = _dirt.Spheres[^1];
         Check("F: the placed dirt sits at the brush height", Mathf.Abs((float)placed.Z - surf - 0.65f * r6) < 0.01f, $"placed z {placed.Z:0.00}");
         _brushLift = 0;
@@ -122,7 +122,7 @@ public partial class EditorScreen
         }
         {   // K: + held: after a short wait the size grows smoothly (small steps each frame), and stops when let go
             SetTool(Tool.DirtSphere); _sphereRadius = 6; await Frames();
-            _testSizeHeld = true; HandleToolInput(new InputEventKey { Keycode = Key.Plus, Pressed = true });
+            _test.SizeHeld = true; HandleToolInput(new InputEventKey { Keycode = Key.Plus, Pressed = true });
             double r0 = _sphereRadius, prev = r0, biggest = 0;
             var t0 = Time.GetTicksMsec();
             while (Time.GetTicksMsec() - t0 < 900)
@@ -130,7 +130,7 @@ public partial class EditorScreen
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 biggest = System.Math.Max(biggest, _sphereRadius - prev); prev = _sphereRadius;
             }
-            _testSizeHeld = false; await Frames(2); double after = _sphereRadius; await Frames(4);
+            _test.SizeHeld = false; await Frames(2); double after = _sphereRadius; await Frames(4);
             Check("K: + held grows the brush smoothly", _sphereRadius > r0 + 2 && biggest < 1, $"from {r0} to {_sphereRadius:0.0}, biggest frame step {biggest:0.00} voxels");
             Check("K: let go, it stops", System.Math.Abs(_sphereRadius - after) < 0.001, $"{after:0.00} -> {_sphereRadius:0.00}");
         }
@@ -138,7 +138,7 @@ public partial class EditorScreen
             SetTool(Tool.DirtSphere); _sphereRadius = 20; _dirt.Spheres.Clear(); _dirt.Rebuild();
             Look(0, -1500, G0 + 1500, 0, -60); await Frames();
             var mid = GetViewport().GetVisibleRect().Size / 2;
-            _testLeftHeld = true; PlaceDirtSphere();
+            _test.LeftHeld = true; PlaceDirtSphere();
             var sw = new System.Diagnostics.Stopwatch(); double worst = 0; int pts = 0;
             for (int i = 0; i < 400; i++)
             {
@@ -146,7 +146,7 @@ public partial class EditorScreen
                 sw.Restart(); UpdateSphereStroke(); worst = System.Math.Max(worst, sw.Elapsed.TotalMilliseconds);
                 pts = _strokePath.Count;
             }
-            _testLeftHeld = false; sw.Restart(); UpdateSphereStroke(); double fin = sw.Elapsed.TotalMilliseconds; _aimOverride = mid;
+            _test.LeftHeld = false; sw.Restart(); UpdateSphereStroke(); double fin = sw.Elapsed.TotalMilliseconds; _aimOverride = mid;
             Check("J: a long big-brush stroke updates its preview in under 4 ms a step", worst < 4, $"worst {worst:0.0} ms over {pts} points");
             Check("J: letting go of it takes under 50 ms", fin < 50, $"{fin:0.0} ms");
         }

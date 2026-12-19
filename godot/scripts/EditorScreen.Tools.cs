@@ -41,7 +41,7 @@ public partial class EditorScreen
     void UpdateBrushSizeHeld(double delta)
     {
         if (_sizeDir == 0) return;
-        if (!(_testSizeHeld ?? Input.IsKeyPressed(_sizeKey)) || _tool is not (Tool.DirtSphere or Tool.DirtBlob))
+        if (!(_test.SizeHeld ?? Input.IsKeyPressed(_sizeKey)) || _tool is not (Tool.DirtSphere or Tool.DirtBlob))
         {   // let go: the key list and strip once (not every frame)
             _sizeDir = 0; _sphereRadius = Math.Round(_sphereRadius * 10) / 10;
             UpdateKeymap(); UpdatePaintStrip();
@@ -51,7 +51,6 @@ public partial class EditorScreen
         _sphereRadius = Math.Clamp(_sphereRadius + _sizeDir * SizeRatePerS * delta, 2, 30);
         ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
     }
-    bool? _testSizeHeld;
     string _placeMaterial;         // material chosen in the prefab menu for new building pieces
     // move drag
     bool _moving;
@@ -75,7 +74,7 @@ public partial class EditorScreen
     static string GizmoModeText => !GizmoFollows ? "stays where the object was clicked" : GizmoViewFollows ? "travels with the object, the view follows it" : "travels with the object along the axis";
 
     bool ToolMenusOpen => (_menu?.Visible ?? false) || OpenRing != null;
-    float AngleStep => _snap ? 10f : 1f;   // product owner 2026-12-15: 10° with Snap (5° felt slow)
+    float AngleStep => _snap ? 10f : 1f;   // 10° with Snap (5° felt slow)
 
     // ---------------------------------------------------------------- setup
     void BuildTools()
@@ -265,7 +264,7 @@ public partial class EditorScreen
         _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw;
     }
 
-    /// <summary>The turn a held piece follows: walls across the view; a tilted piece (a ramp, PO 2026-12-16) along it,
+    /// <summary>The turn a held piece follows: walls across the view; a tilted piece (a ramp) along it,
     /// its high end away from the camera (you look up the ramp).</summary>
     float HeldYaw(PlacedObject t)
     {
@@ -421,7 +420,7 @@ public partial class EditorScreen
         CloseWheel(apply: true);
     }
 
-    bool AnyMouseButtonHeld() => _testLeftHeld ?? (Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
+    bool AnyMouseButtonHeld() => _test.LeftHeld ?? (Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
                                                    || Input.IsMouseButtonPressed(MouseButton.Middle));
 
     /// <summary>A text or number field has the keyboard: no tool keys, no flying.</summary>
@@ -566,7 +565,7 @@ public partial class EditorScreen
             return true;
         }
         if (_tool == Tool.Place && _template?.PrefabId == "ramp" && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
-        {   // the ramp's tilt (PO 2026-12-16: the wheel turns it, like a wall)
+        {   // the ramp's tilt (the wheel turns it, like a wall)
             _template.Pitch = Mathf.Clamp(_template.Pitch + (k.Keycode is Key.Minus or Key.KpSubtract ? -5 : 5), 0, 45);
             if (_followYaw != null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }
             ShowStatus($"Ramp tilt {_template.Pitch:0}°");

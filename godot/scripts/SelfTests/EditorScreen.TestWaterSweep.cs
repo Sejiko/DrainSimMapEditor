@@ -23,10 +23,10 @@ public partial class EditorScreen
 			_water.Bodies.Clear(); _water.Rebuild();
 			_camera.Set(cam, yaw, pitch); await Frames();
 			_aimOverride = Screen(a.Item1, a.Item2);
-			_testLeftHeld = true; Press(true); await Frames();
+			_test.LeftHeld = true; Press(true); await Frames();
 			if (yaw2 != null) { _camera.Set(cam, yaw2.Value, pitch2.Value); await Frames(); }
 			_aimOverride = Screen(b.Item1, b.Item2); await Frames();
-			Press(false); _testLeftHeld = null; await Frames();
+			Press(false); _test.LeftHeld = null; await Frames();
 			Check(what, _water.Bodies.Count > 0, $"bodies {_water.Bodies.Count}, status: {_status.Text}");
 		}
 		// open ground, seen from above
@@ -39,9 +39,9 @@ public partial class EditorScreen
 		var eye = WorldCoords.FromUnreal(0, 0, g + 170);
 		var mid = GetViewport().GetVisibleRect().Size / 2;
 		_camera.Set(eye, 0, -1.4f); await Frames(); _aimOverride = mid;
-		_testLeftHeld = true; Press(true); await Frames();
+		_test.LeftHeld = true; Press(true); await Frames();
 		_camera.Set(eye, 0, -0.08f); await Frames();
-		Press(false); _testLeftHeld = null; await Frames();
+		Press(false); _test.LeftHeld = null; await Frames();
 		Check("big sweep around me", _water.Bodies.Count > 0, $"bodies {_water.Bodies.Count}, status: {_status.Text}");
 		var bb = _water.Bodies.Count > 0 ? _water.Bodies[0] : default;
 		Check("big sweep reaches the far corner", _water.Bodies.Count > 0 && System.Math.Max(bb.X1 - bb.X0, bb.Y1 - bb.Y0) * Formats.GameUnits.Voxel > 1400, $"x {bb.X0}..{bb.X1}, y {bb.Y0}..{bb.Y1}");
@@ -55,9 +55,9 @@ public partial class EditorScreen
 		_waterDepth = 50;
 		var eye2 = WorldCoords.FromUnreal(0, 0, floorTop + 170);
 		_camera.Set(eye2, 0, -1.4f); await Frames(); _aimOverride = mid;
-		_testLeftHeld = true; Press(true); await Frames();
+		_test.LeftHeld = true; Press(true); await Frames();
 		_camera.Set(eye2, 0.6f, -0.5f); await Frames();
-		Press(false); _testLeftHeld = null; await Frames();
+		Press(false); _test.LeftHeld = null; await Frames();
 		double lvl = _water.Bodies.Count > 0 ? _water.Bodies[0].Level : 0;
 		Check("box on a raised floor: water stands on the floor", _water.Bodies.Count > 0 && lvl > floorTop + 30, $"bodies {_water.Bodies.Count}, level {lvl - floorTop:0} cm over the floor, status: {_status.Text}");
 		GD.Print(fails == 0 ? "WATER SWEEP ALL PASS" : $"WATER SWEEP {fails} FAILED");

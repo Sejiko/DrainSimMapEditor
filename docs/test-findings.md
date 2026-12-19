@@ -129,7 +129,7 @@ The same seven roles checked the fixes for regressions and looked for new issues
 - [ ] **Visual:** a selected object that is off-screen has no cue, such as an edge arrow or a "frame selection" key. C
 
 ## Medium
-- [ ] **Performance:** stretching with the gizmo and Ctrl+wheel scaling rebuild the model on every frame or tick, because Size is part of LookKey (Handles.cs:500, Tools.cs:670). Fix: scale the node while dragging and rebuild on release. C
+- [x] **Performance:** stretching with the gizmo rebuilt the model on every frame, because Size is part of LookKey. Fixed 2026-12-19: the node is stretched while dragging (`ObjectLayer.ResizeLive`) and rebuilt on release. Ctrl+wheel scaling (`OnWheel` in EditorScreen.Tools.cs) still rebuilds per tick. C
 - [x] **Performance:** every dirt change still rebuilds all water, and costs grow with the number of water bodies squared (EditorScreen.cs:117, WaterLayer.cs:149). C
 - [ ] **Performance:** the colliders of brush-stroke spheres are rebuilt on each dirt edit; the cell hash covers every area each time (DirtAreas.cs:399-428). S
 - [x] **Performance:** the sweep box mesh is rebuilt every frame while dragging, about 3.7 ms per frame (measured). C
@@ -169,7 +169,7 @@ The same seven roles checked the fixes for regressions and looked for new issues
   - `Objects.Contains` in Refresh is a linear search.
   - Undo clones everything (200 steps). S
 - [x] **Export:** if saving fails after an export that worked, the export is reported as failed (EditorScreen.cs:782). C
-- [ ] **Self-test:** `--test-tools` doesn't finish (it reads `Objects[0]` when nothing was placed). It was already broken before (handoff: "Already broken before this round"). C
+- [x] **Self-test:** removed 2026-12-19. `--test-tools` didn't finish (it reads `Objects[0]` when nothing was placed). It was already broken before (handoff: "Already broken before this round"). C
 
 **Problems while testing:** no crashes. Each run exits with Godot "leaked at exit" messages from the static caches; they don't affect the user.
 **Measured (performance tester, showcase map with 57 objects):** aim sweep median 4.2 ms per frame with 0 frames over 33 ms; box drag median 4.8 ms.

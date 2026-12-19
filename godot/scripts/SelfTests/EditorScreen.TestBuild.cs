@@ -20,7 +20,7 @@ public partial class EditorScreen
     async Task TestBuildBody(string dir)
     {
         System.IO.Directory.CreateDirectory(dir);
-        int fails = 0; _testZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
+        int fails = 0; _test.ZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         async Task Shot(string name)
@@ -33,7 +33,7 @@ public partial class EditorScreen
             _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         var centre = GetViewport().GetVisibleRect().Size / 2;
         _aimOverride = centre; _focusLost = false;
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         await Frames(5);
         _objects.Objects.Clear(); _water.Bodies.Clear(); _objects.Rebuild();
         double G0 = GroundAt(0, 0);
@@ -42,7 +42,7 @@ public partial class EditorScreen
         // toolbelt: held, a slip near the middle and letting go picks nothing; a quick tap picks nothing either; pointing at a
         // tool and letting go picks it; a click picks it too
         SetTool(Tool.Select);
-        _testLeftHeld = false;   // no button held: Q opens the ring
+        _test.LeftHeld = false;   // no button held: Q opens the ring
         Key(Godot.Key.Q, true); _wheel.Feed(new Vector2(0, -20)); await Wait(0.4); Key(Godot.Key.Q, false); await Wait(0.15);
         Check("toolbelt: letting go of Q in the middle circle runs nothing", !_wheel.Visible && _tool == Tool.Select, $"open {_wheel.Visible}, tool {_tool}");
         Key(Godot.Key.Q, true); Key(Godot.Key.Q, false); await Wait(0.15);
@@ -56,7 +56,7 @@ public partial class EditorScreen
         _Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
         Check("toolbelt: a click picks the hovered tool", !_wheel.Visible && _tool == Tool.Move, $"tool {_tool}, hovered {_wheel.Hovered}");
         Key(Godot.Key.Q, false);
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
 
         // grab-point move: a wall grabbed at mid-height keeps its height while the aim moves over the ground; the grabbed
         // point stays under the crosshair (product owner, 2026-12-11: it went straight into the ground); no jump at the start
@@ -144,14 +144,14 @@ public partial class EditorScreen
                 Look(0, -1200, G0 + 250, 90, -60); await Frames(3);
                 var startPt = new Vector3(0, -1080, (float)G0);   // just in front of the feet
                 _aimOverride = Screen(startPt);
-                _testLeftHeld = true;   // the button stays down while looking up (the sweep ends early otherwise)
+                _test.LeftHeld = true;   // the button stays down while looking up (the sweep ends early otherwise)
                 _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
                 await Frames(2);   // the sweep starts on the next frame
                 Look(0, -1200, G0 + 250, 90, 25); await Frames(3);   // looking up at the sky
                 _aimOverride = centre; await Frames(2);
-                _testLeftHeld = false;
+                _test.LeftHeld = false;
                 _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = centre });
-                await Frames(2); _testLeftHeld = null;
+                await Frames(2); _test.LeftHeld = null;
             }
             var a = _dirt.Areas.Count > areas0 ? _dirt.Areas[^1] : default;
             int along = a.Y1 - a.Y0 + 1;
@@ -240,11 +240,11 @@ public partial class EditorScreen
                 _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Minus, PhysicalKeycode = Godot.Key.Minus, Pressed = true });
                 bool back = _sphereRadius == r0;
                 int n0 = _dirt.Spheres.Count;
-                _testLeftHeld = true;
+                _test.LeftHeld = true;
                 PlaceDirtSphere();
                 await ToSignal(GetTree().CreateTimer(1.4), SceneTreeTimer.SignalName.Timeout);
-                _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);   // let go: the stroke is placed
-                _testLeftHeld = true;   // back to this test's default (the zoop checks need it)
+                _test.LeftHeld = false; UpdateSphereStroke(); await Frames(2);   // let go: the stroke is placed
+                _test.LeftHeld = true;   // back to this test's default (the zoop checks need it)
                 var made = _dirt.Spheres.Skip(n0).ToList();
                 double rise = made.Count > 1 ? made.Max(s => s.Z) - made[0].Z : 0;
                 Check("dirt sphere: + / - change the size; a press held in place makes it taller", bigger && back && made.Count >= 2 && rise > _sphereRadius * 0.8,
@@ -500,7 +500,7 @@ public partial class EditorScreen
             _aimOverride = Screen(mb.Position + mb.TurnedOffset()); UpdateGizmo();
             _Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
             _UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value });
-            _testLeftHeld = true; await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames();   // the grab starts after a short hold
+            _test.LeftHeld = true; await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames();   // the grab starts after a short hold
             bool grabbedObject = _moving && !GizmoDragging;
             if (_moving) EndMove(); if (GizmoDragging) EndGizmoDrag();
             Check("move: a click on the middle of a selected object grabs the object, not an arrow", grabbedObject, $"moving {_moving}, arrow {_dragHandle}");

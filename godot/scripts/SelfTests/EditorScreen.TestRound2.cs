@@ -12,7 +12,7 @@ public partial class EditorScreen
     async void TestRound2AndQuit(string dir)
     {
         System.IO.Directory.CreateDirectory(dir);
-        int fails = 0; _testZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
+        int fails = 0; _test.ZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         async Task Shot(string name)
@@ -24,7 +24,7 @@ public partial class EditorScreen
             _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         var centre = GetViewport().GetVisibleRect().Size / 2;
         _aimOverride = centre; _focusLost = false;
-        _testLeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
+        _test.LeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
         await Frames(5);
         _objects.Objects.Clear(); _water.Bodies.Clear();
         double G0 = GroundAt(0, 0);
@@ -124,11 +124,11 @@ public partial class EditorScreen
         SetTool(Tool.DirtSphere);
         int s0 = _dirt.Spheres.Count;
         Look(-3000, 3000, G0 + 800, 0, -89); await Frames();
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         PlaceDirtSphere();
         for (int i = 1; i <= 20; i++) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
         int during = _dirt.Spheres.Count - s0;
-        _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+        _test.LeftHeld = false; UpdateSphereStroke(); await Frames(2);
         var line = _dirt.Spheres.Skip(s0).ToList();
         float maxGap = 0; for (int i = 1; i < line.Count; i++) maxGap = Mathf.Max(maxGap, new Vector3((float)(line[i].X - line[i - 1].X), (float)(line[i].Y - line[i - 1].Y), (float)(line[i].Z - line[i - 1].Z)).Length());
         Check("sphere brush: nothing is placed while sweeping; on release one stroke (one stroke number, a straight sweep stored as its 2-3 end points)",
@@ -137,7 +137,7 @@ public partial class EditorScreen
         SetTool(Tool.Select); Look(-2850, 2100, G0 + 600, 90, -30); await Frames(3); await Shot("brush_stroke"); SetTool(Tool.DirtSphere);
         // a wobbly (zigzag) aim: the preview tube is already the smooth spline, without kinks
         {
-            _testLeftHeld = true; Look(-3000, 3600, G0 + 800, 0, -89); await Frames(2);
+            _test.LeftHeld = true; Look(-3000, 3600, G0 + 800, 0, -89); await Frames(2);
             PlaceDirtSphere();
             for (int i = 1; i <= 24; i++) { Look(-3000 + i * 30, 3600 + (i % 2 == 0 ? 25 : -25), G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
             var prev = SmoothStroke(_strokePath, (float)_sphereRadius);
@@ -149,13 +149,13 @@ public partial class EditorScreen
             }
             Look(-2850, 3100, G0 + 600, 90, -30); await Frames(2); await Shot("brush_preview");
             Check("sphere brush: the preview of a wobbly stroke is smooth (no kinks)", prev.Count > 5 && maxTurn < 20, $"{prev.Count} points, sharpest turn {maxTurn:0}°");
-            _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+            _test.LeftHeld = false; UpdateSphereStroke(); await Frames(2);
         }
         int s1 = _dirt.Spheres.Count;
-        _testLeftHeld = true; Look(-3000, 3000, G0 + 800, 0, -89); await Frames(2);
+        _test.LeftHeld = true; Look(-3000, 3000, G0 + 800, 0, -89); await Frames(2);
         PlaceDirtSphere();
         for (int i = 1; i <= 20; i++) { Look(-3000 + i * 30, 3000, G0 + 800, 0, -89); await Frames(1); UpdateSphereStroke(); }
-        _testLeftHeld = false; UpdateSphereStroke(); await Frames(2);
+        _test.LeftHeld = false; UpdateSphereStroke(); await Frames(2);
         var second = _dirt.Spheres.Skip(s1).ToList();
         int afterSweep = line.Count;
         Check("sphere brush: a second stroke over the first sits on top of it", second.Count >= 2 && second.Average(s => s.Z) > line.Average(s => s.Z) + 1,
@@ -178,7 +178,7 @@ public partial class EditorScreen
             SetTool(Tool.Water); _waterPool = true; _waterDepth = 50;
             Look(x0 + 300, y0 + 200, G0 + 900, 0, -89); await Frames();
             centre = GetViewport().GetVisibleRect().Size / 2; _aimOverride = centre;
-            _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
+            _fillPreviewAt = null; _poolPreview = null; _test.PreviewSync = true; UpdateFillPreview(); _test.PreviewSync = false;
             Check($"water preview: 30 cm walls hold (offset {off})", !_fillLeaks && _fillCells > 100, $"leaks {_fillLeaks}, {_fillCells} cells");
         }
         _objects.Objects.Clear(); _objects.Rebuild(); await Frames();
@@ -189,14 +189,14 @@ public partial class EditorScreen
         Piece("wall", 3600, 400, 3000, 400, 200, 60); Piece("wall", 3000, 400, 3000, 0, 200, 60);
         _objects.Rebuild(); await Frames();
         Look(3300, 200, G0 + 900, 0, -89); await Frames();
-        _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
+        _fillPreviewAt = null; _poolPreview = null; _test.PreviewSync = true; UpdateFillPreview(); _test.PreviewSync = false;
         Check("water preview: room", !_fillLeaks && _fillCells > 150, $"{_fillCells} cells");
         {   // PO 2026-12-19: the blue circle in the basin's middle; a click places from the preview's search, the new pool
             // is selected (its gauge shows)
             var pv = _poolPreview;
             bool circleIn = pv != null && GroundCell(AimPoint()) is Vector2I aimCell && pv.Wet.Contains(aimCell) && !_water.PreviewVisible;
-            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = GetViewport().GetVisibleRect().Size / 2 });
-            _testLeftHeld = null;
+            _test.LeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = GetViewport().GetVisibleRect().Size / 2 });
+            _test.LeftHeld = null;
             int wetNow = 0; foreach (var wb in _water.Bodies) wetNow += (wb.X1 - wb.X0 + 1) * (wb.Y1 - wb.Y0 + 1);
             Check("Pool preview: circle at the crosshair (no blue area), a click fills from it and selects the new pool", circleIn && pv != null && wetNow == pv.Cells && SelectedPool != null,
                   $"aim in the basin, no area: {circleIn}, filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
@@ -206,14 +206,14 @@ public partial class EditorScreen
             // no longer holds water. The fill's blocker cache kept the old wall (review pass 2, #1).
             var wall = _objects.Objects.First(o => o.PrefabId == "wall" && Math.Abs(o.Position.X - 3300) < 1 && Math.Abs(o.Position.Y) < 1);
             wall.BlocksWater = false; ObjectsChanged();
-            _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
+            _fillPreviewAt = null; _poolPreview = null; _test.PreviewSync = true; UpdateFillPreview(); _test.PreviewSync = false;
             bool leaks = _fillLeaks;
             wall.BlocksWater = true; ObjectsChanged();
             Check("water preview: a wall set to let water through no longer holds it", leaks, $"leaks {leaks}");
         }
         Look(3000, 200, G0 + 1500, 0, -60); await Frames(); UpdateHoverAndHint(); await Shot("water_preview");
         Look(3300, -1500, G0 + 900, 0, -89); await Frames();
-        _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
+        _fillPreviewAt = null; _poolPreview = null; _test.PreviewSync = true; UpdateFillPreview(); _test.PreviewSync = false;
         Check("water preview: open ground leaks", _fillLeaks, "");
         UpdateHoverAndHint(); await Shot("water_leak");
 

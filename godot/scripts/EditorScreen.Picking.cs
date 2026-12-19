@@ -34,7 +34,7 @@ public partial class EditorScreen
         int total = list.Count + AimedTerrains(screen).Count;
         int i = _cycle % total;
         // water whose surface is in front of the object (a pool over a floor piece) comes first: water has no collider, so
-        // the ray went through it and a click took the floor under the pool (PO 2026-12-19: no Pool gizmo, F7 did nothing)
+        // the ray went through it and a click took the floor under the pool (no Pool gizmo, F7 did nothing)
         if (WaterBeforeObject(screen)) return i >= 1 && i <= list.Count ? list[i - 1] : null;
         return i < list.Count ? list[i] : null;   // null: V cycled to the dirt / water behind (SelectAt takes its box)
     }

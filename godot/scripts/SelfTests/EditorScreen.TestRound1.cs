@@ -16,7 +16,7 @@ public partial class EditorScreen
     async void TestRound1AndQuit(string dir)
     {
         System.IO.Directory.CreateDirectory(dir);
-        int fails = 0; _testZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
+        int fails = 0; _test.ZoopNow = true;   // rows at once (the hold time is tested in --test-pipe)
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         async Task Shot(string name)
@@ -31,7 +31,7 @@ public partial class EditorScreen
         Vector2 Centre() => GetViewport().GetVisibleRect().Size / 2;
         _aimOverride = Centre();
         _focusLost = false;
-        _testLeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
+        _test.LeftHeld = true;   // the left button counts as held (zoop rows end when it is up)
 
         await Frames(5);
         _objects.Objects.Clear(); _water.Bodies.Clear();

@@ -50,7 +50,7 @@ public partial class EditorScreen
         Hold(Objects.Prefabs.Get("wall"));
         await Frames(4);
         _aimOverride = centre;
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         Mouse(MouseButton.Left, true); await Frames(2);
         var s0 = _zoopStart;
         for (int i = 1; i <= 20 && s0 != null; i++)
@@ -58,9 +58,9 @@ public partial class EditorScreen
             Move(new Vector2(6, 0));
             _aimOverride = Screen(s0.Position + new Vector3(i * 0.15f * s0.Size.X, 0, -s0.Size.Z / 2)); await Frames(1);
         }
-        _testLeftHeld = false;
+        _test.LeftHeld = false;
         Mouse(MouseButton.Left, false); await Frames(3);
-        _testLeftHeld = null; _aimOverride = null;
+        _test.LeftHeld = null; _aimOverride = null;
         Check("the zoop placed a row", _objects.Objects.Count > 1, $"{_objects.Objects.Count} objects, status '{_status.Text}'");
         var r1 = await TapQ();
         Check("Q opens the toolbelt after zooping a wall", r1.StartsWith("open True"), r1);
@@ -123,12 +123,12 @@ public partial class EditorScreen
         var camUu = CameraUu();   // the wall nearest in front of the camera (the level's order changes with the steps above)
         var dw = _objects.Objects.Where(o => o.PrefabId == "wall" && o.Position.X > camUu.X + 300).OrderBy(o => new Vector2(o.Position.X - camUu.X, o.Position.Y - camUu.Y).Length()).FirstOrDefault() ?? _objects.Objects[0];
         var dw0 = dw.Position;
-        _aimOverride = Screen(dw.Position + dw.TurnedOffset()); _testLeftHeld = true;
+        _aimOverride = Screen(dw.Position + dw.TurnedOffset()); _test.LeftHeld = true;
         Mouse(MouseButton.Left, true); await Frames(2);
         var copyObj = _objects.Objects.Count > nd ? _objects.Objects[^1] : null;
         var startCopy = copyObj?.Position;
         _aimOverride = Screen(dw.Position + dw.TurnedOffset() + new Vector3(250, 180, 0)); for (int i = 0; i < 3; i++) await Frames(1);
-        _testLeftHeld = false; Mouse(MouseButton.Left, false); await Frames(3); _testLeftHeld = null; _aimOverride = null;
+        _test.LeftHeld = false; Mouse(MouseButton.Left, false); await Frames(3); _test.LeftHeld = null; _aimOverride = null;
         Check("the copy starts on the player's side of the original", startCopy is Vector3 sc0 && new Vector2(sc0.X - CameraUu().X, sc0.Y - CameraUu().Y).Length() < new Vector2(dw0.X - CameraUu().X, dw0.Y - CameraUu().Y).Length() - 50,
               $"copy {startCopy}, original {dw0}, camera {CameraUu()}");
         Check("then holding left on a wall makes a copy beside it that moves like with Move; the original stays", copyObj != null && _objects.Objects.Count == nd + 1
@@ -137,17 +137,17 @@ public partial class EditorScreen
         UndoRedo(false); await Frames(2);
         Check("Ctrl+Z takes the copy back in one step", _objects.Objects.Count == nd, $"{_objects.Objects.Count} objects");
         Hold(Objects.Prefabs.Get("wall")); await Frames(2);   // the next checks build with a wall in the hand
-        _testLeftHeld = true; Key(Godot.Key.Q, true); await Frames(2); bool openedWhileHeld = _wheel.Visible; Key(Godot.Key.Q, false); _testLeftHeld = null;
+        _test.LeftHeld = true; Key(Godot.Key.Q, true); await Frames(2); bool openedWhileHeld = _wheel.Visible; Key(Godot.Key.Q, false); _test.LeftHeld = null;
         Check("Q waits while a mouse button is held (zoop, move)", !openedWhileHeld, "");
 
         // the same with the mouse captured for looking (flying), as when building
         Input.MouseMode = Input.MouseModeEnum.Captured; await Frames(3);
         int before = _objects.Objects.Count;
-        _aimOverride = centre; _testLeftHeld = true;
+        _aimOverride = centre; _test.LeftHeld = true;
         Mouse(MouseButton.Left, true); await Frames(2);
         var s1 = _zoopStart;
         for (int i = 1; i <= 20 && s1 != null; i++) { Move(new Vector2(6, 0)); _aimOverride = Screen(s1.Position + new Vector3(i * 0.15f * s1.Size.X, 0, -s1.Size.Z / 2)); await Frames(1); }
-        _testLeftHeld = false; Mouse(MouseButton.Left, false); await Frames(3); _testLeftHeld = null; _aimOverride = null;
+        _test.LeftHeld = false; Mouse(MouseButton.Left, false); await Frames(3); _test.LeftHeld = null; _aimOverride = null;
         // (no check on the row here: with the mouse captured the test's moves turn the view instead of dragging the zoop,
         // so it never placed more than one; the uncaptured zoop above checks the row)
         var r2 = await TapQ();

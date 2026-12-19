@@ -158,7 +158,7 @@ public partial class FlyCamera : Camera3D
     }
 
     /// <summary>Flying never goes below the ground (dirt or landscape, layer 1): the eye stays at least FloorClearance above
-    /// it. No auto landing any more (product owner, 2026-12-12): the camera keeps flying; walking is switched on by hand.</summary>
+    /// it. No auto landing any more: the camera keeps flying; walking is switched on by hand.</summary>
     public const float FloorClearance = 0.5f;
     public Vector3 TestKeepAbove(Vector3 target) => KeepAboveGround(target);
 

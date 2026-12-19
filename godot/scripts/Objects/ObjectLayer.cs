@@ -268,7 +268,7 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         vec3 q2 = q; q2[fa2] = -1e9;
         float s2 = max(q2.x, max(q2.y, q2.z));   // signed: inside the other block's face outline below 0
         // metres per pixel from the signed distances: smooth across the line (the gradient of abs() cancels out between
-        // the pixels on either side, and the line's middle came out as dark dots, PO 2026-12-19)
+        // the pixels on either side, and the line's middle came out as dark dots)
         float g1 = max(length(vec2(dFdx(sd), dFdy(sd))), 1e-6), g2 = max(length(vec2(dFdx(s2), dFdy(s2))), 1e-6);
         float dpx = dist / g1;
         if (abs(dot(ax, wn)) > 0.999) dpx = max(dpx, min(abs(s2) / g2, own_edge / g1));
@@ -278,7 +278,7 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         float a = 1.0 - smoothstep(hw - 0.5, hw + 0.5, dpx);
         if (a > alpha || a > 0.0) {
             float rim = smoothstep(hw * 0.5, hw * 0.8, dpx);
-            col = mix(vec3(1.0), vec3(0.08), rim);   // white (PO 2026-12-19: was yellow)
+            col = mix(vec3(1.0), vec3(0.08), rim);   // white (was yellow)
             alpha = max(alpha, a);
         }
     }
@@ -329,7 +329,7 @@ void fragment() {
         intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
     if (a <= 0.0 && ya <= 0.0) discard;
     // own depth test (the line sits a little in front of its face, like the old 0.4 % pull): hidden lines are dropped,
-    // except the box's own edges inside a block it reaches into: those show through that block, fainter (PO 2026-12-19:
+    // except the box's own edges inside a block it reaches into: those show through that block, fainter (
     // the part of a wall inside another block had no outline)
     float xray = 1.0;
     {

@@ -8,7 +8,7 @@ namespace DrainSimMapEditor;
 
 /// <summary>00-a shared aim model: one ray from the camera through everything, giving the ordered hits tagged by kind.
 /// Every tool asks it "the first hit of these kinds, where those kinds block", so all tools agree on what the crosshair
-/// is on. Rules (PO 2026-12-16, 00-a approved):
+/// is on. Rules (00-a approved):
 /// - Dirt and ground block picking: an object behind a dirt mound can't be selected, moved or deleted through it.
 /// - Locked objects let clicks pass (as the E dialog says) but are still surfaces to build on.
 /// - Hidden objects have no collider (nothing hits them).
@@ -131,7 +131,7 @@ public partial class EditorScreen
                 .ThenByDescending(h => _objects.Objects.IndexOf(h.Object)));
             i = j;
         }
-        // nearest first, volumes (goal area, glow) too (PO 2026-12-19: a goal area on a floor piece took the floor first;
+        // nearest first, volumes (goal area, glow) too (a goal area on a floor piece took the floor first;
         // volumes used to go last); an object inside or behind one: V
         return order.Select(h => h.Object).ToList();
     }

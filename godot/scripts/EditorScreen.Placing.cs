@@ -18,7 +18,7 @@ public partial class EditorScreen
     {
         // a zoop ends on the left button's release; when that release went to a panel instead, the editor stayed
         // in zoop mode and nothing snapped any more. The button's state decides now.
-        if (_zoopStart != null && !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left))) EndZoop();
+        if (_zoopStart != null && !LeftHeld()) EndZoop();
         if (_zoopStart != null && _tool == Tool.Place) { UpdateZoop(); return; }
         if (_tool != Tool.Place || _template == null || ToolMenusOpen) { _snapEdge = null; if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
         FollowView();
@@ -191,7 +191,6 @@ public partial class EditorScreen
 
     // the stroke being recorded (voxel coordinates of the sphere centres along the aim)
     bool _sphereStroke;
-    bool? _testLeftHeld;   // test runs: the left button "held"
     readonly List<Vector3> _strokePath = new();
     ulong _strokeStartMs;
 
@@ -201,7 +200,7 @@ public partial class EditorScreen
     void UpdateSphereStroke()
     {
         if (!_sphereStroke) return;
-        bool held = _tool == Tool.DirtSphere && (_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left));
+        bool held = _tool == Tool.DirtSphere && LeftHeld();
         if (!held) { FinishStroke(); return; }
         if (DirtSphereAt() is not Vector3 c) return;
         var last = _strokePath[^1];

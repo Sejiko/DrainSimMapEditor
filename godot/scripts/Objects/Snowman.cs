@@ -4,7 +4,7 @@ using Godot;
 namespace DrainSimMapEditor.Objects;
 
 /// <summary>
-/// Snowwie, the snowman (PO 2026-12-18, after the YouTuber's avatar): three snow balls, a black top hat with a purple band,
+/// Snowwie, the snowman (after the YouTuber's avatar): three snow balls, a black top hat with a purple band,
 /// coal eyes, mouth and buttons, a carrot nose, a red scarf with green stripes, twig arms, and the game's shovel in his
 /// right hand. Built from the game's basic shapes (sphere, cylinder, cone, cube) with tinted materials, so it needs no
 /// asset of its own; the shovel is the game's own mesh. One list feeds the editor model and the export.

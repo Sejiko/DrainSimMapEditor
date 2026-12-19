@@ -230,7 +230,6 @@ public partial class EditorScreen
     }
 
     ulong _zoopStartMs;
-    bool? _testZoopNow;   // test runs: skip the hold time
     const ulong ZoopDelayMs = 300;   // a row only after holding this long: a quick click places exactly one piece
 
     /// <summary>
@@ -243,7 +242,7 @@ public partial class EditorScreen
     void UpdateZoop()
     {
         if (_zoopStart == null) return;
-        if (Time.GetTicksMsec() - _zoopStartMs < ZoopDelayMs && _testZoopNow != true)
+        if (Time.GetTicksMsec() - _zoopStartMs < ZoopDelayMs && _test.ZoopNow != true)
         {   // too soon for a row: just the one piece
             _zoopRow = new List<PlacedObject> { _zoopStart.Clone() }; _zoopCount = 0; _zoopAxis = -1;
             _objects.ShowGhosts(_zoopRow, true);

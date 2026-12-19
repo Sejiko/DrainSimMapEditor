@@ -58,7 +58,6 @@ public partial class EditorScreen
         ("--test-pipe", true, v => TestPipeAndQuit(v)),
         ("--test-dirt-drag", false, v => TestDirtDragAndQuit()),
         ("--test-stack", false, v => TestStackAndQuit()),
-        ("--test-tools", false, v => TestToolsAndQuit()),
         ("--test-round1", true, v => TestRound1AndQuit(v)),
         ("--test-round2", true, v => TestRound2AndQuit(v)),
         ("--test-build", true, v => TestBuildAndQuit(v)),

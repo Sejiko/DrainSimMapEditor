@@ -33,18 +33,18 @@ public partial class EditorScreen
         Vector2 Screen(float x, float y) => _camera.UnprojectPosition(WorldCoords.FromUnreal(x, y, g + 1));
 
         // a sweep from beside the first block to between the second and the third: the first two
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         StartSelectBox(Screen(-300, -100));
         _aimOverride = Screen(100, 100); await Frames();
         bool boxShown = _selBox?.Visible == true;
-        EndSelectBox(Screen(100, 100), false); _testLeftHeld = null;
+        EndSelectBox(Screen(100, 100), false); _test.LeftHeld = null;
         Check("sweep selects the objects inside", _objects.Selected.SetEquals(new[] { a, b }), $"selected {_objects.Selected.Count}, box shown {boxShown}");
         Check("the see-through box shows while sweeping", boxShown);
 
         // a click (no sweep) on the third: only it
-        _testLeftHeld = true;
+        _test.LeftHeld = true;
         StartSelectBox(Screen(200, 0));
-        EndSelectBox(Screen(200, 0), false); _testLeftHeld = null;
+        EndSelectBox(Screen(200, 0), false); _test.LeftHeld = null;
         Check("a click selects the aimed object only", _objects.Selected.Count == 1 && _objects.Selected.Contains(c), $"selected {_objects.Selected.Count}");
 
         // Backspace no longer deletes

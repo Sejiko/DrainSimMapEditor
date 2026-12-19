@@ -140,7 +140,7 @@ public partial class EditorScreen
         // points right. Small margins keep them from flickering; nothing turns round while dragged.
         var res = new Vector3[3];
         // chosen on a click (or a new selection / tool) only, then kept: turning the view or walking around does not flip
-        // an arrow against the mouse (product owner, 2026-12-13)
+        // an arrow against the mouse
         var key = (_tool, string.Join(",", _objects.Selected.Select(o => o.GetHashCode())));
         if (key != _viewKey) { _viewKey = key; _viewFresh = true; }
         for (int i = 0; i < 2; i++)
@@ -504,7 +504,7 @@ public partial class EditorScreen
         return true;
     }
 
-    /// <summary>Scale with Ctrl held (product owner, 2026-12-12; was Shift): the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
+    /// <summary>Scale with Ctrl held (was Shift): the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
     bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Ctrl);
     bool _stretchDrag;
 
@@ -634,7 +634,7 @@ public partial class EditorScreen
         };
     }
 
-    /// <summary>Height magnet (Snap on), PO 2026-12-19 "I don't get this properly aligned vertically": the 15 cm steps
+    /// <summary>Height magnet (Snap on), "I don't get this properly aligned vertically": the 15 cm steps
     /// count from where the piece started (Move) or keep its middle (Scale), so a top could never meet a neighbour's top
     /// that lies 7.5 cm off those steps. Within 12 cm (more than half a step, so it always catches) the moving face lands
     /// exactly on the top or bottom of an upright box piece nearby. mode 0: move the piece (top or bottom, whichever is
@@ -677,7 +677,7 @@ public partial class EditorScreen
     /// <summary>Scale handle without Ctrl: the size changes by `d` along `axis`, half on each side, from the drag's start
     /// (`pos0`, `size0`). With Snap a water-grid piece changes in 30 cm steps (15 cm, one water pixel, on each side) so both
     /// edges stay on the grid; 15 cm steps put the centre half a pixel off and the grid alignment then pinned one edge,
-    /// so the piece only grew to one side (product owner, 2026-12-18).</summary>
+    /// so the piece only grew to one side.</summary>
     void ScaleBothSides(PlacedObject o, Vector3 pos0, Vector3 size0, int axis, float d)
     {
         o.Position = pos0;

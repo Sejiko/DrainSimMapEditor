@@ -18,7 +18,7 @@ public partial class WaterLayer : Node3D
 	public record struct Body(int X0, int Y0, int X1, int Y1, double Level, bool Pool = false, int Group = 0);
 	// Group: the rectangles of one fill share it (> 0): the editor selects, moves and deletes them as one piece of water
 	// Pool: placed by the Pool mode (one point, filled to the walls at that height): the export keeps every pixel whose
-	// centre is clear of the walls, also at turned walls (slight ripples there; PO 2026-12-16: 45° basins must work)
+	// centre is clear of the walls, also at turned walls (slight ripples there; 45° basins must work)
 
 	/// <summary>Size of a water cell (uu): the game's water pixel.</summary>
 	public const double CellUu = 15;
@@ -319,7 +319,7 @@ public partial class WaterLayer : Node3D
 
 	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
 	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
-	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
+	/// holds water froze the editor for that long ("gizmo lags after using it").</summary>
 	public void RebuildSoon()
 	{
 		Version++;

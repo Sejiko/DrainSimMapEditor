@@ -8,7 +8,7 @@ using Godot;
 namespace DrainSimMapEditor;
 
 /// <summary>
-/// The gizmo of a selected Pool (PO 2026-12-19: "make the pool gizmo simpler, the only thing we change is the height"):
+/// The gizmo of a selected Pool ("make the pool gizmo simpler, the only thing we change is the height"):
 /// instead of the box with three arrows, a gauge: a ruler from the pool's floor to where it overflows, with a tab at the
 /// level (PO picked it over one up / down arrow). It shows the level and depth, stops at the floor and at the overflow,
 /// and on release fills the basin again at the new level (a higher level reaches over low steps and pillars, a lower
@@ -21,7 +21,7 @@ public partial class EditorScreen
     TerrainProxy SelectedPool => _objects.Selected.Count == 1 && GizmoPrimary is TerrainProxy tp && IsPool(tp) ? tp : null;
 
     /// <summary>The Water tool in Pool mode with a pool selected (the one just filled, or one clicked): its level gizmo
-    /// shows there too (PO 2026-12-19: "when Pool is picked with the wheel the gizmo doesn't change with F7").</summary>
+    /// shows there too ("when Pool is picked with the wheel the gizmo doesn't change with F7").</summary>
     bool PoolInWaterTool => _tool == Tool.Water && _waterPool && _waterStart == null && SelectedPool != null;
 
     /// <summary>Selects a pool (all rectangles of its fill) as a box, like a click with Move.</summary>
@@ -236,7 +236,7 @@ public partial class EditorScreen
         var col = hot ? HotColor : AxisColors[2];
         string over = info.SpillFound ? $"overflows at {info.Rim / 100:0.00} m" : $"holds to at least {info.Rim / 100:0.00} m";
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        {   // a gauge from the floor to the overflow, a tab at the level (PO 2026-12-19 picked it over one arrow)
+        {   // a gauge from the floor to the overflow, a tab at the level (chosen over a single arrow)
             double hi = info.Rim + 50;
             var g0 = G(new Vector3(at.X, at.Y, (float)info.Floor)); var g1 = G(new Vector3(at.X, at.Y, (float)hi));
             float w = WorldPerPixel((g0 + g1) / 2);

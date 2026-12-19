@@ -71,7 +71,7 @@ public static class AssetModels
         // Barn 6: walls and roof (its box no longer holds the light blocker); doors to +-Y
         ["barn_6_roof"] = new(Fit: Fit.Stretch, NoTip: true, Parts: new[] { new Part(0, Z0: 0.016f, Z1: 0.986f, Orient: "x>+X y>+Y") }),
         // the worker: the file's bind pose is a T-pose; arms lowered, the hammer left out, sized by height
-        ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 270),   // faces the start's +X, the way the game spawns the player (at 180 it faced +Y: 90° off in game, PO 2026-12-19)
+        ["player_start"] = new(Fit: Fit.Height, NoTip: true, Stand: true, Turn: 270),   // faces the start's +X, the way the game spawns the player (at 180 it faced +Y: 90° off in game)
         // the town square lamp: the game's is the street light's arm with its head, hung on a wall; the file is a whole street
         // light, so its pole is sliced off below the arm's clamp (12.25 m in the file's units; the pole's top part stays)
         ["townsquare_light"] = new(NoTip: true, CutBelowZ: 1225, Turn: 180),   // faced the wrong way on placement

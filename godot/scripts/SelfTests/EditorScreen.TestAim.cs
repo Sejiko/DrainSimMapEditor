@@ -130,8 +130,8 @@ public partial class EditorScreen
             bool picks = PickObject(mid) == gz;
             SetTool(Tool.Place); Hold(Objects.Prefabs.Get("block")); await Frames(4);
             int n0 = _objects.Objects.Count;
-            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid }); await Frames(2);
-            _testLeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid }); await Frames(2); _testLeftHeld = null;
+            _test.LeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid }); await Frames(2);
+            _test.LeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid }); await Frames(2); _test.LeftHeld = null;
             var placed = _objects.Objects.Count > n0 ? _objects.Objects[^1] : null;
             Check("a goal area is selectable, and a block placed inside it lands on the ground (not on the zone's top)", picks && placed != null && placed.Position.Z < gz.Position.Z + 150,
                   $"picks {picks}, placed {placed?.Position}, goal {gz.Position}, status '{_status.Text}'");

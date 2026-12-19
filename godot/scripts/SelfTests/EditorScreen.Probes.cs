@@ -125,59 +125,6 @@ public partial class EditorScreen
         GetTree().Quit();
     }
 
-    /// <summary>Test: the phase 2 tools through real input events, then an export.</summary>
-    async void TestToolsAndQuit()
-    {
-        async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-        async System.Threading.Tasks.Task Key(Key k, bool ctrl = false)
-        {
-            Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true, CtrlPressed = ctrl });
-            Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
-            await Frames(2);
-        }
-        async System.Threading.Tasks.Task Click(MouseButton b, bool pressed = true, bool release = true)
-        {
-            var c = GetViewport().GetVisibleRect().Size / 2;
-            if (pressed) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = b, Pressed = true, Position = c });
-            if (release) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = b, Pressed = false, Position = c });
-            await Frames(3);
-        }
-        string Desc(Objects.PlacedObject o) => $"{o.PrefabId} at ({o.Position.X:0},{o.Position.Y:0},{o.Position.Z:0}) yaw {o.Yaw:0} size ({o.Size.X:0},{o.Size.Y:0},{o.Size.Z:0})";
-        await Frames(10);
-        _objects.Objects.Clear(); _objects.Rebuild();
-        await Key(Godot.Key.Key1);
-        GD.Print($"1: tool {_tool}, holding {_template?.PrefabId}, ghost {(_ghost != null ? Desc(_ghost) : "none")}");
-        if (_ghost != null) GD.Print($"   ground under the snapped spot {_landscape.HeightAtUnreal(_ghost.Position.X, _ghost.Position.Y) ?? Formats.GameUnits.DefaultSurfaceZ:0}, wall bottom {_ghost.Position.Z - _ghost.HalfHeightUu():0}");
-        await Click(MouseButton.Left);
-        GD.Print($"placed: {_objects.Objects.Count} -> {Desc(_objects.Objects[0])}");
-        SetTool(Tool.Rotate);
-        await Click(MouseButton.WheelUp);
-        GD.Print($"rotate aimed (nothing selected): {Desc(_objects.Objects[0])}, hint '{_crosshair.Hint}'");
-        await Click(MouseButton.Right);
-        GD.Print($"right click: tool {_tool}, selected {_objects.Selected.Count}");
-        SetTool(Tool.Rotate);
-        await Click(MouseButton.WheelUp); await Click(MouseButton.WheelUp);
-        GD.Print($"rotate x2: {Desc(_objects.Objects[0])}");
-        SetTool(Tool.Scale);
-        await Click(MouseButton.WheelUp);
-        GD.Print($"scale: {Desc(_objects.Objects[0])}");
-        await Key(Godot.Key.D, ctrl: true);
-        GD.Print($"ctrl+d: {_objects.Objects.Count} objects, tool {_tool}, selected {_objects.Selected.Count}");
-        await Key(Godot.Key.Delete);
-        GD.Print($"del: {_objects.Objects.Count} objects");
-        await Key(Godot.Key.Z, ctrl: true);
-        GD.Print($"ctrl+z: {_objects.Objects.Count} objects");
-        await Key(Godot.Key.Y, ctrl: true);
-        GD.Print($"ctrl+y: {_objects.Objects.Count} objects");
-        await Key(Godot.Key.Key8);
-        await Click(MouseButton.Left);
-        await Key(Godot.Key.Key9);
-        await Click(MouseButton.Left);
-        GD.Print($"spawns: {string.Join(", ", _objects.Objects.Select(Desc))}");
-        if (App.Arg(_args, "--scenes") != null) ExportScene("tools_test", quit: true);
-        else GetTree().Quit();
-    }
-
     /// <summary>Test: take the finish picture from the current view (as photo mode does) and quit.</summary>
     async void TakePhotoAndQuit()
     {

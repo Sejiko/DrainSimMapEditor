@@ -25,7 +25,7 @@ public partial class EditorScreen
         var (rects, cells, leaks) = pre != null ? (pre.Rects, pre.Cells, pre.Leaks) : ComputeFill(start, PoolCap, rays: 1, edgeLeaks: true);
         if (pre != null) _fillLeakEdge = pre.LeakEdge;
         if (leaks)
-        {   // say which: the way out (to close it), or the size (PO 2026-12-19: "can't add a pool into the dam")
+        {   // say which: the way out (to close it), or the size ("can't add a pool into the dam")
             ShowStatus(_fillLeakEdge is Vector2I edge
                 ? $"No pool here: the water is not enclosed, it runs out of the build area at x {edge.X * WaterLayer.CellUu / 100:0.0}, y {edge.Y * WaterLayer.CellUu / 100:0.0} m (the map edge is no wall). Close the basin there with a wall or higher ground."
                 : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (wheel).");
@@ -107,7 +107,7 @@ public partial class EditorScreen
     Vector2I? _fillPreviewAt;
     bool _fillLeaks;
     int _fillCells;
-    /// <summary>The Pool preview's last search (PO 2026-12-19: a blue circle in the middle of the basin before placing). It
+    /// <summary>The Pool preview's last search (a blue circle in the middle of the basin before placing). It
     /// runs on a worker thread over a dirt snapshot, up to PoolCap (the dam's 3,776 m² basin: ~0.25 s, which froze aiming
     /// when it ran here; the preview stopped at 338 m² before), and is kept while the aim stays in the same basin at the
     /// same level, so aiming around costs nothing. A click inside it places from it at once.</summary>
@@ -117,8 +117,6 @@ public partial class EditorScreen
     System.Threading.CancellationTokenSource _previewCancel;
     System.Diagnostics.Stopwatch _previewStarted;
     int _previewWorld, _previewJobWorld;
-    /// <summary>Tests: the preview search runs at once, on this thread.</summary>
-    bool _previewSync;
 
     bool PreviewCovers(WaterFill.Result r, Vector2I v, double level) =>
         r != null && Math.Abs(r.Level - level) < 1 && (r.Leaks ? r.Seen?.Contains(v) == true : r.Wet?.Contains(v) == true);
@@ -131,7 +129,7 @@ public partial class EditorScreen
 
     void UpdateFillPreview()
     {
-        if (_previewSync && _previewJob != null)
+        if (_test.PreviewSync && _previewJob != null)
         {   // tests: a search the frames started is waited for and dropped, this one runs now
             try { _previewJob.Wait(); } catch (AggregateException) { }
             _previewJob = null; _previewDirt?.Free(); _previewDirt = null; _poolPreview = null;
@@ -157,7 +155,7 @@ public partial class EditorScreen
         _fillPreviewAt = null;   // another basin
         if (_previewJob != null) return;   // the aim of the frame it ends in is searched next
         var index = Blockers;
-        if (_previewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
+        if (_test.PreviewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
         var d = _dirt.Snapshot(); _previewDirt = d;
         _previewJobWorld = _previewWorld;
         _previewStarted = System.Diagnostics.Stopwatch.StartNew();
@@ -335,7 +333,7 @@ public partial class EditorScreen
         return _waterEnd;
     }
 
-    /// <summary>Debug (product owner 2026-12-15, to check which dots a sweep used against the export): the two snapped water
+    /// <summary>Debug (to check which dots a sweep used against the export): the two snapped water
     /// dots of the sweep just made, in metres, also appended to water-dots.log in the project folder with the columns and
     /// the level. Returns the short text for the status line.</summary>
     string LogWaterDots(WaterLayer.Body box)

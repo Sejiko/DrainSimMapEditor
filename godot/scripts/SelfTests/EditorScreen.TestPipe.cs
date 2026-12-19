@@ -48,8 +48,8 @@ public partial class EditorScreen
             Hold(ps.Prefab, ps); SetTool(Tool.Place);
             Look(-1500, 1500, g + 300, 0, -30); await Frames(); UpdateGhost(); await Frames();
             int n0 = _objects.Objects.Count;
-            _testLeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value }); await Frames();
-            _testLeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value }); await Frames(); _testLeftHeld = null;
+            _test.LeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _aimOverride.Value }); await Frames();
+            _test.LeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _aimOverride.Value }); await Frames(); _test.LeftHeld = null;
             bool onGround = _objects.Objects.Count == n0 + 1;
             GD.Print(onGround ? $"PASS pipe section (pitch {pitch}) placed on the ground" : $"FAIL pipe section (pitch {pitch}): {n0} -> {_objects.Objects.Count}, ghost {_ghost?.Position}, status {_status.Text}");
             ok &= onGround;
@@ -72,10 +72,10 @@ public partial class EditorScreen
         _aimOverride = _camera.UnprojectPosition(WorldCoords.FromUnreal(placed.Position.X + placed.TurnedOffset().X, placed.Position.Y - 80, placed.Position.Z + placed.TurnedOffset().Z - 60)); await Frames();
         void Btn(bool down) => HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = _aimOverride.Value });
         _objects.SetSelection(new PlacedObject[0]); await Frames();
-        _testLeftHeld = true; Btn(true); await Frames(2); bool early = _moving; bool selNow = _objects.Selected.Count == 1;
-        _testLeftHeld = false; Btn(false); await Frames(2);
-        _testLeftHeld = true; Btn(true); await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames(2); bool late = _moving;
-        _testLeftHeld = false; Btn(false); await Frames(2); _testLeftHeld = null;
+        _test.LeftHeld = true; Btn(true); await Frames(2); bool early = _moving; bool selNow = _objects.Selected.Count == 1;
+        _test.LeftHeld = false; Btn(false); await Frames(2);
+        _test.LeftHeld = true; Btn(true); await ToSignal(GetTree().CreateTimer(GrabDelayMs / 1000.0 + 0.15), SceneTreeTimer.SignalName.Timeout); await Frames(2); bool late = _moving;
+        _test.LeftHeld = false; Btn(false); await Frames(2); _test.LeftHeld = null;
         bool ok3 = !early && late && !_moving && selNow;
         GD.Print(ok3 ? $"PASS move: a press selects at once (arrows), only a {GrabDelayMs} ms hold grabs" : $"FAIL move grab delay: early {early}, selected at press {selNow}, late {late}, after {_moving}");
         ok &= ok3;
@@ -110,7 +110,7 @@ public partial class EditorScreen
         var clickAt = _camera.UnprojectPosition(WorldCoords.FromUnreal(blk.Position.X - 50, blk.Position.Y - 30, blk.Position.Z + 20));
         _aimOverride = clickAt; await Frames();
         var hitPt = SurfaceAt(clickAt);
-        _testLeftHeld = true; Btn(true); _testLeftHeld = false; Btn(false); await Frames();
+        _test.LeftHeld = true; Btn(true); _test.LeftHeld = false; Btn(false); await Frames();
         var anchor = GizmoCentre();
         bool atClick = hitPt is Vector3 hp && anchor.DistanceTo(hp) < 1 && anchor.DistanceTo(blk.Position) > 10;
         UpdateGizmo();
@@ -141,13 +141,13 @@ public partial class EditorScreen
             Hold(Prefabs.Get("wall")); SetTool(Tool.Place);
             Look(-2000, -2000, g + 300, 0, -20); await Frames();
             _aimOverride = GetViewport().GetVisibleRect().Size / 2; UpdateGhost(); await Frames();
-            _testZoopNow = false; _testLeftHeld = true;
+            _test.ZoopNow = false; _test.LeftHeld = true;
             StartZoop();
             Look(-2000, -2000, g + 300, 0, -8); await Frames(); UpdateZoop();   // the aim ran far along the row at once
             int quick = _zoopRow?.Count ?? 0;
             await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); UpdateZoop();
             int heldN = _zoopRow?.Count ?? 0;
-            _testLeftHeld = false; EndZoop(); _testLeftHeld = null;
+            _test.LeftHeld = false; EndZoop(); _test.LeftHeld = null;
             bool zOk = quick == 1 && heldN > 1;
             GD.Print(zOk ? $"PASS zoop: a quick click is one piece, held 0.3 s a row ({heldN})" : $"FAIL zoop: quick {quick}, held {heldN}");
             ok &= zOk;

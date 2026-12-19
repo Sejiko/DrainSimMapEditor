@@ -64,7 +64,7 @@ public partial class EditorScreen
 
     void UpdateSelectBox()
     {
-        if (_selStart != null && (_tool != Tool.Select || !(_testLeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left)))) { EndSelectBox(AimPoint(), false); return; }
+        if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), false); return; }
         var rect = _selStart == null ? null : SelectRect(AimPoint());
         if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; return; }
         if (_selBox == null)
