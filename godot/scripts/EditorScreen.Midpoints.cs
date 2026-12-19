@@ -46,6 +46,7 @@ public partial class EditorScreen
 
     /// <summary>Off for comparison pictures (--shot-list).</summary>
     bool _noMidpoints;
+    (bool, int, int, Transform3D, Vector2) _midKey;
 
     void UpdateMidpoints()
     {
@@ -65,9 +66,15 @@ public partial class EditorScreen
             };
             AddChild(_midNode);
         }
+        bool off = _camera == null || ToolMenusOpen
+                   || _tool == Tool.Water && _waterPool && _waterStart == null && SelectedPool == null;   // Pool aiming: the circle only
+        // the dots depend on the objects, the hover / selection and the view: unchanged, the mesh stays (it was built
+        // again every frame, two discs per object in range)
+        var key = (off, _objects.Version, _objects.Objects.Count, _camera?.GlobalTransform ?? default, GetViewport().GetVisibleRect().Size);
+        if (key.Equals(_midKey)) return;
+        _midKey = key;
         _midMesh.ClearSurfaces();
-        if (_camera == null || ToolMenusOpen) return;
-        if (_tool == Tool.Water && _waterPool && _waterStart == null && SelectedPool == null) return;   // Pool aiming: the circle only (PO 2026-12-19)
+        if (off) return;
         var cam = _camera.GlobalPosition;
         bool any = false;
         foreach (var o in _objects.Objects)

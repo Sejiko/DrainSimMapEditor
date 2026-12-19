@@ -32,8 +32,13 @@ public partial class ObjectLayer : Node3D
     /// <summary>Bring the drawn objects in line with Objects: unchanged ones are only moved, nodes of removed objects are
     /// reused for new objects that look the same (undo restores copies), and only the rest is built. A full rebuild of every
     /// model on each click was slow on maps with many models.</summary>
+    /// <summary>Goes up whenever objects, their look, the selection or the hover may have changed: what is drawn from
+    /// them (midpoint dots) is built again only then.</summary>
+    public int Version { get; private set; }
+
     public void Rebuild()
     {
+        Version++;
         var live = new HashSet<PlacedObject>(Objects);
         Selected.RemoveWhere(o => !live.Contains(o) && o is not TerrainProxy);   // dirt / water boxes are not in Objects
         var spare = new Dictionary<string, Stack<Entry>>();
@@ -85,6 +90,7 @@ public partial class ObjectLayer : Node3D
     /// <summary>Refresh one object after it moved or changed (rebuilt only when its look changed).</summary>
     public void Refresh(PlacedObject o)
     {
+        Version++;
         if (_nodes.TryGetValue(o, out var e))
         {
             if (Objects.Contains(o) && e.Key == LookKey(o)) { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }
@@ -126,6 +132,7 @@ public partial class ObjectLayer : Node3D
 
     public void SetSelection(IEnumerable<PlacedObject> objects)
     {
+        Version++;
         var before = Selected.ToList();
         Selected.Clear();
         foreach (var o in objects) Selected.Add(o);
@@ -444,6 +451,7 @@ void fragment() {
     {
         if (o == _hover) return;
         var old = _hover; _hover = o;
+        if (old != o) Version++;
         if (old != null) ApplyGlow(old);
         if (o != null) ApplyGlow(o);
     }

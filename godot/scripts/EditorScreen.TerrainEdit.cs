@@ -272,6 +272,8 @@ public partial class EditorScreen
     static readonly Color TerrainOutlineColor = new(1f, 0.5f, 0.05f);   // PO: orange like the object outline (was dark blue)
 
     /// <summary>Orange outline (colour given as sRGB, else it showed yellow) of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
+    int _outlineKey; bool _outlineKeySet;
+
     void UpdateTerrainOutline()
     {
         if (_terrainOutline == null)
@@ -283,9 +285,16 @@ public partial class EditorScreen
             _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, MaterialOverride = mat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_terrainOutline);
         }
-        _terrainOutlineMesh.ClearSurfaces();
         var boxes = _objects.Selected.OfType<TerrainProxy>().Select(t => (t, 1f)).ToList();
         if (_hoverTerrain != null && !boxes.Any(b => SameTerrain(b.t, _hoverTerrain))) boxes.Add((_hoverTerrain, 0.8f));
+        // unchanged boxes and view: the outline stays (it was built again every frame)
+        var key = new HashCode();
+        key.Add(_camera.GlobalTransform); key.Add(GetViewport().GetVisibleRect().Size);
+        foreach (var (tp, a) in boxes) { key.Add(tp.Position); key.Add(tp.Size); key.Add(tp.Yaw); key.Add(tp.Pitch); key.Add(tp.Roll); key.Add(a); key.Add(IsPool(tp)); }
+        int k = key.ToHashCode();
+        if (k == _outlineKey && _outlineKeySet) return;
+        _outlineKey = k; _outlineKeySet = true;
+        _terrainOutlineMesh.ClearSurfaces();
         if (boxes.Count == 0) return;
         _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         var cam = _camera.GlobalPosition;
