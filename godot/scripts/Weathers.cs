@@ -61,7 +61,7 @@ public static class Weathers
         if (parent.GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
         {
             sun.LightEnergy = w.Sun;
-            sun.ShadowOpacity = Mathf.Clamp(w.Sun, 0.3f, 1f);
+            sun.ShadowOpacity = Mathf.Clamp(w.Sun + 0.3f, 0.6f, 1f);   // shadows stay readable on grey days (was down to 0.3)
         }
     }
 

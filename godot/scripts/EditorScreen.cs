@@ -246,7 +246,12 @@ public partial class EditorScreen : Node3D
         };
         parent.AddChild(new WorldEnvironment { Name = "Env", Environment = env });
 
-        var sun = new DirectionalLight3D { Name = "Sun", LightEnergy = 1.2f, ShadowEnabled = true, DirectionalShadowMaxDistance = 600 };
+        // the sun's shadow over 200 m (the build area is 153.6 m): over 600 m the near shadows were coarse and faint
+        var sun = new DirectionalLight3D
+        {
+            Name = "Sun", LightEnergy = 1.2f, ShadowEnabled = true, DirectionalShadowMaxDistance = 200,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, ShadowBlur = 1.5f,
+        };
         parent.AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, -30, 0);
         Weathers.Apply(parent, weather);
