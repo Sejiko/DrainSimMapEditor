@@ -300,8 +300,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   90° left of where the game puts the player. Its picture in the prefab menu was not re-rendered.
 - Outline seams: an edge of the hovered / selected box part whose face lies against another box part (gap under 7 mm) or
   inside one is not drawn (`ObjectLayer.Neighbours`, up to 24 boxes within 1 cm, every frame; shader `in_neighbour`).
-  Flush walls showed a line where they meet (PO 2026-12-19). The yellow crossing lines (selection cutting into a block)
-  are unchanged: asked the PO whether they should go too.
+  Flush walls showed a line where they meet (PO 2026-12-19). Edges deep inside a block (over 1.2 cm) are drawn through
+  that block at half strength (PO chose "outline through the block"); the shader does its own depth test for this and
+  only shows a hidden edge when what hides it is the surface of the block it is buried in. The yellow crossing lines
+  stay (PO).
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)

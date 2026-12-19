@@ -167,7 +167,7 @@ void fragment() { ALBEDO = ink.rgb; }
     {
         var m = new ShaderMaterial { Shader = _edgeShader ??= new Shader { Code = @"
 shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_back, blend_mix;
+render_mode unshaded, depth_draw_never, depth_test_disabled, cull_back, blend_mix;
 instance uniform vec3 half_size = vec3(0.5);   // the BoxMesh's half size (m), set per part
 uniform vec3 ink;
 uniform float px = 2.5;
@@ -187,6 +187,27 @@ void vertex() {
     vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
     v.xyz *= 1.0 - max(0.004, 0.005 / max(length(v.xyz), 0.01));
     POSITION = PROJECTION_MATRIX * v;
+}
+float nb_sd(vec3 wp) {   // signed distance (m) to the nearest neighbour box, below 0 inside it
+    float sd = 1e9;
+    for (int i = 0; i < nb_n; i++) {
+        vec4 h = vec4(wp, 1.0);
+        vec3 q = abs(vec3(dot(nb_r0[i], h), dot(nb_r1[i], h), dot(nb_r2[i], h))) - nb_half[i];
+        sd = min(sd, length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0));
+    }
+    return sd;
+}
+float box_sd(int i, vec3 wp) {
+    vec4 h = vec4(wp, 1.0);
+    vec3 q = abs(vec3(dot(nb_r0[i], h), dot(nb_r1[i], h), dot(nb_r2[i], h))) - nb_half[i];
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+// seen through: the point lies inside a neighbour and what hides it is that neighbour's own surface (not another block
+// in front of it)
+bool through_neighbour(vec3 wp, vec3 hider) {
+    for (int i = 0; i < nb_n; i++)
+        if (box_sd(i, wp) < -0.003 && box_sd(i, hider) < 0.02) return true;
+    return false;
 }
 bool in_neighbour(vec3 wp) {
     for (int i = 0; i < nb_n; i++) {
@@ -256,16 +277,31 @@ void fragment() {
         vec3 ne = vec3(0.0); ne[ea] = sign(lp[ea]);
         vec3 wep = (MODEL_MATRIX * vec4(ep, 1.0)).xyz;
         vec3 wnf = normalize((MODEL_MATRIX * vec4(nf, 0.0)).xyz), wne = normalize((MODEL_MATRIX * vec4(ne, 0.0)).xyz);
-        if (in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) a = 0.0;
+        // a seam only when the edge lies on the neighbour's surface; an edge deep inside it is drawn through it (below)
+        if ((in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) && nb_sd(wep) > -0.012) a = 0.0;
     }
     vec3 yc = vec3(0.0); float ya = 0.0;
     if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);
         intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
     if (a <= 0.0 && ya <= 0.0) discard;
+    // own depth test (the line sits a little in front of its face, like the old 0.4 % pull): hidden lines are dropped,
+    // except the box's own edges inside a block it reaches into: those show through that block, fainter (PO 2026-12-19:
+    // the part of a wall inside another block had no outline)
+    float xray = 1.0;
+    {
+        float raw = texture(depth_tex, SCREEN_UV).r;
+        vec4 svp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
+        float sceneZ = svp.z / svp.w;
+        if (sceneZ > VERTEX.z + max(0.02, -VERTEX.z * 0.006)) {
+            vec3 hider = (INV_VIEW_MATRIX * vec4(svp.xyz / svp.w, 1.0)).xyz;
+            if (a > 0.0 && nb_n > 0 && through_neighbour((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, hider)) { xray = 0.5; ya = 0.0; }
+            else discard;
+        }
+    }
     // high contrast: a bright core with a dark rim (readable on light and dark walls)
     float rim = seen ? smoothstep(w * 0.45, w * 0.75, e) : smoothstep(w * 0.55, w * 0.8, e) + (1.0 - smoothstep(w * 0.0, w * 0.2, e)) * 0.0;
     ALBEDO = ya > 0.0 ? yc : mix(ink, vec3(0.02, 0.08, 0.03), rim);
-    ALPHA = max(a, ya);
+    ALPHA = max(a, ya) * xray;
 }
 " } };
         m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
