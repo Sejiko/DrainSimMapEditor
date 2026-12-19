@@ -58,10 +58,16 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the ten PASS/FAIL self-tests side by side, each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo`. One line per
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 16 without names), each in its own
+  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap paks`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
+- **Run only the tests for the area you changed** (PO 2026-12-19), e.g. `./run_tests.sh gizmo build`. Which test covers what:
+  gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap wheel`; selection,
+  E ring, keys: `controls`; aim / picking: `aim`; delete: `delete dirt-delete`; water tool and water drawing:
+  `water-sweep round1`; dirt brush / blobs: `brush`; dirt / water boxes: `terrain`; pipes: `pipe`; map rename / save:
+  `rename`; paks: `paks`; general tools: `round2`. A change with no test of its own (a model's look, an outline shader):
+  check it with `--shot` pictures instead.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
   physics frames. Before: 111 s for all 16 flags in a row (round2 9 s alone, now ~4 s).
 - Print-only diagnostics, not in the runner: `--test-fly`, `--test-walk`, `--test-climb` (these three count frames as time,
