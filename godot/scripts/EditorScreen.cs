@@ -43,7 +43,6 @@ public partial class EditorScreen : Node3D
     Vector2I? _dragStart;
     Crosshair _crosshair;
     /// <summary>The mouse always looks (captured) while editing.</summary>
-    const bool MouseLook = true;
     bool _dirty, _busy, _closeAsking;
     /// <summary>Goes up on every dirt change (what is worked out from the dirt, a pool's overflow, is worked out again).</summary>
     int _dirtVersion;

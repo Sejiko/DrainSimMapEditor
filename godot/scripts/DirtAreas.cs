@@ -10,7 +10,7 @@ namespace DrainSimMapEditor;
 /// Areas of diggable dirt marked on the map. Each area is a rectangle on the voxel grid (30 uu = 0.3 m) whose top
 /// rises `Raise` above what lies under it: the ground (landscape or default dirt surface), or the dirt of earlier areas
 /// where it overlaps them, so dirt placed on dirt stacks up. Also draws the default dirt slab and the map border
-/// (the edge of the voxel world), keeps an undo/redo history and gives the dirt collision so it can be aimed at.
+/// (the edge of the voxel world) and gives the dirt collision so it can be aimed at. The editor keeps the undo history.
 /// </summary>
 public partial class DirtAreas : Node3D
 {
@@ -133,10 +133,6 @@ void fragment() {
     /// <summary>Water reaches the red border itself (the game's water image covers all ±7680 uu); only dirt keeps EdgeMargin.</summary>
     public static int WaterMinVoxel => -GameUnits.HalfVoxels;
     public static int WaterMaxVoxel => GameUnits.HalfVoxels - 1;
-    public static bool WaterInside(Vector2I v) => v.X >= WaterMinVoxel && v.X <= WaterMaxVoxel && v.Y >= WaterMinVoxel && v.Y <= WaterMaxVoxel;
-    public static Area MakeWaterArea(Vector2I a, Vector2I b) =>
-        new(Math.Clamp(Math.Min(a.X, b.X), WaterMinVoxel, WaterMaxVoxel), Math.Clamp(Math.Min(a.Y, b.Y), WaterMinVoxel, WaterMaxVoxel),
-            Math.Clamp(Math.Max(a.X, b.X), WaterMinVoxel, WaterMaxVoxel), Math.Clamp(Math.Max(a.Y, b.Y), WaterMinVoxel, WaterMaxVoxel));
 
     public static int MinVoxel => -GameUnits.HalfVoxels + EdgeMargin;
     public static int MaxVoxel => GameUnits.HalfVoxels - 1 - EdgeMargin;
@@ -254,25 +250,13 @@ void fragment() {
     // ---------------------------------------------------------------- changes and history
     /// <summary>Raised after every change to the areas or spheres (for saving).</summary>
     public event Action Changed;
-    readonly List<(Area[] areas, Sphere[] spheres)> _undo = new(), _redo = new();
-    const int HistoryLimit = 200;
-
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
-
-    /// <summary>When set, the editor keeps one history for dirt and objects; this is called before every change.</summary>
+    /// <summary>Called before every change: the editor keeps one undo history for dirt, water and objects.</summary>
     public Action BeforeChange;
 
     /// <summary>Replace all dirt (undo/redo from the editor's history).</summary>
     public void SetState(IEnumerable<Area> areas, IEnumerable<Sphere> spheres) => Restore((areas.ToArray(), spheres.ToArray()));
 
-    void Remember()
-    {
-        if (BeforeChange != null) { BeforeChange(); return; }
-        _undo.Add((Areas.ToArray(), Spheres.ToArray()));
-        if (_undo.Count > HistoryLimit) _undo.RemoveAt(0);
-        _redo.Clear();
-    }
+    void Remember() => BeforeChange?.Invoke();
 
     void Restore((Area[] areas, Sphere[] spheres) s)
     {
@@ -295,33 +279,11 @@ void fragment() {
     public void AddStroke(IReadOnlyList<Sphere> spheres) { if (spheres.Count == 0) return; Remember(); Spheres.AddRange(spheres); Rebuild(); Changed?.Invoke(); }
     public int NextStrokeId() => Spheres.Count == 0 ? 1 : Spheres.Max(s => s.Stroke) + 1;
     public void AddSphere(Sphere sp) { Remember(); Spheres.Add(sp); Rebuild(); Changed?.Invoke(); }
-    /// <summary>Another sphere of the same drag stroke: no extra undo step (the stroke's first sphere made one).</summary>
-    /// <summary>Only this sphere's mesh and collider are added (a brush stroke adds many: rebuilding all the dirt for each
-    /// one made dense strokes slow).</summary>
-    public void AddSphereToStroke(Sphere sp) { Spheres.Add(sp); _tops.Clear(); AddSphereNode(sp); Changed?.Invoke(); }
     /// <summary>Would this sphere add (almost) nothing? True when an existing sphere at least as big has its centre within
     /// `within` radii of this one's (0.5: mostly inside; a brush stroke uses less, so its close stamps still count).</summary>
     public bool SphereCovered(Sphere sp, double within = 0.5) => Spheres.Exists(o => o.R >= sp.R * 0.9 &&
         Math.Sqrt((o.X - sp.X) * (o.X - sp.X) + (o.Y - sp.Y) * (o.Y - sp.Y) + (o.Z - sp.Z) * (o.Z - sp.Z)) + sp.R * (1 - within) <= o.R);
     public void Clear() { if (Areas.Count == 0 && Spheres.Count == 0) return; Remember(); Areas.Clear(); Spheres.Clear(); Rebuild(); Changed?.Invoke(); }
-
-    public bool Undo()
-    {
-        if (_undo.Count == 0) return false;
-        _redo.Add((Areas.ToArray(), Spheres.ToArray()));
-        var s = _undo[^1]; _undo.RemoveAt(_undo.Count - 1);
-        Restore(s);
-        return true;
-    }
-
-    public bool Redo()
-    {
-        if (_redo.Count == 0) return false;
-        _undo.Add((Areas.ToArray(), Spheres.ToArray()));
-        var s = _redo[^1]; _redo.RemoveAt(_redo.Count - 1);
-        Restore(s);
-        return true;
-    }
 
     // ---------------------------------------------------------------- distance field (export)
     /// <summary>

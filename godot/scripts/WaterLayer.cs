@@ -37,7 +37,6 @@ public partial class WaterLayer : Node3D
 
 	public readonly List<Body> Bodies = new();
 	public DirtAreas Dirt;
-	readonly List<Node3D> _meshes = new();
 	MeshInstance3D _preview;
 	/// <summary>Tests: a preview area is drawn.</summary>
 	public bool PreviewVisible => _preview?.Visible == true;
@@ -148,22 +147,6 @@ public partial class WaterLayer : Node3D
 		return low;
 	}
 
-	readonly List<MeshInstance3D> _previews = new();
-
-	/// <summary>Preview of several bodies (the water tool's fill preview); null hides it.</summary>
-	public void ShowPreviewMany(List<Body> bodies)
-	{
-		foreach (var m in _previews) m.QueueFree();
-		_previews.Clear();
-		if (bodies == null) return;
-		foreach (var b in bodies)
-			if (BuildMesh(b, 0.05f) is ArrayMesh mesh)
-			{
-				var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = _previewMat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-				AddChild(mi); _previews.Add(mi);
-			}
-	}
-
 	Body? _previewShown;
 
 	/// <summary>The swept box's water; rebuilt only when the box changes (it was rebuilt every frame while sweeping).</summary>
@@ -175,8 +158,6 @@ public partial class WaterLayer : Node3D
 		if (b.HasValue) _preview.Mesh = (Mesh)BuildMesh(b.Value, 0.05f) ?? new PlaneMesh { Size = Vector2.One * 0.01f };
 	}
 
-	/// <summary>Meshes by body, the other bodies and the ground under it: a dirt edit rebuilds only the water it touched.</summary>
-	Dictionary<(Body, int, int), MeshInstance3D> _built = new();
 
 	/// <summary>The export's water per 15 cm pixel (SceneExporter.WaterPixels). Set: the placed water is drawn from it, so
 	/// the editor shows exactly the water the game starts with (feature 10).</summary>
@@ -358,47 +339,21 @@ public partial class WaterLayer : Node3D
 		_job = null; _jobDone?.Invoke(); _jobDone = null;
 	}
 
+	/// <summary>Draws all the water again, now (Pixels must be set): the export's per-pixel pass for everything but the
+	/// pools, which are boxes. RebuildSoon does the pass in the background.</summary>
 	public void Rebuild()
 	{
 		_gen++; _again = false;   // a background rebuild still running is out of date now
-		foreach (var m in _meshes) m.QueueFree();
-		_meshes.Clear();
-		if (Pixels != null)
-		{
-			foreach (var mi in _built.Values) mi.QueueFree();
-			_built.Clear();
-			var t0 = Time.GetTicksUsec();
-			bool any = Bodies.Any(b => !b.Pool);   // pools are drawn as boxes (RebuildPools)
-			var px = any ? (DrawPixels ?? Pixels)() : default;
-			var t1 = Time.GetTicksUsec();
-			var (mesh, outline) = any ? BuildPixelMesh(px) : (null, null);
-			LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
-			if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[water] pixels {(t1 - t0) / 1000.0:0} ms, mesh {(Time.GetTicksUsec() - t1) / 1000.0:0} ms");
-			ShowPixelMeshes(mesh, outline);
-			RebuildPools();
-			return;
-		}
-		int all = 0;
-		foreach (var b in Bodies) all = HashCode.Combine(all, b);
-		var next = new Dictionary<(Body, int, int), MeshInstance3D>();
-		foreach (var b in Bodies)
-		{
-			int step = Math.Max(1, Math.Max(b.X1 - b.X0, b.Y1 - b.Y0) / 200);
-			var h = new HashCode();
-			for (int x = b.X0 - 1; x <= b.X1 + 1; x += step)   // the ground the mesh reads (cells and their sides)
-			for (int y = b.Y0 - 1; y <= b.Y1 + 1; y += step)
-				h.Add(Ground(x, y));
-			var key = (b, all, h.ToHashCode());
-			if (_built.Remove(key, out var kept) && !next.ContainsKey(key)) { next[key] = kept; continue; }
-			if (BuildMesh(b, 0) is ArrayMesh mesh)
-			{
-				var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-				AddChild(mi);
-				if (next.ContainsKey(key)) _meshes.Add(mi); else next[key] = mi;
-			}
-		}
-		foreach (var mi in _built.Values) mi.QueueFree();
-		_built = next;
+		if (Pixels == null) return;
+		var t0 = Time.GetTicksUsec();
+		bool any = Bodies.Any(b => !b.Pool);   // pools are drawn as boxes (RebuildPools)
+		var px = any ? (DrawPixels ?? Pixels)() : default;
+		var t1 = Time.GetTicksUsec();
+		var (mesh, outline) = any ? BuildPixelMesh(px) : (null, null);
+		LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
+		if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[water] pixels {(t1 - t0) / 1000.0:0} ms, mesh {(Time.GetTicksUsec() - t1) / 1000.0:0} ms");
+		ShowPixelMeshes(mesh, outline);
+		RebuildPools();
 	}
 
 	void ShowPixelMeshes(ArrayMesh mesh, ArrayMesh outline)

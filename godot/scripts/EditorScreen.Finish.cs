@@ -549,7 +549,7 @@ public partial class EditorScreen
         // ready at once: no button keeps the keyboard, the mouse looks without a click first
         GetViewport().GuiReleaseFocus();
         _focusLost = false;
-        if (MouseLook) Input.MouseMode = Input.MouseModeEnum.Captured;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
     void EndPhoto()

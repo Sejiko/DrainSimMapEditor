@@ -27,12 +27,6 @@ public partial class EditorScreen
     static readonly string[] ScaleAxisNames = { "all sides", "Width (X)", "Depth (Y)", "Height (Z)" };
     static readonly string[] RotateAxisNames = { "yaw (turn)", "pitch (tilt)", "roll" };
 
-    /// <summary>Tool name with the axis for Scale and Rotate.</summary>
-    void UpdateToolLabel()
-    {
-        // (the axis tap is gone: the wheel turns yaw and scales all sides; hold X / Y / Z for one axis)
-    }
-
     // ---------------------------------------------------------------- gizmo
     MeshInstance3D _gizmo;
     ImmediateMesh _gizmoMesh;
@@ -275,7 +269,7 @@ public partial class EditorScreen
             var tip = gc + dir * len / 100;
             OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
             if (_tool == Tool.Move) OBall(tip + dir * 9 * wpp, 10 * wpp * (hot ? 1.3f : 1f), col, wpp);   // 6.2 (PO: spheres)
-            else if (_tool == Tool.Move || _tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
+            else if (_tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
             else OCube(tip, 7 * wpp * (hot ? 1.4f : 1f), col, wpp);
         }
         if (_tool == Tool.Scale)
@@ -737,25 +731,10 @@ public partial class EditorScreen
         _hud.AddChild(_paintStrip);
     }
 
-    WaterHowTo _waterHowTo;
 
     void UpdatePaintStrip()
     {
         if (_paintStrip == null) return;
-        if (_waterHowTo == null)
-        {
-            _waterHowTo = new WaterHowTo();
-            // on the left side, centred in height (it covered the middle of the view at the bottom)
-            _waterHowTo.AnchorLeft = _waterHowTo.AnchorRight = 0;
-            _waterHowTo.AnchorTop = _waterHowTo.AnchorBottom = 0.5f;
-            _waterHowTo.GrowHorizontal = Control.GrowDirection.End;
-            _waterHowTo.GrowVertical = Control.GrowDirection.Both;
-            _waterHowTo.OffsetLeft = 14;
-            _hud.AddChild(_waterHowTo);
-        }
-        _waterHowTo.Visible = false;   // PO 2026-12-16: removed (the keys panel and hints explain the tool)
-        _waterHowTo.Depth = _waterDepth;
-        _waterHowTo.QueueRedraw();
         _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water;
         if (!_paintStrip.Visible) return;
         foreach (var c in _paintStrip.GetChildren()) c.QueueFree();

@@ -676,58 +676,6 @@ public partial class KeymapPanel : PanelContainer
         _box.AddChild(Lbl(footer, "Muted"));
     }
 }
-
-/// <summary>Water tool help above the hotbar (text was not enough): three small pictures, click in a
-/// room (fills to the walls), sweep (a rectangle), right click (removes), with the current depth.</summary>
-public partial class WaterHowTo : Control
-{
-    public double Depth = 50;
-    public WaterHowTo() { MouseFilter = MouseFilterEnum.Ignore; CustomMinimumSize = new Vector2(660, 132); }
-
-    public override void _Draw()
-    {
-        var font = ThemeDB.FallbackFont;
-        DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.88f }, UiTheme.Border, 10), new Rect2(Vector2.Zero, Size));
-        var water = new Color(0.25f, 0.55f, 0.95f, 0.85f);
-        var wall = new Color(0.75f, 0.75f, 0.72f);
-        float w = Size.X / 3;
-        void Caption(int i, string a, string b)
-        {
-            foreach (var (t, y, col) in new[] { (a, 104f, UiTheme.Text), (b, 122f, UiTheme.Muted) })
-            {
-                var sz = font.GetStringSize(t, HorizontalAlignment.Left, -1, 15);
-                DrawString(font, new Vector2(i * w + (w - sz.X) / 2, y), t, HorizontalAlignment.Left, -1, 15, col);
-            }
-        }
-        void Cursor(Vector2 p)
-        {
-            DrawColoredPolygon(new[] { p, p + new Vector2(0, 18), p + new Vector2(5, 13), p + new Vector2(11, 15) }, Colors.White);
-            DrawPolyline(new[] { p, p + new Vector2(0, 18), p + new Vector2(5, 13), p + new Vector2(11, 15), p }, Colors.Black, 1);
-        }
-        // 1: a room seen from above, filled to its walls
-        var r1 = new Rect2(w * 0.5f - 62, 12, 124, 72);
-        DrawRect(r1.Grow(-6), water);
-        DrawRect(r1, wall, false, 6);
-        Cursor(r1.GetCenter() - new Vector2(4, 6));
-        Caption(0, "Pool: click a point", "fills up to the walls");
-        // 2: a swept rectangle with a drag arrow
-        var r2 = new Rect2(w * 1.5f - 62, 16, 124, 64);
-        DrawRect(r2, water with { A = 0.55f });
-        DrawRect(r2, UiTheme.Hover, false, 2);
-        DrawLine(r2.Position + new Vector2(10, 10), r2.End - new Vector2(14, 14), Colors.White, 2);
-        DrawColoredPolygon(new[] { r2.End - new Vector2(8, 8), r2.End - new Vector2(22, 12), r2.End - new Vector2(12, 22) }, Colors.White);
-        Cursor(r2.End - new Vector2(10, 10));
-        Caption(1, "Box: hold and sweep", "a rectangle of water");
-        // 3: depth and removing
-        float cx = w * 2.5f;
-        DrawRect(new Rect2(cx - 50, 44, 100, 34), water);
-        DrawLine(new Vector2(cx + 60, 44), new Vector2(cx + 60, 78), Colors.White, 2);
-        DrawString(font, new Vector2(cx + 66, 66), (Depth >= 200 ? $"{Depth / 100:0.#} m" : $"{Depth:0} cm"), HorizontalAlignment.Left, -1, 14, Colors.White);
-        DrawString(font, new Vector2(cx - 50, 34), "+ / -: depth", HorizontalAlignment.Left, -1, 14, UiTheme.Muted);
-        Caption(2, "Right click on water", "removes it");
-    }
-}
-
 /// <summary>Flat symbols for the needs chips (the prefab renders were too small at chip size): a person (player start),
 /// a van (truck spawn), a flag (goal), a drop (water).</summary>
 public partial class NeedGlyph : Control

@@ -270,7 +270,6 @@ public partial class EditorScreen
             Tool.Place => "Click places it, the wheel turns it.",
             _ => "",
         };
-        UpdateToolLabel();
         UpdatePaintStrip();
         if (t == Tool.Paint && _placeMaterial != null) _paintIndex = Math.Max(0, Array.FindIndex(Prefabs.Materials, m => m.Id == _placeMaterial));
         _toolIcon?.Set(t switch
@@ -558,7 +557,7 @@ public partial class EditorScreen
         }
         // while the mouse is captured for looking, its clicks belong to the view: the tools get them before any panel can.
         // The hidden pointer keeps a screen position of its own, and a panel under it would otherwise take the click.
-        else if (e is InputEventMouseButton && MouseLook && Input.MouseMode == Input.MouseModeEnum.Captured)
+        else if (e is InputEventMouseButton && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             _UnhandledInput(e);
             GetViewport().SetInputAsHandled();
@@ -765,7 +764,7 @@ public partial class EditorScreen
                     {
                         int before = _water.Bodies.Count;
                         var pre = PreviewCovers(_poolPreview, p0, WaterStartGround(p0) + _waterDepth) && _previewJob == null ? _poolPreview : null;
-                        FillWater(p0, pre); _fillPreviewAt = null; _poolPreview = null; _water.ShowPreviewMany(null); _water.RebuildSoon();
+                        FillWater(p0, pre); _fillPreviewAt = null; _poolPreview = null; _water.RebuildSoon();
                         if (_water.Bodies.Count > before) SelectPool(_water.Bodies[^1]);   // its level gizmo shows at once
                     }
                     else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
@@ -946,7 +945,7 @@ public partial class EditorScreen
 
         if (_tool == Tool.Water && _waterStart == null)
         {   // like dirt: the wheel switches the mode (Box / Pool); + / - set the depth (the wheel too while dragging a box)
-            _waterPool = !_waterPool; _fillPreviewAt = null; _water.ShowPreviewMany(null);
+            _waterPool = !_waterPool; _fillPreviewAt = null;
             UpdateKeymap(); UpdatePaintStrip();
             ShowStatus(_waterPool ? "Water: Pool (click a point: fills to the walls around it)" : "Water: Box (drag a rectangle)");
             return;
@@ -1447,7 +1446,6 @@ public partial class EditorScreen
     {
         _poolPreview = r;
         _fillLeaks = r.Leaks; _fillCells = r.Cells; _fillTried = PoolCap;
-        _water.ShowPreviewMany(null);   // the circle only, no blue area (PO 2026-12-19)
     }
 
     void UpdateFillPreview()
@@ -1466,16 +1464,16 @@ public partial class EditorScreen
             else _poolPreview = null;
         }
         if (_tool != Tool.Water || !_waterPool || _waterStart.HasValue || ToolMenusOpen)
-        { if (_fillPreviewAt != null || _poolPreview != null) { _fillPreviewAt = null; _poolPreview = null; _fillLeaks = false; _water.ShowPreviewMany(null); } return; }
-        if (GroundCell(AimPoint()) is not Vector2I v || !WaterLayer.Inside(v)) { _water.ShowPreviewMany(null); _fillPreviewAt = null; _poolPreview = null; return; }
+        { _fillPreviewAt = null; _poolPreview = null; _fillLeaks = false; return; }
+        if (GroundCell(AimPoint()) is not Vector2I v || !WaterLayer.Inside(v)) { _fillPreviewAt = null; _poolPreview = null; return; }
         if (AimedWater(AimPoint()) is { Body.Pool: true })
         {   // aiming at a pool: a click selects it (its gauge), no new basin to show
-            if (_fillPreviewAt != null) { _water.ShowPreviewMany(null); _fillPreviewAt = null; }
+            _fillPreviewAt = null;
             return;
         }
         double level = WaterStartGround(v) + _waterDepth;
         if (PreviewCovers(_poolPreview, v, level)) { if (_fillPreviewAt == null) ApplyPreview(_poolPreview); _fillPreviewAt = v; return; }
-        if (_fillPreviewAt != null) { _water.ShowPreviewMany(null); _fillPreviewAt = null; }   // another basin: the old one's area goes
+        _fillPreviewAt = null;   // another basin
         if (_previewJob != null) return;   // the aim of the frame it ends in is searched next
         var index = Blockers;
         if (_previewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
