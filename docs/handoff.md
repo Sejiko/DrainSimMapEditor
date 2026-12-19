@@ -301,9 +301,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Outline seams: an edge of the hovered / selected box part whose face lies against another box part (gap under 7 mm) or
   inside one is not drawn (`ObjectLayer.Neighbours`, up to 24 boxes within 1 cm, every frame; shader `in_neighbour`).
   Flush walls showed a line where they meet (PO 2026-12-19). Edges deep inside a block (over 1.2 cm) are drawn through
-  that block at half strength (PO chose "outline through the block"); the shader does its own depth test for this and
-  only shows a hidden edge when what hides it is the surface of the block it is buried in. The yellow crossing lines
-  stay (PO).
+  that block, white at 60 % (PO chose "outline through the block"); the shader does its own depth test for this and
+  only shows a hidden edge when what hides it is the surface of the block it is buried in. The crossing lines (inside
+  corners where the selection enters a block) stay, now white instead of yellow (PO).
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)
@@ -340,7 +340,7 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   (5 angles agree, check in --test-aim).
 - **00-a shared aim model done:** `EditorScreen.Aim.cs` (`AimHits`, `Aim`); objects can't be picked through dirt, locked
   objects let clicks pass but are surfaces; `--test-aim` in the runner (13 tests).
-- Selected box parts draw **yellow lines where they cut into another block** (`ObjectLayer.UpdateIntersections`, every frame;
+- Selected box parts draw **white (were yellow) lines where they cut into another block** (`ObjectLayer.UpdateIntersections`, every frame;
   up to 16 boxes, overlap > 2 cm on every axis so flush neighbours don't count). Where both tops are level the
   overlap on the top is outlined in yellow (no filled patch); the outline is drawn slightly towards the camera (no z-fighting).
 - **Tests all green** (5 full runs): delete / wheel / rename use a fixed level in the repo (`tests/level`, 7 walls; was the

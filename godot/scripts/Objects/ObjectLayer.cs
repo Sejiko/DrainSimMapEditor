@@ -237,7 +237,7 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         float a = 1.0 - smoothstep(w - pxm * 0.5, w + pxm * 0.5, dist);
         if (a > alpha || a > 0.0) {
             float rim = smoothstep(w * 0.5, w * 0.8, dist);
-            col = mix(vec3(1.0, 0.85, 0.1), vec3(0.15, 0.1, 0.0), rim);
+            col = mix(vec3(1.0), vec3(0.08), rim);   // white (PO 2026-12-19: was yellow)
             alpha = max(alpha, a);
         }
     }
@@ -294,13 +294,13 @@ void fragment() {
         float sceneZ = svp.z / svp.w;
         if (sceneZ > VERTEX.z + max(0.02, -VERTEX.z * 0.006)) {
             vec3 hider = (INV_VIEW_MATRIX * vec4(svp.xyz / svp.w, 1.0)).xyz;
-            if (a > 0.0 && nb_n > 0 && through_neighbour((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, hider)) { xray = 0.5; ya = 0.0; }
+            if (a > 0.0 && nb_n > 0 && through_neighbour((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, hider)) { xray = 0.6; ya = 0.0; }
             else discard;
         }
     }
     // high contrast: a bright core with a dark rim (readable on light and dark walls)
     float rim = seen ? smoothstep(w * 0.45, w * 0.75, e) : smoothstep(w * 0.55, w * 0.8, e) + (1.0 - smoothstep(w * 0.0, w * 0.2, e)) * 0.0;
-    ALBEDO = ya > 0.0 ? yc : mix(ink, vec3(0.02, 0.08, 0.03), rim);
+    ALBEDO = ya > 0.0 ? yc : mix(xray < 1.0 ? vec3(1.0) : ink, vec3(0.02, 0.08, 0.03), rim);   // seen through a block: white
     ALPHA = max(a, ya) * xray;
 }
 " } };
@@ -310,7 +310,7 @@ void fragment() {
     }
     static Shader _edgeShader;
 
-    /// <summary>Yellow crossing lines: the box parts of unselected objects the selection really cuts into (overlap over 2 cm
+    /// <summary>White crossing lines (were yellow): the box parts of unselected objects the selection really cuts into (overlap over 2 cm
     /// on every axis, so flush neighbours don't count). Called every frame while something is selected.</summary>
     public void UpdateIntersections()
     {
