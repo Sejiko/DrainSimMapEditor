@@ -139,7 +139,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - Pick-up needs tags: `Pickup, ToolMinimap, <kind>, WorkTools, NiceInteractable` (pumps / generators also `FluxHide`).
   Confirmed pick-up: pumps MK2-4, small generator, water vacuum, squeegee, shovel, wrench, inflatable barrier. Sandbag is a
   prop (empty tags). The site light has no power cable in the current game (E turns it on).
-- Player start: its rotation is ignored (the player always faces +X); it spawns before the voxels are built, so the
+- Player start: the player spawns facing the start's own +X (its yaw is exported; pitch and roll are dropped). The
+  editor's worker model faced +Y until 2026-12-19, so starts looked 90° turned in game (PO). It spawns before the voxels are built, so the
   exporter puts a concrete spawn pad (2.4 m, 30 cm, top 5 cm above the feet) under it.
 - Truck `BP_VehicleLoader`: 20 uu above a free spot; the van and its area lie along the loader's own X. Area
   X -7.8..+6.8 m, Y -3.15..+2.15 m (`SceneExporter.VehicleArea*`), kept free of dirt.
@@ -289,6 +290,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   tests, export) and discards a background result that is older. Measured: release frame 437 ms -> 8 ms.
 - Box-part outline (selection / hover): the line width is measured across its own edge in pixels; at grazing angles the
   far edges grew into wide yellow wedges.
+- Player start worker model turned to face the start's +X (`AssetModels` Turn 270, was 180): in the editor it faced +Y,
+  90° left of where the game puts the player. Its picture in the prefab menu was not re-rendered.
 - Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
 
 ### Grab hand, F6 in the Move key list (2026-12-16)
