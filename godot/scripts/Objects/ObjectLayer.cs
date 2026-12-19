@@ -20,14 +20,20 @@ public partial class ObjectLayer : Node3D
     sealed class Entry
     {
         public Node3D Node; public string Key; public Rid[] Bodies; public GeometryInstance3D[] Geometry; public int Glow; public bool Ghosted;
+        public Vector3 BuiltSize;   // the size the node was built at (ResizeLive stretches it to the object's size)
     }
     readonly Dictionary<PlacedObject, Entry> _nodes = new();
     readonly Dictionary<Rid, PlacedObject> _byBody = new();
     Node3D _ghost;
 
+    /// <summary>While a scale drag runs: an object whose size alone changed is stretched (its node scaled), not built
+    /// again; every drag step reloaded the whole model. The drag's end rebuilds it at its new size.</summary>
+    public bool ResizeLive;
+
     /// <summary>Everything Build reads apart from the position and turn: objects with the same key look the same.</summary>
-    static string LookKey(PlacedObject o) =>
-        $"{o.PrefabId}|{o.Size}|{o.Material}|{o.Text}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
+    static string LookKey(PlacedObject o) => LookKey(o, o.Size);
+    static string LookKey(PlacedObject o, Vector3 size) =>
+        $"{o.PrefabId}|{size}|{o.Material}|{o.Text}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
 
     /// <summary>Goes up whenever objects, their look, the selection or the hover may have changed: what is drawn from
     /// them (midpoint dots) is built again only then.</summary>
@@ -96,7 +102,8 @@ public partial class ObjectLayer : Node3D
         if (_nodes.ContainsKey(o)) ShapeVersion++;   // a placed object (a dirt / water box being dragged is none)
         if (_nodes.TryGetValue(o, out var e))
         {
-            if (Objects.Contains(o) && e.Key == LookKey(o)) { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }
+            if (Objects.Contains(o) && (e.Key == LookKey(o) || ResizeLive && e.Key == LookKey(o, e.BuiltSize)))
+            { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }
             _nodes.Remove(o);
             foreach (var r in e.Bodies) _byBody.Remove(r);
             e.Node.QueueFree();
@@ -110,13 +117,16 @@ public partial class ObjectLayer : Node3D
         AddChild(node);
         var e = new Entry
         {
-            Node = node, Key = LookKey(o),
+            Node = node, Key = LookKey(o), BuiltSize = o.Size,
             Bodies = node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>().Select(b => b.GetRid()).ToArray(),
             Geometry = node.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>().ToArray(),
         };
         _nodes[o] = e;
         foreach (var r in e.Bodies) _byBody[r] = o;
     }
+
+    /// <summary>Tests: the node drawing an object (null when it has none).</summary>
+    public Node3D NodeOf(PlacedObject o) => _nodes.TryGetValue(o, out var e) ? e.Node : null;
 
     /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
     public void UpdateTransform(PlacedObject o)
@@ -129,7 +139,16 @@ public partial class ObjectLayer : Node3D
     /// "water flows around it"): what is worked out from the shapes is worked out again.</summary>
     public void ShapeChanged() { Version++; ShapeVersion++; }
 
-    void Show(PlacedObject o, Entry e) => e.Node.Transform = o.GodotTransform();
+    void Show(PlacedObject o, Entry e)
+    {
+        var t = o.GodotTransform();
+        if (o.Size != e.BuiltSize && e.BuiltSize.X > 0 && e.BuiltSize.Y > 0 && e.BuiltSize.Z > 0)
+        {   // stretched (ResizeLive): the node's own axes are Unreal X, Z, Y
+            var r = new Vector3(o.Size.X / e.BuiltSize.X, o.Size.Z / e.BuiltSize.Z, o.Size.Y / e.BuiltSize.Y);
+            t.Basis *= Basis.FromScale(r);
+        }
+        e.Node.Transform = t;
+    }
 
     /// <summary>The object of a collider, locked ones included (E opens a locked object's settings, read only).</summary>
     public PlacedObject AnyObjectOf(Rid body) => _byBody.TryGetValue(body, out var o) ? o : null;

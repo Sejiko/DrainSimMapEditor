@@ -162,9 +162,6 @@ public partial class WaterLayer : Node3D
 	}
 
 
-	/// <summary>The export's water per 15 cm pixel (SceneExporter.WaterPixels). Set: the placed water is drawn from it, so
-	/// the editor shows exactly the water the game starts with (feature 10).</summary>
-	public Func<(float[] Depth, double[] Ground)> Pixels;
 	MeshInstance3D _pixelMesh, _outlineMesh;
 
 	/// <summary>A fresh group id for a new fill.</summary>
@@ -207,12 +204,12 @@ public partial class WaterLayer : Node3D
 	/// <summary>A background rebuild is running or waiting to be shown.</summary>
 	public bool Rebuilding => _job != null;
 
-	/// <summary>Set: the export's water pass for drawing, without the pools (null: Pixels). Pools are drawn as simple
-	/// boxes (PO 2026-12-19: "it renders the 15 cm grid, make it only a simple box; the export knows how to export it").</summary>
+	/// <summary>Set (the editor): the export's per-pixel water pass (SceneExporter.WaterPixels) without the pools, which
+	/// are drawn as simple boxes. The water is drawn from it, so the editor shows the water the game starts with.</summary>
 	public Func<(float[] Depth, double[] Ground)> DrawPixels;
 	/// <summary>Set: what a pool stands on (uu): its sides go down to it.</summary>
 	public Func<List<Body>, double> PoolFloorOf;
-	readonly Dictionary<int, (MeshInstance3D Water, MeshInstance3D Rim)> _poolBoxes = new();
+	readonly Dictionary<int, (MeshInstance3D Water, MeshInstance3D Rim, int Look)> _poolBoxes = new();
 	int _liftKey = int.MinValue;
 
 	static int PoolKeyOf(Body b, int index) => b.Group > 0 ? b.Group : -1 - index;
@@ -220,21 +217,35 @@ public partial class WaterLayer : Node3D
 	/// <summary>Draws the pools again (cheap: a box per rectangle); the rest of the water is untouched.</summary>
 	public void RebuildPools()
 	{
-		foreach (var (w, r) in _poolBoxes.Values) { w.QueueFree(); r.QueueFree(); }
-		_poolBoxes.Clear(); _liftKey = int.MinValue;
-		if (Pixels == null) return;   // without the export's pass every body is drawn by Rebuild
+		_liftKey = int.MinValue;
+		if (DrawPixels == null) return;
+		var keep = new HashSet<int>();
 		var groups = Bodies.Select((b, i) => (b, i)).Where(t => t.b.Pool).GroupBy(t => PoolKeyOf(t.b, t.i));
 		foreach (var g in groups)
 		{
 			var rects = g.Select(t => t.b).ToList();
 			double floor = PoolFloorOf?.Invoke(rects) ?? rects.Min(LowestGround);
+			var look = new HashCode();
+			foreach (var r in rects) look.Add(r);
+			look.Add(floor);
+			int lookKey = look.ToHashCode();
+			if (_poolBoxes.TryGetValue(g.Key, out var had) && had.Look == lookKey)
+			{   // unchanged: kept (every water redraw rebuilt every pool)
+				had.Water.Position = had.Rim.Position = Vector3.Zero;   // (a level drag moved it)
+				keep.Add(g.Key);
+				continue;
+			}
+			if (had.Water != null) { had.Water.QueueFree(); had.Rim.QueueFree(); _poolBoxes.Remove(g.Key); }
 			var (mesh, rim) = BuildPoolBox(rects, floor);
 			if (mesh == null) continue;
 			var wm = new MeshInstance3D { Name = "Pool", Mesh = mesh, MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 			var rm = new MeshInstance3D { Name = "PoolRim", Mesh = rim, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = RimMat };
 			AddChild(wm); AddChild(rm);
-			_poolBoxes[g.Key] = (wm, rm);
+			_poolBoxes[g.Key] = (wm, rm, lookKey);
+			keep.Add(g.Key);
 		}
+		foreach (var k in _poolBoxes.Keys.Where(k => !keep.Contains(k)).ToList())
+		{ var (w, r, _) = _poolBoxes[k]; w.QueueFree(); r.QueueFree(); _poolBoxes.Remove(k); }
 	}
 
 	static StandardMaterial3D _rimMat;
@@ -312,7 +323,7 @@ public partial class WaterLayer : Node3D
 	public void RebuildSoon()
 	{
 		Version++;
-		if (Pixels == null || PixelJob == null || !Bodies.Any(b => !b.Pool)) { Rebuild(); return; }
+		if (PixelJob == null || !Bodies.Any(b => !b.Pool)) { Rebuild(); return; }
 		RebuildPools();   // boxes: at once (the rest of the water follows from the background pass)
 		if (_job != null) { _again = true; return; }
 		StartJob();
@@ -344,16 +355,16 @@ public partial class WaterLayer : Node3D
 		_job = null; _jobDone?.Invoke(); _jobDone = null;
 	}
 
-	/// <summary>Draws all the water again, now (Pixels must be set): the export's per-pixel pass for everything but the
+	/// <summary>Draws all the water again, now (DrawPixels must be set): the export's per-pixel pass for everything but the
 	/// pools, which are boxes. RebuildSoon does the pass in the background.</summary>
 	public void Rebuild()
 	{
 		_gen++; _again = false;   // a background rebuild still running is out of date now
 		Version++;
-		if (Pixels == null) return;
+		if (DrawPixels == null) return;
 		var t0 = Time.GetTicksUsec();
 		bool any = Bodies.Any(b => !b.Pool);   // pools are drawn as boxes (RebuildPools)
-		var px = any ? (DrawPixels ?? Pixels)() : default;
+		var px = any ? DrawPixels() : default;
 		var t1 = Time.GetTicksUsec();
 		var (mesh, outline) = any ? BuildPixelMesh(px) : (null, null);
 		LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;

@@ -144,6 +144,22 @@ public partial class EditorScreen
             _snap = false; _aimOverride = null;
         }
 
+        {   // a scale drag stretches the drawn model and builds it once at the end (review pass 2, #8: it was built again
+            // on every mouse move)
+            var w = Piece("wall", 600, 1200, 1200, 1200, 300, 30);
+            _objects.Rebuild(); await Frames();
+            var n0 = _objects.NodeOf(w);
+            _objects.ResizeLive = true;
+            w.Size = w.Size with { X = w.Size.X * 2 }; _objects.Refresh(w);
+            var n1 = _objects.NodeOf(w);
+            float sx = n1?.Transform.Basis.X.Length() ?? 0;
+            _objects.ResizeLive = false; _objects.Rebuild(); await Frames();
+            var n2 = _objects.NodeOf(w);
+            float sx2 = n2?.Transform.Basis.X.Length() ?? 0;
+            Check("scale drag: stretched while dragging, built once at the end", n1 == n0 && Mathf.Abs(sx - 2) < 0.01f && n2 != n0 && Mathf.Abs(sx2 - 1) < 0.01f,
+                  $"same node while dragging {n1 == n0}, stretch {sx:0.00}; rebuilt after {n2 != n0}, scale {sx2:0.00}");
+            _objects.Objects.Remove(w); _objects.Rebuild();
+        }
         GD.Print(fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {fails} FAILED");
         GetTree().Quit(fails);
     }

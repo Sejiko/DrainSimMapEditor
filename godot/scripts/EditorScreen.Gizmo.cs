@@ -621,6 +621,7 @@ public partial class EditorScreen
                     }
                     break;
             }
+            _objects.ResizeLive = _tool == Tool.Scale;   // stretched while dragging, built once at the end
             _objects.Refresh(o);
         }
         if (GizmoFollows && GizmoViewFollows && _grabPoint is Vector3 g0 && GizmoPrimary is PlacedObject vp && _gizmoStart.TryGetValue(vp, out var vs))
@@ -711,6 +712,7 @@ public partial class EditorScreen
         _dragHandle = -1;
         _gizmoStart = null;
         _camera.InputEnabled = !ToolMenusOpen;
+        _objects.ResizeLive = false;
         _objects.Rebuild();
         ObjectsChanged();
     }

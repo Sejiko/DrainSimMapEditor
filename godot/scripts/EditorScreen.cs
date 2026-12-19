@@ -44,6 +44,7 @@ public partial class EditorScreen : Node3D
     Crosshair _crosshair;
     /// <summary>The mouse always looks (captured) while editing.</summary>
     bool _dirty, _busy, _closeAsking;
+    readonly System.Collections.Generic.Dictionary<(int Rects, int Shapes, int Dirt), double> _poolFloors = new();
     /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
     bool _focusLost;
     Label _resume;
@@ -71,7 +72,6 @@ public partial class EditorScreen : Node3D
         _dirt = new DirtAreas { Name = "Dirt", Landscape = _landscape };
         _water = new WaterLayer { Name = "Water", Dirt = _dirt };
         // feature 10: the placed water is drawn from the export's own per-pixel water (15 cm, clipped at wall faces)
-        _water.Pixels = () => new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels();
         _water.PixelJob = () =>
         {   // copies, so the pass can run while the editor goes on
             var d = _dirt.Snapshot(); var w = _water.Snapshot(d, pools: false);   // pools are drawn as boxes
@@ -84,7 +84,14 @@ public partial class EditorScreen : Node3D
             try { return new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = w }.WaterPixels(); }
             finally { w.Free(); }
         };
-        _water.PoolFloorOf = rects => PoolFloor(rects, rects[0].Level, out _);
+        _water.PoolFloorOf = rects =>
+        {   // the same pool, pieces and dirt: the floor found before (PoolFloor samples up to 64 x 64 columns a rectangle)
+            var h = new HashCode(); foreach (var r in rects) h.Add(r);
+            var key = (h.ToHashCode(), _objects.ShapeVersion, _dirt.Version);
+            if (_poolFloors.TryGetValue(key, out double f)) return f;
+            if (_poolFloors.Count > 64) _poolFloors.Clear();
+            return _poolFloors[key] = PoolFloor(rects, rects[0].Level, out _);
+        };
         AddChild(_dirt);
         AddChild(_water);
         _camera = new FlyCamera

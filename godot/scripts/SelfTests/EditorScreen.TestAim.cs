@@ -162,7 +162,7 @@ public partial class EditorScreen
             var w = PutAt("wall", -1995, 0, 90); _objects.Rebuild();
             double gz = _dirt.SurfaceUu(-70, 0);
             _water.Bodies.Add(new WaterLayer.Body(-160, -6, -134, 7, gz + 100)); _water.Rebuild(); await Frames(2);
-            var (depth, _) = _water.Pixels();
+            var (depth, _) = ExportWaterPixels();
             int cs = Formats.GameUnits.CaptureSize, py = (int)Formats.GameUnits.WorldToPixel(0), last = -1;
             for (int x = 0; x < cs; x++) if (depth[py * cs + x] > 0) last = x;
             double wetEdge = (last - 511) * Formats.GameUnits.CapturePixel;
@@ -189,7 +189,7 @@ public partial class EditorScreen
             _waterDepth = 100;
             FillWater(new Vector2I(0, 0));
             int poolCells = _water.Bodies.Sum(b => (b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1));
-            int poolWet = _water.Pixels().Depth.Count(v => v > 0);
+            int poolWet = ExportWaterPixels().Depth.Count(v => v > 0);
             var tpw = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = _water.Bodies[^1], WaterBodies = _water.GroupOf(_water.Bodies[^1]) }; FitProxy(tpw);
             Check("Pool fill is one piece: its selection box covers all its rectangles", _water.Bodies.Count > 1 && tpw != null && tpw.WaterBodies.Count == _water.Bodies.Count,
                   $"bodies {_water.Bodies.Count}, in the box {tpw?.WaterBodies?.Count}");
@@ -199,7 +199,7 @@ public partial class EditorScreen
             var g = _water.Ground(0, 0);
             var (rects, _, _) = ComputeFill(new Vector2I(0, 0), int.MaxValue, rays: 5, clip: new WaterLayer.Body(-40, -40, 40, 40, g + 100));
             _water.Bodies.AddRange(rects);
-            int boxWet = _water.Pixels().Depth.Count(v => v > 0);
+            int boxWet = ExportWaterPixels().Depth.Count(v => v > 0);
             // inside: a 6 x 6 m square = 36 m² = 1600 cells; cells whose centre is inside it: about that many
             Check("Pool in a 45° basin: the export keeps every filled cell (none dried along the turned walls), more than Box",
                   poolCells > 1450 && poolWet == poolCells && boxWet < poolWet, $"pool cells {poolCells}, exported {poolWet}, box exported {boxWet}");
