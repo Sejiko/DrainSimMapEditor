@@ -10,9 +10,6 @@ namespace DrainSimMapEditor;
 /// 240 frames and prints frame times and the time spent in the fill preview. A frame over 33 ms counts as a hitch.</summary>
 public partial class EditorScreen
 {
-    readonly Dictionary<string, double> _profMs = new();
-    bool _profiling;
-    void Prof(string key, Stopwatch sw) { if (_profiling) _profMs[key] = _profMs.GetValueOrDefault(key) + sw.Elapsed.TotalMilliseconds; }
 
     async void TestWaterLagAndQuit()
     {

@@ -2058,6 +2058,11 @@ public partial class EditorScreen
         else _dirt.ShowBlobPreview(null);
     }
 
+    /// <summary>Time per part of the frame, summed while a lag probe runs (`_profiling`).</summary>
+    readonly Dictionary<string, double> _profMs = new();
+    bool _profiling;
+    void Prof(string key, System.Diagnostics.Stopwatch sw) { if (_profiling) _profMs[key] = _profMs.GetValueOrDefault(key) + sw.Elapsed.TotalMilliseconds; }
+
     /// <summary>Per frame: ghost, move drag, wheel speed, panel numbers.</summary>
     void ProcessTools()
     {
