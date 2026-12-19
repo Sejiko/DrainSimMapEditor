@@ -2076,22 +2076,22 @@ public partial class EditorScreen
     void ProcessTools()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        if (_waterStale && !_moving) { _waterStale = false; _water.Rebuild(); Prof("water redraw", sw); sw.Restart(); }
+        if (_waterStale && !_moving) { _waterStale = false; _water.RebuildSoon(); Prof("water redraw", sw); sw.Restart(); }
         UpdateGhost(); Prof("ghost", sw); sw.Restart();
         UpdateHoverAndHint(); Prof("hover and hint", sw); sw.Restart();
-        UpdateMove();
+        UpdateMove(); Prof("move", sw); sw.Restart();
         if (_fpsLabel?.Visible == true) _fpsLabel.Text = $"{Engine.GetFramesPerSecond():0} FPS";
         UpdateBrushSizeHeld(GetProcessDeltaTime());
         UpdateSphereStroke();
         UpdateFillPreview(); Prof("fill preview", sw); sw.Restart();
         UpdateSelectBox();
         UpdateGizmo(); Prof("gizmo", sw); sw.Restart();
-        UpdateSpikes(); Prof("grid spikes", sw);
-        UpdateMidpoints(); Prof("midpoints", sw);
-        _objects.UpdateIntersections();   // yellow lines where the selection cuts into another block
-        SyncTerrainProxies();   // dirt / water boxes write their changes into the dirt and water
-        UpdatePositionBubble();
-        SyncPropsNumbers();
+        UpdateSpikes(); Prof("grid spikes", sw); sw.Restart();
+        UpdateMidpoints(); Prof("midpoints", sw); sw.Restart();
+        _objects.UpdateIntersections(); Prof("intersections", sw); sw.Restart();   // yellow lines where the selection cuts into another block
+        SyncTerrainProxies(); Prof("terrain proxies", sw); sw.Restart();   // dirt / water boxes write their changes into the dirt and water
+        UpdatePositionBubble(); Prof("position bubble", sw); sw.Restart();
+        SyncPropsNumbers(); Prof("props numbers", sw);
     }
 }
 

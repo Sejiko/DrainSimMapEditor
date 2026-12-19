@@ -200,8 +200,63 @@ public partial class WaterLayer : Node3D
 	/// <summary>Milliseconds the last pixel rebuild took (the export's water pass runs over the whole map).</summary>
 	public double LastPixelMs;
 
+	/// <summary>A copy that only holds the bodies (not in the tree), for the background water pass.</summary>
+	public WaterLayer Snapshot(DirtAreas dirt)
+	{
+		var w = new WaterLayer { Dirt = dirt };
+		w.Bodies.AddRange(Bodies);
+		return w;
+	}
+
+	/// <summary>Set: the work of a pixel rebuild on copies of the level (the dirt, water and objects at the time of the call),
+	/// safe to run off the main thread, and what to free once it is done.</summary>
+	public Func<(Func<(float[] Depth, double[] Ground)> Work, Action Done)> PixelJob;
+	System.Threading.Tasks.Task<(SurfaceTool, SurfaceTool)> _job;
+	Action _jobDone;
+	int _gen, _jobGen;
+	bool _again;
+	/// <summary>A background rebuild is running or waiting to be shown.</summary>
+	public bool Rebuilding => _job != null;
+
+	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
+	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
+	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
+	public void RebuildSoon()
+	{
+		if (Pixels == null || PixelJob == null || Bodies.Count == 0) { Rebuild(); return; }
+		if (_job != null) { _again = true; return; }
+		StartJob();
+	}
+
+	void StartJob()
+	{
+		var (work, done) = PixelJob();
+		_jobDone = done; _jobGen = _gen;
+		_job = System.Threading.Tasks.Task.Run(() => BuildPixelTools(work()));
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_job == null || !_job.IsCompleted) return;
+		var job = _job; _job = null;
+		_jobDone?.Invoke(); _jobDone = null;
+		if (_jobGen != _gen) return;   // a rebuild since then already drew newer water
+		if (!job.IsCompletedSuccessfully) { GD.PushError($"water rebuild: {job.Exception?.GetBaseException()}"); _again = false; Rebuild(); return; }
+		var (st, ol) = job.Result;
+		ShowPixelMeshes(st?.Commit(), ol?.Commit());
+		if (_again) { _again = false; StartJob(); }   // changed again meanwhile: once more with the newest level
+	}
+
+	public override void _ExitTree()
+	{   // the copies are freed here, not left behind when the level closes during a rebuild
+		if (_job == null) return;
+		try { _job.Wait(); } catch (AggregateException) { }
+		_job = null; _jobDone?.Invoke(); _jobDone = null;
+	}
+
 	public void Rebuild()
 	{
+		_gen++; _again = false;   // a background rebuild still running is out of date now
 		foreach (var m in _meshes) m.QueueFree();
 		_meshes.Clear();
 		if (Pixels != null)
@@ -211,15 +266,7 @@ public partial class WaterLayer : Node3D
 			var t0 = Time.GetTicksUsec();
 			var (mesh, outline) = Bodies.Count == 0 ? (null, null) : BuildPixelMesh(Pixels());
 			LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
-			if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
-			_pixelMesh.Mesh = mesh;
-			if (_outlineMesh == null)
-			{   // the shape the water was worked out to (PO 2026-12-16): a light line around it on the surface, editor only
-				_outlineMesh = new MeshInstance3D { Name = "WaterOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-					MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.97f, 1f), CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
-				AddChild(_outlineMesh);
-			}
-			_outlineMesh.Mesh = outline;
+			ShowPixelMeshes(mesh, outline);
 			return;
 		}
 		int all = 0;
@@ -245,9 +292,29 @@ public partial class WaterLayer : Node3D
 		_built = next;
 	}
 
+	void ShowPixelMeshes(ArrayMesh mesh, ArrayMesh outline)
+	{
+		if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
+		_pixelMesh.Mesh = mesh;
+		if (_outlineMesh == null)
+		{   // the shape the water was worked out to (PO 2026-12-16): a light line around it on the surface, editor only
+			_outlineMesh = new MeshInstance3D { Name = "WaterOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+				MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.97f, 1f), CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
+			AddChild(_outlineMesh);
+		}
+		_outlineMesh.Mesh = outline;
+	}
+
 	/// <summary>The wet pixels as a mesh: tops in runs along each row (same surface), sides where the neighbour is dry or lower,
 	/// down to the ground or that neighbour's surface. Pixel p spans world (p - 512) * 15 .. (p - 511) * 15 uu.</summary>
 	static (ArrayMesh Water, ArrayMesh Outline) BuildPixelMesh((float[] Depth, double[] Ground) w)
+	{
+		var (st, ol) = BuildPixelTools(w);
+		return (st?.Commit(), ol?.Commit());
+	}
+
+	/// <summary>BuildPixelMesh up to the commit (pure arrays: runs on a worker thread); null where there is nothing.</summary>
+	static (SurfaceTool Water, SurfaceTool Outline) BuildPixelTools((float[] Depth, double[] Ground) w)
 	{
 		var ol = new SurfaceTool();
 		ol.Begin(Mesh.PrimitiveType.Triangles);
@@ -303,7 +370,7 @@ public partial class WaterLayer : Node3D
 			}
 			x = x1;
 		}
-		return (tris == 0 ? null : st.Commit(), olq == 0 ? null : ol.Commit());
+		return (tris == 0 ? null : st, olq == 0 ? null : ol);
 	}
 
 	/// <summary>A column is under water at this level: inside the given body or any placed body, and its ground lower.</summary>

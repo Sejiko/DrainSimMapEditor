@@ -212,6 +212,14 @@ void fragment() {
         return ground;
     }
 
+    /// <summary>A copy of the dirt (not in the tree) whose ground and dirt tops can be read off the main thread.</summary>
+    public DirtAreas Snapshot()
+    {
+        var d = new DirtAreas { Landscape = Landscape, RaiseUu = RaiseUu, Superflat = Superflat };
+        d.Areas.AddRange(Areas); d.Spheres.AddRange(Spheres);
+        return d;
+    }
+
     public double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
 
     double[] ColumnTops(int vx, int vy)

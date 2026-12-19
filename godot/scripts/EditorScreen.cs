@@ -73,6 +73,12 @@ public partial class EditorScreen : Node3D
         _water = new WaterLayer { Name = "Water", Dirt = _dirt };
         // feature 10: the placed water is drawn from the export's own per-pixel water (15 cm, clipped at wall faces)
         _water.Pixels = () => new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels();
+        _water.PixelJob = () =>
+        {   // copies, so the pass can run while the editor goes on
+            var d = _dirt.Snapshot(); var w = _water.Snapshot(d);
+            var ex = new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = d, Objects = _objects.Objects.Select(o => o.Clone()).ToList(), Water = w };
+            return (ex.WaterPixels, () => { w.Free(); d.Free(); });
+        };
         AddChild(_dirt);
         AddChild(_water);
         _camera = new FlyCamera
@@ -194,6 +200,7 @@ public partial class EditorScreen : Node3D
         if (App.Arg(args, "--test-build") is string tb) TestBuildAndQuit(tb);
         if (args.Contains("--test-block-snap")) TestBlockSnapAndQuit();
         if (args.Contains("--test-water-lag")) TestWaterLagAndQuit();
+        if (args.Contains("--test-gizmo-lag")) TestGizmoLagAndQuit();
         if (args.Contains("--test-pak-lag")) TestPakLagAndQuit();
         if (args.Contains("--test-delete")) TestDeleteAndQuit();
         if (args.Contains("--test-wheel")) TestWheelAndQuit();

@@ -65,7 +65,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
   physics frames. Before: 111 s for all 16 flags in a row (round2 9 s alone, now ~4 s).
 - Print-only diagnostics, not in the runner: `--test-fly`, `--test-walk`, `--test-climb` (these three count frames as time,
-  so they keep the normal rate), `--test-stack`, `--test-dirt-drag` (adds no area since 2026-12-10), `--test-water-lag`
+  so they keep the normal rate), `--test-stack`, `--test-dirt-drag` (adds no area since 2026-12-10), `--test-water-lag`, `--test-gizmo-lag` (on an opened level with water, e.g. a copy of projects/dam: frame times around a gizmo drag and release, and checks the background water redraw)
   (profiles the water tool on an opened level), `--probe-dirt`. `--test-tools` is broken (throws on an empty list at its
   first click, EditorScreen.cs ~line 970) and replaced by `--test-build`.
 - Test code: `EditorScreen.Test*.cs`. Tests feed real input events (`_aimOverride`, `_testLeftHeld`, `_focusLost`); read the
@@ -281,6 +281,16 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Gizmo release no longer freezes; box outline at grazing angles (2026-12-19)
+- Moving a water-holding piece redrew the water on the main thread: the export's water pass runs over the whole
+  1024 x 1024 map, ~0.4 s on the dam level, one frozen frame after every gizmo release (PO: "gizmo lags after using it").
+  Object changes now redraw it on a worker thread (`WaterLayer.RebuildSoon`, copies of dirt / water / objects from
+  `DirtAreas.Snapshot`, `WaterLayer.Snapshot`); the new water shows ~0.5 s later. `Rebuild()` stays synchronous (dirt edits,
+  tests, export) and discards a background result that is older. Measured: release frame 437 ms -> 8 ms.
+- Box-part outline (selection / hover): the line width is measured across its own edge in pixels; at grazing angles the
+  far edges grew into wide yellow wedges.
+- Not checked by hand: the gizmo feel in the real editor; the water now lags the moved piece by about half a second.
+
 ### Grab hand, F6 in the Move key list (2026-12-16)
 - The crosshair turns into an open hand over a gizmo handle (Move, Rotate, Scale; not over the Move/Scale middle, which
   grabs the object) and a closed hand while dragging one (`GrabState`, `Crosshair.SetGrab`; `--grab-hand N` for pictures).
