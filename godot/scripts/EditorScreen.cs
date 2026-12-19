@@ -201,6 +201,7 @@ public partial class EditorScreen : Node3D
         if (args.Contains("--test-block-snap")) TestBlockSnapAndQuit();
         if (args.Contains("--test-water-lag")) TestWaterLagAndQuit();
         if (args.Contains("--test-gizmo-lag")) TestGizmoLagAndQuit();
+        if (args.Contains("--test-pool-lag")) TestPoolLagAndQuit();
         if (args.Contains("--test-pak-lag")) TestPakLagAndQuit();
         if (args.Contains("--test-delete")) TestDeleteAndQuit();
         if (args.Contains("--test-wheel")) TestWheelAndQuit();

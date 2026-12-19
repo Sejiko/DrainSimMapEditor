@@ -211,7 +211,10 @@ public partial class WaterLayer : Node3D
 	/// <summary>Set: the work of a pixel rebuild on copies of the level (the dirt, water and objects at the time of the call),
 	/// safe to run off the main thread, and what to free once it is done.</summary>
 	public Func<(Func<(float[] Depth, double[] Ground)> Work, Action Done)> PixelJob;
-	System.Threading.Tasks.Task<(SurfaceTool, SurfaceTool)> _job;
+	System.Threading.Tasks.Task<((SurfaceTool, SurfaceTool) Tools, (float[] Depth, double[] Ground) Pixels)> _job;
+	/// <summary>The last whole-map water pass (the slow part, ~0.4 s on the dam): a pool's level drag lifts its cells in a
+	/// copy and builds only the mesh (~20 ms) instead of a new pass per step (PO: "it's only a box").</summary>
+	(float[] Depth, double[] Ground)? _lastPixels;
 	Action _jobDone;
 	int _gen, _jobGen;
 	bool _again;
@@ -221,6 +224,44 @@ public partial class WaterLayer : Node3D
 	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
 	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
 	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
+	MeshInstance3D _liftMesh, _liftOutline;
+
+	/// <summary>A pool's level drag (PO: "it's only a box"): from the last water pass, the pool's cells become a mesh of
+	/// their own and the rest of the water another (once, ~2 x 20 ms); the drag then only moves the pool's mesh up or
+	/// down (LiftTo). The next real pass (RebuildSoon after the drag) takes over and hides it. False without a pass.</summary>
+	public bool BeginLift(IEnumerable<Body> cells)
+	{
+		if (Pixels == null || _lastPixels is not var (depth, ground)) return false;
+		int s = GameUnits.CaptureSize;
+		var rest = (float[])depth.Clone(); var pool = new float[depth.Length];
+		foreach (var r in cells)
+			for (int y = Math.Max(r.Y0 + 512, 0); y <= Math.Min(r.Y1 + 512, s - 1); y++)
+			for (int x = Math.Max(r.X0 + 512, 0); x <= Math.Min(r.X1 + 512, s - 1); x++)
+			{ int i = y * s + x; pool[i] = depth[i]; rest[i] = 0; }
+		_gen++; _again = false;   // a pass still running is out of date
+		var (rm, ro) = BuildPixelMesh((rest, ground));
+		var (pm, po) = BuildPixelMesh((pool, ground));
+		ShowPixelMeshes(rm, ro);
+		if (_liftMesh == null)
+		{
+			_liftMesh = new MeshInstance3D { Name = "WaterLift", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_liftMesh);
+			_liftOutline = new MeshInstance3D { Name = "WaterLiftOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+				MaterialOverride = _outlineMesh.MaterialOverride };
+			AddChild(_liftOutline);
+		}
+		_liftMesh.Mesh = pm; _liftOutline.Mesh = po;
+		_liftMesh.Position = _liftOutline.Position = Vector3.Zero;
+		_liftMesh.Visible = _liftOutline.Visible = true;
+		return true;
+	}
+
+	/// <summary>The lifted pool's surface `delta` uu above where it was at BeginLift.</summary>
+	public void LiftTo(double delta)
+	{
+		if (_liftMesh == null || !_liftMesh.Visible) return;
+		_liftMesh.Position = _liftOutline.Position = new Vector3(0, (float)(delta / 100), 0);
+	}
+
 	public void RebuildSoon()
 	{
 		if (Pixels == null || PixelJob == null || Bodies.Count == 0) { Rebuild(); return; }
@@ -232,7 +273,7 @@ public partial class WaterLayer : Node3D
 	{
 		var (work, done) = PixelJob();
 		_jobDone = done; _jobGen = _gen;
-		_job = System.Threading.Tasks.Task.Run(() => BuildPixelTools(work()));
+		_job = System.Threading.Tasks.Task.Run(() => { var px = work(); return (BuildPixelTools(px), px); });
 	}
 
 	public override void _Process(double delta)
@@ -242,7 +283,8 @@ public partial class WaterLayer : Node3D
 		_jobDone?.Invoke(); _jobDone = null;
 		if (_jobGen != _gen) return;   // a rebuild since then already drew newer water
 		if (!job.IsCompletedSuccessfully) { GD.PushError($"water rebuild: {job.Exception?.GetBaseException()}"); _again = false; Rebuild(); return; }
-		var (st, ol) = job.Result;
+		var ((st, ol), px) = job.Result;
+		_lastPixels = px;
 		ShowPixelMeshes(st?.Commit(), ol?.Commit());
 		if (_again) { _again = false; StartJob(); }   // changed again meanwhile: once more with the newest level
 	}
@@ -264,8 +306,12 @@ public partial class WaterLayer : Node3D
 			foreach (var mi in _built.Values) mi.QueueFree();
 			_built.Clear();
 			var t0 = Time.GetTicksUsec();
-			var (mesh, outline) = Bodies.Count == 0 ? (null, null) : BuildPixelMesh(Pixels());
+			var px = Bodies.Count == 0 ? default : Pixels();
+			_lastPixels = Bodies.Count == 0 ? null : px;
+			var t1 = Time.GetTicksUsec();
+			var (mesh, outline) = Bodies.Count == 0 ? (null, null) : BuildPixelMesh(px);
 			LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
+			if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[water] pixels {(t1 - t0) / 1000.0:0} ms, mesh {(Time.GetTicksUsec() - t1) / 1000.0:0} ms");
 			ShowPixelMeshes(mesh, outline);
 			return;
 		}
@@ -296,6 +342,7 @@ public partial class WaterLayer : Node3D
 	{
 		if (_pixelMesh == null) { _pixelMesh = new MeshInstance3D { Name = "WaterPixels", MaterialOverride = _mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_pixelMesh); }
 		_pixelMesh.Mesh = mesh;
+		if (_liftMesh != null) _liftMesh.Visible = _liftOutline.Visible = false;   // the real water again (after a level drag)
 		if (_outlineMesh == null)
 		{   // the shape the water was worked out to (PO 2026-12-16): a light line around it on the surface, editor only
 			_outlineMesh = new MeshInstance3D { Name = "WaterOutline", Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

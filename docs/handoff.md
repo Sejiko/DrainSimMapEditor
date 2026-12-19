@@ -329,7 +329,20 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   Water tool, Pool mode (PO: "when Pool is picked with the wheel the gizmo doesn't change with F7"): a Pool click fills
   and selects the new pool, a click on an existing pool selects it (no second fill on top); its level gizmo shows and
   drags there too (`PoolInWaterTool`, `PoolToolClick`). Box mode shows no gizmo.
-  Checked in round1 (10 checks, both styles; 2 for the pick; 2 for the Water tool). Open: which style stays (PO to pick, then remove the other and F7).
+  Checked in round1 (10 checks, both styles; 2 for the pick; 2 for the Water tool).
+  Level drag speed (PO: "fix the water redraw, it's only a box"): each 15 cm step redrew the whole map's water (the
+  export pixel pass, ~0.45 s on the dam; its mesh only ~20 ms). Now WaterLayer keeps the last pass (`_lastPixels`);
+  at drag start `BeginLift` splits it into the pool's own mesh and the rest (~45 ms once), the drag only moves the
+  pool's mesh (`LiftTo`), and on release the real pass runs in the background (RebuildSoon), which hides the lift
+  mesh when it lands. The refill on release is skipped when the outline cannot change (going up below the lowest
+  barrier around it, going down above the highest floor in it). Dam: drag 2.4 ms/frame (was 0.5 s hitches per step),
+  release ~55 ms, selecting ~0.1 s once (overflow search). Also fixed: a one-rectangle pool lost its Pool mark and
+  group on any level change (SyncTerrainProxies built a new Body). Probe: `--test-pool-lag` (`--mid-shot`,
+  `--after-shot` PNGs). Debug prints: DSME_POOL_DEBUG.
+  Open (PO asked): the arrow / gauge on the Pool preview before placing, dragging it sets the planned level. Needs the
+  preview search for big basins (dam 3,776 m², preview stops at 338 m²) off the main thread: ComputeFill reads
+  editor fields, to be moved into a self-contained search over a dirt snapshot and the blocker index.
+ Open: which style stays (PO to pick, then remove the other and F7).
   Shots: `--select-terrain` (water / dirt under the screen centre), `--cam2` (look from elsewhere after selecting),
   `--pool-gizmo gauge`, with `--shot-ui` for the tags.
 - Pool limit 2,250 -> 9,000 m² (`PoolCap` 400,000 cells; PO 2026-12-19 "can't add a pool into the dam": the dam basin is

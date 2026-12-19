@@ -51,13 +51,14 @@ public partial class EditorScreen
 
     /// <summary>What the gizmo shows of a pool: its level, the lowest floor under it and the level it overflows at
     /// (SpillFound false: it still had not run out at the last level tried).</summary>
-    sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms)
+    sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms, double FirstBarrier, double Unused)
     {
         /// <summary>The top of what holds the water (the fill counts water up to 3 cm over a wall as held; Spill is past that).</summary>
         public double Rim => Spill - 4;
     }
     PoolInfo _poolInfo;
-    bool _poolDrag;
+    bool _poolDrag, _poolLifted;
+    List<WaterLayer.Body> _dragStartBodies;
     double _poolDragLevel;
 
     static string PoolKey(TerrainProxy tp) => $"{tp.WaterBodies.Count}:{tp.WaterBodies[0]}";
@@ -70,8 +71,8 @@ public partial class EditorScreen
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double level = tp.WaterBodies[0].Level;
         double floor = PoolFloor(tp.WaterBodies, level, out _);
-        var (spill, found) = FindSpill(tp.WaterBodies, level);
-        _poolInfo = new PoolInfo(key, floor, spill, found, sw.ElapsedMilliseconds);
+        var (spill, found, first) = FindSpill(tp.WaterBodies, level);
+        _poolInfo = new PoolInfo(key, floor, spill, found, sw.ElapsedMilliseconds, first, double.NaN);
         if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[pool] info {_poolInfo.Ms} ms: floor {floor:0}, overflow {spill:0} ({found})");
         return _poolInfo;
     }
@@ -150,6 +151,19 @@ public partial class EditorScreen
         finally { _blockerIndex = null; }
     }
 
+    /// <summary>The highest floor under the pool (every column): below it a lower level leaves ground dry.</summary>
+    double PoolFloorMax(IEnumerable<WaterLayer.Body> rects, double level)
+    {
+        _blockerIndex = BlockerIndex();
+        try
+        {
+            double high = double.MinValue;
+            foreach (var c in CellsOf(rects)) high = Math.Max(high, FloorUnder(c, level));
+            return high;
+        }
+        finally { _blockerIndex = null; }
+    }
+
     /// <summary>The lowest barrier around a set of wet columns.</summary>
     double LowestBarrier(HashSet<Vector2I> wet, double level)
     {
@@ -170,20 +184,20 @@ public partial class EditorScreen
 
     /// <summary>The level at which the pool overflows: the lowest barrier around it, checked with a fill just above it;
     /// when the water only spread over a low step or pillar inside the basin, the next barrier around that (up to 5 times).</summary>
-    (double Spill, bool Found) FindSpill(List<WaterLayer.Body> rects, double level)
+    (double Spill, bool Found, double First) FindSpill(List<WaterLayer.Body> rects, double level)
     {
         var wet = new HashSet<Vector2I>(CellsOf(rects));
-        double spill = LowestBarrier(wet, level);
+        double spill = LowestBarrier(wet, level), first = spill;
         PoolFloor(rects, level, out var start);
         for (int i = 0; i < 5 && spill < GameUnits.MaxTopZ; i++)
         {
             var (_, cells, leaks) = ComputeFill(start, wet.Count + 20000, rays: 1, clip: Unbounded(spill + 1), edgeLeaks: true);
-            if (leaks) return (spill, true);
-            if (_lastFillWet == null || cells <= wet.Count) return (spill, false);
+            if (leaks) return (spill, true, first);
+            if (_lastFillWet == null || cells <= wet.Count) return (spill, false, first);
             wet = _lastFillWet;
             spill = LowestBarrier(wet, spill + 1);
         }
-        return (Math.Min(spill, GameUnits.MaxTopZ), false);
+        return (Math.Min(spill, GameUnits.MaxTopZ), false, first);
     }
 
     // ---------------------------------------------------------------- drawing
@@ -286,6 +300,9 @@ public partial class EditorScreen
         Remember();
         _poolDrag = true;
         _poolDragLevel = PoolLevel(pool);
+        _poolLifted = _water.BeginLift(pool.WaterBodies);   // the drag moves only the pool's own mesh
+        _dragStartBodies = pool.WaterBodies.ToList();
+        InfoOf(pool);
         _dragHandle = _hotHandle;
         _dragAcc = Vector2.Zero;
         _gizmoStart = new() { [pool] = (pool.Position, pool.Size, pool.Yaw, pool.Pitch, pool.Roll) };
@@ -316,13 +333,20 @@ public partial class EditorScreen
     {
         var pool = SelectedPool;
         _poolDrag = false;
+        bool lifted = _poolLifted; _poolLifted = false;
         _dragHandle = -1;
         _gizmoStart = null;
         _camera.InputEnabled = !ToolMenusOpen;
-        if (pool == null) return;
-        SyncTerrainProxies();
+        if (pool == null) { if (lifted) _water.RebuildSoon(); return; }
+        _poolLifted = lifted; SyncTerrainProxies(); _poolLifted = false;
         double level = pool.WaterBodies[0].Level;
-        if (Math.Abs(level - _poolDragLevel) > 0.5) RefillPool(pool, level);
+        var info = _poolInfo;   // from the drag's start (the level changed, so InfoOf would work it out again)
+        // the outline stays when going up no wall top or step around it was passed, and going down no floor inside it
+        // (straight walls: the dam); else the basin is filled again (~0.25 s on the dam)
+        bool same = info != null && (level >= _poolDragLevel ? level < info.FirstBarrier : level > PoolFloorMax(_dragStartBodies, level));
+        if (Math.Abs(level - _poolDragLevel) > 0.5 && !same) RefillPool(pool, level);
+        else if (Math.Abs(level - _poolDragLevel) > 0.5) { FitProxy(pool); _poolInfo = info with { Key = PoolKey(pool) }; ShowStatus($"Pool at {level / 100:0.00} m, {(level - info.Floor) / 100:0.00} m deep." + (WaterVolumeWarning() is string w ? "   ·   " + w : "")); }
+        if (lifted || Math.Abs(level - _poolDragLevel) > 0.5) _water.RebuildSoon();   // the real water, in the background
         ObjectsChanged();
     }
 
@@ -343,7 +367,6 @@ public partial class EditorScreen
         pool.WaterBodies = nb; pool.WaterValue = nb[0];
         FitProxy(pool);
         _objects.Refresh(pool);
-        _water.Rebuild();
         ShowStatus($"Pool at {level / 100:0.00} m: {cells * 0.0225:0.0} m², {(level - floor) / 100:0.00} m deep." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
         if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[pool] refill {sw.ElapsedMilliseconds} ms, {cells} cells");
         return true;

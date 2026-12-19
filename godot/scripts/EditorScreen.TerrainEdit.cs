@@ -228,7 +228,8 @@ public partial class EditorScreen
                         int i = _water.Bodies.IndexOf(tp.WaterValue);
                         if (i < 0) break;
                         var startLevel = tp.Start.Pos.Z + tp.Start.Size.Z / 2;
-                        var nb = new WaterLayer.Body(x0, y0, x1, y1, Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ));
+                        // `with`: a pool stays a pool (its mark and group were lost, and its level drag fell back to the slow redraw)
+                        var nb = tp.WaterValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Level = Math.Clamp(startLevel + dTop, GameUnits.Z0, GameUnits.MaxTopZ) };
                         _water.Bodies[i] = nb; tp.WaterValue = nb; tp.WaterBodies = new() { nb }; water = true;
                     }
                     else
@@ -248,7 +249,13 @@ public partial class EditorScreen
             tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
         }
         if (dirt) _dirt.Rebuild();
-        if (dirt || water) { _water.Rebuild(); ObjectsChanged(); }
+        if (dirt || water)
+        {   // a pool's level drag: its cells lifted in the last water pass, the mesh only (a whole pass per 15 cm step froze ~0.5 s)
+            bool lifted = water && !dirt && _poolLifted && SelectedPool is TerrainProxy lp && lp.StartWater is { Count: > 0 } sw0;
+            if (lifted) _water.LiftTo(SelectedPool.WaterBodies[0].Level - SelectedPool.StartWater[0].Level);
+            else _water.Rebuild();
+            if (!lifted) ObjectsChanged();   // a level drag: once on release (EndPoolDrag)
+        }
         UpdateTerrainOutline();
     }
 
