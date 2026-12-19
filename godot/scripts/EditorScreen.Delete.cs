@@ -61,16 +61,41 @@ public partial class EditorScreen
         double ux = g.X * 100, uy = g.Z * 100, uz = g.Y * 100;
         double vx = ux / Formats.GameUnits.Voxel, vy = uy / Formats.GameUnits.Voxel, vz = Formats.GameUnits.WorldZToVoxel(uz);
         int ball = -1; double best = 1.5;   // voxels outside the ball's surface still count as hitting it
-        for (int i = 0; i < _dirt.Spheres.Count; i++)
-        {   // a stroke counts as its whole tube (its points can lie far apart), a loose ball as itself
-            var sp = _dirt.Spheres[i];
-            if (sp.Stroke > 0 && i > 0 && _dirt.Spheres[i - 1].Stroke == sp.Stroke) continue;
-            int j = i; while (sp.Stroke > 0 && j + 1 < _dirt.Spheres.Count && _dirt.Spheres[j + 1].Stroke == sp.Stroke) j++;
-            double d = j == i ? DirtAreas.StrokeDistance(new[] { sp }, vx, vy, vz) : DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
+        foreach (var (i, j, lo, hi) in BallBoxes())
+        {   // a stroke counts as its whole tube (its points can lie far apart), a loose ball as itself; only those whose
+            // box (grown by the 1.5 voxels) holds the hit are measured
+            if (vx < lo.X - best || vy < lo.Y - best || vz < lo.Z - best || vx > hi.X + best || vy > hi.Y + best || vz > hi.Z + best) continue;
+            double d = j == i ? DirtAreas.StrokeDistance(new[] { _dirt.Spheres[i] }, vx, vy, vz) : DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
             if (d < best) { best = d; ball = i; }
         }
         return ball < 0 ? null : (ball, g.DistanceTo(_camera.ProjectRayOrigin(screen)) * 100);
     }
+
+    /// <summary>Each loose ball and each stroke (first and last sphere index) with its bounding box in voxels, balls'
+    /// radius included; kept while the dirt is the same.</summary>
+    List<(int First, int Last, Vector3 Lo, Vector3 Hi)> BallBoxes()
+    {
+        if (_ballBoxes != null && _ballBoxesVersion == _dirt.Version) return _ballBoxes;
+        var boxes = new List<(int, int, Vector3, Vector3)>();
+        var s = _dirt.Spheres;
+        for (int i = 0; i < s.Count; i++)
+        {
+            int j = i; while (s[i].Stroke > 0 && j + 1 < s.Count && s[j + 1].Stroke == s[i].Stroke) j++;
+            var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue); var hi = -lo;
+            for (int k = i; k <= j; k++)
+            {
+                var r = (float)s[k].R;
+                lo = lo.Min(new Vector3((float)s[k].X - r, (float)s[k].Y - r, (float)s[k].Z - r));
+                hi = hi.Max(new Vector3((float)s[k].X + r, (float)s[k].Y + r, (float)s[k].Z + r));
+            }
+            boxes.Add((i, j, lo, hi));
+            i = j;
+        }
+        _ballBoxesVersion = _dirt.Version;
+        return _ballBoxes = boxes;
+    }
+    List<(int First, int Last, Vector3 Lo, Vector3 Hi)> _ballBoxes;
+    int _ballBoxesVersion;
 
     /// <summary>A dirt ball is aimed at and nothing (no object) stands in front of it.</summary>
     bool BallBeforeObject(Vector2 screen) => AimedBall(screen) is { } b && b.Dist <= ObjectDist(screen) + 1;

@@ -191,6 +191,7 @@ public partial class EditorScreen : Node3D
 
     public override void _ExitTree()
     {
+        if (_windows != null) { GetTree().NodeAdded -= WindowAdded; GetTree().NodeRemoved -= WindowRemoved; _windows = null; }
         // a Pool preview search still running: wait for it (it reads the dirt copy), then free that copy
         if (_previewJob != null) { _previewCancel?.Cancel(); try { _previewJob.Wait(); } catch (AggregateException) { } _previewJob = null; }
         _previewDirt?.Free(); _previewDirt = null;
@@ -570,7 +571,22 @@ public partial class EditorScreen : Node3D
     float HoldProgress() => _pendingGrabMs != 0 && !_moving && _tool == Tool.Move
         ? Mathf.Clamp((Time.GetTicksMsec() - _pendingGrabMs) / (float)GrabDelayMs, 0, 1) : -1;   // --grab-hand N: pictures of the hand
 
-    bool DialogOpen() => _ui.FindChildren("*", "Window", true, false).Any(n => n is Window w && w.Visible);
+    /// <summary>A dialog (any Window under the UI) is showing. The windows are tracked as they enter and leave the tree;
+    /// the whole UI tree was searched every frame.</summary>
+    bool DialogOpen()
+    {
+        if (_windows == null)
+        {
+            _windows = new(_ui.FindChildren("*", "Window", true, false).OfType<Window>());
+            GetTree().NodeAdded += WindowAdded;
+            GetTree().NodeRemoved += WindowRemoved;
+        }
+        foreach (var w in _windows) if (IsInstanceValid(w) && w.Visible) return true;
+        return false;
+    }
+    System.Collections.Generic.HashSet<Window> _windows;
+    void WindowAdded(Node n) { if (n is Window w && _ui.IsAncestorOf(w)) _windows.Add(w); }
+    void WindowRemoved(Node n) { if (n is Window w) _windows.Remove(w); }
 
     /// <summary>Crosshair: a plus, or a red X where dirt cannot go while the dirt tool is on.</summary>
     void UpdateCrosshair()

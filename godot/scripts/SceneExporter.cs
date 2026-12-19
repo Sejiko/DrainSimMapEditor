@@ -148,11 +148,12 @@ public class SceneExporter
 
 		// brush strokes as one tube each along their spline (was a smooth union of every ball, ~4 per radius of stroke)
 		var tubes = DirtAreas.StrokesOf(spheres).Select(t => (t, x0: t.Min(q => q.X - q.R), x1: t.Max(q => q.X + q.R), y0: t.Min(q => q.Y - q.R), y1: t.Max(q => q.Y + q.R))).ToList();
+		bool usePit = UsePit;   // (a scan of every object: once, not per column)
 		foreach (var ((x, y), (zlo, zhi)) in cols)
 		{
+			if (usePit && x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
 			// only the tubes that reach this column
 			var near = tubes.FindAll(t => x + 0.5 >= t.x0 - 2 && x + 0.5 <= t.x1 + 2 && y + 0.5 >= t.y0 - 2 && y + 0.5 <= t.y1 + 2);
-			if (UsePit && x >= PitX0 - M && x <= PitX1 + M && y >= PitY0 - M && y <= PitY1 + M) continue;   // keep the pit as it is
 			int top = Math.Min(Math.Max(zhi, 15), 255);
 			for (int z = zlo; z <= top; z++)
 			{

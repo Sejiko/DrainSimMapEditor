@@ -167,11 +167,18 @@ public partial class EditorScreen
     /// <summary>`exclude` plus the colliders of zone objects (goal area, glow): downward height probes pass through them.</summary>
     Godot.Collections.Array<Rid> WithZones(Rid[] exclude)
     {
-        var list = new Godot.Collections.Array<Rid>();
-        if (exclude != null) foreach (var r in exclude) list.Add(r);
-        foreach (var r in _objects.BodiesOf(_objects.Objects.Where(o => o.Prefab?.Shape is PrefabShape.Zone or PrefabShape.Glow))) list.Add(r);
+        if (_zones == null || _zonesVersion != _objects.ShapeVersion)
+        {   // the zone colliders, found again only when the objects changed (it was every call, several a frame)
+            _zones = new Godot.Collections.Array<Rid>(_objects.BodiesOf(_objects.Objects.Where(o => o.Prefab?.Shape is PrefabShape.Zone or PrefabShape.Glow)));
+            _zonesVersion = _objects.ShapeVersion;
+        }
+        if (exclude == null || exclude.Length == 0) return _zones;
+        var list = _zones.Duplicate();
+        foreach (var r in exclude) list.Add(r);
         return list;
     }
+    Godot.Collections.Array<Rid> _zones;
+    int _zonesVersion;
 
     /// <summary>What a physics mask meant before 00-a, as aim kinds: objects only = pickable objects, blocked by dirt and
     /// ground; layer 1 only = dirt and ground (objects pass); anything else = the first solid surface.</summary>

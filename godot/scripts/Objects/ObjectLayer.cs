@@ -128,6 +128,8 @@ public partial class ObjectLayer : Node3D
     /// <summary>Tests: the node drawing an object (null when it has none).</summary>
     public Node3D NodeOf(PlacedObject o) => _nodes.TryGetValue(o, out var e) ? e.Node : null;
 
+    int _intersectionsVersion = -1;
+
     /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
     public void UpdateTransform(PlacedObject o)
     {
@@ -356,6 +358,9 @@ void fragment() {
     /// on every axis, so flush neighbours don't count). Called every frame while something is selected.</summary>
     public void UpdateIntersections()
     {
+        // worked out again only when objects, selection or hover changed (it uploaded the arrays every frame)
+        if (_intersectionsVersion == Version) return;
+        _intersectionsVersion = Version;
         Neighbours((ShaderMaterial)EdgeOverlays[2], Selected);
         Neighbours((ShaderMaterial)EdgeOverlays[1], _hover != null && !Selected.Contains(_hover) ? new[] { _hover } : System.Array.Empty<PlacedObject>());
         var mat = (ShaderMaterial)EdgeOverlays[2];

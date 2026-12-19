@@ -384,12 +384,14 @@ public static class PakLibrary
         return model == null ? (null, null) : (pak, model);
     }
 
-    static Dictionary<string, Prefab> _prefabs;
+    /// <summary>Concurrent: the background water pass (SceneExporter on cloned objects) looks prefabs up too, and a
+    /// missing pak's placeholder is added on its first lookup. Built into a local and swapped in whole.</summary>
+    static System.Collections.Concurrent.ConcurrentDictionary<string, Prefab> _prefabs;
 
     static void BuildPrefabs()
     {
         Load();
-        _prefabs = new();
+        var prefabs = new System.Collections.Concurrent.ConcurrentDictionary<string, Prefab>();
         foreach (var p in _paks)
             foreach (var m in p.Models)
             {
@@ -397,10 +399,11 @@ public static class PakLibrary
                 var centre = (m.Min + m.Max) / 2;
                 string hint = $"{m.Name} from {p.FileName}: {size.X / 100:0.##} x {size.Y / 100:0.##} x {size.Z / 100:0.##} m" +
                               (m.Readable ? "" : "; its shape can't be read, the box shows its place");
-                _prefabs[IdOf(p, m)] = new Prefab(IdOf(p, m), m.Display, GroupOf(p), PrefabKind.Pak, PrefabShape.Box, size,
+                prefabs[IdOf(p, m)] = new Prefab(IdOf(p, m), m.Display, GroupOf(p), PrefabKind.Pak, PrefabShape.Box, size,
                                                   BlocksWater: false, Hint: hint, Color: m.Color)
                     { Offset = centre, Measured = true };
             }
+        _prefabs = prefabs;
     }
 
     public static string GroupOf(PakInfo p) => "Pak: " + p.Plugin;
@@ -409,7 +412,8 @@ public static class PakLibrary
     public static IEnumerable<Prefab> Prefabs()
     {
         if (_prefabs == null) BuildPrefabs();
-        return _paks.Where(p => p.Ok && !p.Missing).SelectMany(p => p.Models.Select(m => _prefabs[IdOf(p, m)]));
+        var prefabs = _prefabs;
+        return _paks.Where(p => p.Ok && !p.Missing).SelectMany(p => p.Models.Select(m => prefabs[IdOf(p, m)]));
     }
 
     public static IEnumerable<string> Groups() { Load(); return _paks.Where(p => p.Ok && !p.Missing && p.Models.Count > 0).Select(GroupOf); }
@@ -420,12 +424,13 @@ public static class PakLibrary
     {
         if (!IsPakId(id)) return null;
         if (_prefabs == null) BuildPrefabs();
-        if (_prefabs.TryGetValue(id, out var p)) return p;
+        var prefabs = _prefabs;
+        if (prefabs.TryGetValue(id, out var p)) return p;
         string plugin = PluginOf(id), asset = AssetOf(id) ?? id;
-        return _prefabs[id] = new Prefab(id, asset[(asset.LastIndexOf('/') + 1)..] + " (pak missing)", "Pak missing", PrefabKind.Pak, PrefabShape.Box,
+        return prefabs.GetOrAdd(id, new Prefab(id, asset[(asset.LastIndexOf('/') + 1)..] + " (pak missing)", "Pak missing", PrefabKind.Pak, PrefabShape.Box,
                                          new Vector3(100, 100, 100), BlocksWater: false, Color: new Color(0.85f, 0.2f, 0.2f))
             { NotInGame = $"Its pak (plugin {plugin}) is not in your pak library: add it under Paks, or it is left out of the export.",
-              Offset = new Vector3(0, 0, 50), Measured = true };
+              Offset = new Vector3(0, 0, 50), Measured = true });
     }
 
     /// <summary>The pak an object needs, when it is in the library and the file is there.</summary>
