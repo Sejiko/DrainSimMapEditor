@@ -377,6 +377,7 @@ public partial class EditorScreen
             case Tool.DirtColumn: keys.Add(("Left (hold)", "sweep a block: straight sides, digs away quickly (fly up to raise it)")); keys.Add(("Right click", "remove that dirt")); keys.Add(("Wheel", "mode: area / brush / block / blob")); break;
             case Tool.Water:
                 if (_waterPool) { keys.Add(("Left click", "Pool: fill the basin around this point")); keys.Add(("Pool needs", $"walls or higher ground all round, at most {PoolCap * 0.0225:#,0} m² (the map edge is no wall)")); }
+                if (_waterPool && SelectedPool != null) { keys.Add(("Drag the handle", "water level of the selected pool")); keys.Add(("F7 (test)", $"Pool gizmo: {(PoolGauge ? "B, level gauge" : "A, one arrow")}")); }
                 else { keys.Add(("Left (hold)", "Box: drag a rectangle")); keys.Add(("Wheel (dragging)", "depth")); }
                 keys.Add(("+ / -", $"depth {_waterDepth:0} cm")); keys.Add(("Wheel", "mode: box / pool")); keys.Add(("Right click / Del", "remove water")); keys.Add(("Middle click", "take its depth")); break;
             default: keys.Add(("Left click", "select  (Ctrl: all of the same kind)")); keys.Add(("Left (hold)", "sweep a box: selects all inside")); keys.Add(("Wheel (sweeping)", "box height")); break;
@@ -759,7 +760,13 @@ public partial class EditorScreen
                 var wv = GroundCell(at);
                 if (mb.Pressed && _waterPool)
                 {   // Pool: one click, no box
-                    if (wv is Vector2I p0 && WaterLayer.Inside(p0)) { FillWater(p0); _fillPreviewAt = null; _water.Rebuild(); }
+                    if (PoolToolClick(at)) return true;
+                    if (wv is Vector2I p0 && WaterLayer.Inside(p0))
+                    {
+                        int before = _water.Bodies.Count;
+                        FillWater(p0); _fillPreviewAt = null; _water.Rebuild();
+                        if (_water.Bodies.Count > before) SelectPool(_water.Bodies[^1]);   // its level gizmo shows at once
+                    }
                     else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
                     return true;
                 }

@@ -1157,6 +1157,7 @@ public partial class EditorScreen : Node3D
         GD.Print($"select-terrain: {(tp == null ? "nothing under the centre" : tp.Name)}");
         if (tp == null) return;
         _objects.SetSelection(new Objects.PlacedObject[] { tp }); SetTool(tool);
+        if (App.Arg(_args, "--tool") == "Water") { SetTool(Tool.Water); _waterPool = true; _objects.SetSelection(new Objects.PlacedObject[] { tp }); UpdateKeymap(); UpdatePaintStrip(); }   // the Water tool's Pool mode
         if (App.Arg(_args, "--cam2") is string cam)
         {   // then look from here (the first --cam only had to aim at it)
             var cv = cam.Split(',').Select(t => float.Parse(t, CultureInfo.InvariantCulture)).ToArray();

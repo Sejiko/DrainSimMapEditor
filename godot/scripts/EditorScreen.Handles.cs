@@ -204,7 +204,7 @@ public partial class EditorScreen
         DrawGoalTarget();
         DrawWaterAim();
         var o = GizmoPrimary;
-        bool show = GizmoTool && o != null && !_moving && !ToolMenusOpen && !_escMenu.Visible && !FinishOpen && !MapSettingsOpen;
+        bool show = (GizmoTool || PoolInWaterTool) && o != null && !_moving && !ToolMenusOpen && !_escMenu.Visible && !FinishOpen && !MapSettingsOpen;
         if (!show) { _hotHandle = -1; return; }
         var c = GizmoCentre();
         if (Behind(c)) { _hotHandle = -1; return; }
@@ -460,7 +460,7 @@ public partial class EditorScreen
     /// <summary>Left press on a handle: start dragging it. True when a handle was hit.</summary>
     bool StartGizmoDrag()
     {
-        if (!GizmoTool || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
+        if (!(GizmoTool || PoolInWaterTool) || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
         if (SelectedPool is TerrainProxy pool) return StartPoolDrag(pool);
         // the gizmo's middle belongs to the object (after a click the gizmo sits under the crosshair, and a short arrow
         // pointing at the player took the next press there)

@@ -326,7 +326,10 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   Picking: water whose surface is in front of the aimed object wins the click (PickObject / TerrainProxyAt; V then
   cycles to the object). Before, a click on the dam's pool selected the floor piece under it (water has no collider),
   so after picking Move from the Q wheel the pool got no level gizmo and F7 seemed to do nothing (PO report).
-  Checked in round1 (10 checks, both styles; 2 for the pick). Open: which style stays (PO to pick, then remove the other and F7).
+  Water tool, Pool mode (PO: "when Pool is picked with the wheel the gizmo doesn't change with F7"): a Pool click fills
+  and selects the new pool, a click on an existing pool selects it (no second fill on top); its level gizmo shows and
+  drags there too (`PoolInWaterTool`, `PoolToolClick`). Box mode shows no gizmo.
+  Checked in round1 (10 checks, both styles; 2 for the pick; 2 for the Water tool). Open: which style stays (PO to pick, then remove the other and F7).
   Shots: `--select-terrain` (water / dirt under the screen centre), `--cam2` (look from elsewhere after selecting),
   `--pool-gizmo gauge`, with `--shot-ui` for the tags.
 - Pool limit 2,250 -> 9,000 m² (`PoolCap` 400,000 cells; PO 2026-12-19 "can't add a pool into the dam": the dam basin is

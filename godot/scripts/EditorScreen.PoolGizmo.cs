@@ -22,6 +22,33 @@ public partial class EditorScreen
     static bool IsPool(TerrainProxy tp) => tp.Kind == TerrainProxy.Kinds.Water && tp.WaterBodies is { Count: > 0 } ws && ws.All(b => b.Pool);
     TerrainProxy SelectedPool => _objects.Selected.Count == 1 && GizmoPrimary is TerrainProxy tp && IsPool(tp) ? tp : null;
 
+    /// <summary>The Water tool in Pool mode with a pool selected (the one just filled, or one clicked): its level gizmo
+    /// shows there too (PO 2026-12-19: "when Pool is picked with the wheel the gizmo doesn't change with F7").</summary>
+    bool PoolInWaterTool => _tool == Tool.Water && _waterPool && _waterStart == null && SelectedPool != null;
+
+    /// <summary>Selects a pool (all rectangles of its fill) as a box, like a click with Move.</summary>
+    void SelectPool(WaterLayer.Body b)
+    {
+        var tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = b, WaterBodies = _water.GroupOf(b), PrefabId = "", Material = "" };
+        FitProxy(tp);
+        _objects.SetSelection(new PlacedObject[] { tp });
+        _gizmoAnchor = null; _anchorFor = null;
+    }
+
+    /// <summary>Water tool, Pool mode, left press: the level handle drags; a click on a pool selects it (no second fill on
+    /// top); else the basin fills and the new pool is selected. True when handled.</summary>
+    bool PoolToolClick(Vector2 at)
+    {
+        if (PoolInWaterTool && _hotHandle >= 0 && StartGizmoDrag()) return true;
+        if (AimedWater(at) is { } w && w.Body.Pool)
+        {
+            SelectPool(w.Body);
+            ShowStatus("Pool selected: drag its handle for the water level   ·   F7: arrow / gauge   ·   click elsewhere fills a new pool");
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>What the gizmo shows of a pool: its level, the lowest floor under it and the level it overflows at
     /// (SpillFound false: it still had not run out at the last level tried).</summary>
     sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms)
