@@ -121,8 +121,13 @@ public partial class ObjectLayer : Node3D
     /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
     public void UpdateTransform(PlacedObject o)
     {
-        if (_nodes.TryGetValue(o, out var e)) Show(o, e);
+        Version++;
+        if (_nodes.TryGetValue(o, out var e)) { ShapeVersion++; Show(o, e); }
     }
+
+    /// <summary>Something about the objects' shapes changed that Refresh / Rebuild did not see (a setting such as
+    /// "water flows around it"): what is worked out from the shapes is worked out again.</summary>
+    public void ShapeChanged() { Version++; ShapeVersion++; }
 
     void Show(PlacedObject o, Entry e) => e.Node.Transform = o.GodotTransform();
 

@@ -155,9 +155,17 @@ public partial class EditorScreen
 
     /// <summary>The needs chips: a flat symbol and a short name each, ticked when done; red = the level does not load
     /// without it, yellow = optional. The full text is in the tooltip.</summary>
+    int _needsKey; bool _needsKeySet;
+
     void UpdateRequired()
     {
         if (_needsBar == null) return;
+        // built again only when a need's object, its place or the water's state changed (it was on every change)
+        var key = new System.HashCode();
+        foreach (var (id, _) in Required) { var o = _objects.Objects.FirstOrDefault(x => x.PrefabId == id); key.Add(o); key.Add(o?.Position); }
+        key.Add(HasWater()); key.Add(_objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId)));
+        if (key.ToHashCode() == _needsKey && _needsKeySet) return;
+        _needsKey = key.ToHashCode(); _needsKeySet = true;
         foreach (var c in _needsBar.GetChildren()) { _needsBar.RemoveChild(c); c.QueueFree(); }
         void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed, bool required = false)
         {

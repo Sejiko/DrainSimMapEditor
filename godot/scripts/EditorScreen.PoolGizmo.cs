@@ -61,7 +61,7 @@ public partial class EditorScreen
 
     /// <summary>The pool and what shapes it (pieces, dirt): moving a wall works its overflow out again (the old key, the
     /// pool alone, kept the spill height of before).</summary>
-    string PoolKey(TerrainProxy tp) => $"{tp.WaterBodies.Count}:{tp.WaterBodies[0]}:{_objects.ShapeVersion}:{_dirtVersion}";
+    string PoolKey(TerrainProxy tp) => $"{tp.WaterBodies.Count}:{tp.WaterBodies[0]}:{_objects.ShapeVersion}:{_dirt.Version}";
     static double PoolLevel(TerrainProxy tp) => tp.Position.Z + tp.Size.Z / 2;
 
     PoolInfo InfoOf(TerrainProxy tp)

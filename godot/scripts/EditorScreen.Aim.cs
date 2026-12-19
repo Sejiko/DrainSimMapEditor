@@ -37,13 +37,14 @@ public partial class EditorScreen
 
     // the answers built on it (pick candidates, aimed water / ball / dirt area, object distance), also once per frame and
     // aim point: hover, hint, ghost, snapping and the delete tool each asked again, several times a frame
+    // Kept while the frame and what the answers depend on (objects with selection and hover, dirt, water) are the same.
     readonly Dictionary<(string What, Vector2 At), object> _aimMemo = new();
-    ulong _aimMemoFrame = ulong.MaxValue;
+    (ulong Frame, int Objects, int Dirt, int Water) _aimMemoKey = (ulong.MaxValue, 0, 0, 0);
 
     T AimMemo<T>(string what, Vector2 screen, Func<T> work)
     {
-        ulong frame = Engine.GetProcessFrames();
-        if (frame != _aimMemoFrame) { _aimMemo.Clear(); _aimMemoFrame = frame; }
+        var key = (Engine.GetProcessFrames(), _objects.Version, _dirt.Version, _water.Version);
+        if (key != _aimMemoKey) { _aimMemo.Clear(); _aimMemoKey = key; }
         if (_aimMemo.TryGetValue((what, screen), out var known)) return (T)known;
         var r = work();
         _aimMemo[(what, screen)] = r;

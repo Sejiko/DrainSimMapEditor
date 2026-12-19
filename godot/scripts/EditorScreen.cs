@@ -44,8 +44,6 @@ public partial class EditorScreen : Node3D
     Crosshair _crosshair;
     /// <summary>The mouse always looks (captured) while editing.</summary>
     bool _dirty, _busy, _closeAsking;
-    /// <summary>Goes up on every dirt change (what is worked out from the dirt, a pool's overflow, is worked out again).</summary>
-    int _dirtVersion;
     /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
     bool _focusLost;
     Label _resume;
@@ -138,7 +136,7 @@ public partial class EditorScreen : Node3D
         _water.Rebuild();
         _waterShapeKey = WaterShapeKey();   // drawn for these walls: the first placed lamp or pak model needs no redraw
         UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red
-        _dirt.Changed += () => { InvalidateAim(); _dirtVersion++; _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale = true; };   // water follows the dirt (once a frame at most, in the background)
+        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale = true; };   // water follows the dirt (once a frame at most, in the background)
         UpdateDirtLabel();
 
         if (_project.Camera is { Length: 5 } c) _camera.Set(new Vector3(c[0], c[1], c[2]), c[3], c[4]);

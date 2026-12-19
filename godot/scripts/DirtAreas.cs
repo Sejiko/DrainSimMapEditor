@@ -479,8 +479,13 @@ void fragment() {
     }
 
     /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
+    /// <summary>Goes up on every rebuild of the dirt (every change ends in one): what is worked out from the dirt (a
+    /// pool's floor and overflow, the aim) is worked out again.</summary>
+    public int Version { get; private set; }
+
     public void Rebuild()
     {
+        Version++;
         _tops.Clear();
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();

@@ -39,7 +39,6 @@ public partial class EditorScreen
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
         _objects.Rebuild();
         _objects.SetSelection(s.Selected.Where(i => i < _objects.Objects.Count).Select(i => _objects.Objects[i]));   // the selection comes back too
-        UpdateProps();
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         _dirt.SetState(s.Areas, s.Spheres);
         _waterStale = true;   // one redraw (the dirt's Changed asks for it too)
@@ -71,21 +70,34 @@ public partial class EditorScreen
     const int PreviewCap = 15000;
     int _fillTried = PoolCap;
     bool _waterStale;
-    string _waterShapeKey;
+    (int Pieces, int Bodies) _waterShapeKey;
 
-    /// <summary>What the export's water depends on among the objects (SceneExporter.WriteImages): water-holding building
-    /// pieces and water blockers, with their place, turn, size and settings; plus the water bodies themselves.</summary>
-    string WaterShapeKey()
+    /// <summary>What the export's water depends on (SceneExporter.WriteImages): the water-holding building pieces and
+    /// water blockers, with their place, turn, size and settings; and the water bodies. Two hashes: a change of the
+    /// pieces also means the fill's blocker boxes and a pool's overflow are out of date.</summary>
+    (int Pieces, int Bodies) WaterShapeKey()
     {
-        var sb = new System.Text.StringBuilder();
+        var pieces = new HashCode();
         foreach (var o in _objects.Objects)
             if (o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")
-                sb.Append(o.PrefabId).Append(o.Position).Append(o.Size).Append(o.Yaw).Append(',').Append(o.Pitch).Append(',').Append(o.Roll)
-                  .Append(o.Settings == null ? "" : string.Join(",", o.Settings.Select(kv => kv.Key + "=" + kv.Value))).Append(';');
-        foreach (var b in _water.Bodies) sb.Append(b).Append('|');
-        return sb.ToString();
+            {
+                pieces.Add(o.PrefabId); pieces.Add(o.Position); pieces.Add(o.Size); pieces.Add(o.Yaw); pieces.Add(o.Pitch); pieces.Add(o.Roll);
+                if (o.Settings != null) foreach (var kv in o.Settings) { pieces.Add(kv.Key); pieces.Add(kv.Value); }
+            }
+        var bodies = new HashCode();
+        foreach (var b in _water.Bodies) bodies.Add(b);
+        return (pieces.ToHashCode(), bodies.ToHashCode());
     }
+    /// <summary>Objects, water or dirt changed: everything that follows them (water, needs, labels, the panel).</summary>
     void ObjectsChanged()
+    {
+        ObjectsEdited();
+        UpdateProps();
+    }
+
+    /// <summary>ObjectsChanged without rebuilding the properties panel: for a change typed into that panel (rebuilding
+    /// it would take the field being typed in away).</summary>
+    void ObjectsEdited()
     {
         InvalidateAim();
         _fillPreviewAt = null; _poolPreview = null; _previewWorld++;   // pieces changed: the fill preview searches again
@@ -93,12 +105,12 @@ public partial class EditorScreen
         // the drawn water is the export's: walls cut it (redrawn once per frame at most). Only pieces that hold water and
         // water blockers shape it: placing a pak model, cone or lamp redrew it too, ~0.6 s a click on the dam level (PO
         // 2026-12-18: "placing models down is laggy")
-        string key = WaterShapeKey();
+        var key = WaterShapeKey();
+        if (key.Pieces != _waterShapeKey.Pieces) _objects.ShapeChanged();   // e.g. "water flows around it" toggled
         if (key != _waterShapeKey) { _waterShapeKey = key; _waterStale = _water.Bodies.Count > 0; }
         UpdateRequired();
         _dirty = true;
         UpdateSavedLabel();
         UpdateDirtLabel();
-        UpdateProps();
     }
 }

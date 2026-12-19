@@ -253,8 +253,9 @@ public partial class EditorScreen
         {   // a pool's level drag: its cells lifted in the last water pass, the mesh only (a whole pass per 15 cm step froze ~0.5 s)
             bool lifted = water && !dirt && _poolLifted && SelectedPool is TerrainProxy lp && lp.StartWater is { Count: > 0 } sw0;
             if (lifted) _water.LiftTo(SelectedPool.WaterBodies[0].Level - SelectedPool.StartWater[0].Level);
-            else _water.Rebuild();
-            if (!lifted) ObjectsChanged();   // a level drag: once on release (EndPoolDrag)
+            else _waterStale = true;   // in the background, once a frame at most (it was the whole pass, every frame of a drag)
+            // a gizmo drag: once on release (EndGizmoDrag / EndPoolDrag); the aim sees the change now
+            if (!lifted && !GizmoDragging) ObjectsChanged(); else InvalidateAim();
         }
         UpdateTerrainOutline();
     }

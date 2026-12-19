@@ -93,7 +93,7 @@ public partial class EditorScreen
                 var spin = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" ? 1 : 0.5, Value = o.Settings[key],
                                          CustomMinimumSize = new Vector2(110, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
                 string k = key;
-                spin.ValueChanged += v => { Remember($"set:{k}"); o.Settings[k] = v; _objects.Refresh(o); _dirty = true; UpdateSavedLabel(); };
+                spin.ValueChanged += v => { Remember($"set:{k}"); o.Settings[k] = v; _objects.Refresh(o); ObjectsEdited(); };
                 row.AddChild(spin);
                 DragToChange(l, spin);
                 cell.AddChild(row);
@@ -160,7 +160,7 @@ public partial class EditorScreen
                 Remember($"prop:{key}");
                 set(new Vector3((float)spins[0].Value, (float)spins[1].Value, (float)spins[2].Value));
                 foreach (var x in _objects.Selected.ToList()) _objects.Refresh(x);
-                _dirty = true; UpdateSavedLabel();
+                ObjectsEdited();   // the drawn water follows a typed wall position too
             };
         box.AddChild(row);
     }

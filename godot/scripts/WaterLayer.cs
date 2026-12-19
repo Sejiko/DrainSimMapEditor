@@ -36,6 +36,9 @@ public partial class WaterLayer : Node3D
 	public static Func<int, int, double> GroundOf(DirtAreas dirt) => (cx, cy) => dirt.SurfaceUu(cx >> 1, cy >> 1);
 
 	public readonly List<Body> Bodies = new();
+	/// <summary>Goes up whenever the water is drawn again or lifted (every change to Bodies ends in one of them): the aim
+	/// answers of the frame are worked out again.</summary>
+	public int Version { get; private set; }
 	public DirtAreas Dirt;
 	MeshInstance3D _preview;
 	/// <summary>Tests: a preview area is drawn.</summary>
@@ -298,6 +301,7 @@ public partial class WaterLayer : Node3D
 	/// <summary>The lifted pool's surface `delta` uu above where it was at BeginLift.</summary>
 	public void LiftTo(double delta)
 	{
+		Version++;
 		if (!_poolBoxes.TryGetValue(_liftKey, out var m)) return;
 		m.Water.Position = m.Rim.Position = new Vector3(0, (float)(delta / 100), 0);
 	}
@@ -307,6 +311,7 @@ public partial class WaterLayer : Node3D
 	/// holds water froze the editor for that long (PO 2026-12-19: "gizmo lags after using it").</summary>
 	public void RebuildSoon()
 	{
+		Version++;
 		if (Pixels == null || PixelJob == null || !Bodies.Any(b => !b.Pool)) { Rebuild(); return; }
 		RebuildPools();   // boxes: at once (the rest of the water follows from the background pass)
 		if (_job != null) { _again = true; return; }
@@ -344,6 +349,7 @@ public partial class WaterLayer : Node3D
 	public void Rebuild()
 	{
 		_gen++; _again = false;   // a background rebuild still running is out of date now
+		Version++;
 		if (Pixels == null) return;
 		var t0 = Time.GetTicksUsec();
 		bool any = Bodies.Any(b => !b.Pool);   // pools are drawn as boxes (RebuildPools)

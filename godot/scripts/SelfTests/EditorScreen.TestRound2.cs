@@ -202,6 +202,15 @@ public partial class EditorScreen
                   $"aim in the basin, no area: {circleIn}, filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
             _water.Bodies.Clear(); _water.Rebuild(); _objects.SetSelection(System.Array.Empty<PlacedObject>());
         }
+        {   // "Water flows around it" off on one wall (the props checkbox: BlocksWater, then ObjectsChanged): the room
+            // no longer holds water. The fill's blocker cache kept the old wall (review pass 2, #1).
+            var wall = _objects.Objects.First(o => o.PrefabId == "wall" && Math.Abs(o.Position.X - 3300) < 1 && Math.Abs(o.Position.Y) < 1);
+            wall.BlocksWater = false; ObjectsChanged();
+            _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
+            bool leaks = _fillLeaks;
+            wall.BlocksWater = true; ObjectsChanged();
+            Check("water preview: a wall set to let water through no longer holds it", leaks, $"leaks {leaks}");
+        }
         Look(3000, 200, G0 + 1500, 0, -60); await Frames(); UpdateHoverAndHint(); await Shot("water_preview");
         Look(3300, -1500, G0 + 900, 0, -89); await Frames();
         _fillPreviewAt = null; _poolPreview = null; _previewSync = true; UpdateFillPreview(); _previewSync = false;
