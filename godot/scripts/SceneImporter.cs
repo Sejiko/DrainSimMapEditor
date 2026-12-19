@@ -1,0 +1,571 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using DrainSimMapEditor.Formats;
+using DrainSimMapEditor.Objects;
+using Godot;
+
+namespace DrainSimMapEditor;
+
+/// <summary>
+/// Reads a DrainSim scene (&lt;name&gt;.json and the files beside it, from the game's SaveScenes folder or a Workshop item)
+/// into the editor's terms: base world, weather, objects, standing water and dirt. The reverse of SceneExporter, so what
+/// the exporter adds for the game (spawn pad, hidden goal pit, drain grates, slab pieces) is recognised and left out.
+/// What the editor has no prefab for is counted in Skipped (by kind) and named in the report.
+/// </summary>
+public class SceneImporter
+{
+    public string Name, Title;
+    public int BaseWorld, Weather;
+    public bool Superflat;
+    public readonly List<PlacedObject> Objects = new();
+    public readonly List<WaterLayer.Body> Water = new();
+    public readonly List<DirtAreas.Area> Areas = new();
+    /// <summary>Actors left out, by what they are (mesh or class name), with their count.</summary>
+    public readonly SortedDictionary<string, int> Skipped = new();
+    /// <summary>Things the user should know (dug holes, pak models without the pak in the library, ...).</summary>
+    public readonly List<string> Notes = new();
+    /// <summary>Paks the scene mounts (file names, beside its .json).</summary>
+    public readonly List<string> MountedPaks = new();
+    /// <summary>The editor project that exported this scene (its .dsme owner mark), if any.</summary>
+    public string OwnerId;
+
+    /// <summary>Dirt steps: column tops are rounded to this (uu) and equal neighbours merged into one block area.</summary>
+    public const double DirtStepUu = 15;
+    /// <summary>Water surfaces are rounded to this (uu): water on a slope would otherwise be one rectangle per pixel.</summary>
+    public const double WaterStepUu = 5;
+    /// <summary>At most this many water rectangles: above it the surface is rounded in bigger steps.</summary>
+    public const int WaterBudget = 3000;
+    /// <summary>At most this many dirt areas: above it the dirt height is rounded in bigger steps.</summary>
+    public const int DirtBudget = 3000;
+
+    readonly string _dir;
+    int _otherMaterials;
+    double[] _tops;
+    /// <summary>Written by the editor: its dirt lies GameUnits.DirtLift higher in the voxels than the editor draws it (dirt
+    /// from the game's own editor has no lift).</summary>
+    bool _ours;
+    double Lift => _ours ? GameUnits.DirtLift : 0;
+    /// <summary>Landscape height at Unreal (x, y) for the scene's base world (null: none there). Set before Read.</summary>
+    public Func<int, Func<double, double, double?>> LandscapeFor;
+
+    /// <summary>LandscapeFor for a scene read inside the app: the base world's heights from a hidden Landscape under
+    /// `parent` (freed at the end of the frame; Read runs at once).</summary>
+    public static Func<int, Func<double, double, double?>> LandscapeUnder(Node parent) => level =>
+    {
+        if (level <= 0) return null;
+        var l = new Landscape { Name = "ImportHeights", Visible = false };
+        parent.AddChild(l);
+        l.Load(level);
+        l.QueueFree();
+        return l.HeightAtUnreal;
+    };
+
+    public SceneImporter(string jsonPath)
+    {
+        _dir = Path.GetDirectoryName(jsonPath);
+        Name = Path.GetFileNameWithoutExtension(jsonPath);
+        Title = Name.Replace('_', ' ').Trim();
+    }
+
+    string File(string suffix) => Path.Combine(_dir, Name + suffix);
+
+    public void Read()
+    {
+        var data = JsonNode.Parse(System.IO.File.ReadAllText(File(".json")))!.AsObject();
+        OwnerId = SceneExporter.OwnerOf(_dir, Name);
+        if (data["MountedPaks"] is JsonArray mp) MountedPaks.AddRange(mp.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrEmpty(x)));
+        var actors = data["Actors"]?.AsArray() ?? new JsonArray();
+        bool ours = _ours = OwnerId != null || actors.Any(a => NameOf(a).StartsWith("Editor_", StringComparison.Ordinal));
+        foreach (var a in actors) ReadActor(a, ours);
+        if (Objects.Count(o => o.PrefabId == "player_start") > 1) KeepFirst("player_start");
+        if (Objects.Count(o => o.PrefabId == "truck_spawn") > 1) KeepFirst("truck_spawn");
+        var height = LandscapeFor?.Invoke(BaseWorld);
+        try { ReadDirt(height); }
+        catch (InvalidDataException) { Notes.Add("The dirt file is in a newer layout the importer cannot read yet: no dirt imported."); }
+        catch (Exception e) { Notes.Add($"Dirt not read: {e.Message}"); }
+        if (_tops != null && Objects.FirstOrDefault(o => o.PrefabId == "player_start") is { } ps)
+        {   // on dirt the exporter lifts the spawn pad DirtLift: the feet stood that much lower
+            int vx = (int)Math.Floor(ps.Position.X / GameUnits.Voxel) + GameUnits.HalfVoxels, vy = (int)Math.Floor(ps.Position.Y / GameUnits.Voxel) + GameUnits.HalfVoxels;
+            float lift = (float)(GameUnits.DirtLift * GameUnits.Voxel);
+            if (vx >= 0 && vy >= 0 && vx < 2 * GameUnits.HalfVoxels && vy < 2 * GameUnits.HalfVoxels
+                && _tops[vy * 2 * GameUnits.HalfVoxels + vx] is double t && !double.IsNaN(t)
+                && _ours && Math.Abs(ps.Position.Z - lift - GameUnits.VoxelToWorldZ(t - Lift)) < 5)
+                ps.Position.Z -= lift;
+        }
+        try { ReadWater(skipPit: actors.Any(a => NameOf(a) == "Editor_WaterArea")); } catch (Exception e) { Notes.Add($"Water not read: {e.Message}"); }
+    }
+
+    void KeepFirst(string id)
+    {
+        var extra = Objects.Where(o => o.PrefabId == id).Skip(1).ToList();
+        foreach (var o in extra) Objects.Remove(o);
+        Notes.Add($"The scene had {extra.Count + 1} of \"{Prefabs.Get(id)?.Name}\": the first one is kept.");
+    }
+
+    void Skip(string what) => Skipped[what] = Skipped.TryGetValue(what, out int n) ? n + 1 : 1;
+
+    // ---------------------------------------------------------------- actors
+    static string NameOf(JsonNode a) => a?["QuietComponent"]?["Name"]?.GetValue<string>() ?? "";
+    static string ClassOf(JsonNode a)
+    {   // "/Script/CoreUObject.Class'/Game/.../BP_X.BP_X_C'" -> "BP_X_C"
+        string c = a?["Class"]?.GetValue<string>() ?? "";
+        c = c.TrimEnd('\'');
+        return c[(c.LastIndexOfAny(new[] { '.', '/' }) + 1)..];
+    }
+    static string MeshOf(JsonNode a) => a?["ComponentsTree"]?["StaticMesh"]?.GetValue<string>();
+    /// <summary>"/Script/Engine.StaticMesh'/Game/X/SM_Y.SM_Y'" -> "/Game/X/SM_Y" (case kept).</summary>
+    static string AssetOf(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return "";
+        int q = path.IndexOf('\'');
+        string inner = q >= 0 ? path[(q + 1)..].TrimEnd('\'') : path;
+        int dot = inner.LastIndexOf('.');
+        return dot > inner.LastIndexOf('/') ? inner[..dot] : inner;
+    }
+    static string ShortName(string asset) => asset[(asset.LastIndexOf('/') + 1)..];
+    static string[] TagsOf(JsonNode a) => a?["Tags"] is JsonArray t ? t.Select(x => x?.GetValue<string>() ?? "").ToArray() : Array.Empty<string>();
+    static double Num(JsonNode n, double fallback = 0)
+    {
+        try { return n == null ? fallback : n.GetValue<double>(); } catch { return fallback; }
+    }
+    static Vector3 Vec(JsonNode n, Vector3 fallback = default) =>
+        n == null ? fallback : new Vector3((float)Num(n["x"]), (float)Num(n["y"]), (float)Num(n["z"]));
+
+    static Dictionary<string, Prefab> _byClass, _byMesh;
+    static Dictionary<string, Vector3> _templateScale;
+
+    /// <summary>Game prefabs by the class of their template actor, and by the static mesh of plain-mesh templates.</summary>
+    static void Index()
+    {
+        if (_byClass != null) return;
+        _byClass = new(); _byMesh = new(StringComparer.OrdinalIgnoreCase); _templateScale = new();
+        var t = JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/objects.json"))!.AsObject();
+        // a template shared by several prefabs (the mud drains) goes to the one in the menu, named like the template
+        var order = Prefabs.All.Where(p => p.Kind == PrefabKind.Game && p.Template != null)
+            .OrderBy(p => p.Legacy).ThenBy(p => p.Id == p.Template ? 0 : 1);
+        foreach (var p in order)
+        {
+            if (t[p.Template] is not JsonObject tt || tt["actor"] is not JsonObject actor) continue;
+            _templateScale.TryAdd(p.Id, Vec(actor["Transform"]?["scale3D"], Vector3.One));
+            string cls = ClassOf(actor);
+            if (cls == "StaticMeshActor")
+            {
+                string mesh = AssetOf(MeshOf(actor));
+                if (mesh.Length > 0) _byMesh.TryAdd(mesh, p);
+            }
+            else _byClass.TryAdd(cls, p);
+        }
+        // the editor's basic shapes: the first prefab per mesh (the 1 m block, pillar, ball, cone, flat plane)
+        foreach (var p in Prefabs.All.Where(p => p.Kind == PrefabKind.Mesh && !p.Legacy && p.Id is "block" or "pillar" or "ball" or "basic_cone" or "plane"))
+            _byMesh.TryAdd(AssetOf(p.MeshPath), p);
+        _byMesh.TryAdd("/Engine/BasicShapes/Cube", Prefabs.Get("block"));
+        _byMesh.TryAdd("/Engine/BasicShapes/Cylinder", Prefabs.Get("pillar"));
+        _byMesh.TryAdd("/Engine/BasicShapes/Sphere", Prefabs.Get("ball"));
+        _byMesh.TryAdd("/Engine/BasicShapes/Cone", Prefabs.Get("basic_cone"));
+    }
+
+    void ReadActor(JsonNode a, bool ours)
+    {
+        Index();
+        string name = NameOf(a), cls = ClassOf(a);
+        if (name.Length == 0 && a?["Class"] == null) return;
+        switch (cls)
+        {
+            case "BP_EditorStreamLevelLoader_C":
+                BaseWorld = (int)Num(a["Level"]);
+                return;
+            case "BP_WeatherProxy_C":
+                Weather = (int)Num(a["WeatherPreset"]);
+                return;
+            case "BP_LevelController_C" or "PostProcessVolume" or "BP_QuietFolder_C":
+                return;   // scene plumbing the exporter brings itself
+            case "BP_PlayerStart_C" or "PlayerStart":
+                // the player's capsule centre: its feet ~95 uu lower, over the spawn pad the export adds (5 uu)
+                AddAt(a, Prefabs.Get("player_start"), lift: -100, uprightOnly: true);
+                return;
+            case "BP_VehicleLoader_C":
+                AddAt(a, Prefabs.Get("truck_spawn"), lift: -20, uprightOnly: true);
+                return;
+            case "BP_MeasureVolume_C":
+                ReadGoal(a, name);
+                return;
+        }
+        // what the exporter adds around the user's objects
+        if (name is "Editor_SpawnPad") return;
+        if (ours && (name.Contains("_grate_") || name.Contains("_core_") || name.StartsWith("Editor_post_", StringComparison.Ordinal)))
+            return;
+
+        if (cls == "StaticMeshActor")
+        {
+            string asset = AssetOf(MeshOf(a));
+            if (IsPakAsset(asset))
+            {
+                if (PakModelFor(asset) is { } pak) AddPak(a, pak);
+                else Skip($"{ShortName(asset)} (pak model: add its pak under Paks first)");
+                return;
+            }
+            if (!_byMesh.TryGetValue(asset, out var p)) { Skip(asset.Length > 0 && asset != "None" ? ShortName(asset) : "an empty mesh actor"); return; }
+            if (p.Kind == PrefabKind.Mesh)
+            {   // a box at a building piece's default size becomes that piece (wall, floor, ...), else the 1 m block
+                var size = Scale(a) * 100;
+                p = Prefabs.All.FirstOrDefault(q => q.Kind == PrefabKind.Mesh && !q.Legacy && q.MeshOverride == null && q.MeshPath == p.MeshPath
+                                                   && q.Material == "concrete" && (q.Size - size).Abs().Length() < 0.5f) ?? p;
+                AddMesh(a, p);
+            }
+            else AddGame(a, p);
+            return;
+        }
+        if (_byClass.TryGetValue(cls, out var gp)) { AddGame(a, gp); return; }
+        Skip(cls.EndsWith("_C") ? cls[..^2] : cls);
+    }
+
+    // ---------------------------------------------------------------- transforms
+    /// <summary>Unreal's FQuat -> FRotator (degrees), as Unreal computes it.</summary>
+    public static (float Yaw, float Pitch, float Roll) Rotator(double x, double y, double z, double w)
+    {
+        const double R2D = 180 / Math.PI, Edge = 0.4999995;
+        double sing = z * x - w * y;
+        double yaw = Math.Atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * R2D;
+        double pitch, roll;
+        if (sing < -Edge) { pitch = -90; roll = Wrap(-yaw - 2 * Math.Atan2(x, w) * R2D); }
+        else if (sing > Edge) { pitch = 90; roll = Wrap(yaw - 2 * Math.Atan2(x, w) * R2D); }
+        else
+        {
+            pitch = Math.Asin(2 * sing) * R2D;
+            roll = Math.Atan2(-2 * (w * x + y * z), 1 - 2 * (x * x + y * y)) * R2D;
+        }
+        static float Clean(double d) { double r = Math.Round(d, 3); return (float)(r == -180 ? 180 : r == 0 ? 0 : r); }
+        return (Clean(yaw), Clean(pitch), Clean(roll));
+    }
+    static double Wrap(double d) { d %= 360; return d > 180 ? d - 360 : d <= -180 ? d + 360 : d; }
+
+    static (double x, double y, double z, double w) QuatOf(JsonNode a)
+    {
+        var r = a?["Transform"]?["rotation"];
+        if (r == null) return (0, 0, 0, 1);
+        return (Num(r["x"]), Num(r["y"]), Num(r["z"]), Num(r["w"], 1));
+    }
+
+    static void Turn(PlacedObject o, (double x, double y, double z, double w) q, float extraYaw = 0)
+    {
+        if (extraYaw != 0)
+        {   // the exporter turned the actor about its own up axis: q * Rz(-extraYaw) undoes it
+            double h = -extraYaw * Math.PI / 360, bz = Math.Sin(h), bw = Math.Cos(h);
+            q = (q.x * bw + q.y * bz, q.y * bw - q.x * bz, q.z * bw + q.w * bz, q.w * bw - q.z * bz);
+        }
+        (o.Yaw, o.Pitch, o.Roll) = Rotator(q.x, q.y, q.z, q.w);
+    }
+
+    static Vector3 Translation(JsonNode a) => Vec(a?["Transform"]?["translation"]);
+    static Vector3 Scale(JsonNode a)
+    {
+        var s = Vec(a?["Transform"]?["scale3D"], Vector3.One);
+        return new Vector3(Math.Abs(s.X), Math.Abs(s.Y), Math.Abs(s.Z));
+    }
+
+    void AddAt(JsonNode a, Prefab p, float lift, bool uprightOnly)
+    {
+        var o = PlacedObject.Create(p, Translation(a) + new Vector3(0, 0, lift));
+        Turn(o, QuatOf(a));
+        if (uprightOnly) { o.Pitch = 0; o.Roll = 0; }
+        Objects.Add(o);
+    }
+
+    void AddMesh(JsonNode a, Prefab p)
+    {
+        var o = PlacedObject.Create(p, Translation(a));
+        Turn(o, QuatOf(a));
+        var s = Scale(a);
+        o.Size = new Vector3(Math.Max(s.X * 100, 1), Math.Max(s.Y * 100, 1), Math.Max(s.Z * 100, 1));
+        o.BlocksWater = !TagsOf(a).Contains("FluxHide");
+        string mat = AssetOf(a["ComponentsTree"]?["Materials"]?[0]?["Material"]?.GetValue<string>());
+        var known = Prefabs.Materials.FirstOrDefault(m => string.Equals(AssetOf(m.Path), mat, StringComparison.OrdinalIgnoreCase));
+        if (known != null) o.Material = known.Id;
+        else if (mat.Length > 0) _otherMaterials++;
+        Objects.Add(o);
+    }
+
+    void AddGame(JsonNode a, Prefab p)
+    {
+        var o = PlacedObject.Create(p, Translation(a));
+        Turn(o, QuatOf(a), p.GameYaw);
+        var s = Scale(a);
+        var s0 = _templateScale.TryGetValue(p.Id, out var ts) ? ts : Vector3.One;
+        var unit = p.UnitSize ?? p.Size;
+        float K(float v, float v0, float u) => v0 != 0 ? u * v / Math.Abs(v0) : u;
+        o.Size = new Vector3(K(s.X, s0.X, unit.X), K(s.Y, s0.Y, unit.Y), K(s.Z, s0.Z, unit.Z));
+        if (p.Settings != null)
+            foreach (var key in p.Settings.Keys.ToList())
+            {
+                JsonNode v = key switch { "VelocityX" => a["Velocity"]?["x"], "VelocityY" => a["Velocity"]?["y"], _ => a[key] };
+                if (v != null && key is not ("MudLift" or "Cover")) (o.Settings ??= new())[key] = Num(v, p.Settings[key]);
+            }
+        if (p.TextKey != null && a[p.TextKey] is JsonNode txt) o.Text = txt.GetValue<string>();
+        // the exporter's placement rules, undone (SceneExporter.GameActor)
+        var at = o.Position;
+        if (p.Template is "clogged_drain" or "mud_drain_2") at.Z += o.HalfHeightUu() - (float)SceneExporter.MudLiftOf(o);
+        if (p.Id == "storm_drain_dirt") at.Z += o.HalfHeightUu();
+        if (p.Template == "grate") at.Z -= SceneExporter.CoverClearance;
+        if (p.Shape == PrefabShape.Zone) { o.Position = at; at -= o.TurnedOffset(); }
+        o.Position = at;
+        Objects.Add(o);
+    }
+
+    void ReadGoal(JsonNode a, string name)
+    {
+        if (name == "Editor_WaterArea" || a["Location"]?.GetValue<string>() == "Editor water pit") return;   // the exporter's hidden pit
+        var p = Prefabs.Get("goal_area");
+        var s = Scale(a);
+        var half = Vec(a["AreaSize"], new Vector3(300, 300, 100));
+        var o = PlacedObject.Create(p, Vector3.Zero);
+        Turn(o, QuatOf(a));
+        o.Size = new Vector3(Math.Abs(half.X) * 2 * s.X, Math.Abs(half.Y) * 2 * s.Y, Math.Abs(half.Z) * 2 * s.Z);
+        var (ax, ay, az) = o.UnrealAxes();
+        var off = Vec(a["AreaLocation"]) * s;
+        var centre = Translation(a) + ax * off.X + ay * off.Y + az * off.Z;
+        // the exporter lifts the box Raise (30 cm) over the goal; a goal from the game's editor sits where it was drawn
+        bool ours = name.StartsWith("Editor_Goal_", StringComparison.Ordinal);
+        double raise = ours ? 30 : 0;
+        o.Settings = new() { ["TargetHeight"] = Num(a["TargetHeight"], 5), ["Raise"] = raise };
+        o.Position = centre - az * (float)(o.Size.Z / 2 + raise);
+        string loc = a["Location"]?.GetValue<string>() ?? "";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(loc, @"^Goal \d+$")) o.Text = loc;
+        Objects.Add(o);
+    }
+
+    // ---------------------------------------------------------------- pak models
+    /// <summary>A mesh outside the game's own content (/Game, /Engine): a model from a mounted pak.</summary>
+    static bool IsPakAsset(string asset) => asset.Length > 0 && asset != "None" && !asset.StartsWith("/Game/", StringComparison.Ordinal)
+                                            && !asset.StartsWith("/Engine/", StringComparison.Ordinal) && !asset.StartsWith("/Script/", StringComparison.Ordinal);
+
+    static Paks.PakModel PakModelFor(string asset)
+    {
+        foreach (var pak in Paks.PakLibrary.Paks)
+            foreach (var m in pak.Models)
+                if (string.Equals(m.Asset, asset, StringComparison.OrdinalIgnoreCase)) return m;
+        return null;
+    }
+
+    void AddPak(JsonNode a, Paks.PakModel m)
+    {
+        var pak = Paks.PakLibrary.Paks.First(p => p.Models.Contains(m));
+        var p = Prefabs.Get(Paks.PakLibrary.IdOf(pak, m));
+        if (p == null) { Skip($"{ShortName(m.Asset)} (pak model)"); return; }
+        var o = PlacedObject.Create(p, Translation(a));
+        Turn(o, QuatOf(a));
+        var s = Scale(a);
+        o.Size = new Vector3(p.Size.X * s.X, p.Size.Y * s.Y, p.Size.Z * s.Z);
+        Objects.Add(o);
+    }
+
+    // ---------------------------------------------------------------- dirt
+    void ReadDirt(Func<double, double, double?> landscape)
+    {
+        string path = File("_voxel.sav");
+        if (!System.IO.File.Exists(path)) { Notes.Add("No dirt file (_voxel.sav) beside the scene."); return; }
+        var tops = new VoxelReader(path).TopCrossings();
+        const int H = GameUnits.HalfVoxels, S = 2 * H;
+        // superflat: the columns far from the build area (no dirt there) lie at the base floor, not at the default surface
+        int deep = 0, flat = 0;
+        for (int i = 0; i < S; i += 8)
+        {
+            double t = tops[i * S + 4];   // a column near the edge of every 8th row
+            if (double.IsNaN(t)) continue;
+            if (t - Lift < GameUnits.DefaultSurface - 2) deep++; else flat++;
+        }
+        Superflat = deep > flat;
+        double Ground(int vx, int vy)
+        {
+            double x = (vx + 0.5) * GameUnits.Voxel, y = (vy + 0.5) * GameUnits.Voxel;
+            double g = Superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ;
+            if (landscape?.Invoke(x, y) is double h) g = Superflat ? h : Math.Max(g, h);
+            return g;
+        }
+        // raise over the ground per column (NaN = no dirt)
+        var raise = new float[S * S];
+        Array.Fill(raise, float.NaN);
+        int holes = 0;
+        for (int vy = -H; vy < H; vy++)
+        for (int vx = -H; vx < H; vx++)
+        {
+            if (vx < DirtAreas.WaterMinVoxel || vx > DirtAreas.WaterMaxVoxel || vy < DirtAreas.WaterMinVoxel || vy > DirtAreas.WaterMaxVoxel) continue;
+            int i = (vy + H) * S + vx + H;
+            if (double.IsNaN(tops[i])) continue;
+            double r = GameUnits.VoxelToWorldZ(tops[i] - Lift) - Ground(vx, vy);
+            if (r < -DirtStepUu && !Superflat) holes++;
+            raise[i] = (float)r;
+        }
+        _tops = tops;
+        // hills come out as one area per step and spot: round in bigger steps until it fits the budget (each area is a
+        // mesh and a collider in the editor; 25,000 of them filled the memory)
+        foreach (double stepUu in new[] { DirtStepUu, 30, 60, 120 })   // the tolerance within one area
+        {
+            var areas = DirtRectangles(raise, S, H, stepUu);
+            if (areas.Count <= DirtBudget || stepUu >= 120)
+            {
+                Areas.AddRange(Biggest(areas, DirtBudget, d => (long)(d.X1 - d.X0 + 1) * (d.Y1 - d.Y0 + 1)));
+                if (stepUu > DirtStepUu) Notes.Add($"The dirt has many slopes: its height follows them in {stepUu / 100:0.##} m steps.");
+                if (areas.Count > DirtBudget) Notes.Add($"The dirt is too uneven for the editor: only its {DirtBudget} biggest of {areas.Count} areas are imported.");
+                break;
+            }
+        }
+        if (holes > 0) Notes.Add($"{holes} dirt columns were dug below the ground: the editor cannot lower the ground, they are flat.");
+    }
+
+    /// <summary>Block areas, greedy: rows first, then grown down while the next row fits. An area takes columns whose raise
+    /// stays within `tolUu` of each other (its raise: the middle of them); columns under half of it have no dirt.</summary>
+    static List<DirtAreas.Area> DirtRectangles(float[] raise, int S, int H, double tolUu)
+    {
+        var used = new bool[S * S];
+        var areas = new List<DirtAreas.Area>();
+        bool Dirt(int i) => !used[i] && !float.IsNaN(raise[i]) && raise[i] >= tolUu / 2;
+        for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++)
+        {
+            int i = y * S + x;
+            if (!Dirt(i)) continue;
+            float lo = raise[i], hi = raise[i];
+            int x1 = x;
+            while (x1 + 1 < S && Dirt(y * S + x1 + 1) && Math.Max(hi, raise[y * S + x1 + 1]) - Math.Min(lo, raise[y * S + x1 + 1]) <= tolUu)
+            { x1++; lo = Math.Min(lo, raise[y * S + x1]); hi = Math.Max(hi, raise[y * S + x1]); }
+            int y1 = y;
+            while (y1 + 1 < S)
+            {
+                float rl = lo, rh = hi; bool ok = true;
+                for (int q = x; q <= x1 && ok; q++)
+                {
+                    int j = (y1 + 1) * S + q;
+                    ok = Dirt(j); if (!ok) break;
+                    rl = Math.Min(rl, raise[j]); rh = Math.Max(rh, raise[j]); ok = rh - rl <= tolUu;
+                }
+                if (!ok) break;
+                y1++; lo = rl; hi = rh;
+            }
+            for (int yy = y; yy <= y1; yy++)
+            for (int xx = x; xx <= x1; xx++) used[yy * S + xx] = true;
+            areas.Add(new DirtAreas.Area(x - H, y - H, x1 - H, y1 - H, Math.Round((lo + hi) / 2.0), Column: true));
+        }
+        return areas;
+    }
+
+    /// <summary>The `budget` biggest pieces (by cells), when there are more.</summary>
+    static List<T> Biggest<T>(List<T> all, int budget, Func<T, long> cells) =>
+        all.Count <= budget ? all : all.OrderByDescending(cells).Take(budget).ToList();
+
+    // ---------------------------------------------------------------- water
+    void ReadWater(bool skipPit)
+    {
+        string hp = File("_Height.exr"), vp = File("_Velocity.exr");
+        if (!System.IO.File.Exists(hp) || !System.IO.File.Exists(vp)) { Notes.Add("No water files (_Height.exr, _Velocity.exr) beside the scene."); return; }
+        var h = ExrReader.Read(hp, out int w, out int hh);
+        var v = ExrReader.Read(vp, out int w2, out int h2);
+        if (w != w2 || hh != h2 || !h.TryGetValue("R", out var height) || !v.TryGetValue("B", out var depth))
+            throw new InvalidDataException("unexpected picture layout");
+        // standing water: Height = surface (capture units) + 9 where Velocity.B (depth) > 0
+        int n = w * hh;
+        var surface = new double[n];   // world uu; NaN = dry
+        var dryTop = new float[n];     // the ground of a dry pixel (world uu)
+        int minCell = WaterLayer.MinCell + 512, maxCell = WaterLayer.MaxCell + 512;
+        int p0 = (int)GameUnits.WorldToPixel(-246 * GameUnits.Voxel) - 1, p1 = (int)GameUnits.WorldToPixel(-237 * GameUnits.Voxel) + 1;
+        for (int i = 0; i < n; i++)
+        {
+            int px = i % w, py = i / w;
+            bool wet = depth[i] > 0.5f && px >= minCell && px <= maxCell && py >= minCell && py <= maxCell;
+            if (skipPit && px >= p0 && px <= p1 && py >= p0 && py <= p1) wet = false;   // the exporter's never-met goal pit
+            surface[i] = wet ? height[i] - 9 - 1741.0 : double.NaN;
+            dryTop[i] = height[i] - 1741f;
+        }
+        // water that is still moving (a slope, a stream) has a surface per pixel: round it until it fits the budget
+        foreach (double stepUu in new[] { WaterStepUu, 10, 20, 40, 80 })
+        {
+            var bodies = WaterRectangles(surface, dryTop, w, hh, stepUu);
+            if (bodies.Count <= WaterBudget || stepUu >= 80)
+            {
+                Water.AddRange(Biggest(bodies, WaterBudget, b => (long)(b.X1 - b.X0 + 1) * (b.Y1 - b.Y0 + 1)));
+                if (stepUu > WaterStepUu) Notes.Add($"The water surface varies a lot (moving water): it is evened out in {stepUu / 100:0.##} m steps.");
+                if (bodies.Count > WaterBudget) Notes.Add($"The water is too uneven for the editor: only its {WaterBudget} biggest of {bodies.Count} rectangles are imported.");
+                return;
+            }
+        }
+    }
+
+    /// <summary>Water rectangles, greedy like the dirt: a rectangle takes wet pixels whose surfaces stay within `tolUu` of
+    /// each other (its surface: the middle, in whole uu) and dry pixels whose ground lies above them (they stay dry in it),
+    /// which joins water split by walls and islands. Rectangles do not overlap (overlaps over dry ground made the editor
+    /// test each of those cells once per rectangle, against every dirt area: a big imported map filled the memory).</summary>
+    static List<WaterLayer.Body> WaterRectangles(double[] surface, float[] dryTop, int w, int hh, double tolUu)
+    {
+        var used = new bool[surface.Length];
+        var bodies = new List<WaterLayer.Body>();
+        var groups = new Dictionary<long, int>();
+        bool Wet(int i) => !double.IsNaN(surface[i]);
+        // can pixel i join a rectangle whose surfaces span lo..hi? (returns the new span)
+        bool Fits(int i, ref double lo, ref double hi)
+        {
+            if (used[i]) return false;
+            if (!Wet(i)) return dryTop[i] >= hi;
+            double l = Math.Min(lo, surface[i]), h = Math.Max(hi, surface[i]);
+            if (h - l > tolUu) return false;
+            lo = l; hi = h;
+            return true;
+        }
+        for (int y = 0; y < hh; y++)
+        for (int x = 0; x < w; x++)
+        {
+            int i = y * w + x;
+            if (!Wet(i) || used[i]) continue;
+            double lo = surface[i], hi = surface[i];
+            int x1 = x;
+            while (x1 + 1 < w && Fits(y * w + x1 + 1, ref lo, ref hi)) x1++;
+            int y1 = y;
+            while (y1 + 1 < hh)
+            {
+                double rl = lo, rh = hi; bool ok = true;
+                for (int q = x; q <= x1 && ok; q++) ok = Fits((y1 + 1) * w + q, ref rl, ref rh);
+                if (!ok) break;
+                y1++; lo = rl; hi = rh;
+            }
+            for (int yy = y; yy <= y1; yy++)
+            for (int xx = x; xx <= x1; xx++) used[yy * w + xx] = true;   // no overlaps: the editor works per covered cell
+            double level = Math.Round((lo + hi) / 2);
+            long key = (long)Math.Round(level / Math.Max(tolUu, 1));
+            if (!groups.TryGetValue(key, out int g)) groups[key] = g = groups.Count + 1;   // one piece of water per surface height
+            bodies.Add(new WaterLayer.Body(x - 512, y - 512, x1 - 512, y1 - 512, level, Group: g));
+        }
+        return bodies;
+    }
+
+    // ---------------------------------------------------------------- result
+    /// <summary>A new project in projectsDir with everything read. Paks the scene mounts are not copied.</summary>
+    public LevelProject CreateProject(string projectsDir)
+    {
+        var p = LevelProject.Create(projectsDir, Title, $"Imported from the DrainSim scene \"{Name}\".", BaseWorld, Weather);
+        p.Superflat = Superflat;
+        p.Objects.AddRange(Objects);
+        p.Areas.AddRange(Areas);
+        p.Water.AddRange(Water);
+        p.Save(0);
+        return p;
+    }
+
+    /// <summary>What was read and what was left out, for the user.</summary>
+    public string Report()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"{Objects.Count} objects, {Areas.Count} dirt areas, {Water.Count} water rectangles; base world {BaseWorld}, weather {Weathers.Get(Weather).Name}.");
+        if (Skipped.Count > 0)
+        {
+            int n = Skipped.Values.Sum();
+            sb.Append($"\n\nLeft out ({n}): ");
+            sb.Append(string.Join(", ", Skipped.OrderByDescending(k => k.Value).Take(12).Select(k => $"{k.Key} x{k.Value}")));
+            if (Skipped.Count > 12) sb.Append($", and {Skipped.Count - 12} more kinds");
+        }
+        if (_otherMaterials > 0) sb.Append($"\n\n{_otherMaterials} boxes have a material the editor does not offer: they are concrete now.");
+        if (MountedPaks.Count > 0) sb.Append($"\n\nThe scene uses paks: {string.Join(", ", MountedPaks)}.");
+        foreach (var note in Notes) sb.Append("\n\n").Append(note);
+        return sb.ToString();
+    }
+}

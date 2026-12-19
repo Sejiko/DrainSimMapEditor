@@ -303,6 +303,29 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Scene importer (2026-12-19)
+- Start menu > **Import scene** (`Ui/ImportPanel.cs`) lists the scenes in SaveScenes and the subscribed Workshop items;
+  `SceneImporter.cs` makes a new level from one: base world, weather, start, truck, goals, boxes (material by path; a box at
+  a building piece's default size becomes that piece), the game's objects (by template class or mesh, settings, text),
+  pak models when the pak is in the library, dirt and standing water. It undoes the exporter's own additions (spawn pad,
+  hidden pit, grates, cores, the player start's dirt lift). The report lists what was left out (meshes with no prefab,
+  other materials). `--import-scene path.json` imports from the command line; `--import-panel` opens the list (pictures).
+- Dirt: `Formats/VoxelReader.cs` reads both voxel layouts: ours (every chunk) and the game's newer one (after the values
+  an int32 count + int16 values of uniform chunks, then 20 bytes, the record count, records; only changed chunks). The
+  top per column is the zero crossing (v = 8191.43 per voxel); editor exports lie `DirtLift` higher, game saves do not.
+  Columns become flat block areas (merged within 15 cm, coarser on slopes). Dug holes are reported, not imported.
+- Water: `Formats/ExrReader.cs`; wet pixels (Velocity.B > 0) give the surface (Height - 9 - 1741), merged into rectangles
+  that may cover dry ground above them (no overlaps).
+- Budgets: at most 3000 dirt areas and 3000 water rectangles (rounded coarser, then only the biggest kept, with a note).
+  All 21 Workshop maps on the PO's disk import in about 2 s each, under 1.3 GB.
+- Memory fix in `DirtAreas.ColumnTops`: the per-column cache held a slot for every area (24 KB per column with 3000
+  areas, about 6 GB for a map's water pass). Now only the covering areas, found through a 16-voxel block index. A
+  3000 + 3000 map opens in under 5 s at 2.3 GB (before: over 4 GB, never finished).
+- Run real scenes and big maps one at a time under a memory cap (`systemd-run --user --scope -p MemoryMax=4G ...`):
+  six imports in parallel plus a huge map once used all the RAM.
+- Test: `./run_tests.sh import` (round trip: export a small level, import it, compare objects, dirt per column, water
+  per pixel; quaternion -> rotator). Not tested: the Import button clicked by hand, and imported maps played in game.
+
 ### Tour covers every main menu (2026-12-19)
 - The first-start tour (`EditorScreen.Tour.cs`, Esc: "Show the tour") has nine cards, each a lead and key -> meaning
   rows: look and fly, Q toolbelt, Tab prefab menu, placing, E object settings, selecting, dirt and water, Esc menu,

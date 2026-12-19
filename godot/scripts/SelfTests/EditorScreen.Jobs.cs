@@ -71,5 +71,7 @@ public partial class EditorScreen
         ("--test-walk", false, v => TestWalkAndQuit()),
         ("--test-climb", false, v => TestClimbAndQuit()),
         ("--probe-dirt", false, v => ProbeDirtAndQuit()),
+        ("--test-import", false, v => TestImportAndQuit()),
+        ("--import-scene", true, v => ImportSceneAndQuit(v)),
     };
 }

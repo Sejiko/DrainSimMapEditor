@@ -4,7 +4,7 @@ using static DrainSimMapEditor.Ui.Widgets;
 
 namespace DrainSimMapEditor.Ui;
 
-/// <summary>Start menu: create level, edit level, settings, quit; the most recent levels for a quick start.</summary>
+/// <summary>Start menu: create level, edit level, import a scene, paks, settings, quit; the most recent levels for a quick start.</summary>
 public partial class StartScreen : Control
 {
     readonly App _app;
@@ -32,6 +32,7 @@ public partial class StartScreen : Control
 
         col.AddChild(Btn("Create level", app.ShowCreate, "AccentButton", 340));
         col.AddChild(Btn("Edit level", app.ShowBrowser, null, 340));
+        col.AddChild(Btn("Import scene", () => { var d = new ImportPanel(app); AddChild(d); d.PopupCentered(); }, null, 340));
         col.AddChild(Btn("Paks", () => AddChild(new PaksPanel(app.Settings.GameValid ? app.Settings.Game.WorkshopDir : null)), null, 340));
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
         col.AddChild(Btn("Quit", app.QuitApp, null, 340));
@@ -56,6 +57,8 @@ public partial class StartScreen : Control
         col.AddChild(footer);
 
         if (recent.Count > 0) AddRecent(recent);
+        if (OS.GetCmdlineUserArgs().Contains("--import-panel"))   // pictures of the import list
+            Callable.From(() => { var d = new ImportPanel(app); AddChild(d); d.PopupCentered(); }).CallDeferred();
     }
 
     /// <summary>Right side: the most recent levels with their pictures, one click to continue.</summary>
