@@ -362,7 +362,7 @@ public partial class EditorScreen
                 default: _dirt.Areas.Remove(tp.AreaValue); break;
             }
         _objects.SetSelection(_objects.Selected.Except(tps).ToList());
-        _dirt.Rebuild(); _water.Rebuild(); ObjectsChanged();
+        _dirt.Rebuild(); _water.RebuildSoon(); ObjectsChanged();
         ShowStatus($"Deleted {tps.Count} dirt / water piece(s). Ctrl+Z brings them back.");
         return true;
     }

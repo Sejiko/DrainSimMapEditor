@@ -272,17 +272,12 @@ public class SceneExporter
 				}
 		// a piece only "hangs" (water passes below, a lintel) when its bottom is above the standing water around it; one
 		// reaching down into that water is solid ground to its top, as the game sees it
-		var turned = new bool[n];            // pixels of water-holding pieces that are not turned in 90° steps
 		var pieceTop = new double[n];        // highest top of a water-holding piece over each pixel, also where it hangs
 		Array.Fill(pieceTop, double.MinValue);
 		if (Objects != null)
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == DrainSimMapEditor.Objects.PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
-				RasterTop(o, top, s, mark: Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) > 0.01f ? turned : null, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
-		// pieces whose edges lie on the game's water pixels (15 uu) and that are turned in 90° steps: the water touches their
-		// faces (product owner 2026-12-15: "the water edge should align with the wall edge"). The dry margin below is kept
-		// only for the others (turned or off the grid), where it was found to be needed.
-		var offGridTop = new double[n];
-		Array.Fill(offGridTop, double.MinValue);
+				RasterTop(o, top, s, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
+		// pieces off the water grid: only the pixels they partly cover stay dry (pieces on the grid: the water touches their faces)
 		var partialTop = new double[n];   // pixels partly under an off-grid piece in 90° steps
 		Array.Fill(partialTop, double.MinValue);
 		if (Objects != null)
@@ -308,31 +303,14 @@ public class SceneExporter
 			foreach (var o in Objects.Where(o => o.PrefabId == "water_blocker"))
 				RasterTop(o, blockTop, s, hanging: true);
 
-		// the deepest water within NearDeepPx of each pixel (before the margins): the dry margin at a wall follows the water
-		// near that wall, so a wall in a shallow pool or a shallow corner of a big lake keeps a small gap
-		double[] near = null;
-		int[] pieceDist = null;
-		if (levelPx != null)
-		{
-			var d0 = new double[n];
-			for (int i = 0; i < n; i++)
-			{
-				double level = levelPx[i];
-				if (double.IsNaN(level)) continue;
-				double d = GameUnits.Capture(level) - top[i];
-				if (d > 0 && blockTop[i] < GameUnits.Capture(level) && pieceTop[i] < GameUnits.Capture(level)) d0[i] = d;
-			}
-			near = MaxFilter(d0, s, NearDeepPx);
-			pieceDist = ChebyshevDistance(s, i => offGridTop[i] > double.MinValue);
-		}
-
+		bool usePit = UsePit;   // (a scan of all objects: once, not per pixel)
 		for (int py = 0; py < s; py++)
 		for (int px = 0; px < s; px++)
 		{
 			int i = py * s + px;
 			// the editor's drawing (_keep) needs only the standing water: dry pixels are skipped (most of the map)
 			if (_keep && (levelPx == null || double.IsNaN(levelPx[i]))) { ground[i] = (float)(GameUnits.GroundBase - top[i]); continue; }
-			bool wet = UsePit && px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
+			bool wet = usePit && px >= pa0 + 1 && px <= pb0 - 1 && py >= pa1 + 1 && py <= pb1 - 1;
 			double g = wet ? floor : top[i];
 			double depth = wet ? PitDepth : 0;
 			if (!wet && levelPx != null)   // standing water (format confirmed in game: Height = ground + depth + 9, Velocity.B = depth)
@@ -346,9 +324,6 @@ public class SceneExporter
 				// per pixel: it put that water on the piece's top, and it poured down and stirred up the lake.
 				if (depth > 0 && pieceTop[i] >= GameUnits.Capture(level)) depth = 0;
 				if (depth > 0 && !poolPx[i] && partialTop[i] >= GameUnits.Capture(level)) depth = 0;   // partly under an off-grid wall
-				// a dry margin (MarginFor) next to every piece off the water grid that reaches over the surface; the water
-				// fills it at the start. Pieces on the grid get none: the water starts at their face.
-				if (depth > 0 && !poolPx[i] && pieceDist[i] <= MarginFor(near[i]) && NearPiece(offGridTop, px, py, s, MarginFor(near[i]), GameUnits.Capture(level))) depth = 0;
 			}
 			ground[i] = (float)(GameUnits.GroundBase - g);
 			// dry: the start surface is the ground, except on the landscape: there it starts 1 m below it (where
@@ -361,7 +336,7 @@ public class SceneExporter
 		{
 			_keptDepth = (float[])vb.Clone(); _keptGround = new double[n];
 			for (int i = 0; i < n; i++) _keptGround[i] = GameUnits.GroundBase - ground[i] - 1741.0;   // back to world uu
-			if (UsePit)
+			if (usePit)
 				for (int py = (int)pa1; py <= (int)pb1 + 1; py++)
 				for (int px = (int)pa0; px <= (int)pb0 + 1; px++)
 					if (px >= 0 && py >= 0 && px < s && py < s) _keptDepth[py * s + px] = 0;
@@ -692,44 +667,8 @@ public class SceneExporter
 		return o.Position.Z - Math.Abs(az.Z) * o.Size.Z / 2 - Math.Abs(ax.Z) * o.Size.X / 2 - Math.Abs(ay.Z) * o.Size.Y / 2;
 	}
 
-	// Dry margin next to pieces (pixels), played with ~10 m of water at a dam: 0.46 / 1 m gaps ->
-	// water climbed onto the walls and spiked (also with the pillars sunk into the ground), 2 m and 5 m calm. Flat basins
-	// with 3 m of water were calm with 0.46 m. So the gap is a fifth of the deepest water within about 3 m (NearDeepPx), at
-	// least 3 pixels (46 cm), at most 5 m (the widest gap played).
-	const int NearDeepPx = 20;   // about 3 m: how far around a pixel the water depth counts for its wall gap
-
-	/// <summary>Square max filter (radius r), separable.</summary>
-	static double[] MaxFilter(double[] a, int s, int r)
-	{
-		var t = new double[a.Length]; var o = new double[a.Length];
-		// only around the non-zero pixels (the water): over the whole 1024² map this took ~0.4 s, and the editor runs it
-		// on every water or dirt change (feature 10: it draws the export's water)
-		int bx0 = s, by0 = s, bx1 = -1, by1 = -1;
-		for (int y = 0; y < s; y++)
-		for (int x = 0; x < s; x++)
-			if (a[y * s + x] > 0) { bx0 = Math.Min(bx0, x); bx1 = Math.Max(bx1, x); by0 = Math.Min(by0, y); by1 = Math.Max(by1, y); }
-		if (bx1 < 0) return o;
-		bx0 = Math.Max(0, bx0 - r); by0 = Math.Max(0, by0 - r); bx1 = Math.Min(s - 1, bx1 + r); by1 = Math.Min(s - 1, by1 + r);
-		for (int y = by0; y <= by1; y++)
-		for (int x = bx0; x <= bx1; x++)
-		{
-			double m = 0;
-			for (int k = Math.Max(0, x - r); k <= Math.Min(s - 1, x + r); k++) m = Math.Max(m, a[y * s + k]);
-			t[y * s + x] = m;
-		}
-		for (int y = by0; y <= by1; y++)
-		for (int x = bx0; x <= bx1; x++)
-		{
-			double m = 0;
-			for (int k = Math.Max(0, y - r); k <= Math.Min(s - 1, y + r); k++) m = Math.Max(m, t[k * s + x]);
-			o[y * s + x] = m;
-		}
-		return o;
-	}
-
-	/// <summary>Upright and turned in 90° steps (its faces run along the pixel rows and columns).</summary>
-	static bool Square(DrainSimMapEditor.Objects.PlacedObject o) =>
-		Math.Abs(o.Pitch) <= 0.01f && Math.Abs(o.Roll) <= 0.01f && Math.Abs(Mathf.Wrap(o.Yaw, -45, 45)) <= 0.01f;
+	/// <summary>About 3 m: how far around a piece the standing water counts when deciding whether it hangs above it.</summary>
+	const int NearDeepPx = 20;
 
 	/// <summary>Upright, turned in 90° steps, every edge on the water pixels' edges (multiples of 15 uu, within 1 uu).</summary>
 	static bool OnPixelGrid(DrainSimMapEditor.Objects.PlacedObject o)
@@ -742,62 +681,9 @@ public class SceneExporter
 		return On(cx - sx / 2) && On(cx + sx / 2) && On(cy - sy / 2) && On(cy + sy / 2);
 	}
 
-	static int MarginFor(double depthUu)
-	{
-		double metres = Math.Min(5.0, depthUu / 100 / 5);
-		return Math.Max(3, (int)Math.Ceiling(metres * 100 / GameUnits.CapturePixel));
-	}
 	const double LandDrop = 100;   // uu: dry landscape pixels start this far below our hill height
 
-	static bool NearPiece(double[] pieceTop, int px, int py, int s, int r, double surface)
-	{
-		for (int dy = -r; dy <= r; dy++)
-		for (int dx = -r; dx <= r; dx++)
-		{
-			int x = px + dx, y = py + dy;
-			if (x >= 0 && y >= 0 && x < s && y < s && pieceTop[y * s + x] >= surface) return true;
-		}
-		return false;
-	}
-
-	/// <summary>Chessboard distance (pixels) to the nearest pixel where `set` holds (two passes; large where none is).</summary>
-	static int[] ChebyshevDistance(int s, Func<int, bool> set)
-	{
-		const int Far = int.MaxValue / 2;
-		var d = new int[s * s];
-		bool any = false;
-		for (int i = 0; i < d.Length; i++) { bool on = set(i); d[i] = on ? 0 : Far; any |= on; }
-		if (!any) return d;   // nothing set: every pixel is far (skips both passes)
-		for (int y = 0; y < s; y++)
-		for (int x = 0; x < s; x++)
-		{
-			int i = y * s + x, v = d[i];
-			if (x > 0) v = Math.Min(v, d[i - 1] + 1);
-			if (y > 0)
-			{
-				v = Math.Min(v, d[i - s] + 1);
-				if (x > 0) v = Math.Min(v, d[i - s - 1] + 1);
-				if (x < s - 1) v = Math.Min(v, d[i - s + 1] + 1);
-			}
-			d[i] = v;
-		}
-		for (int y = s - 1; y >= 0; y--)
-		for (int x = s - 1; x >= 0; x--)
-		{
-			int i = y * s + x, v = d[i];
-			if (x < s - 1) v = Math.Min(v, d[i + 1] + 1);
-			if (y < s - 1)
-			{
-				v = Math.Min(v, d[i + s] + 1);
-				if (x < s - 1) v = Math.Min(v, d[i + s + 1] + 1);
-				if (x > 0) v = Math.Min(v, d[i + s - 1] + 1);
-			}
-			d[i] = v;
-		}
-		return d;
-	}
-
-	static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, bool[] mark = null, double[] pieceTop = null, double[] levelPx = null)
+	static void RasterTop(DrainSimMapEditor.Objects.PlacedObject o, double[] top, int s, bool hanging = false, double[] pieceTop = null, double[] levelPx = null)
 	{
 		var (ax, ay, az) = o.UnrealAxes();
 		float hx = o.Size.X / 2, hy = o.Size.Y / 2, hz = o.Size.Z / 2;
@@ -821,7 +707,6 @@ public class SceneExporter
 			if (Math.Abs(lx) > hx || Math.Abs(ly) > hy) continue;
 			int i = py * s + px;
 			double groundZ = top[i] - GameUnits.Capture(0);
-			if (mark != null) mark[i] = true;   // also where it hangs: the game still sees the wall there
 			double z = c.Z + ax.Z * lx + ay.Z * ly + az.Z * hz;
 			if (pieceTop != null) pieceTop[i] = Math.Max(pieceTop[i], GameUnits.Capture(z));
 			if (!hanging && bottom > groundZ + 30 && bottom > solidBelow) continue;   // hangs above the ground and the water: water passes below

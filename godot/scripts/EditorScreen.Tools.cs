@@ -435,7 +435,7 @@ public partial class EditorScreen
         UpdateProps();
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         _dirt.SetState(s.Areas, s.Spheres);
-        _water.Rebuild();
+        _waterStale = true;   // one redraw (the dirt's Changed asks for it too)
         ObjectsChanged();
         return true;
     }
@@ -805,7 +805,7 @@ public partial class EditorScreen
                     }
                     _waterStart = null;
                     _water.ShowPreview(null);
-                    _water.Rebuild();
+                    _water.RebuildSoon();
                     ObjectsChanged();
                 }
                 return true;
@@ -1638,7 +1638,7 @@ public partial class EditorScreen
         var group = _water.GroupOf(aimed.Body);   // one fill is several rectangles: remove them together
         Remember();
         _water.Bodies.RemoveAll(group.Contains);
-        _water.Rebuild();
+        _water.RebuildSoon();
         ObjectsChanged();
         ShowStatus("Water removed. Ctrl+Z brings it back.");
     }
@@ -1891,7 +1891,6 @@ public partial class EditorScreen
             case Terrain.Area: _dirt.RemoveArea(i); break;
             default: return false;
         }
-        _water.Rebuild();
         ShowStatus($"Removed the {TerrainName(kind)}. Ctrl+Z brings it back.");
         return true;
     }

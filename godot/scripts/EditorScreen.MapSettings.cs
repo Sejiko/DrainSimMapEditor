@@ -119,7 +119,7 @@ public partial class EditorScreen
         {
             foreach (var (c, f) in cards) c.ThemeTypeVariation = f == flat ? "CardSelected" : "Card";
             if (_project.Superflat == flat) return;
-            _project.Superflat = flat; _dirt.Superflat = flat; _dirt.Rebuild(); _water.Rebuild(); _dirty = true; UpdateSavedLabel();
+            _project.Superflat = flat; _dirt.Superflat = flat; _dirt.Rebuild(); _water.RebuildSoon(); _dirty = true; UpdateSavedLabel();
             UpdateFlyFloor();
             // the water keeps its height (PO 2026-12-16): after a ground change the user fixes source and depth
             if (_water.Bodies.Count > 0)
