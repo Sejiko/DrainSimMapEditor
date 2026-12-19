@@ -174,6 +174,10 @@ uniform float px = 2.5;
 // boxes the selection cuts into (world -> box rows, half sizes in m): their crossing is drawn in yellow
 uniform int oth_n = 0;
 uniform vec4 oth_r0[16]; uniform vec4 oth_r1[16]; uniform vec4 oth_r2[16]; uniform vec3 oth_half[16];
+// boxes touching or cutting into the outlined ones (same layout): an edge whose face lies against one, or inside one, is
+// not drawn (two flush walls showed a line where they meet)
+uniform int nb_n = 0;
+uniform vec4 nb_r0[24]; uniform vec4 nb_r1[24]; uniform vec4 nb_r2[24]; uniform vec3 nb_half[24];
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 lp;
 void vertex() {
@@ -183,6 +187,14 @@ void vertex() {
     vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
     v.xyz *= 1.0 - max(0.004, 0.005 / max(length(v.xyz), 0.01));
     POSITION = PROJECTION_MATRIX * v;
+}
+bool in_neighbour(vec3 wp) {
+    for (int i = 0; i < nb_n; i++) {
+        vec4 h = vec4(wp, 1.0);
+        vec3 q = abs(vec3(dot(nb_r0[i], h), dot(nb_r1[i], h), dot(nb_r2[i], h))) - nb_half[i];
+        if (max(q.x, max(q.y, q.z)) < -0.003) return true;   // over 3 mm inside: a gap up to 7 mm still counts as touching
+    }
+    return false;
 }
 int smallest(vec3 d) { return d.x <= d.y && d.x <= d.z ? 0 : d.y <= d.z ? 1 : 2; }
 void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, inout float alpha) {
@@ -236,6 +248,16 @@ void fragment() {
     }
     float w = max(0.004, px * pxe * (seen ? 0.5 : 1.0));
     float a = 1.0 - smoothstep(w - pxe * 0.5, w + pxe * 0.5, e);
+    if (a > 0.0 && nb_n > 0) {
+        // the nearest point on the edge, and 1 cm outside each of its two faces (moved 1 cm back from the edge along the
+        // other face): inside a neighbour there, that face lies against it (or in it), and the edge is a seam, not an outline
+        vec3 ep = lp; ep[ea] = sign(lp[ea]) * half_size[ea]; ep[fa] = sign(lp[fa]) * half_size[fa];
+        vec3 nf = vec3(0.0); nf[fa] = sign(lp[fa]);
+        vec3 ne = vec3(0.0); ne[ea] = sign(lp[ea]);
+        vec3 wep = (MODEL_MATRIX * vec4(ep, 1.0)).xyz;
+        vec3 wnf = normalize((MODEL_MATRIX * vec4(nf, 0.0)).xyz), wne = normalize((MODEL_MATRIX * vec4(ne, 0.0)).xyz);
+        if (in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) a = 0.0;
+    }
     vec3 yc = vec3(0.0); float ya = 0.0;
     if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);
         intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
@@ -256,6 +278,8 @@ void fragment() {
     /// on every axis, so flush neighbours don't count). Called every frame while something is selected.</summary>
     public void UpdateIntersections()
     {
+        Neighbours((ShaderMaterial)EdgeOverlays[2], Selected);
+        Neighbours((ShaderMaterial)EdgeOverlays[1], _hover != null && !Selected.Contains(_hover) ? new[] { _hover } : System.Array.Empty<PlacedObject>());
         var mat = (ShaderMaterial)EdgeOverlays[2];
         var sel = new List<(Aabb box, MeshInstance3D mi)>();
         foreach (var o in Selected) if (_nodes.TryGetValue(o, out var e)) foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: BoxMesh } mi && IsInstanceValid(mi)) sel.Add((mi.GlobalTransform * mi.GetAabb(), mi));
@@ -285,6 +309,43 @@ void fragment() {
         mat.SetShaderParameter("oth_r2", r2.ToArray()); mat.SetShaderParameter("oth_half", hs.ToArray());
     }
     public int IntersectionCount { get; private set; }
+    /// <summary>Tests: boxes the selection's outline hides its seams against.</summary>
+    public int NeighbourCount { get; private set; }
+
+    /// <summary>The box parts (of any object, the outlined ones too) touching or cutting into the outlined objects' boxes
+    /// (within 1 cm), for the outline shader: it leaves out edges that lie against or inside one of them.</summary>
+    readonly HashSet<ShaderMaterial> _sentNone = new();
+    void Neighbours(ShaderMaterial mat, IEnumerable<PlacedObject> outlined)
+    {
+        var own = new List<Aabb>();
+        foreach (var o in outlined) if (_nodes.TryGetValue(o, out var e)) foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: BoxMesh } mi && IsInstanceValid(mi)) own.Add((mi.GlobalTransform * mi.GetAabb()).Grow(0.01f));
+        var r0 = new List<Vector4>(); var r1 = new List<Vector4>(); var r2 = new List<Vector4>(); var hs = new List<Vector3>();
+        if (own.Count > 0)
+            foreach (var (o, e) in _nodes)
+            {
+                if (o.Hidden) continue;
+                foreach (var g in e.Geometry)
+                {
+                    if (r0.Count >= 24 || g is not MeshInstance3D { Mesh: BoxMesh bm } mi || !IsInstanceValid(mi) || !mi.IsVisibleInTree()) continue;
+                    var box = mi.GlobalTransform * mi.GetAabb();
+                    if (!own.Any(b => b.Intersects(box))) continue;
+                    var t = mi.GlobalTransform; var sc = t.Basis.Scale;
+                    var inv = new Transform3D(t.Basis.Orthonormalized(), t.Origin).AffineInverse();
+                    r0.Add(new Vector4(inv.Basis.Row0.X, inv.Basis.Row0.Y, inv.Basis.Row0.Z, inv.Origin.X));
+                    r1.Add(new Vector4(inv.Basis.Row1.X, inv.Basis.Row1.Y, inv.Basis.Row1.Z, inv.Origin.Y));
+                    r2.Add(new Vector4(inv.Basis.Row2.X, inv.Basis.Row2.Y, inv.Basis.Row2.Z, inv.Origin.Z));
+                    hs.Add(bm.Size / 2 * sc);
+                }
+            }
+        int n = r0.Count;
+        if (mat == EdgeOverlays[2]) NeighbourCount = n;
+        if (n == 0 && _sentNone.Contains(mat)) return;   // nothing near, nothing to send
+        if (n == 0) _sentNone.Add(mat); else _sentNone.Remove(mat);
+        while (r0.Count < 24) { r0.Add(Vector4.Zero); r1.Add(Vector4.Zero); r2.Add(Vector4.Zero); hs.Add(Vector3.Zero); }
+        mat.SetShaderParameter("nb_n", n);
+        mat.SetShaderParameter("nb_r0", r0.ToArray()); mat.SetShaderParameter("nb_r1", r1.ToArray());
+        mat.SetShaderParameter("nb_r2", r2.ToArray()); mat.SetShaderParameter("nb_half", hs.ToArray());
+    }
 
     void ApplyGlow(PlacedObject o)
     {
