@@ -524,209 +524,139 @@ public partial class EditorScreen
     bool HandleToolInput(InputEvent e)
     {
         if (ToolMenusOpen) return false;
-        if (e is InputEventKey { Pressed: true, Echo: false } k)
+        if (e is InputEventKey { Pressed: true, Echo: false } k && ToolKey(k)) return true;
+        return e is InputEventMouseButton mb && ToolClick(mb);
+    }
+
+    /// <summary>A key pressed with a tool: hotbar slots, view toggles, each tool's own keys, Delete.</summary>
+    bool ToolKey(InputEventKey k)
+    {
+        if (k.Keycode is >= Key.Key1 and <= Key.Key9 or >= Key.Kp1 and <= Key.Kp9 && !k.CtrlPressed)
         {
-            if (k.Keycode is >= Key.Key1 and <= Key.Key9 or >= Key.Kp1 and <= Key.Kp9 && !k.CtrlPressed)
-            {
-                int slot = k.Keycode >= Key.Kp1 ? (int)(k.Keycode - Key.Kp1) : (int)(k.Keycode - Key.Key1);   // number row or number block
-                if (Prefabs.Get(_hotbar.Ids[slot] ?? "") is Prefab p) { Hold(p); _hotbar.Active = slot; _hotbar.Refresh(); }
-                return true;
-            }
-            if (k.Keycode == Key.H && k.AltPressed) { ShowOrUnlockAll(true); return true; }   // Alt+H: show every hidden object
-            if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
-            if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
-            if (k.Keycode == Key.V && !k.CtrlPressed) { CycleAimedObject(); return true; }   // feature 8: the next object at this spot
-            if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
-            if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
-            if (k.Keycode == Key.F6)
-            {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object
-                // three states: stays put -> travels -> travels and the view follows -> stays put
-                (GizmoFollows, GizmoViewFollows) = (GizmoFollows, GizmoViewFollows) switch { (false, _) => (true, false), (true, false) => (true, true), _ => (false, false) };
-                ShowStatus($"Move gizmo: {GizmoModeText}   (F6)");
-                UpdateKeymap(); return true;
-            }
-            if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
-            if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
-            {
-                _blobSunk = !_blobSunk;
-                ShowStatus(_blobSunk ? "Blob: sunk into the ground halfway" : "Blob: on top of the ground");
-                UpdateKeymap(); UpdatePaintStrip();
-                return true;
-            }
-            if (_tool == Tool.DirtSphere && k.Keycode == Key.B && !k.CtrlPressed)
-            {   // 2.3 brush lift: B raises the brush 30 cm above the aimed surface, Shift+B lowers it
-                _brushLift = (_brushLift + 1) % BrushLifts.Length;
-                ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.4 / 0.65)");
-                UpdateKeymap(); UpdatePaintStrip();
-                return true;
-            }
-            if (_tool == Tool.Place && _template?.PrefabId == "ramp" && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
-            {   // the ramp's tilt (PO 2026-12-16: the wheel turns it, like a wall)
-                _template.Pitch = Mathf.Clamp(_template.Pitch + (k.Keycode is Key.Minus or Key.KpSubtract ? -5 : 5), 0, 45);
-                if (_followYaw != null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }
-                ShowStatus($"Ramp tilt {_template.Pitch:0}°");
-                UpdateKeymap();
-                return true;
-            }
-            if (_tool == Tool.Water && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
-            {   // the water depth (the wheel switches Box / Pool)
-                WaterDepthStep(k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1);
-                return true;
-            }
-            if (_tool is Tool.DirtSphere or Tool.DirtBlob && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
-            {   // the brush size (the wheel switches the dirt mode)
-                int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
-                _sphereRadius = Math.Clamp(Math.Round(_sphereRadius) + d, 2, 30);   // a tap: one step
-                _sizeKey = k.Keycode; _sizeDir = d; _sizeHeldMs = Time.GetTicksMsec();
-                ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
-                UpdateKeymap(); UpdatePaintStrip();
-                return true;
-            }
-            if (k.Keycode == Key.Delete && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
-            if (k.Keycode == Key.Delete) { DeleteSelection(); return true; }
+            int slot = k.Keycode >= Key.Kp1 ? (int)(k.Keycode - Key.Kp1) : (int)(k.Keycode - Key.Key1);   // number row or number block
+            if (Prefabs.Get(_hotbar.Ids[slot] ?? "") is Prefab p) { Hold(p); _hotbar.Active = slot; _hotbar.Refresh(); }
+            return true;
         }
-        if (e is InputEventMouseButton mb)
+        if (k.Keycode == Key.H && k.AltPressed) { ShowOrUnlockAll(true); return true; }   // Alt+H: show every hidden object
+        if (k.Keycode == Key.H && !k.CtrlPressed) { _keymapHidden = !_keymapHidden; UpdateKeymap(); return true; }
+        if (k.Keycode == Key.G && !k.CtrlPressed) { ToggleSnap(); return true; }
+        if (k.Keycode == Key.V && !k.CtrlPressed) { CycleAimedObject(); return true; }   // feature 8: the next object at this spot
+        if (k.Keycode == Key.F2) { ToggleBoxMarkers(); return true; }
+        if (k.Keycode == Key.F3) { ToggleSpikes(); return true; }
+        if (k.Keycode == Key.F6)
+        {   // 6.1 experiment: the Move gizmo stays put / travels with the dragged object
+            // three states: stays put -> travels -> travels and the view follows -> stays put
+            (GizmoFollows, GizmoViewFollows) = (GizmoFollows, GizmoViewFollows) switch { (false, _) => (true, false), (true, false) => (true, true), _ => (false, false) };
+            ShowStatus($"Move gizmo: {GizmoModeText}   (F6)");
+            UpdateKeymap(); return true;
+        }
+        if (k.Keycode == Key.F1) { _keymapFull = !_keymapFull; _keymapHidden = false; UpdateKeymap(); return true; }
+        if (_tool == Tool.DirtBlob && k.Keycode == Key.B && !k.CtrlPressed)
         {
-            var at = PointerPosition(mb.Position);
-            if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !Input.IsKeyPressed(Key.Alt))
-            {
-                int wd = mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
-                // Ctrl + wheel scrolls the hotbar (only that); the plain wheel belongs to the tool
-                if (mb.CtrlPressed) ScrollHotbar(-wd);
-                else if (WheelUsedByTool()) OnWheel(wd);
+            _blobSunk = !_blobSunk;
+            ShowStatus(_blobSunk ? "Blob: sunk into the ground halfway" : "Blob: on top of the ground");
+            UpdateKeymap(); UpdatePaintStrip();
+            return true;
+        }
+        if (_tool == Tool.DirtSphere && k.Keycode == Key.B && !k.CtrlPressed)
+        {   // 2.3 brush lift: B raises the brush 30 cm above the aimed surface, Shift+B lowers it
+            _brushLift = (_brushLift + 1) % BrushLifts.Length;
+            ShowStatus($"Brush height: {LiftText}   (B: next of 0 / 0.4 / 0.65)");
+            UpdateKeymap(); UpdatePaintStrip();
+            return true;
+        }
+        if (_tool == Tool.Place && _template?.PrefabId == "ramp" && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+        {   // the ramp's tilt (PO 2026-12-16: the wheel turns it, like a wall)
+            _template.Pitch = Mathf.Clamp(_template.Pitch + (k.Keycode is Key.Minus or Key.KpSubtract ? -5 : 5), 0, 45);
+            if (_followYaw != null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }
+            ShowStatus($"Ramp tilt {_template.Pitch:0}°");
+            UpdateKeymap();
+            return true;
+        }
+        if (_tool == Tool.Water && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+        {   // the water depth (the wheel switches Box / Pool)
+            WaterDepthStep(k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1);
+            return true;
+        }
+        if (_tool is Tool.DirtSphere or Tool.DirtBlob && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
+        {   // the brush size (the wheel switches the dirt mode)
+            int d = k.Keycode is Key.Minus or Key.KpSubtract ? -1 : 1;
+            _sphereRadius = Math.Clamp(Math.Round(_sphereRadius) + d, 2, 30);   // a tap: one step
+            _sizeKey = k.Keycode; _sizeDir = d; _sizeHeldMs = Time.GetTicksMsec();
+            ShowStatus($"Brush size {_sphereRadius * 0.3:0.0} m");
+            UpdateKeymap(); UpdatePaintStrip();
+            return true;
+        }
+        if (k.Keycode == Key.Delete && _tool == Tool.Water) { RemoveWaterAt(AimPoint()); return true; }
+        if (k.Keycode == Key.Delete) { DeleteSelection(); return true; }
+        return false;
+    }
+
+    /// <summary>A mouse button with a tool: the wheel, ends of drags, then each tool's press.</summary>
+    bool ToolClick(InputEventMouseButton mb)
+    {
+        var at = PointerPosition(mb.Position);
+        if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !Input.IsKeyPressed(Key.Alt))
+        {
+            int wd = mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
+            // Ctrl + wheel scrolls the hotbar (only that); the plain wheel belongs to the tool
+            if (mb.CtrlPressed) ScrollHotbar(-wd);
+            else if (WheelUsedByTool()) OnWheel(wd);
+            return true;
+        }
+        if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _pendingGrabMs != 0) { _pendingGrabMs = 0; return true; }
+        if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _moving) { EndMove(); return true; }
+        if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _zoopStart != null) { EndZoop(); return true; }
+        if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water) return WaterToolClick(mb, at);
+        if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _selStart != null) { EndSelectBox(at, mb.CtrlPressed); return true; }
+        if (!mb.Pressed) return false;
+        switch (mb.ButtonIndex)
+        {
+            case MouseButton.Right when _tool == Tool.Water:
+                RemoveWaterAt(at);
                 return true;
-            }
-            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _pendingGrabMs != 0) { _pendingGrabMs = 0; return true; }
-            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _moving) { EndMove(); return true; }
-            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _zoopStart != null) { EndZoop(); return true; }
-            if (mb.ButtonIndex == MouseButton.Left && _tool == Tool.Water)
-            {
-                var wv = GroundCell(at);
-                if (mb.Pressed && _waterPool)
-                {   // Pool: one click, no box
-                    if (PoolToolClick(at)) return true;
-                    if (wv is Vector2I p0 && WaterLayer.Inside(p0))
-                    {
-                        int before = _water.Bodies.Count;
-                        var pre = PreviewCovers(_poolPreview, p0, WaterStartGround(p0) + _waterDepth) && _previewJob == null ? _poolPreview : null;
-                        FillWater(p0, pre); _fillPreviewAt = null; _poolPreview = null; _water.RebuildSoon();
-                        if (_water.Bodies.Count > before) SelectPool(_water.Bodies[^1]);   // its level gizmo shows at once
-                    }
-                    else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
+            case MouseButton.Right when _tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob:
+                if (!RemoveAimedTerrain(at)) ShowStatus("Aim at dirt to remove it.");
+                return true;
+            case MouseButton.Right:
+                if (_tool == Tool.Place || _tool == Tool.Dirt) SetTool(Tool.Select);
+                SelectAt(at, false, mb.CtrlPressed);
+                return true;
+            case MouseButton.Middle:
+                if (_tool == Tool.Paint) { PickPaint(at); return true; }
+                if (_tool == Tool.Water)
+                {
+                    if (AimedWater(at) is { } wb)
+                    { _waterDepth = Math.Clamp(Math.Round((wb.Body.Level - _water.LowestGround(wb.Body)) / 10) * 10, 10, Formats.GameUnits.MaxTopZ - Formats.GameUnits.Z0); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
                     return true;
                 }
-                if (mb.Pressed)
+                if (PickObject(at) is PlacedObject src && src.Prefab != null) Hold(src.Prefab, src);
+                return true;
+            case MouseButton.Left:
+                if (StartGoalDrag()) return true;
+                if (StartGizmoDrag()) return true;
+                switch (_tool)
                 {
-                    if (wv is Vector2I w0 && WaterLayer.Inside(w0))
-                    {
-                        _waterStart = w0;
-                        _waterEnd = null;
-                        _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
-                        var sh = Ray(at, uint.MaxValue);
-                        _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _water.Ground(w0.X, w0.Y);
-                    }
-                    else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
-                }
-                else if (_waterStart.HasValue)
-                {
-                    // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
-                    var cells = SweptWaterCells(at).Value;
-                    var d = (cells.B - cells.A).Abs();
-                    if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
-                    else
-                    {
-                        // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
-                        var box = SweptWater(at).Value;
-                        var (rects, filled, _) = ComputeFill(cells.Start, int.MaxValue, rays: 5, clip: box);
-                        if (filled == 0) ShowStatus("No water here: the start is above the box's water surface or inside a wall.");
-                        else
-                        {
-                            Remember();
-                            int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Group = grp }));
-                            string dots = LogWaterDots(box);
-                            if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
-                            ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                    case Tool.Place when CanZoop: StartZoop(); return true;
+                    case Tool.Place: PlaceHeld(); return true;
+                    case Tool.Paint: PaintAt(at); return true;
+                    case Tool.Delete: DeleteAt(at); return true;
+                    case Tool.Duplicate: StartDuplicate(at); return true;
+                    case Tool.DirtSphere: PlaceDirtSphere(); return true;
+                    case Tool.DirtBlob: PlaceBlob(); return true;
+                    case Tool.Move:   // the grab starts after a short hold: a quick press on an arrow (over the object) is not a grab
+                        if (PickObject(at) == null && TerrainProxyAt(at) != null) { SelectAt(at, false); AnchorGizmo(at); return true; }   // dirt / water: its arrows
+                        if (PickObject(at) is PlacedObject mo)
+                        {   // selected at once (its arrows show); held, it is grabbed
+                            if (!_objects.Selected.Contains(mo)) { _objects.SetSelection(new[] { mo }); UpdateProps(); }
+                            AnchorGizmo(at);
+                            _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at;
                         }
-                        _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
-                    }
-                    _waterStart = null;
-                    _water.ShowPreview(null);
-                    _water.RebuildSoon();
-                    ObjectsChanged();
-                }
-                return true;
-            }
-            if (!mb.Pressed && mb.ButtonIndex == MouseButton.Left && _selStart != null) { EndSelectBox(at, mb.CtrlPressed); return true; }
-            if (!mb.Pressed) return false;
-            switch (mb.ButtonIndex)
-            {
-                case MouseButton.Right when _tool == Tool.Water:
-                    RemoveWaterAt(at);
-                    return true;
-                case MouseButton.Right when _tool is Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob:
-                    if (!RemoveAimedTerrain(at)) ShowStatus("Aim at dirt to remove it.");
-                    return true;
-                case MouseButton.Right:
-                    if (_tool == Tool.Place || _tool == Tool.Dirt) SetTool(Tool.Select);
-                    SelectAt(at, false, mb.CtrlPressed);
-                    return true;
-                case MouseButton.Middle:
-                    if (_tool == Tool.Paint) { PickPaint(at); return true; }
-                    if (_tool == Tool.Water)
-                    {
-                        if (AimedWater(at) is { } wb)
-                        { _waterDepth = Math.Clamp(Math.Round((wb.Body.Level - _water.LowestGround(wb.Body)) / 10) * 10, 10, Formats.GameUnits.MaxTopZ - Formats.GameUnits.Z0); UpdateKeymap(); ShowStatus($"Depth {_waterDepth:0} cm (taken from that water)."); }
                         return true;
-                    }
-                    if (PickObject(at) is PlacedObject src && src.Prefab != null) Hold(src.Prefab, src);
-                    return true;
-                case MouseButton.Left:
-                    if (StartGoalDrag()) return true;
-                    if (StartGizmoDrag()) return true;
-                    switch (_tool)
-                    {
-                        case Tool.Place when CanZoop: StartZoop(); return true;
-                        case Tool.Place: PlaceHeld(); return true;
-                        case Tool.Paint: PaintAt(at); return true;
-                        case Tool.Delete: DeleteAt(at); return true;
-                        case Tool.Duplicate:
-                            if (PickObject(at) is PlacedObject dsrc && dsrc.Prefab != null)
-                            {
-                                if (dsrc.Prefab.Unique) { ShowStatus("The player start and the truck spawn exist only once."); return true; }
-                                // the copy appears on the original and is grabbed like with Move: it follows the crosshair
-                                // and drops where the button is let go
-                                Remember();
-                                var copy = dsrc.Clone();
-                                {   // it starts next to the original on the player's side, not inside it
-                                    var toCam = CameraUu() - (copy.Position + copy.TurnedOffset());
-                                    var towards = new Vector3(toCam.X, toCam.Y, 0).Normalized();
-                                    var (cx, cy, _) = copy.UnrealAxes();
-                                    float depth = Mathf.Abs(cx.Dot(towards)) * copy.Size.X + Mathf.Abs(cy.Dot(towards)) * copy.Size.Y;
-                                    copy.Position += towards * (depth + 20);
-                                }
-                                _objects.Objects.Add(copy);
-                                _objects.Rebuild();
-                                StartMove(at, copy, remember: false);
-                                ShowStatus($"Copy of the {dsrc.Prefab.Name}: move it and let go to drop it.");
-                            }
-                            else ShowStatus("Aim at an object to copy it.");
-                            return true;
-                        case Tool.DirtSphere: PlaceDirtSphere(); return true;
-                        case Tool.DirtBlob: PlaceBlob(); return true;
-                        case Tool.Move:   // the grab starts after a short hold: a quick press on an arrow (over the object) is not a grab
-                            if (PickObject(at) == null && TerrainProxyAt(at) != null) { SelectAt(at, false); AnchorGizmo(at); return true; }   // dirt / water: its arrows
-                            if (PickObject(at) is PlacedObject mo)
-                            {   // selected at once (its arrows show); held, it is grabbed
-                                if (!_objects.Selected.Contains(mo)) { _objects.SetSelection(new[] { mo }); UpdateProps(); }
-                                AnchorGizmo(at);
-                                _pendingGrabMs = Time.GetTicksMsec(); _pendingGrabAt = at;
-                            }
-                            return true;
-                        case Tool.Select: StartSelectBox(at); return true;
-                        case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); AnchorGizmo(at); return true;
-                    }
-                    break;
-            }
+                    case Tool.Select: StartSelectBox(at); return true;
+                    case Tool.Rotate: case Tool.Scale: SelectAt(at, false, mb.CtrlPressed); AnchorGizmo(at); return true;
+                }
+                break;
         }
         return false;
     }

@@ -396,4 +396,64 @@ public partial class EditorScreen
     /// 1,000 cells (240 ms for the dam), so a click on open ground costs at most about 0.6 s.</summary>
     const int PoolCap = 400000;
     bool _waterStale;
+
+    /// <summary>Left button with the water tool: Pool fills at the click; Box starts the sweep on press and fills it on
+    /// release.</summary>
+    bool WaterToolClick(InputEventMouseButton mb, Vector2 at)
+    {
+        var wv = GroundCell(at);
+        if (mb.Pressed && _waterPool)
+        {   // Pool: one click, no box
+            if (PoolToolClick(at)) return true;
+            if (wv is Vector2I p0 && WaterLayer.Inside(p0))
+            {
+                int before = _water.Bodies.Count;
+                var pre = PreviewCovers(_poolPreview, p0, WaterStartGround(p0) + _waterDepth) && _previewJob == null ? _poolPreview : null;
+                FillWater(p0, pre); _fillPreviewAt = null; _poolPreview = null; _water.RebuildSoon();
+                if (_water.Bodies.Count > before) SelectPool(_water.Bodies[^1]);   // its level gizmo shows at once
+            }
+            else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
+            return true;
+        }
+        if (mb.Pressed)
+        {
+            if (wv is Vector2I w0 && WaterLayer.Inside(w0))
+            {
+                _waterStart = w0;
+                _waterEnd = null;
+                _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
+                var sh = Ray(at, uint.MaxValue);
+                _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _water.Ground(w0.X, w0.Y);
+            }
+            else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
+        }
+        else if (_waterStart.HasValue)
+        {
+            // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
+            var cells = SweptWaterCells(at).Value;
+            var d = (cells.B - cells.A).Abs();
+            if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
+            else
+            {
+                // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it
+                var box = SweptWater(at).Value;
+                var (rects, filled, _) = ComputeFill(cells.Start, int.MaxValue, rays: 5, clip: box);
+                if (filled == 0) ShowStatus("No water here: the start is above the box's water surface or inside a wall.");
+                else
+                {
+                    Remember();
+                    int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Group = grp }));
+                    string dots = LogWaterDots(box);
+                    if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
+                    ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                }
+                _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
+            }
+            _waterStart = null;
+            _water.ShowPreview(null);
+            _water.RebuildSoon();
+            ObjectsChanged();
+        }
+        return true;
+    }
 }

@@ -144,4 +144,30 @@ public partial class EditorScreen
         _objects.Rebuild();   // colliders follow
         ObjectsChanged();
     }
+
+    /// <summary>Duplicate tool: a copy of the aimed object appears next to it and is grabbed like with Move (it drops where
+    /// the button is let go).</summary>
+    void StartDuplicate(Vector2 at)
+    {
+        if (PickObject(at) is PlacedObject dsrc && dsrc.Prefab != null)
+        {
+            if (dsrc.Prefab.Unique) { ShowStatus("The player start and the truck spawn exist only once."); return; }
+            // the copy appears on the original and is grabbed like with Move: it follows the crosshair
+            // and drops where the button is let go
+            Remember();
+            var copy = dsrc.Clone();
+            {   // it starts next to the original on the player's side, not inside it
+                var toCam = CameraUu() - (copy.Position + copy.TurnedOffset());
+                var towards = new Vector3(toCam.X, toCam.Y, 0).Normalized();
+                var (cx, cy, _) = copy.UnrealAxes();
+                float depth = Mathf.Abs(cx.Dot(towards)) * copy.Size.X + Mathf.Abs(cy.Dot(towards)) * copy.Size.Y;
+                copy.Position += towards * (depth + 20);
+            }
+            _objects.Objects.Add(copy);
+            _objects.Rebuild();
+            StartMove(at, copy, remember: false);
+            ShowStatus($"Copy of the {dsrc.Prefab.Name}: move it and let go to drop it.");
+        }
+        else ShowStatus("Aim at an object to copy it.");
+    }
 }
