@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DrainSimMapEditor.Objects;
+using DrainSimMapEditor.Ui;
+using Godot;
+using static DrainSimMapEditor.Ui.Widgets;
+
+namespace DrainSimMapEditor;
+
+/// <summary>Duplicating and deleting, and removing the dirt or water under the crosshair.</summary>
+public partial class EditorScreen
+{
+    // ---------------------------------------------------------------- duplicate / delete
+    void Duplicate()
+    {
+        if (_objects.Selected.Any(o => o is TerrainProxy)) { ShowStatus("Dirt and water can't be duplicated yet: select objects only."); return; }
+        if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
+        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object (or select some) to duplicate it."); return; }
+        if (_objects.Selected.Any(o => o.Prefab?.Unique == true)) { ShowStatus("The player start and the truck spawn exist only once."); return; }
+        Remember();
+        var copies = _objects.Selected.Select(o => { var c = o.Clone(); c.Position += new Vector3(100, 100, 0); return c; }).ToList();
+        _objects.Objects.AddRange(copies);
+        _objects.SetSelection(copies);
+        _objects.Rebuild();
+        SetTool(Tool.Move);
+        ShowStatus($"Duplicated {copies.Count} object(s). Hold left on one to move them.");
+        ObjectsChanged();
+    }
+
+    /// <summary>Delete tool: remove only the object under the crosshair (never the selection), on a left click.</summary>
+    void DeleteAt(Vector2 screen)
+    {
+        if (BallBeforeObject(screen)) { RemoveAimedTerrain(screen); return; }
+        if (WaterBeforeObject(screen)) { RemoveWaterAt(screen); return; }
+        if (PickObject(screen) is not PlacedObject o)
+        {
+            if (!RemoveAimedTerrain(screen)) ShowStatus("Aim at an object, dirt or water to delete it.");
+            return;
+        }
+        Remember();
+        _objects.Objects.Remove(o);
+        _objects.SetSelection(_objects.Selected.Where(x => x != o).ToList());
+        _objects.Rebuild();
+        ShowStatus($"Deleted the {o.Prefab?.Name ?? o.PrefabId}. Ctrl+Z brings it back.");
+        ObjectsChanged();
+    }
+
+    // ---------------------------------------------------------------- removing dirt and water
+    enum Terrain { None, Water, Ball, Area }
+
+    /// <summary>The dirt or water under the crosshair: water when the aimed column holds some, else the dirt ball the
+    /// ground ray hits, else the topmost dirt area in that column whose top is where the ray hit.</summary>
+    /// <summary>The dirt ball (or brush stroke) the crosshair's ray hits, and how far away (uu); null when the ray hits
+    /// something else first. Water has no collider: a ball under water is hit through it.</summary>
+    (int Index, float Dist)? AimedBall(Vector2 screen) => AimMemo("ball", screen, () => AimedBallNow(screen));
+
+    (int Index, float Dist)? AimedBallNow(Vector2 screen)
+    {
+        var hit = Ray(screen, 1u);
+        if (hit.Count == 0) return null;
+        var g = hit["position"].AsVector3();
+        double ux = g.X * 100, uy = g.Z * 100, uz = g.Y * 100;
+        double vx = ux / Formats.GameUnits.Voxel, vy = uy / Formats.GameUnits.Voxel, vz = Formats.GameUnits.WorldZToVoxel(uz);
+        int ball = -1; double best = 1.5;   // voxels outside the ball's surface still count as hitting it
+        for (int i = 0; i < _dirt.Spheres.Count; i++)
+        {   // a stroke counts as its whole tube (its points can lie far apart), a loose ball as itself
+            var sp = _dirt.Spheres[i];
+            if (sp.Stroke > 0 && i > 0 && _dirt.Spheres[i - 1].Stroke == sp.Stroke) continue;
+            int j = i; while (sp.Stroke > 0 && j + 1 < _dirt.Spheres.Count && _dirt.Spheres[j + 1].Stroke == sp.Stroke) j++;
+            double d = j == i ? DirtAreas.StrokeDistance(new[] { sp }, vx, vy, vz) : DirtAreas.StrokeDistance(_dirt.Spheres.GetRange(i, j - i + 1), vx, vy, vz);
+            if (d < best) { best = d; ball = i; }
+        }
+        return ball < 0 ? null : (ball, g.DistanceTo(_camera.ProjectRayOrigin(screen)) * 100);
+    }
+
+    /// <summary>A dirt ball is aimed at and nothing (no object) stands in front of it.</summary>
+    bool BallBeforeObject(Vector2 screen) => AimedBall(screen) is { } b && b.Dist <= ObjectDist(screen) + 1;
+
+    (Terrain Kind, int Index) AimedTerrain(Vector2 screen)
+    {
+        // a ball under water: the ball (the visible dirt; the water is removed by aiming beside it)
+        if (AimedBall(screen) is { } ab) return (Terrain.Ball, ab.Index);
+        if (AimedWater(screen) != null) return (Terrain.Water, 0);
+        return AimedArea(screen);
+    }
+
+    /// <summary>Every piece of dirt and water at the aim, in AimedTerrain's order (ball, water, area): V cycles
+    /// through them (PO: water over a dirt area could not be reached).</summary>
+    List<(Terrain Kind, int Index)> AimedTerrains(Vector2 screen)
+    {
+        var list = new List<(Terrain, int)>();
+        if (AimedBall(screen) is { } ab) list.Add((Terrain.Ball, ab.Index));
+        if (AimedWater(screen) != null) list.Add((Terrain.Water, 0));
+        if (AimedArea(screen) is { Kind: Terrain.Area } ar) list.Add(ar);
+        return list;
+    }
+
+    (Terrain Kind, int Index) AimedArea(Vector2 screen) => AimMemo("area", screen, () => AimedAreaNow(screen));
+
+    (Terrain Kind, int Index) AimedAreaNow(Vector2 screen)
+    {
+        var hit = Ray(screen, 1u);
+        if (hit.Count == 0) return (Terrain.None, -1);
+        // 2 cm into the dirt: a hit on an area's side lies exactly on its border and fell into the next column
+        var g = hit["position"].AsVector3() + _camera.ProjectRayNormal(screen) * 0.02f;
+        double vx = g.X * 100 / Formats.GameUnits.Voxel, vy = g.Z * 100 / Formats.GameUnits.Voxel, uz = g.Y * 100;
+        int cx = (int)Math.Floor(vx), cy = (int)Math.Floor(vy), area = -1;
+        double top = double.MinValue;
+        for (int i = 0; i < _dirt.Areas.Count; i++)
+        {
+            if (!_dirt.Areas[i].Covers(cx, cy)) continue;
+            double t = _dirt.TopUu(i, cx, cy);
+            if (!double.IsNaN(t) && t >= top && t >= uz - 40) { top = t; area = i; }
+        }
+        return area >= 0 ? (Terrain.Area, area) : (Terrain.None, -1);
+    }
+
+    static string TerrainName(Terrain k) => k switch { Terrain.Water => "water", Terrain.Ball => "brush dirt", Terrain.Area => "dirt area", _ => "" };
+
+    /// <summary>Remove the dirt or water under the crosshair. True when something was removed.</summary>
+    bool RemoveAimedTerrain(Vector2 screen)
+    {
+        var (kind, i) = AimedTerrain(screen);
+        switch (kind)
+        {
+            case Terrain.Water: RemoveWaterAt(screen); return true;
+            case Terrain.Ball: _dirt.RemoveSphere(i); break;
+            case Terrain.Area: _dirt.RemoveArea(i); break;
+            default: return false;
+        }
+        ShowStatus($"Removed the {TerrainName(kind)}. Ctrl+Z brings it back.");
+        return true;
+    }
+
+    void DeleteSelection()
+    {
+        if (DeleteSelectedTerrain()) return;
+        if (_objects.Selected.Count == 0 && BallBeforeObject(AimPoint())) { RemoveAimedTerrain(AimPoint()); return; }
+        if (_objects.Selected.Count == 0 && WaterBeforeObject(AimPoint())) { RemoveWaterAt(AimPoint()); return; }
+        if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
+        if (_objects.Selected.Count == 0 && RemoveAimedTerrain(AimPoint())) return;
+        if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object, dirt or water (or select objects) to delete it."); return; }
+        Remember();
+        int n = _objects.Selected.Count;
+        _objects.Objects.RemoveAll(o => _objects.Selected.Contains(o));
+        _objects.SetSelection(Array.Empty<PlacedObject>());
+        _objects.Rebuild();
+        ShowStatus($"Deleted {n} object(s). Ctrl+Z brings them back.");
+        ObjectsChanged();
+    }
+}
