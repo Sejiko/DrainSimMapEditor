@@ -34,6 +34,28 @@ public partial class EditorScreen
             }
             Check("quaternion back to yaw / pitch / roll", worst < 1e-3, $"worst axis error {worst:0.000000}");
         }
+        {   // levels in paks: their rotators and foliage matrices -> FQuat give the same axes as the editor's own turn
+            var rnd = new Random(11);
+            double worstR = 0, worstM = 0;
+            for (int i = 0; i < 2000; i++)
+            {
+                var o = new PlacedObject { Yaw = rnd.Next(-180, 180), Pitch = i % 50 == 0 ? 90 : rnd.Next(-89, 90), Roll = rnd.Next(-180, 180) };
+                var (ax, ay, az) = o.UnrealAxes();
+                var b = new PlacedObject();
+                var q = Paks.PakLevel.QuatOfRotator(o.Pitch, o.Yaw, o.Roll);
+                (b.Yaw, b.Pitch, b.Roll) = SceneImporter.Rotator(q.x, q.y, q.z, q.w);
+                var (bx, by, bz) = b.UnrealAxes();
+                worstR = Math.Max(worstR, Math.Max((ax - bx).Length(), Math.Max((ay - by).Length(), (az - bz).Length())));
+                // a foliage copy's matrix: rows = the turned X, Y, Z axes
+                var m = new double[] { ax.X, ax.Y, ax.Z, ay.X, ay.Y, ay.Z, az.X, az.Y, az.Z };
+                q = Paks.PakLevel.QuatOfMatrix(m);
+                (b.Yaw, b.Pitch, b.Roll) = SceneImporter.Rotator(q.x, q.y, q.z, q.w);
+                (bx, by, bz) = b.UnrealAxes();
+                worstM = Math.Max(worstM, Math.Max((ax - bx).Length(), Math.Max((ay - by).Length(), (az - bz).Length())));
+            }
+            Check("pak level: rotator to quaternion", worstR < 1e-3, $"worst axis error {worstR:0.000000}");
+            Check("pak level: foliage matrix to quaternion", worstM < 1e-3, $"worst axis error {worstM:0.000000}");
+        }
 
         // the level
         float G = (float)GameUnits.DefaultSurfaceZ;

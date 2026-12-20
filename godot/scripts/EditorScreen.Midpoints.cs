@@ -5,7 +5,7 @@ namespace DrainSimMapEditor;
 
 /// <summary>
 /// 9 object midpoints: a yellow dot (dark rim, 9 px radius; lighter and larger when hovered or selected) at every object's visual
-/// centre (Position + TurnedOffset), constant screen size, drawn on top. Hovered/selected objects whose pivot (the game actor's location) lies more than 1 cm from the centre also get
+/// centre (pak models: only hovered or selected ones) (Position + TurnedOffset), constant screen size, drawn on top. Hovered/selected objects whose pivot (the game actor's location) lies more than 1 cm from the centre also get
 /// a small orange ring at the pivot, joined to the centre by a thin line. Within 50 m, fading out. Always on (product owner: part of the default view, no key).
 /// Rebuilt every frame from the transforms, so moving, turning, scaling and undo keep it right. Editor-only layer.
 /// </summary>
@@ -80,6 +80,8 @@ public partial class EditorScreen
         foreach (var o in _objects.Objects)
         {
             bool strong = o == _objects.Hovered || _objects.Selected.Contains(o);
+            // pak models: only when hovered or selected (an imported level brings thousands: rocks, plants, grass)
+            if (!strong && o.Prefab?.Kind == PrefabKind.Pak) continue;
             var gc = G(o.Position + o.TurnedOffset());
             float dist = gc.DistanceTo(cam);
             if (dist > MidpointRangeM || _camera.IsPositionBehind(gc)) continue;

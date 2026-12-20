@@ -303,6 +303,27 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Pak levels, smooth dirt seams (2026-12-20)
+- PO: Vesper Hollow's pak models were not placed. That scene loads a level from its pak as its world (stream loader
+  `CustomLevel` "/Vesper/Maps/Vault"); the scene JSON only holds the valley model. `Paks/PakLevel.cs` reads the cooked
+  level (.umap + .uexp) from the pak: StaticMeshComponents (unversioned properties of this engine: StaticMesh at schema
+  index 4, location / rotation / scale at 161 / 162 / 163 as doubles, one-byte flags after, 20 bytes of tail; read from
+  the end and checked), foliage (the instance list: element size 128, count, one double matrix per copy) and a count of
+  the rest (lights). The importer places them when the pak is in the library (else a note says to add it), at the
+  loader's CustomLocation: 3095 models + 16905 foliage copies; `LevelBudget` 20000 keeps the biggest copies (34000 grass
+  copies left out, noted). Lights are listed as left out. `--pak-extract PAK --match TEXT --out DIR` (developer) writes
+  pak entries out for study.
+- The yellow dots that covered the imported map were the editor's object midpoints (one per object within 50 m): pak
+  models now get one only when hovered or selected.
+- PO: imported dirt was chunky. It came in as dirt blocks (straight columns in game too) and every area is drawn with a
+  flat top, so a slope was a staircase. Now plain areas, and `DirtAreas.BuildMesh` draws a seam between neighbouring
+  dirt whose tops differ by at most `SmoothSeamUu` (30 cm) as a slope (corner = mean of the tops around it). Blocks and
+  the placing preview keep straight edges; one area alone looks as before.
+- Checked: import suite 21/21 (new: rotator and foliage matrix -> quaternion), terrain, brush, aim, block-snap,
+  dirt-delete, water-sweep, round1, round2, paks all ok. Vesper Hollow imports in 2 s and opens in 8 s at 1.9 GB.
+  Not checked: an imported pak level exported and played in game; the PO's own vesper_hollow levels were imported before
+  the fix (import again).
+
 ### Scene importer (2026-12-19)
 - Start menu > **Import scene** (`Ui/ImportPanel.cs`) lists the scenes in SaveScenes and the subscribed Workshop items;
   `SceneImporter.cs` makes a new level from one: base world, weather, start, truck, goals, boxes (material by path; a box at
@@ -313,7 +334,9 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Dirt: `Formats/VoxelReader.cs` reads both voxel layouts: ours (every chunk) and the game's newer one (after the values
   an int32 count + int16 values of uniform chunks, then 20 bytes, the record count, records; only changed chunks). The
   top per column is the zero crossing (v = 8191.43 per voxel); editor exports lie `DirtLift` higher, game saves do not.
-  Columns become flat block areas (merged within 15 cm, coarser on slopes). Dug holes are reported, not imported.
+  Columns become plain dirt areas (merged within 15 cm, coarser on slopes; not blocks, which export as straight
+  columns). Dug holes are reported, not imported. A thin layer with air under it (dirt lying on a model, e.g. a cave
+  floor) becomes dirt down to the ground: hidden inside the model, not floating.
 - Water: `Formats/ExrReader.cs`; wet pixels (Velocity.B > 0) give the surface (Height - 9 - 1741), merged into rectangles
   that may cover dry ground above them (no overlaps).
 - Budgets: at most 3000 dirt areas and 3000 water rectangles (rounded coarser, then only the biggest kept, with a note).

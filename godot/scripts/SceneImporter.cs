@@ -40,6 +40,12 @@ public class SceneImporter
     public const int WaterBudget = 3000;
     /// <summary>At most this many dirt areas: above it the dirt height is rounded in bigger steps.</summary>
     public const int DirtBudget = 3000;
+    /// <summary>At most this many models from a pak's level (its own models all, then the biggest foliage copies): grass
+    /// by the ten thousand would make the editor slow.</summary>
+    public const int LevelBudget = 20000;
+    /// <summary>The pak level the scene loads as its world ("/Plugin/Maps/Name"; null: one of the game's worlds) and where.</summary>
+    public string CustomLevel;
+    Vector3 _customAt;
 
     readonly string _dir;
     int _otherMaterials;
@@ -80,6 +86,11 @@ public class SceneImporter
         var actors = data["Actors"]?.AsArray() ?? new JsonArray();
         bool ours = _ours = OwnerId != null || actors.Any(a => NameOf(a).StartsWith("Editor_", StringComparison.Ordinal));
         foreach (var a in actors) ReadActor(a, ours);
+        if (CustomLevel != null)
+        {
+            try { ReadPakLevel(); }
+            catch (Exception e) { Notes.Add($"The models of the level {CustomLevel} could not be read: {e.Message}"); }
+        }
         if (Objects.Count(o => o.PrefabId == "player_start") > 1) KeepFirst("player_start");
         if (Objects.Count(o => o.PrefabId == "truck_spawn") > 1) KeepFirst("truck_spawn");
         var height = LandscapeFor?.Invoke(BaseWorld);
@@ -176,6 +187,11 @@ public class SceneImporter
         {
             case "BP_EditorStreamLevelLoader_C":
                 BaseWorld = (int)Num(a["Level"]);
+                if (a["CustomLevel"]?.GetValue<string>() is string cl && cl.Length > 1 && cl != "None")
+                {
+                    CustomLevel = cl;
+                    _customAt = Vec(a["CustomLocation"]);
+                }
                 return;
             case "BP_WeatherProxy_C":
                 Weather = (int)Num(a["WeatherPreset"]);
@@ -203,7 +219,7 @@ public class SceneImporter
             string asset = AssetOf(MeshOf(a));
             if (IsPakAsset(asset))
             {
-                if (PakModelFor(asset) is { } pak) AddPak(a, pak);
+                if (PakModelFor(asset) is { Model: not null } pak) AddPak(a, pak);
                 else Skip($"{ShortName(asset)} (pak model: add its pak under Paks first)");
                 return;
             }
@@ -341,24 +357,69 @@ public class SceneImporter
     static bool IsPakAsset(string asset) => asset.Length > 0 && asset != "None" && !asset.StartsWith("/Game/", StringComparison.Ordinal)
                                             && !asset.StartsWith("/Engine/", StringComparison.Ordinal) && !asset.StartsWith("/Script/", StringComparison.Ordinal);
 
-    static Paks.PakModel PakModelFor(string asset)
+    Dictionary<string, (Paks.PakInfo Pak, Paks.PakModel Model)> _pakModels;
+    (Paks.PakInfo Pak, Paks.PakModel Model) PakModelFor(string asset)
     {
-        foreach (var pak in Paks.PakLibrary.Paks)
-            foreach (var m in pak.Models)
-                if (string.Equals(m.Asset, asset, StringComparison.OrdinalIgnoreCase)) return m;
-        return null;
+        if (_pakModels == null)
+        {
+            _pakModels = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var pak in Paks.PakLibrary.Paks)
+                foreach (var m in pak.Models)
+                    _pakModels.TryAdd(m.Asset, (pak, m));
+        }
+        return _pakModels.TryGetValue(asset, out var r) ? r : default;
     }
 
-    void AddPak(JsonNode a, Paks.PakModel m)
+    void AddPak(JsonNode a, (Paks.PakInfo Pak, Paks.PakModel Model) m) => AddPakAt(m, Translation(a), QuatOf(a), Scale(a));
+
+    PlacedObject AddPakAt((Paks.PakInfo Pak, Paks.PakModel Model) m, Vector3 at, (double x, double y, double z, double w) q, Vector3 scale)
     {
-        var pak = Paks.PakLibrary.Paks.First(p => p.Models.Contains(m));
-        var p = Prefabs.Get(Paks.PakLibrary.IdOf(pak, m));
-        if (p == null) { Skip($"{ShortName(m.Asset)} (pak model)"); return; }
-        var o = PlacedObject.Create(p, Translation(a));
-        Turn(o, QuatOf(a));
-        var s = Scale(a);
-        o.Size = new Vector3(p.Size.X * s.X, p.Size.Y * s.Y, p.Size.Z * s.Z);
+        var p = Prefabs.Get(Paks.PakLibrary.IdOf(m.Pak, m.Model));
+        if (p == null) { Skip($"{ShortName(m.Model.Asset)} (pak model)"); return null; }
+        var o = PlacedObject.Create(p, at);
+        Turn(o, q);
+        o.Size = new Vector3(p.Size.X * scale.X, p.Size.Y * scale.Y, p.Size.Z * scale.Z);
         Objects.Add(o);
+        return o;
+    }
+
+    /// <summary>The scene loads a level from a pak as its world: its placed models and foliage become pak objects (the pak
+    /// must be in the library), its lights are listed as left out.</summary>
+    void ReadPakLevel()
+    {
+        string plugin = CustomLevel.TrimStart('/').Split('/')[0];
+        var pak = Paks.PakLibrary.ByPlugin(plugin);
+        if (pak == null || !pak.Ok || pak.Missing)
+        {
+            string file = MountedPaks.FirstOrDefault() ?? plugin + ".pak";
+            Notes.Add($"The scene is built in the level {CustomLevel} from {file}. Add {file} under Paks and import again to get its models.");
+            return;
+        }
+        var content = new Paks.PakContent(Paks.PakFile.Open(pak.Path), pak.Plugin);
+        var level = Paks.PakLevel.Read(content, CustomLevel);
+        if (level == null) { Notes.Add($"{pak.FileName} has no level {CustomLevel}: its models are not imported."); return; }
+        var own = level.Placements.Where(x => !x.Foliage).ToList();
+        var foliage = level.Placements.Where(x => x.Foliage).ToList();
+        int room = Math.Max(0, LevelBudget - own.Count), placed = 0, missing = 0, foliageLeft = 0;
+        if (foliage.Count > room)
+        {   // the biggest copies first: trees and bushes stay, grass goes
+            double Big(Paks.LevelPlacement x) =>
+                PakModelFor(x.Mesh).Model is { } m ? (m.Max - m.Min).Length() * Math.Max(Math.Abs(x.Sx), Math.Max(Math.Abs(x.Sy), Math.Abs(x.Sz))) : 0;
+            foliageLeft = foliage.Count - room;
+            foliage = foliage.OrderByDescending(Big).Take(room).ToList();
+        }
+        foreach (var x in own.Concat(foliage))
+        {
+            var m = PakModelFor(x.Mesh);
+            if (m.Model == null) { missing++; Skip($"{ShortName(x.Mesh)} (not among the pak's models)"); continue; }
+            var at = _customAt + new Vector3((float)x.X, (float)x.Y, (float)x.Z);
+            if (AddPakAt(m, at, x.Quat, new Vector3((float)Math.Abs(x.Sx), (float)Math.Abs(x.Sy), (float)Math.Abs(x.Sz))) != null) placed++;
+        }
+        foreach (var (cls, n) in level.Other) Skipped[$"{cls} (in the level)"] = n;
+        Notes.Add($"The scene is built in the level {CustomLevel} from {pak.FileName}: {placed} of its models are placed " +
+                  $"({own.Count} models, {foliage.Count} foliage copies)." +
+                  (foliageLeft > 0 ? $" {foliageLeft} smaller foliage copies (grass, ...) are left out, to keep the editor fast." : "") +
+                  (level.Unreadable > 0 ? $" {level.Unreadable} parts could not be read." : ""));
     }
 
     // ---------------------------------------------------------------- dirt
@@ -446,7 +507,7 @@ public class SceneImporter
             }
             for (int yy = y; yy <= y1; yy++)
             for (int xx = x; xx <= x1; xx++) used[yy * S + xx] = true;
-            areas.Add(new DirtAreas.Area(x - H, y - H, x1 - H, y1 - H, Math.Round((lo + hi) / 2.0), Column: true));
+            areas.Add(new DirtAreas.Area(x - H, y - H, x1 - H, y1 - H, Math.Round((lo + hi) / 2.0)));
         }
         return areas;
     }

@@ -276,6 +276,21 @@ void fragment() {
         return s;
     }
 
+    /// <summary>The top of the dirt in a column (uu); NaN where no area covers it.</summary>
+    double DirtTopUu(int vx, int vy)
+    {
+        var tops = ColumnTops(vx, vy).Top;
+        if (tops.Length == 0) return double.NaN;
+        double s = double.MinValue;
+        foreach (double t in tops) s = Math.Max(s, t);
+        return s;
+    }
+
+    /// <summary>Neighbouring dirt columns whose tops differ by at most this much (uu) meet in a slope instead of a step
+    /// (drawn; the export's distance field joins them anyway). An imported hillside is many areas a few cm apart: drawn flat
+    /// each, it was a staircase.</summary>
+    public const double SmoothSeamUu = 30;
+
     /// <summary>Top a new area would get in this column (it stacks on everything already there).</summary>
     double NewTopUu(Area a, int vx, int vy) => Math.Min(SurfaceUu(vx, vy) + RaiseOf(a), GameUnits.MaxTopZ);
 
@@ -540,9 +555,14 @@ void fragment() {
             var hash = new HashCode();
             hash.Add(area);
             for (int x = area.X0; x <= area.X1; x++) for (int y = area.Y0; y <= area.Y1; y++) hash.Add(TopUu(index, x, y));
+            if (!area.Column)
+            {   // its seams follow the dirt around it
+                for (int x = area.X0 - 1; x <= area.X1 + 1; x++) { hash.Add(DirtTopUu(x, area.Y0 - 1)); hash.Add(DirtTopUu(x, area.Y1 + 1)); }
+                for (int y = area.Y0; y <= area.Y1; y++) { hash.Add(DirtTopUu(area.X0 - 1, y)); hash.Add(DirtTopUu(area.X1 + 1, y)); }
+            }
             Reuse($"area|{area}|{hash.ToHashCode()}", () =>
             {
-                var mesh = BuildMesh(area, (x, y) => TopUu(index, x, y), 0);
+                var mesh = BuildMesh(area, (x, y) => TopUu(index, x, y), 0, smooth: !area.Column);
                 var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = area.Column ? _columnMat : _dirtMat };
                 var body = new StaticBody3D { Name = "DirtCollision" };
                 body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
@@ -662,7 +682,9 @@ void fragment() {
     }
 
     /// <summary>Top surface of an area sampled every few voxels, plus skirts down to the ground.</summary>
-    ArrayMesh BuildMesh(Area a, Func<int, int, double> topUu, float lift)
+    /// <summary>smooth: a top corner on a seam takes the mean of the dirt tops around it that lie within SmoothSeamUu (blocks
+    /// and the placing preview keep straight edges).</summary>
+    ArrayMesh BuildMesh(Area a, Func<int, int, double> topUu, float lift, bool smooth = false)
     {
         int step = Math.Max(1, Math.Max(a.X1 - a.X0, a.Y1 - a.Y0) / 120);
         var xs = Samples(a.X0, a.X1 + 1, step); var ys = Samples(a.Y0, a.Y1 + 1, step);
@@ -672,6 +694,19 @@ void fragment() {
         {
             int cx = Math.Clamp(vx, a.X0, a.X1), cy = Math.Clamp(vy, a.Y0, a.Y1);
             double z = top ? topUu(cx, cy) : GroundUu(cx, cy) - 30;
+            bool seam = vx <= a.X0 || vx >= a.X1 || vy <= a.Y0 || vy >= a.Y1;   // inside, the area's own columns meet
+            if (top && smooth && seam)
+            {   // the corner between columns vx-1..vx, vy-1..vy
+                double own = z, sum = 0; int n = 0;
+                for (int qx = vx - 1; qx <= vx; qx++)
+                for (int qy = vy - 1; qy <= vy; qy++)
+                {
+                    double t = qx >= a.X0 && qx <= a.X1 && qy >= a.Y0 && qy <= a.Y1 ? topUu(qx, qy) : DirtTopUu(qx, qy);
+                    if (double.IsNaN(t) || Math.Abs(t - own) > SmoothSeamUu) continue;
+                    sum += t; n++;
+                }
+                if (n > 0) z = sum / n;
+            }
             return new Vector3(vx * (float)GameUnits.Voxel / 100, (float)(z / 100) + lift, vy * (float)GameUnits.Voxel / 100);
         }
         void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3)   // p0..p3 clockwise seen from outside

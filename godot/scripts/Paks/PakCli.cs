@@ -17,6 +17,22 @@ public static class PakCli
             PakLibrary.CacheDir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(lib))!, "pak_cache");
             PakLibrary.Reset();
         }
+        if (App.Arg(args, "--pak-extract") is string ex)
+        {   // developer: --pak-extract PAK --match TEXT --out DIR writes the pak entries whose path contains TEXT
+            var pk = PakFile.Open(ex);
+            string match = App.Arg(args, "--match") ?? "", outDir = App.Arg(args, "--out") ?? ".";
+            int n = 0;
+            foreach (var e in pk.Entries.Where(e => e.Path.Contains(match, StringComparison.OrdinalIgnoreCase)))
+            {
+                var dest = System.IO.Path.Combine(outDir, PakContent.Normal(e.Path));
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dest)!);
+                System.IO.File.WriteAllBytes(dest, pk.Read(e));
+                n++;
+            }
+            GD.Print($"[pak] extracted {n} files to {outDir}");
+            tree.Quit(0);
+            return true;
+        }
         string check = App.Arg(args, "--pak-check"), add = App.Arg(args, "--pak-add");
         if (check == null && add == null) return false;
         var t0 = DateTime.Now;
