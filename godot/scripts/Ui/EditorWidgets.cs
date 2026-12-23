@@ -36,11 +36,9 @@ public partial class PrefabIcon : Control
 
     static readonly System.Collections.Generic.Dictionary<string, Texture2D> _icons = new();
 
-    /// <summary>The rendered icon of a prefab (assets/icons/&lt;id&gt;.png), or null. Building pieces keep the drawn
-    /// picture: it shows the chosen material's colour.</summary>
+    /// <summary>The rendered icon of a prefab (assets/icons/&lt;id&gt;.png), or null.</summary>
     static Texture2D Icon(Prefab p)
     {
-        if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null) return null;
         if (p.Kind == PrefabKind.Pak) return Paks.PakIcons.Get(p);   // rendered on first use, kept in the pak cache
         if (_icons.TryGetValue(p.Id, out var t)) return t;
         string file = LooseFiles.Path($"res://assets/icons/{p.Id}.png");
@@ -57,6 +55,13 @@ public partial class PrefabIcon : Control
         {   // a render of the editor's look (EditorScreen.Icons, assets/icons)
             var inner = r.Grow(-Mathf.Min(r.Size.X, r.Size.Y) * 0.06f);
             ci.DrawTextureRect(tex, inner, false);
+            if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null)
+            {   // round 3, 22: the same picture in every material, the chosen one as a dot in the corner
+                float d = Mathf.Max(5, Mathf.Min(r.Size.X, r.Size.Y) * 0.1f);
+                var at = r.End - new Vector2(d + 4, d + 4);
+                ci.DrawCircle(at, d + 1.5f, new Color(1, 1, 1, 0.9f), true, -1, true);
+                ci.DrawCircle(at, d, Prefabs.Material(PlaceMaterial).Color, true, -1, true);
+            }
             return;
         }
         var c = p.Kind == PrefabKind.Mesh && PlaceMaterial != null ? Prefabs.Material(PlaceMaterial).Color : Prefabs.ColorOf(p);
@@ -442,14 +447,18 @@ public partial class HotbarSlot : Control
 }
 
 /// <summary>Tab menu (bigger, a grid of tiles): groups on the left, the group's prefabs as tiles on the
-/// right, search and material on top, the hovered prefab's description at the bottom. Click picks; pointing at a tile and
-/// pressing 1-9 puts it on the hotbar.</summary>
+/// right, search and material on top, the hovered prefab's description and the hotbar's slots at the bottom. Click picks;
+/// a tile dragged onto a slot, or pointed at with 1-9 pressed, goes on the hotbar.</summary>
 public partial class PrefabMenu : Control
 {
     public Action<Prefab> Picked;
     /// <summary>A click outside the panel: close the menu.</summary>
     public Action CloseRequested;
+    /// <summary>A hotbar slot gets a prefab (null: emptied).</summary>
     public Action<int, Prefab> Assigned;
+    /// <summary>What the hotbar's slots hold now.</summary>
+    public Func<string[]> HotbarIds;
+    readonly MenuSlot[] _slots = new MenuSlot[9];
     public Action<string> MaterialChosen;
     /// <summary>The Advanced switch changed (the editor saves it in the settings).</summary>
     public Action<bool> AdvancedChanged;
@@ -488,8 +497,8 @@ public partial class PrefabMenu : Control
         searchDelay.Timeout += Build;
         _search.TextChanged += _ => searchDelay.Start();
         head.AddChild(_search);
-        // material for new building pieces (the paint tool uses the same one)
-        _material = new OptionButton { TooltipText = "Material for new building pieces (the Paint tool uses it too)", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 0) };
+        // material for new building pieces
+        _material = new OptionButton { TooltipText = "Material for new building pieces", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 0) };
         _material.AddItem("Material: default", 0);
         for (int i = 0; i < Prefabs.Materials.Length; i++)
         {
@@ -570,9 +579,41 @@ public partial class PrefabMenu : Control
         dtext.AddChild(_detailHint);
         drow.AddChild(dtext);
         col.AddChild(detail);
-        col.AddChild(Lbl("Click to take it in hand.   Point at one and press 1-9 to put it on the hotbar.   Tab or Esc closes.", "Muted"));
+        // the hotbar (round 3, 21): drop a tile on a slot, drag slots onto each other, right click empties one
+        var bar = HBox(6);
+        for (int i = 0; i < 9; i++)
+        {
+            int n = i;
+            var s = _slots[i] = new MenuSlot { Number = i + 1 };
+            s.Dropped = (from, p) =>
+            {
+                if (from == n) return;
+                if (from >= 0) Assign(from, _slots[n].Prefab);
+                Assign(n, p);
+            };
+            s.Emptied = () => { Assign(n, null); ShowDetail(null); };
+            s.Clicked = p => Picked?.Invoke(p);
+            s.MouseEntered += () => { if (s.Prefab != null) ShowDetail(s.Prefab); };
+            bar.AddChild(s);
+        }
+        var help = Lbl("Drag a prefab onto a slot, or point at it and press 1-9. Right click empties a slot.", "Muted", wrap: true);
+        help.AddThemeFontSizeOverride("font_size", 15);
+        help.CustomMinimumSize = new Vector2(150, 0);
+        help.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        help.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        bar.AddChild(HGap(6));
+        bar.AddChild(help);
+        col.AddChild(bar);
         Build();
         ShowDetail(null);
+    }
+
+    void Assign(int slot, Prefab p) { Assigned?.Invoke(slot, p); ShowSlots(); }
+
+    void ShowSlots()
+    {
+        var ids = HotbarIds?.Invoke();
+        for (int i = 0; i < 9; i++) { _slots[i].Prefab = ids == null ? null : Prefabs.Get(ids[i] ?? ""); _slots[i].QueueRedraw(); }
     }
 
     void FitColumns() => _items.Columns = Math.Max(2, (int)((_scroll.Size.X - 16) / (Tile + 12)));
@@ -585,7 +626,7 @@ public partial class PrefabMenu : Control
                            + (p.Kind == PrefabKind.Pak ? "   ·   " + Paks.PakLibrary.LicenceHint : "");
     }
 
-    public void Open() { Visible = true; _search.Text = ""; Build(); _search.CallDeferred(Control.MethodName.GrabFocus); }
+    public void Open() { Visible = true; _search.Text = ""; Build(); ShowSlots(); _search.CallDeferred(Control.MethodName.GrabFocus); }
     /// <summary>Show one group (for screenshots: `--tab --tab-group Helpers`).</summary>
     public void ShowGroup(string g)
     {
@@ -604,7 +645,7 @@ public partial class PrefabMenu : Control
     {
         foreach (var c in _groups.GetChildren()) c.QueueFree();
         foreach (var c in _items.GetChildren()) c.QueueFree();
-        string q = _search.Text.Trim().ToLowerInvariant();
+        string q = _search.Text.Trim();
         bool adv = _advanced.ButtonPressed;
         var pakGroups = Paks.PakLibrary.Groups().ToList();
         var all = Prefabs.Menu(true).ToList();
@@ -626,11 +667,10 @@ public partial class PrefabMenu : Control
         _groups.AddChild(manage);
         if (!groups.Contains(_group)) _group = Prefabs.Groups[0];
         var items = q.Length > 0
-            ? offered.Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
+            ? PrefabSearch.Find(offered, q)
             : offered.Where(p => p.Group == _group).ToList();
         _material.Visible = q.Length == 0 && _group == Prefabs.PaintGroup;
-        int hidden = adv ? 0 : all.Count(p => p.Advanced && (q.Length > 0
-            ? p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q) : p.Group == _group));
+        int hidden = adv ? 0 : all.Count(p => p.Advanced && (q.Length > 0 ? PrefabSearch.Rank(p, q) >= 0 : p.Group == _group));
         _more.Visible = hidden > 0;
         _more.Text = $"{hidden} more with Advanced on (top right).";
         _groupTitle.Text = q.Length > 0 ? $"SEARCH: {items.Count} FOUND" : _group.ToUpperInvariant();
@@ -640,7 +680,7 @@ public partial class PrefabMenu : Control
 
     Control Item(Prefab p)
     {
-        var card = new PanelContainer { ThemeTypeVariation = "Card", CustomMinimumSize = new Vector2(Tile, 0), MouseFilter = MouseFilterEnum.Stop };
+        var card = new PrefabTile { Prefab = p, ThemeTypeVariation = "Card", CustomMinimumSize = new Vector2(Tile, 0), MouseFilter = MouseFilterEnum.Stop };
         var box = VBox(6);
         card.AddChild(box);
         var icon = new PrefabIcon(p, Tile - 30) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
@@ -652,18 +692,69 @@ public partial class PrefabMenu : Control
         box.AddChild(name);
         card.MouseEntered += () => { card.ThemeTypeVariation = "CardHover"; HoveredPrefab = p; ShowDetail(p); };
         card.MouseExited += () => { card.ThemeTypeVariation = "Card"; if (HoveredPrefab == p) HoveredPrefab = null; };
-        card.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) Picked?.Invoke(p); };
+        card.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } mb && new Rect2(Vector2.Zero, card.Size).HasPoint(mb.Position)) Picked?.Invoke(p); };   // on release: a press may start a drag onto the hotbar
         return card;
     }
 
     public override void _Input(InputEvent e)
     {
         if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return;
-        if (k.Keycode is >= Key.Key1 and <= Key.Key9 && HoveredPrefab != null)
+        if (k.Keycode is >= Key.Key1 and <= Key.Key9 && HoveredPrefab != null && !k.CtrlPressed)
         {
-            Assigned?.Invoke((int)(k.Keycode - Key.Key1), HoveredPrefab);
+            // round 3, 18: "pump 2" is a search: a digit that still finds something is typed, any other goes to the slot
+            int n = (int)(k.Keycode - Key.Key1);
+            if (_search.HasFocus() && _search.Text.Trim().Length > 0 && Prefabs.Menu(_advanced.ButtonPressed).Any(p => PrefabSearch.Rank(p, _search.Text + (n + 1)) is >= 0 and < 4)) return;
+            Assign(n, HoveredPrefab);
             GetViewport().SetInputAsHandled();
         }
+    }
+}
+
+/// <summary>A tile of the prefab menu: it can be dragged onto a hotbar slot.</summary>
+public partial class PrefabTile : PanelContainer
+{
+    public Prefab Prefab;
+    public override Variant _GetDragData(Vector2 at)
+    {
+        SetDragPreview(new PrefabIcon(Prefab, 64));
+        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = -1 };
+    }
+}
+
+/// <summary>A hotbar slot inside the prefab menu: takes a dropped tile or another slot, right click empties it.</summary>
+public partial class MenuSlot : HotbarSlot
+{
+    public Action<int, Prefab> Dropped;   // from which slot (-1: a tile), what
+    public Action Emptied;
+    public Action<Prefab> Clicked;
+
+    public MenuSlot() { CustomMinimumSize = new Vector2(66, 76); MouseFilter = MouseFilterEnum.Stop; }
+
+    public override void _Ready()
+    {
+        MouseEntered += () => { Active = true; QueueRedraw(); };
+        MouseExited += () => { Active = false; QueueRedraw(); };
+    }
+
+    public override Variant _GetDragData(Vector2 at)
+    {
+        if (Prefab == null) return default;
+        SetDragPreview(new PrefabIcon(Prefab, 64));
+        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = Number - 1 };
+    }
+
+    public override bool _CanDropData(Vector2 at, Variant data) => data.VariantType == Variant.Type.Dictionary && data.AsGodotDictionary().ContainsKey("prefab");
+    public override void _DropData(Vector2 at, Variant data)
+    {
+        var d = data.AsGodotDictionary();
+        if (Prefabs.Get(d["prefab"].AsString()) is Prefab p) Dropped?.Invoke(d["slot"].AsInt32(), p);
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is not InputEventMouseButton mb || Prefab == null) return;
+        if (mb.ButtonIndex == MouseButton.Right && mb.Pressed) { Emptied?.Invoke(); AcceptEvent(); }
+        else if (mb.ButtonIndex == MouseButton.Left && !mb.Pressed && new Rect2(Vector2.Zero, Size).HasPoint(mb.Position)) { Clicked?.Invoke(Prefab); AcceptEvent(); }
     }
 }
 

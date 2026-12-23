@@ -119,6 +119,16 @@ public partial class EditorScreen
         return z;
     }
 
+    /// <summary>How deep a pool really is (uu): its level over the lowest floor under it.</summary>
+    double PoolDepthOf(WaterLayer.Body b)
+    {
+        var key = (b, _water.Version, _dirt.Version, _objects.ShapeVersion);
+        if (_poolDepthKey != key) { _poolDepthKey = key; _poolDepth = b.Level - PoolFloor(_water.GroupOf(b), b.Level, out _); }
+        return _poolDepth;
+    }
+    (WaterLayer.Body, int, int, int) _poolDepthKey;
+    double _poolDepth;
+
     static IEnumerable<Vector2I> CellsOf(IEnumerable<WaterLayer.Body> rects)
     {
         foreach (var r in rects)
@@ -194,17 +204,25 @@ public partial class EditorScreen
         foreach (var t in _poolTags) t.Visible = false;
     }
 
-    /// <summary>A small label beside a point of the gizmo (0 main, 1 overflow, 2 floor); `side` 0 centred above, 1 right of it.</summary>
+    /// <summary>A small label beside a point of the gizmo (0 main, 1 overflow, 2 floor, 3 to 5 the arrows' letters); `side` 0 centred above, 1 right of it, 2 on it.</summary>
     void PoolTag(int i, Vector3 at, string text, int side)
     {
         if (_poolTags == null)
         {
-            _poolTags = new PanelContainer[3]; _poolTagText = new Label[3];
-            for (int k = 0; k < 3; k++)
+            _poolTags = new PanelContainer[6]; _poolTagText = new Label[6];
+            for (int k = 0; k < 6; k++)
             {
                 _poolTags[k] = new PanelContainer { ThemeTypeVariation = "Overlay", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
                 _poolTagText[k] = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
-                if (k > 0) _poolTagText[k].AddThemeFontSizeOverride("font_size", 13);
+                if (k > 0) _poolTagText[k].AddThemeFontSizeOverride("font_size", 14);
+                if (k > 2)
+                {   // a letter on the arrow, no plate behind it
+                    _poolTags[k].AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+                    _poolTagText[k].AddThemeFontSizeOverride("font_size", 18);
+                    _poolTagText[k].AddThemeColorOverride("font_color", AxisColors[k - 3].Lightened(0.35f));
+                    _poolTagText[k].AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
+                    _poolTagText[k].AddThemeConstantOverride("outline_size", 6);
+                }
                 _poolTags[k].AddChild(_poolTagText[k]);
                 _hud.AddChild(_poolTags[k]);
             }
@@ -213,7 +231,7 @@ public partial class EditorScreen
         var t = _poolTags[i];
         if (_poolTagText[i].Text != text) { _poolTagText[i].Text = text; t.ResetSize(); }
         var s = Screen(at); var sz = t.GetCombinedMinimumSize();
-        t.Position = side == 0 ? s - new Vector2(sz.X / 2, sz.Y + 14) : s + new Vector2(22, -sz.Y / 2);
+        t.Position = side == 0 ? s - new Vector2(sz.X / 2, sz.Y + 14) : side == 2 ? s - sz / 2 : s + new Vector2(22, -sz.Y / 2);
         t.Visible = true;
     }
 

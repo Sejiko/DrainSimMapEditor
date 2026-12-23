@@ -137,7 +137,14 @@ public partial class EditorScreen
         var buttons = HBox(12);
         buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
         buttons.AddChild(Btn("How does export work?", () => ShowTutorialPage(0), "FlatButton"));
-        buttons.AddChild(Spacer());
+        _finishWhy = Lbl("", "Muted");
+        _finishWhy.AddThemeColorOverride("font_color", UiTheme.Error);
+        _finishWhy.HorizontalAlignment = HorizontalAlignment.Right;
+        _finishWhy.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _finishWhy.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        _finishWhy.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _finishWhy.MouseFilter = Control.MouseFilterEnum.Stop;   // its tooltip holds the whole text
+        buttons.AddChild(_finishWhy);
         _finishExport = Btn("Export for publishing", FinishAndExport, "AccentButton", 220);
         buttons.AddChild(_finishExport);
         b.AddChild(buttons);
@@ -409,13 +416,28 @@ public partial class EditorScreen
         return list;
     }
 
+    bool _passedOpen;
+    Label _finishWhy;   // beside the export button: what still blocks it
     void RefreshChecks()
     {
         if (_finishChecks == null) return;
         foreach (var c in _finishChecks.GetChildren()) c.QueueFree();
-        var checks = RunChecks();
+        // round 3, 50: what needs you first, then hints; what passed is one line that opens
+        var checks = RunChecks().OrderByDescending(c => c.Level switch { Severity.Error => 3, Severity.Warning => 2, Severity.Info => 1, _ => 0 }).ToList();
+        int passed = checks.Count(c => c.Level == Severity.Ok);
+        bool folded = false;
         foreach (var c in checks)
         {
+            if (c.Level == Severity.Ok && !folded)
+            {
+                folded = true;
+                string Text() => $"✓   {passed} {(passed == 1 ? "check" : "checks")} passed   {(_passedOpen ? "▴" : "▾")}";
+                var line = Btn(Text(), () => { _passedOpen = !_passedOpen; RefreshChecks(); }, "FlatButton");
+                line.Alignment = HorizontalAlignment.Left;
+                line.AddThemeColorOverride("font_color", UiTheme.Ok);
+                _finishChecks.AddChild(line);
+            }
+            if (c.Level == Severity.Ok && !_passedOpen) continue;
             var (mark, color) = c.Level switch
             {
                 Severity.Ok => ("✓", UiTheme.Ok),
@@ -442,6 +464,12 @@ public partial class EditorScreen
             bool blocked = checks.Any(c => c.Level == Severity.Error);
             _finishExport.Disabled = blocked;
             _finishExport.TooltipText = blocked ? "Fix the red items first." : "";
+            if (_finishWhy != null)
+            {
+                int red = checks.Count(c => c.Level == Severity.Error);
+                _finishWhy.Text = blocked ? checks[0].Text + (red > 1 ? $"  (+{red - 1} more)" : "") : "";
+                _finishWhy.TooltipText = _finishWhy.Text;
+            }
         }
     }
 

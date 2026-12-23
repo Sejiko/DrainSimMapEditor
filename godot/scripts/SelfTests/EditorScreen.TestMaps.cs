@@ -371,7 +371,7 @@ public partial class EditorScreen
 
     /// <summary>`--build-barn-outlines` (on a superflat level): each barn with the 12 edges of its editor box as thin
     /// black bars (blocks placed in the editor, 3 cm thick, not blocking water), plus posts measured from the game's own
-    /// barn (data/barn_markers.json, python/barn_markers.py): black 15 cm posts on the wall corners, white 15 cm posts on
+    /// barn (data/barn_markers.json, barn_markers.py in the dev folder): black 15 cm posts on the wall corners, white 15 cm posts on
     /// each door leaf's hinge with a bar over each pair of doors. Two rows of three, all facing +X.</summary>
     async void BuildBarnOutlinesAndQuit()
     {

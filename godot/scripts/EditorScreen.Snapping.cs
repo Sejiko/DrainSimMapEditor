@@ -42,6 +42,7 @@ public partial class EditorScreen
 
     bool SnapToPieceRaw(PlacedObject ghost, PlacedObject target, Vector3 aimUu)
     {
+        if (LieOnWall(ghost, target, aimUu)) return true;
         if (SnapToCorner(ghost, target, aimUu)) return true;
         // pieces of another size sit flush at the aimed spot; the same piece lines up edge to edge (rows of walls, floors)
         // the same piece turned the same way (or half round) continues the row; turned 90° it is a T or an L and keeps

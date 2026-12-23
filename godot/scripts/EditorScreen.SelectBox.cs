@@ -8,7 +8,7 @@ namespace DrainSimMapEditor;
 /// Box select (Select tool): hold left and sweep. The start and end corners are aimed ground points and form a flat
 /// rectangle; its height (from the lower corner up) is set with the wheel while sweeping. Aiming at the sky changes
 /// nothing (the corner stays where the ground was last aimed). Letting go selects every object whose position lies
-/// inside the box. A click without sweeping selects the aimed object.
+/// inside the box, and the dirt and water lying wholly in it; with Ctrl they join the selection. A click without sweeping selects the aimed object.
 /// </summary>
 public partial class EditorScreen
 {
@@ -54,19 +54,28 @@ public partial class EditorScreen
     Vector3? _selLast;   // the last aimed ground corner
     float _selHeight = 5;   // m: the box's height over the higher corner, wheel while sweeping
 
-    void EndSelectBox(Vector2 at, bool same)
+    void EndSelectBox(Vector2 at, bool add)
     {
         var rect = SelectRect(at);
         _selStart = null; _previewRect = null; _objects.SetPreview(null);
         if (_selBox != null) _selBox.Visible = false;
-        if (rect is not var (min, max)) { SelectAt(at, false, same); return; }
+        if (rect is not var (min, max)) { SelectAt(at, add); return; }
         // PO: everything that touches the box (its middle had to be inside: a wall reaching in was missed). The objects'
         // own turned boxes, not their bounds: a turned wall that only comes close stays out.
         var inside = ObjectsInBox(min, max);
+        var terrain = TerrainInBox(min, max);
+        _previewTerrain.Clear();
         _objects.SetPreview(null);
-        _objects.SetSelection(inside);
+        var sel = add && !(_lookSelected != null && _objects.Selected.Count == 1) ? _objects.Selected.ToList() : new System.Collections.Generic.List<PlacedObject>();
+        int had = sel.Count;
+        sel.AddRange(inside.Where(o => !sel.Contains(o)));
+        sel.AddRange(terrain.Where(t => !sel.OfType<TerrainProxy>().Any(x => SameTerrain(x, t))));
+        _lookSelected = null;
+        _objects.SetSelection(sel);
+        _gizmoAnchor = null; _anchorFor = null;
         UpdateProps();
-        ShowStatus(inside.Count == 0 ? "Nothing inside the box." : $"Selected {inside.Count} object{(inside.Count == 1 ? "" : "s")}.");
+        string what = $"{inside.Count} object{(inside.Count == 1 ? "" : "s")}" + (terrain.Count > 0 ? $" and {terrain.Count} piece{(terrain.Count == 1 ? "" : "s")} of dirt or water" : "");
+        ShowStatus(inside.Count + terrain.Count == 0 ? "Nothing inside the box." : had > 0 ? $"Added {what}: {sel.Count} selected." : $"Selected {what}.");
     }
 
     /// <summary>Whether an object's (turned) box touches an upright box (centre, half sizes; Unreal uu): no separating
@@ -97,13 +106,50 @@ public partial class EditorScreen
         return _objects.Objects.Where(o => !o.Hidden && !o.Locked && Touches(o, bc, bh)).ToList();
     }
     (Vector3, Vector3)? _previewRect;
+    readonly System.Collections.Generic.List<TerrainProxy> _previewTerrain = new();   // the dirt and water the box being swept would take
+
+    /// <summary>Dirt and water that lie wholly inside the box seen from above (round 3, 14): a big area the box only
+    /// touches stays out, objects standing on it are what was meant then.</summary>
+    System.Collections.Generic.List<TerrainProxy> TerrainInBox(Vector3 min, Vector3 max)
+    {
+        double x0 = min.X * 100 - 1, x1 = max.X * 100 + 1, y0 = min.Z * 100 - 1, y1 = max.Z * 100 + 1, z0 = min.Y * 100, z1 = max.Y * 100;   // Godot -> Unreal uu
+        bool In(double ax, double ay, double bx, double by) => ax >= x0 && bx <= x1 && ay >= y0 && by <= y1;
+        double C = WaterLayer.CellUu;
+        var list = new System.Collections.Generic.List<TerrainProxy>();
+        void Take(TerrainProxy tp)
+        {
+            tp.PrefabId = ""; tp.Material = "";
+            FitProxy(tp);
+            if (tp.Position.Z + tp.Size.Z / 2 >= z0 && tp.Position.Z - tp.Size.Z / 2 <= z1) list.Add(tp);
+        }
+        foreach (var g in _dirt.Areas.GroupBy(a => a.Group > 0 ? (a.Group, default(DirtAreas.Area)) : (0, a)))
+            if (g.All(a => In(a.X0 * V, a.Y0 * V, (a.X1 + 1) * V, (a.Y1 + 1) * V)))
+                Take(new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = g.First(), AreaParts = g.Key.Item1 > 0 ? g.ToList() : new() { g.First() } });
+        foreach (var g in _dirt.Spheres.GroupBy(s => s.Stroke > 0 ? (s.Stroke, default(DirtAreas.Sphere)) : (0, s)))
+            if (g.All(s => In((s.X - s.R) * V, (s.Y - s.R) * V, (s.X + s.R) * V, (s.Y + s.R) * V)))
+                Take(g.Key.Item1 > 0 ? new TerrainProxy { Kind = TerrainProxy.Kinds.Stroke, StrokeId = g.Key.Item1 } : new TerrainProxy { Kind = TerrainProxy.Kinds.Blob, BlobValue = g.First() });
+        var seen = new System.Collections.Generic.HashSet<WaterLayer.Body>();
+        foreach (var b in _water.Bodies)
+        {
+            if (seen.Contains(b) || !In(b.X0 * C, b.Y0 * C, (b.X1 + 1) * C, (b.Y1 + 1) * C)) continue;
+            var group = _water.GroupOf(b);
+            foreach (var q in group) seen.Add(q);
+            if (group.All(q => In(q.X0 * C, q.Y0 * C, (q.X1 + 1) * C, (q.Y1 + 1) * C)))
+                Take(new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = b, WaterBodies = group });
+        }
+        return list;
+    }
 
     void UpdateSelectBox()
     {
-        if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), false); return; }
+        if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), Input.IsKeyPressed(Key.Ctrl)); return; }
         var rect = _selStart == null ? null : SelectRect(AimPoint());
-        if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; _objects.SetPreview(null); _previewRect = null; return; }
-        if (_previewRect != rect) { _previewRect = rect; _objects.SetPreview(ObjectsInBox(min, max)); }   // lit live while sweeping
+        if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; _objects.SetPreview(null); _previewRect = null; _previewTerrain.Clear(); return; }
+        if (_previewRect != rect) 
+        {   // lit live while sweeping
+            _previewRect = rect; _objects.SetPreview(ObjectsInBox(min, max));
+            _previewTerrain.Clear(); _previewTerrain.AddRange(TerrainInBox(min, max).Take(60));   // (outlines: a few are enough to see it)
+        }
         if (_selBox == null)
         {
             _selBox = new MeshInstance3D

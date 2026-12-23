@@ -14,18 +14,32 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- duplicate / delete
     void Duplicate()
     {
-        if (_objects.Selected.Any(o => o is TerrainProxy)) { ShowStatus("Dirt and water can't be duplicated yet: select objects only."); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object (or select some) to duplicate it."); return; }
         if (_objects.Selected.Any(o => o.Prefab?.Unique == true)) { ShowStatus("The player start and the truck spawn exist only once."); return; }
         Remember();
-        var copies = _objects.Selected.Select(o => { var c = o.Clone(); c.Position += new Vector3(100, 100, 0); return c; }).ToList();
-        _objects.Objects.AddRange(copies);
-        _objects.SetSelection(copies);
-        _objects.Rebuild();
+        float by = _objects.Selected.Any(o => o is TerrainProxy) ? 90 : 100;   // whole dirt columns
+        var copies = AddCopies(_objects.Selected.ToList(), new Vector3(by, by, 0));
         SetTool(Tool.Move);
         ShowStatus($"Duplicated {copies.Count} object(s). Hold left on one to move them.");
         ObjectsChanged();
+    }
+
+    /// <summary>Copies of these pieces, moved by `shift` (with dirt or water: whole 30 cm columns), in the level and selected.</summary>
+    List<PlacedObject> AddCopies(List<PlacedObject> of, Vector3 shift)
+    {
+        var copies = new List<PlacedObject>();
+        foreach (var o in of)
+            if (o is TerrainProxy tp) copies.Add(CopyTerrain(tp, shift));
+            else { var c = o.Clone(); c.Position += shift; _objects.Objects.Add(c); copies.Add(c); }
+        if (of.Any(o => o is TerrainProxy))
+        {
+            _dirt.Rebuild(); _water.RebuildSoon();
+            foreach (var t in copies.OfType<TerrainProxy>()) FitProxy(t);
+        }
+        _objects.SetSelection(copies);
+        _objects.Rebuild();
+        return copies;
     }
 
     /// <summary>Delete tool, a left click: the object (or dirt / water) under the crosshair; when it is part of the

@@ -431,10 +431,17 @@ public partial class EditorScreen : Node3D
         Act("Unlock all", () => ShowOrUnlockAll(false));
         Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt (areas, blocks, brush strokes, blobs)? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
         Act("Tutorial", TutorialFromMenu);
+        {
+            var set = Btn("Settings", OpenSettingsPage);
+            set.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            set.TooltipText = "Mouse, fly speed, field of view, autosave, interface size";
+            acts.AddChild(set);
+        }
         {   // the key list's place (PO round 2): one click steps through bottom right / beside the crosshair / off; saved
             string Text() => $"Key hints: {AppSettings.KeyHintNames[Settings.KeyHints]}";
             Button hb = null;
             hb = Btn(Text(), () => { Settings.KeyHints = (Settings.KeyHints + 1) % AppSettings.KeyHintNames.Length; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); hb.Text = Text(); });
+            _showKeyHints = () => hb.Text = Text();
             hb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             hb.TooltipText = "Where the current tool's keys show while you edit";
             acts.AddChild(hb);
@@ -450,6 +457,35 @@ public partial class EditorScreen : Node3D
             discard.AddThemeColorOverride("font_color", UiTheme.Error);
             box.AddChild(discard);
         }
+    }
+
+    Action _showKeyHints;
+    SetupScreen _settingsPage;
+    bool SettingsPageOpen => _settingsPage != null && IsInstanceValid(_settingsPage);
+
+    /// <summary>Esc > Settings (round 3, 41): the settings page over the open level, without the folders. Save applies it here
+    /// at once; Back, Save and Esc return to the menu.</summary>
+    void OpenSettingsPage()
+    {
+        if (SettingsPageOpen) return;
+        _settingsPage = new SetupScreen(_app, false, saved => { if (saved) ApplySettings(); CloseSettingsPage(); }) { Theme = UiTheme.Shared };
+        _ui.AddChild(_settingsPage);
+    }
+
+    void CloseSettingsPage() { if (SettingsPageOpen) _settingsPage.QueueFree(); _settingsPage = null; }
+
+    /// <summary>What the editor took from the settings when it opened, once more.</summary>
+    void ApplySettings()
+    {
+        _camera.MinSpeed = Settings.FlySpeedMin; _camera.MaxSpeed = Math.Max(Settings.FlySpeedMin, Settings.FlySpeedMax);
+        _camera.Sensitivity = 0.003f * Settings.MouseSensitivity;
+        _camera.InvertY = Settings.InvertY; _camera.FlyAlongView = Settings.FlyAlongView;
+        FlyCamera.ApplyGameFov(_camera, Settings.Fov);
+        GizmoViewFollows = Settings.CameraFollowsGizmo;
+        _autosaveIn = Settings.AutosaveMinutes * 60;
+        _showKeyHints?.Invoke();
+        RefreshChips();
+        ShowStatus("Settings saved.");
     }
 
     void UpdateModeBadge()
@@ -485,6 +521,7 @@ public partial class EditorScreen : Node3D
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
             if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
+            if (k.Keycode == Key.Escape && SettingsPageOpen) { CloseSettingsPage(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
@@ -509,9 +546,9 @@ public partial class EditorScreen : Node3D
             {
                 if (v is Vector2I start && DirtAreas.Inside(start))
                 {
-                    _dirtCornerZ = double.NaN; _dirtWheelRaise = double.NaN; _dragStart = start;
+                    _dirtCornerZ = double.NaN; _dirtWheelRaise = _dirtSetRaise; _dragStart = start;   // a height set before the sweep holds
                     _dragStartCorner = _snap && GroundPoint(PointerPosition(mb.Position)) is Vector3 gp ? CornerOf(gp) : null;   // snap: on the nearest spike
-                    _dirt.ShowPreview(MakeDirt(start, start));
+                    _dirt.ShowPreview(_sweptDirt = MakeDirt(start, start));
                 }
                 else ShowStatus("Dirt only fits inside the red border (the 153.6 m build area).");
             }
@@ -589,7 +626,7 @@ public partial class EditorScreen : Node3D
         // a hand over a gizmo handle (open: it can be grabbed, closed: while dragging); the Move / Scale middle belongs to the object
         _crosshair.SetGrab(_grabPreview ?? GrabState(center));
         _crosshair.Progress = _grabPreview != null && _args.Contains("--hold-ring") ? 0.6f : HoldProgress();
-        if (_dragStart.HasValue) _dirt.ShowPreview(SweptDirt(center));
+        if (_dragStart.HasValue) _dirt.ShowPreview(_sweptDirt = SweptDirt(center));
     }
 
     /// <summary>Voxel column under the mouse: hit on the landscape, else on the default dirt surface.</summary>
@@ -1015,7 +1052,7 @@ public partial class Crosshair : Control
             if (_progress > 0) DrawArc(c, r, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _progress, 48, UiTheme.Ok, 3.5f, true);   // filled part, clockwise from the top
         }
         if (_chips.Length > 0 && _grab == 0) DrawChips(c); else ChipsRect = default;
-        if (ChipsWhere != AppSettings.KeyHintsOff && HotbarRect.HasArea()) DrawHotbarHint();
+        if (ChipsWhere != AppSettings.KeyHintsOff && HotbarRect.HasArea() && !StripShown) DrawHotbarHint(); else HotbarHintRect = default;
         if (!_blocked && _hint.Length > 0) DrawHint(c);
     }
 
@@ -1042,13 +1079,16 @@ public partial class Crosshair : Control
     public float TopLeftBelow { get => _tlBelow; set { if (_tlBelow != value) { _tlBelow = value; QueueRedraw(); } } }
     public float TopRightBelow { get => _trBelow; set { if (_trBelow != value) { _trBelow = value; QueueRedraw(); } } }
     public Rect2 HotbarRect { get => _hotbarRect; set { if (_hotbarRect != value) { _hotbarRect = value; QueueRedraw(); } } }
+    /// <summary>The material / type strip is over the hotbar: no room for the hotbar's own hint.</summary>
+    public bool StripShown { get => _strip; set { if (_strip != value) { _strip = value; QueueRedraw(); } } }
+    bool _strip;
     int _where; float _tlBelow, _trBelow; Rect2 _hotbarRect;
     const float CornerMargin = 24;
     void DrawChips(Vector2 c)
     {
         _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
         _bold ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.9f };
-        const int Fs = 12, KeyFs = 13, TagFs = 9; const float Row = 22, Space = 3, BarX = 40, PadL = 10, PadR = 9, MouseW = 12, MouseH = 17;
+        const int Fs = 16, KeyFs = 16, TagFs = 13; const float Row = 28, Space = 3, BarX = 40, PadL = 12, PadR = 11, MouseW = 15, MouseH = 21;   // round 3, 44: 12 / 9 px were hard to read
         float total = _chips.Length * Row + (_chips.Length - 1) * Space;
         // the keys of a line as pieces, left to right: a small cyan HOLD for held keys; keys joined by " + "; a mouse key
         // as a small mouse (pressed button cyan) with SCROLL / CLICK in front for the wheel / middle button
@@ -1129,7 +1169,7 @@ public partial class Crosshair : Control
     {
         _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
         _bold ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.9f };
-        const int Fs = 12, KeyFs = 13, TagFs = 9; const float Row = 22, MouseW = 12, MouseH = 17;
+        const int Fs = 14, KeyFs = 15, TagFs = 12; const float Row = 26, MouseW = 14, MouseH = 19;
         string label = "HOTBAR";
         float lw = _thin.GetStringSize(label, HorizontalAlignment.Left, -1, Fs).X;
         float kw = _bold.GetStringSize("Ctrl", HorizontalAlignment.Left, -1, KeyFs).X, pw = _thin.GetStringSize("+", HorizontalAlignment.Left, -1, Fs).X;
@@ -1156,7 +1196,7 @@ public partial class Crosshair : Control
     void DrawHint(Vector2 c)
     {
         _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
-        const int Fs = 13;
+        const int Fs = 16;
         var hs = _thin.GetStringSize(_hint, HorizontalAlignment.Left, -1, Fs);
         var local = ChipsRect.HasArea() && ChipsWhere == AppSettings.KeyHintsBeside ? new Rect2(ChipsRect.Position - GlobalPosition, ChipsRect.Size) : default;
         var pos = local.HasArea() ? new Vector2(local.Position.X + 3, local.End.Y + 6) : c + new Vector2(-hs.X / 2 - 10, 26);

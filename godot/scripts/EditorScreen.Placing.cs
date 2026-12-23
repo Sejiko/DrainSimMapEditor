@@ -83,6 +83,7 @@ public partial class EditorScreen
         }
         var pos = Snapped(hit);
         pos.Z += _ghost.HalfHeightUu();
+        if (!IsPiece(_ghost)) pos -= _ghost.TurnedOffset() with { Z = 0 };   // its middle at the crosshair, not the mesh's own zero point
         _ghost.Position = pos;
         AlignToWaterGrid(_ghost, size: true);   // edges on the game's water grid
         StackOnPiece(_ghost, hit, at);
@@ -300,7 +301,7 @@ public partial class EditorScreen
             spheres.AddRange(SmoothStroke(_strokePath, r).Select(q => new DirtAreas.Sphere(q.X, q.Y, q.Z, r, id)));
         _dirt.AddStroke(DirtAreas.SimplifyStroke(spheres));   // only the points the shape needs (straight parts: one segment)
         _strokePath.Clear();
-        ShowStatus(spheres.Count > 1 ? "Stroke placed. Ctrl+Z takes it back; right click removes it." : "");
+        ShowStatus(spheres.Count > 1 ? "Stroke placed. Ctrl+Z takes it back; Del on it removes it." : "");
     }
 
     /// <summary>A recorded path made smooth: points kept about 0.75 radii apart, a Catmull-Rom spline through them, and

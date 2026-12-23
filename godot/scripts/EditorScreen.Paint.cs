@@ -32,13 +32,13 @@ public partial class EditorScreen
     void UpdatePaintStrip()
     {
         if (_paintStrip == null) return;
-        _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water;
+        _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.DirtFill or Tool.Water;
         // the key chips go above the mode strip while it shows (they sat on top of each other)
         if (_crosshair != null) { _crosshair.ChipsAboveBottom = _paintStrip.Visible ? 212 : 152; _crosshair.QueueRedraw(); }
         if (!_paintStrip.Visible) return;
         foreach (var c in _paintStrip.GetChildren()) c.QueueFree();
         if (_tool == Tool.Water)
-        {   // the water modes, like dirt: the wheel switches
+        {   // the water modes, like dirt: R switches
             foreach (var (pool, name, sub) in new[] { (false, "Box", "drag a rectangle"), (true, "Pool", "click: to the walls") })
             {
                 bool on = pool == _waterPool;
@@ -65,7 +65,7 @@ public partial class EditorScreen
             return;
         }
         if (_tool != Tool.Paint)
-        {   // dirt modes, like the paint gun's materials: the wheel switches
+        {   // dirt types: R switches
             foreach (var mode in DirtModes)
             {
                 bool on = mode == _tool;
@@ -75,7 +75,8 @@ public partial class EditorScreen
                 panel.AddChild(box);
                 var pic = new DirtModeIcon { Kind = Array.IndexOf(DirtModes, mode), CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
                 box.AddChild(pic);
-                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}{(mode == Tool.DirtSphere && _brushLift != 0 ? $" h{BrushLifts[_brushLift]:0.###}" : "")}" : "";
+                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}{(mode == Tool.DirtSphere && _brushLift != 0 ? $" h{BrushLifts[_brushLift]:0.###}" : "")}"
+                    : on && !double.IsNaN(_dirtSetRaise) ? $" {_dirtSetRaise / 100:0.0} m" : "";
                 var l = Widgets.Lbl(DirtModeName(mode) + extra, on ? null : "Muted");
                 l.HorizontalAlignment = HorizontalAlignment.Center;
                 l.AddThemeFontSizeOverride("font_size", 14);
@@ -121,8 +122,6 @@ public partial class EditorScreen
     void ChoosePaint(int index)
     {
         _paintIndex = Mathf.PosMod(index, Prefabs.Materials.Length);
-        SetPlaceMaterial(Prefabs.Materials[_paintIndex].Id);
-        _menu.SetMaterial(Prefabs.Materials[_paintIndex].Id);
         UpdatePaintStrip();
         UpdateKeymap();
     }

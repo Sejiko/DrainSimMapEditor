@@ -122,8 +122,7 @@ public partial class EditorScreen
             SetTool(tool); await Frames(3);
             _aimOverride = Screen(surf);
             waterTries++;
-            if (tool == Tool.Water) Click(_aimOverride.Value, MouseButton.Right);
-            else if (tool == Tool.Delete) Click(_aimOverride.Value);
+            if (tool == Tool.Delete) Click(_aimOverride.Value);
             else KeyTap(Key.Delete);
             await Frames(3);
             if (_water.Bodies.Count == 0) waterOk++;

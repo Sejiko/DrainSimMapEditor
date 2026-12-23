@@ -52,7 +52,6 @@ public partial class EditorScreen
 
     static readonly (float, float)[] Probes = { (0, 0), (3, 3), (-3, 3), (3, -3), (-3, -3) };
 
-    bool DirtTool => _tool is Tool.Dirt or Tool.DirtColumn or Tool.DirtSphere or Tool.DirtBlob;
 
     void ToggleSpikes()
     {

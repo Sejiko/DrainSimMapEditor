@@ -158,6 +158,36 @@ public partial class EditorScreen
         return true;
     }
 
+    /// <summary>
+    /// Round 3, 4: a slab (floor, roof) aimed at a wall's top lies on the wall, its edge flush with the wall's outer side. It
+    /// reaches to the side where more walls carry it, else to the side of the top the crosshair is on. (It hung beside the
+    /// wall, level with its top.)
+    /// </summary>
+    bool LieOnWall(PlacedObject g, PlacedObject t, Vector3 aim)
+    {
+        if (!_snap || !IsPiece(g) || !IsPiece(t) || !IsUpright(g) || !IsUpright(t)) return false;
+        float thin = Mathf.Min(t.Size.X, t.Size.Y);
+        if (g.Size.Z > 0.4f * Mathf.Min(g.Size.X, g.Size.Y) || thin > 60 || t.Size.Z < 2 * thin || Mathf.Min(g.Size.X, g.Size.Y) <= thin) return false;
+        var tc = Centre(t); float top = tc.Z + t.Size.Z / 2;
+        if (aim.Z < top - 2 || !TurnAlong(g, t)) return false;
+        var (tx, ty, _) = t.UnrealAxes();
+        var (n, m) = t.Size.X <= t.Size.Y ? (tx, ty) : (ty, tx);   // across the wall, along it
+        float gn = HalfExtentAlong(g, n), gm = HalfExtentAlong(g, m);
+        var rel = aim - tc;
+        float along = Detent(rel.Dot(m), Mathf.Max(t.Size.X, t.Size.Y) / 2, gm);
+        Vector3 At(float side) => tc + n * (side * (gn - thin / 2)) + m * along;
+        int Carried(float side) => _objects.Objects.Count(o => o != t && IsPiece(o) && IsUpright(o) && !o.Hidden && Mathf.Abs(Centre(o).Z + o.Size.Z / 2 - top) < 3
+            && (Centre(o) - At(side)) is var d && Mathf.Abs(d.Dot(n)) < gn + 5 && Mathf.Abs(d.Dot(m)) < gm + 5);
+        int plus = Carried(1), minus = Carried(-1);
+        float s = plus != minus ? plus > minus ? 1 : -1 : rel.Dot(n) >= 0 ? 1 : -1;
+        g.Position = At(s) - g.TurnedOffset();
+        g.Position = g.Position with { Z = top + g.HalfHeightUu() };
+        if (OnWaterGrid(t)) AlignToWaterGrid(g, size: false);
+        var e = tc - n * (s * thin / 2) + m * along + new Vector3(0, 0, t.Size.Z / 2);
+        _snapEdge = (e - m * gm, e + m * gm);
+        return true;
+    }
+
     /// <summary>Distance (uu) from a point to an upright or turned box piece, and the point in the box's own axes.</summary>
     static (float Dist, Vector3 Local) ToBox(PlacedObject t, Vector3 p)
     {
@@ -232,7 +262,7 @@ public partial class EditorScreen
         {
             var h = t.Size / 2;
             var p = tc + tx * Mathf.Clamp(l.X, -h.X, h.X) + ty * Mathf.Clamp(l.Y, -h.Y, h.Y);
-            if (StandOnTop(g, t, p with { Z = top })) return true;
+            if (LieOnWall(g, t, p with { Z = top }) || StandOnTop(g, t, p with { Z = top })) return true;
             float x = Detent(l.X, h.X, HalfExtentAlong(g, tx)), y = Detent(l.Y, h.Y, HalfExtentAlong(g, ty));
             g.Position = tc + tx * Mathf.Clamp(x, -h.X, h.X) + ty * Mathf.Clamp(y, -h.Y, h.Y) - g.TurnedOffset();
             g.Position = g.Position with { Z = top + g.HalfHeightUu() };
@@ -269,7 +299,7 @@ public partial class EditorScreen
     /// the corner: pushed out, the wall that closes a room stood beside the slab, in the air.</summary>
     void PushOut(PlacedObject g)
     {
-        if (!_snap || !IsPiece(g) || !IsUpright(g)) return;
+        if (!_snap || !IsPiece(g) && FrontOf(g.PrefabId) == null || !IsUpright(g)) return;   // (furniture too: out of the wall behind it)
         var start = g.Position; var edge = _snapEdge;
         float reach = g.Size.Length() / 2;
         for (int round = 0; round < 4; round++)

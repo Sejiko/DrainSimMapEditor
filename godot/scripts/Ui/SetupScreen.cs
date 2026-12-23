@@ -8,20 +8,22 @@ namespace DrainSimMapEditor.Ui;
 
 /// <summary>
 /// Setup page (first launch) and settings: folders, autosave, controls, display. Edits a copy of the settings and
-/// stores it on Save / Continue.
+/// stores it on Save / Continue. With `close` it lies over an open level (Esc > Settings): no folders, Back and Save return there.
 /// </summary>
 public partial class SetupScreen : Control
 {
     readonly App _app;
     readonly bool _firstRun;
+    readonly Action<bool> _close;   // over a level: called with true after Save
     readonly AppSettings _s;
     LineEdit _game, _scenes, _projects;
     Label _gameStatus, _scenesStatus, _projectsStatus;
     Button _save;
 
-    public SetupScreen(App app, bool firstRun)
+    public SetupScreen(App app, bool firstRun, Action<bool> close = null)
     {
         _app = app;
+        _close = close;
         _firstRun = firstRun;
         _s = app.Settings.Clone();
         if (firstRun) { _s.GameDir = ""; _s.ScenesDirOverride = ""; _s.ProjectsDir = ""; }   // empty until the detection below fills them (PO)
@@ -29,7 +31,7 @@ public partial class SetupScreen : Control
         // C1: on first start the interface size comes from the screen (shown at once; saved with Continue)
         if (firstRun && (!_s.UiScaleSaved || App.Arg(OS.GetCmdlineUserArgs(), "--screen-height") != null)) _s.UiScale = app.DetectedUiScale();
         Fill(this);
-        AddChild(Backdrop(4));
+        AddChild(close == null ? Backdrop(4) : Fill(new ColorRect { Color = UiTheme.Background with { A = 0.93f } }));
 
         var scroll = Fill(new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled });
         AddChild(scroll);
@@ -66,6 +68,8 @@ public partial class SetupScreen : Control
         var levels = firstRun ? Section(col, "3   Your levels") : folders;
         _projects = FolderRow(levels, "Project folder (where your levels are kept)", _s.ProjectsDir, firstRun ? "" : AppSettings.DefaultProjectsDir(), out _projectsStatus,
             d => { _projects.Text = d; Validate(); }, null);
+
+        if (close != null) folders.GetParent<Control>().Visible = false;   // the open level lives in them: changed from the start menu
 
         // the rest: Settings only (the first start asks just the three things)
         var more = VBox(16);
@@ -176,7 +180,7 @@ public partial class SetupScreen : Control
         var buttons = HBox(12);
         _footer.AddChild(buttons);
         footer.Resized += () => scroll.OffsetBottom = -footer.Size.Y;
-        if (!firstRun) buttons.AddChild(Btn("Back", app.ShowStart, null, 140));
+        if (!firstRun) buttons.AddChild(Btn("Back", () => { if (_close != null) _close(false); else app.ShowStart(); }, null, 140));
         _save = Btn(firstRun ? "Continue" : "Save", SaveAndLeave, "AccentButton", 180);
         buttons.AddChild(_save);
         _saveWhy = Lbl("", "Muted");
@@ -319,6 +323,7 @@ public partial class SetupScreen : Control
         _app.Settings.KeyHints = _s.KeyHints;
         _app.Settings.Screen = _s.Screen;
         _app.Settings.Save();
+        if (_close != null) { GetTree().Root.ContentScaleFactor = Math.Clamp(_s.UiScale, 0.5f, 3f); _close(true); return; }
         _app.ApplyDisplaySettings();
         _app.ShowStart();
     }

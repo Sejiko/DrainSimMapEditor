@@ -46,16 +46,19 @@ becomes one baked layer.
 | Ctrl (hold) | fly faster (base speed is set in the settings) |
 | Double-tap Space | switch between flying and walk mode (gravity, player-sized body) |
 | Left click | use tool / place held prefab |
-| Right click | select object |
+| Right click | one step back: cancel the drag, put the tool away, clear the selection |
 | Middle click | pick the prefab under the crosshair |
-| Wheel | change the tool's value (brush size, rotation step, distance) |
+| Double click / Ctrl+click | select all of the same kind / add or take out one |
+| Wheel | change the tool's value (dirt height, water depth, brush size, turn, scale); Ctrl + wheel: hotbar |
+| R | type of the dirt tool (area, fill, brush, block, blob) or water tool (box, pool) |
+| E | settings of the aimed object, dirt or water |
 | Q | toolbelt wheel: point at a tool and click it (Q held and let go without a click, right click or Esc: nothing) |
 | Tab | prefab menu |
 | 1-9 | hotbar |
 | X / Y / Z | lock to one axis while moving or scaling |
 | Alt (hold) | free the cursor (properties panel) |
 | Ctrl+Z / Ctrl+Y | undo / redo |
-| Ctrl+D / Del | duplicate / delete |
+| Ctrl+D / Del | duplicate / delete (what you aim at; the selection only while it is in view) |
 | Ctrl+S | save |
 | H | show/hide the keymap |
 | M | top-down map view |

@@ -9,7 +9,7 @@ namespace DrainSimMapEditor;
 /// <summary>The standing-water fill search: which columns water poured at a level reaches, held by the ground and the
 /// water-blocking pieces. No editor state: the blocker boxes and the ground come in, so it also runs on a worker
 /// thread (the Pool preview).</summary>
-public static class WaterFill
+public static partial class WaterFill
 {
     public static readonly Vector2I[] Neighbours = { Vector2I.Left, Vector2I.Right, Vector2I.Up, Vector2I.Down };
     /// <summary>A water-blocking piece's collision box (Unreal: centre, unit axes, half sizes).</summary>
@@ -43,31 +43,32 @@ public static class WaterFill
     }
 
     /// <summary>A fill search's answer: the rectangles, the wet columns (or, when it leaked, the columns it saw), where it
-    /// ran out of the build area.</summary>
+    /// ran out of the build area, and the way there (only when asked for).</summary>
     public sealed record Result(List<WaterLayer.Body> Rects, int Cells, bool Leaks, HashSet<Vector2I> Wet, HashSet<Vector2I> Seen,
-                             Vector2I? LeakEdge, double Level);
+                             Vector2I? LeakEdge, double Level, Way Out = null);
 
     /// <summary>The fill search on its own (no editor state: the blocker boxes and the ground come in), so the Pool preview
     /// runs it on a worker thread with a dirt snapshot. See ComputeFill.</summary>
     public static Result Run(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I start, double level,
-                              int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks, System.Threading.CancellationToken cancel = default)
+                              int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks, System.Threading.CancellationToken cancel = default, bool wayOut = false)
     {
         var rects = new List<WaterLayer.Body>();
         var seen = new HashSet<Vector2I> { start };
         var queue = new Queue<Vector2I>();
         queue.Enqueue(start);
-        var wet = new List<Vector2I>();
+        var wet = new List<Vector2I>(); var dry = wayOut ? new List<Vector2I>() : null;
+        Way Out(Vector2I to) => wayOut && wet.Count > 0 ? FindWay(start, to, wet, dry) : null;
         int steps = 0;
         while (queue.Count > 0)
         {
             if ((++steps & 4095) == 0 && cancel.IsCancellationRequested) return new Result(rects, wet.Count, true, null, seen, null, level);
             var c = queue.Dequeue();
             if (clip is WaterLayer.Body cb && (c.X < cb.X0 || c.X > cb.X1 || c.Y < cb.Y0 || c.Y > cb.Y1)) continue;
-            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new Result(rects, wet.Count, true, null, seen, c, level); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border
-            if (wet.Count > maxCells) return new Result(rects, wet.Count, true, null, seen, null, level);   // too big to work out
-            if (ground(c.X, c.Y) >= level) continue;
+            if (!WaterLayer.Inside(c)) { if (edgeLeaks) return new Result(rects, wet.Count, true, null, seen, c, level, Out(c)); continue; }   // Box: the map edge holds water like a wall; Pool: it is no border
+            if (wet.Count > maxCells) return new Result(rects, wet.Count, true, null, seen, null, level, Out(wet[^1]));   // too big to work out
+            if (ground(c.X, c.Y) >= level) { dry?.Add(c); continue; }
             int blocked = BlockedRays(index, c, level, rays);
-            if (blocked == rays) continue;
+            if (blocked == rays) { dry?.Add(c); continue; }
             wet.Add(c);
             if (blocked > 0) continue;   // a wall stands in part of it (a dry strip along walls off the 30 cm grid):
                                          // wet up to the wall, but the water does not spread on from here (thin walls still hold)

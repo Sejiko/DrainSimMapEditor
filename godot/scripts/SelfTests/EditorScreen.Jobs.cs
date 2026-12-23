@@ -68,6 +68,7 @@ public partial class EditorScreen
         ("--test-drag-lag", false, v => TestDragLagAndQuit()),
         ("--test-pool-lag", false, v => TestPoolLagAndQuit()),
         ("--test-pak-lag", false, v => TestPakLagAndQuit()),
+        ("--test-round3", true, v => TestRound3AndQuit(v)),
         ("--test-delete", false, v => TestDeleteAndQuit()),
         ("--test-wheel", false, v => TestWheelAndQuit()),
         ("--test-walk", false, v => TestWalkAndQuit()),

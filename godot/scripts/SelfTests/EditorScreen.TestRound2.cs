@@ -419,7 +419,7 @@ public partial class EditorScreen
         Check("typing: C in a text field does not sink the camera", _camera.Position.DistanceTo(before) < 0.01f, $"moved {_camera.Position.DistanceTo(before):0.00} m");
         field.QueueFree();
 
-        // removing dirt and water: Delete tool on water, a ball, an area; right click in a dirt tool; undo
+        // removing dirt and water: Delete tool on water, a ball, an area; Del in a dirt tool; undo
         _objects.Objects.Clear(); _objects.Rebuild(); _water.Bodies.Clear();
         _dirt.SetState(new[] { new DirtAreas.Area(VoxOf(5000), VoxOf(5000), VoxOf(5600), VoxOf(5600), 60) },
                        new[] { new DirtAreas.Sphere(VoxOf(6500) + 0.5, VoxOf(5300) + 0.5, Formats.GameUnits.WorldZToVoxel(G0) + 2, 6) });
@@ -438,14 +438,17 @@ public partial class EditorScreen
         _dirt.Rebuild(); await Frames();
         var at3 = await AimDown(5300, 5300);
         SetTool(Tool.DirtSphere);
-        bool rc = HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at3 });
-        Check("right click in a dirt tool: dirt area", rc && _dirt.Areas.Count == 0, $"{_status.Text}");
+        HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = at3 });
+        Check("right click in a dirt tool puts it away and removes nothing", _tool == Tool.Select && _dirt.Areas.Count == 1, $"{_tool}, {_status.Text}");
+        SetTool(Tool.DirtSphere);
+        bool rc = HandleToolInput(new InputEventKey { Keycode = Key.Delete, Pressed = true });
+        Check("Del in a dirt tool: dirt area", rc && _dirt.Areas.Count == 0, $"{_status.Text}");
         UndoRedo(false);
         Check("undo brings the area back", _dirt.Areas.Count == 1, "");
         _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
         SetTool(Tool.Select);
 
-        // Ctrl+click: every object of the same kind
+        // double click: every object of the same kind
         _objects.Objects.Clear();
         for (int k = 0; k < 4; k++) PutAt("cone", 7000 + k * 200, -7000);
         var odd = PutAt("cone", 7000, -6600); odd.Size *= 2;
@@ -454,7 +457,7 @@ public partial class EditorScreen
         await AimDown(7000, -7000);
         var cAim = Screen(new Vector3(7000, -7000, (float)(G0 + 20)));
         SelectAt(cAim, false, same: true);
-        Check("ctrl+click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
+        Check("double click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
         // water sweep: a flat rectangle between aimed ground points, like the select box; the
         // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner

@@ -40,7 +40,7 @@ public static class AssetModels
     static readonly Color ReviewRed = new(0.85f, 0.18f, 0.15f);
 
     /// <summary>The per-model reviews (2026-12-11/12). Barns are fitted to the game's own buildings: regions measured from
-    /// each barn blueprint's parts (walls, roofs, sheds; python/barn_markers.py) as fractions of the prefab's box, which
+    /// each barn blueprint's parts (walls, roofs, sheds; barn_markers.py in the dev folder) as fractions of the prefab's box, which
     /// also holds swung-open doors and helpers, checked against the game's level editor.</summary>
     static readonly Dictionary<string, Look> Looks = new()
     {

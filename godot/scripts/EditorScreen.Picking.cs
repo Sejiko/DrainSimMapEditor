@@ -82,8 +82,11 @@ public partial class EditorScreen
         return TerrainProxyAt(screen) is TerrainProxy tp && _objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp));
     }
 
+    /// <summary>A click with a selecting tool. add (Ctrl): the aimed one joins the selection or leaves it; same (double
+    /// click): every object of its kind.</summary>
     void SelectAt(Vector2 screen, bool add, bool same = false)
     {
+        bool byLook = _lookSelected != null && _objects.Selected.Count == 1 && _objects.Selected.Contains(_lookSelected);
         _lookSelected = null;   // a click selects on purpose: it holds (also in Move / Rotate / Scale)
         PlacedObject o = PickObject(screen);
         if (o == null && TerrainProxyAt(screen) is TerrainProxy tp)
@@ -100,9 +103,11 @@ public partial class EditorScreen
             UpdateProps();
             return;
         }
+        if (add && byLook) _objects.SetSelection(Array.Empty<PlacedObject>());   // the gizmo only looked at it: not chosen yet
         var sel = add ? _objects.Selected.ToList() : new List<PlacedObject>();
         if (o != null) { if (add && sel.Contains(o)) sel.Remove(o); else sel.Add(o); }
         _objects.SetSelection(sel);
+        if (add) ShowStatus(sel.Count == 1 ? "1 selected." : $"{sel.Count} selected.");
         UpdateProps();
     }
 }

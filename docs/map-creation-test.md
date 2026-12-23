@@ -1,5 +1,9 @@
 # Map creation test: "Flooded workshop"
 
+> Keys changed on 2026-12-23 (UX round 3): right click = one step back (it no longer selects or removes), Del removes dirt and
+> water, Ctrl+click adds to the selection, double click = all of the same kind, wheel = size / height / depth, R = type.
+> The current keys are in the editor (F1) and in `ui-spec.md`; the steps below still name the old ones.
+
 A full run through the editor. You rebuild a small map by hand, one tool at a time. Each step first says what the tool does
 and which keys it uses, then what to build. Write anything that bothered you or needs fixing in the **Notes** line of the
 step (or under "Overall" at the end). Exact values don't matter much; close is fine.

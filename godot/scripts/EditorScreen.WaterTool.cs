@@ -23,12 +23,14 @@ public partial class EditorScreen
         // as the grid allows); the bodies are marked so the export keeps exactly these cells
         // capped: an open area froze the editor; the preview's search when it covers this click (no second search)
         var (rects, cells, leaks) = pre != null ? (pre.Rects, pre.Cells, pre.Leaks) : ComputeFill(start, PoolCap, rays: 1, edgeLeaks: true);
-        if (pre != null) _fillLeakEdge = pre.LeakEdge;
+        if (pre != null) { _fillLeakEdge = pre.LeakEdge; _fillWay = pre.Out; }
         if (leaks)
         {   // say which: the way out (to close it), or the size ("can't add a pool into the dam")
-            ShowStatus(_fillLeakEdge is Vector2I edge
+            ShowStatus(_fillWay is { GapM: > 0 } way
+                ? $"No pool here: the water gets out through a gap of {way.GapM:0.0#} m at x {way.Gap.X * WaterLayer.CellUu / 100:0.0}, y {way.Gap.Y * WaterLayer.CellUu / 100:0.0} m (red ring). Close it, or use Box (R)."
+                : _fillLeakEdge is Vector2I edge
                 ? $"No pool here: the water is not enclosed, it runs out of the build area at x {edge.X * WaterLayer.CellUu / 100:0.0}, y {edge.Y * WaterLayer.CellUu / 100:0.0} m (the map edge is no wall). Close the basin there with a wall or higher ground."
-                : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (wheel).");
+                : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (R).");
             return;
         }
         if (cells == 0) { ShowStatus("Nothing to fill here."); return; }
@@ -36,7 +38,7 @@ public partial class EditorScreen
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
         _water.RebuildSoon();   // the drawn water in the background (the whole map's pass: ~0.45 s on the dam)
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {_waterDepth:0} cm of water. Right click removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {_waterDepth:0} cm of water. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
     }
 
     /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>
@@ -92,8 +94,8 @@ public partial class EditorScreen
     (List<WaterLayer.Body> Rects, int Cells, bool Leaks) ComputeFillInner(Vector2I start, int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks = false)
     {
         double level = clip?.Level ?? WaterStartGround(start) + _waterDepth;
-        var r = WaterFill.Run(Blockers, _water.Ground, start, level, maxCells, rays, clip, edgeLeaks);
-        _fillLeakEdge = r.LeakEdge;
+        var r = WaterFill.Run(Blockers, _water.Ground, start, level, maxCells, rays, clip, edgeLeaks, wayOut: clip == null);
+        _fillLeakEdge = r.LeakEdge; _fillWay = r.Out;
         _lastFillSeen = r.Leaks ? r.Seen : null;
         _lastFillWet = r.Leaks ? null : r.Wet;
         return (r.Rects, r.Cells, r.Leaks);
@@ -101,6 +103,8 @@ public partial class EditorScreen
 
     /// <summary>Where the last fill ran out of the build area (null: it did not, or it stopped at the size cap).</summary>
     Vector2I? _fillLeakEdge;
+    /// <summary>The way out of the last fill that did not hold.</summary>
+    WaterFill.Way _fillWay;
     HashSet<Vector2I> _lastFillSeen, _lastFillWet;
 
     // live preview of a click (the text alone did not explain the tool)
@@ -155,14 +159,14 @@ public partial class EditorScreen
         _fillPreviewAt = null;   // another basin
         if (_previewJob != null) return;   // the aim of the frame it ends in is searched next
         var index = Blockers;
-        if (_test.PreviewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true)); _fillPreviewAt = v; return; }
+        if (_test.PreviewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true, wayOut: true)); _fillPreviewAt = v; return; }
         var d = _dirt.Snapshot(); _previewDirt = d;
         _previewJobWorld = _previewWorld;
         _previewStarted = System.Diagnostics.Stopwatch.StartNew();
         _previewCancel = new System.Threading.CancellationTokenSource();
         var cancel = _previewCancel.Token;
         var ground = WaterLayer.GroundOf(d);
-        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.Run(index, ground, v, level, PoolCap, 1, null, true, cancel));
+        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.Run(index, ground, v, level, PoolCap, 1, null, true, cancel, wayOut: true));
     }
 
     /// <summary>The ground a fill started at this column measures its depth from: the surface under the crosshair when it
@@ -297,7 +301,8 @@ public partial class EditorScreen
                 PoolTag(0, Uu(gm + Vector3.Up * r), $"Pool {pv.Cells * 0.0225:#,0} m²   ·   {_waterDepth / 100:0.00} m deep   ·   click fills", 0);
             }
         }
-        else if (_waterPool) { }   // Pool, no basin (yet): nothing (the hint says why)
+        else if (_waterPool && _poolPreview is { Leaks: true, Out: { } way } leak && _fillPreviewAt != null) DrawWayOut(way, leak.Level, leak.LeakEdge != null);
+        else if (_waterPool) { }   // Pool, still looking: nothing
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
             var p = SnapPoint(gp, v);
@@ -430,7 +435,7 @@ public partial class EditorScreen
             // click or sweep: decided from the same box corner the preview shows (also when aiming at the sky)
             var cells = SweptWaterCells(at).Value;
             var d = (cells.B - cells.A).Abs();
-            if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   Wheel: Pool mode fills from one point to the walls.");
+            if (d.X <= 2 && d.Y <= 2) ShowStatus("Box: hold left and drag a rectangle.   ·   R: Pool fills from one point to the walls.");
             else
             {
                 // the box: water from the start column, inside the box, up to its level; walls (a dam) stop it

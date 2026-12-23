@@ -17,7 +17,7 @@ public partial class DirtAreas : Node3D
     /// <summary>Rectangle in voxel coordinates, inclusive (x0 ≤ x1, y0 ≤ y1); x = Unreal +X, y = Unreal +Y.
     /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).
     /// Flat: one level top (PO: "flush"), Raise above the highest ground under it, instead of following the ground.</summary>
-    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false, bool Flat = false)
+    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false, bool Flat = false, int Group = 0)
     {
         public bool Covers(int vx, int vy) => vx >= X0 && vx <= X1 && vy >= Y0 && vy <= Y1;
     }
@@ -226,6 +226,11 @@ void fragment() {
         return d;
     }
 
+    /// <summary>A free number for the areas of one fill: they share it (> 0) and are selected, moved and deleted as one piece.</summary>
+    public int NewAreaGroup() => Areas.Count == 0 ? 1 : Areas.Max(a => a.Group) + 1;
+    /// <summary>The areas of the piece a belongs to (one fill), or a alone.</summary>
+    public List<Area> GroupOf(Area a) => a.Group > 0 ? Areas.Where(o => o.Group == a.Group).ToList() : new List<Area> { a };
+
     public double RaiseOf(Area a) => double.IsNaN(a.Raise) ? RaiseUu : a.Raise;
 
     static int BlockOf(int v) => Math.Clamp((v + GameUnits.HalfVoxels) / Block, 0, Blocks - 1);
@@ -373,7 +378,10 @@ void fragment() {
     }
 
     public void Add(Area a) { Remember(); Areas.Add(a); Rebuild(); Changed?.Invoke(); }
-    public void RemoveArea(int i) { Remember(); Areas.RemoveAt(i); Rebuild(); Changed?.Invoke(); }
+    /// <summary>Several areas as one step (a fill between walls).</summary>
+    public void AddAreas(IReadOnlyList<Area> areas) { if (areas.Count == 0) return; Remember(); Areas.AddRange(areas); Rebuild(); Changed?.Invoke(); }
+    /// <summary>Remove an area, and the rest of its fill with it.</summary>
+    public void RemoveArea(int i) { Remember(); var g = GroupOf(Areas[i]); Areas.RemoveAll(g.Contains); Rebuild(); Changed?.Invoke(); }
     public void RemoveSphere(int i)
     {
         Remember();

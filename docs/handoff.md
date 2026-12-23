@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-23 (paks faster, Tab regrouped, 68 game models, forgiving snapping, tutorial, round 3 decision page; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-23 (27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -32,8 +32,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 | `tools/` | local Godot 4.7.2 .NET download (SHA-512 checked); git-ignored |
 | `docs/features/` | one feature file per point of `Fixes.md` (2026-12-15 round), index and decisions in its `README.md` |
 | `docs/` | this file, `ui-spec.md` (UI plan, phases 1-4), `asset-survey.md`, `map-creation-test.md` (product owner's by-hand test, 13 steps), `test-findings.md` and `ux-issues.md` (open lists), `test-slot-workshop.md`, `feedback-round-1.md` |
-| `python/` | local-only helpers, git-ignored: `models_manifest.py`, `fetch_models.py`, `barn_markers.py` |
-| `../DrainSimMapEditor-dev/` | **outside the repo, never published:** Python prototype and format modules, pak readers (`pak_index.py`, `mesh_vertices.py`, `measure_prefabs.py`, `bp_bounds2.py`, `extract_landscapes.py`, `extract_object_templates.py`, `make_preview_cards.py`), the game bridge (`python/bridge/`), `icon_touchup.py`, Barns backups, in-game previews |
+| `../DrainSimMapEditor-dev/` | **outside the repo, never published:** Python prototype and format modules, pak readers (`pak_index.py`, `mesh_vertices.py`, `measure_prefabs.py`, `bp_bounds2.py`, `extract_landscapes.py`, `extract_object_templates.py`, `make_preview_cards.py`), the model download (`models_manifest.py`, `fetch_models.py`, `barn_markers.py`; moved here 2026-12-23), the game bridge (`python/bridge/`), `icon_touchup.py`, Barns backups, in-game previews |
 | `~/Documents/DrainSimMapEditor/projects/` | the product owner's level projects (`<slug>/level.json`) |
 | `~/Documents/DrainSimMapEditor/water-tests/` | bigDam water experiments: map generators, removed dev code (`EditorScreen.DevWater.cs`), backups |
 
@@ -58,15 +57,15 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 18 without names), each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import`. One line per
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 19 without names), each in its own
+  window and `--projects` folder: `round1 round2 round3 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - **Run only the tests for the area you changed** (product owner's rule), e.g. `./run_tests.sh gizmo build`. Which test covers what:
   gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap snap-feel wheel`; selection,
   E ring, keys: `controls`; aim / picking: `aim`; delete: `delete dirt-delete`; water tool and water drawing:
   `water-sweep round1`; dirt brush / blobs: `brush`; dirt / water boxes: `terrain`; pipes: `pipe`; map rename / save:
-  `rename`; paks: `paks`; general tools: `round2`. A change with no test of its own (a model's look, an outline shader):
+  `rename`; paks: `paks`; general tools: `round2`; groups, dirt Fill, settings windows, Tab menu, tutorial, publish checks: `round3`. A change with no test of its own (a model's look, an outline shader):
   check it with `--shot` pictures instead.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
   physics frames. Before: 111 s for all 16 flags in a row (round2 9 s alone, now ~4 s).
@@ -256,7 +255,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   strip; wet/dry decided per pixel.
 
 ### Models
-- `python/models_manifest.py` -> `godot/assets/models/manifest.json` + `REFERENCE.md` (picks, authors, licences, import
+- Dev folder, `python/models_manifest.py` -> `godot/assets/models/manifest.json` + `REFERENCE.md` (picks, authors, licences, import
   notes); `python/fetch_models.py` downloads them (Sketchfab needs `SKETCHFAB_API_TOKEN`). Picker page with the product
   owner's choices: https://claude.ai/artifact/KA7QQXbQo1ZtetV8gyTjSJ (database collection `picks`).
 - `AssetModels` fits each model into the game's measured box (turned in 90° steps to match proportions; `Stretch`,
@@ -303,8 +302,33 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### UX round 3: 27 picks built (2026-12-23)
+The PO picked on the decision page (`docs/proposal-round-3/index.html`; picks in `../DrainSimMapEditor-dev/ux-round-3/doc/`): 27 to
+build, 15 stay as they are (1 6 9 15 20 23 28 29 31 38 42 46 47 48 49), 17 without an answer. **Next: the PO goes through
+`docs/ux-test-plan.md`** (`./play.sh test`) and answers the 17. Checked with the self-tests and pictures, **not in the real game** and not
+yet by hand.
+- **Keys (13, 24, 39, 40, 43):** right click = `StepBack` (drag, tool, selection); Del (`DeleteKey`) takes the aimed thing, the selection only
+  while in view; Ctrl+click adds, double click = same kind; wheel = height / depth / size in every tool, R = type (`NextType`),
+  Ctrl + wheel = hotbar.
+- **Move (7):** the grabbed piece stands on what the crosshair is on (`OnSurface`), without a jump (the grab offset fades); sky,
+  wheel or X/Y/Z hold it in the air (`InHand`). **Groups (8):** `EditorScreen.Groups.cs`, always from the drag's start poses.
+- **Dirt and water like pieces (14, 16, 25, 32):** selection box, copies, wheel, nudge, E window (`TerrainProps`). A single dirt area
+  resizes from its low edge, so typed widths hit whole 30 cm columns.
+- **Dirt Fill (26)** `EditorScreen.DirtFill.cs`: `WaterFill.Run` at the dirt's height, several areas with one `Area.Group`
+  (saved as `"group"` in level.json; older editors ignore it). **Way out (30, 33)** `WaterFill.WayOut.cs`: the widest way out, its tightest
+  spot = the gap (red line, ring, width), for Fill and Pool. Open map: 0.3-0.4 s in the background for Pool.
+- **Snapping (4, 5):** `LieOnWall` (slab on a wall's top), `FrontOf` (fronts read from the game's vertex data: couch, TVs +X; chair -X;
+  toilet -Y; shelves +Y; fridge, snowman and radio from the editor's own pictures).
+- **Windows (35, 36, 41):** "Above ground" instead of z, a new height keeps the underside; several of one kind share fields with
+  "mixed"; Esc > Settings = `SetupScreen` with `close` over the level.
+- **Menu, tutorial, publish (2, 3, 18, 19, 21, 22, 44, 50):** `PrefabSearch` (order, German and other words), slots in Tab
+  (`MenuSlot`; an emptied slot is saved as ""), one picture per prefab with a material dot, Tutorial on the start screen, Backspace and
+  a step list, bigger key hints, X/Y/Z on the arrows, red checks first with the reason beside the button.
+- **Python out of the repo:** the three scripts lie in the dev folder; the old versions stay in the git history.
+- Known: on a view under about 700 px high the Esc menu's last button is cut off (was so before).
+
 ### Paks, Tab groups, game models, snapping, tutorial (2026-12-22)
-PO: seven points in one message. Nothing committed. Nothing of this checked in the real game.
+PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked in the real game.
 - **Paks load faster.** Measured with Vesper.pak (1.49 GB, 188 models), warm disk cache:
   | | before | after |
   |---|---|---|

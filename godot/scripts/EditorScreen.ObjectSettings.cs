@@ -54,11 +54,14 @@ public partial class EditorScreen
         }
         // a locked object is shown, not selected (a selection could be moved with the gizmo)
         _propsTarget = aimed is { Locked: true } or { Hidden: true } ? new() { aimed } : null;
-        if (aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
-        if (_propsTarget == null && _objects.Selected.Count == 0) { ShowStatus("Aim at an object and press E for its settings."); return; }
-        UpdateProps();
+        if (!WaterBeforeObject(at) && aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
+        if (aimed == null && _propsTarget == null && TerrainProxyAt(at) is TerrainProxy tp && !_objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp)))
+            _objects.SetSelection(new PlacedObject[] { tp });   // dirt or water under the crosshair (round 3, 25 and 32)
+        if (_propsTarget == null && _objects.Selected.Count == 0) { ShowStatus("Aim at an object, dirt or water and press E for its settings."); return; }
+        _propsOpening = true; UpdateProps(); _propsOpening = false;
         var sel = PropsObjects();
-        _propsDialog.Title = sel.Count == 1 ? $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings" : $"{sel.Count} objects: settings";
+        _propsDialog.Title = sel.Count > 1 ? sel.All(x => x.PrefabId == sel[0].PrefabId) && sel[0].Prefab != null ? $"{sel.Count} × {sel[0].Prefab.Name}: settings" : $"{sel.Count} pieces: settings"
+            : sel[0] is TerrainProxy t1 ? $"{char.ToUpper(t1.Name[0])}{t1.Name[1..]}: settings" : $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings";
         var content = _props.GetCombinedMinimumSize();
         float room = GetViewport().GetVisibleRect().Size.Y - 120;   // title bar and margins
         _propsScroll.CustomMinimumSize = new Vector2(content.X + 14, Mathf.Min(content.Y, room));

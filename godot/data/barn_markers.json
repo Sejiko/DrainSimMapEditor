@@ -1,5 +1,5 @@
 {
- "note": "game barns measured by python/barn_markers.py: wall footprint (lowest metre) and door hinges, barn-local uu",
+ "note": "game barns measured by barn_markers.py in the dev folder: wall footprint (lowest metre) and door hinges, barn-local uu",
  "barns": {
   "barn_1": {
    "floor": -193.2,

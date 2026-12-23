@@ -58,40 +58,52 @@ public partial class EditorScreen
         Key(Godot.Key.Q, false);
         _test.LeftHeld = true;
 
-        // grab-point move: a wall grabbed at mid-height keeps its height while the aim moves over the ground; the grabbed
-        // point stays under the crosshair (product owner, 2026-12-11: it went straight into the ground); no jump at the start
+        // round 3, 7: a grabbed piece does not jump, then stands on the floor where the crosshair points; against a wall it
+        // touches it; the sky and the wheel hold it in the air
         var blk = PutAt("wall", 1000, 0); blk.Position = new Vector3(1000, 0, blk.Position.Z);
         _objects.Rebuild(); await Frames();
         float wallZ0 = blk.Position.Z;
         var topPt = blk.Position + blk.TurnedOffset();
         Look(1000, -700, G0 + 300, 90, -15); await Frames();
-        bool snapWas = _snap; _snap = false;   // Snap moves it onto the 0.5 m grid, away from the exact crosshair point
+        bool snapWas = _snap; _snap = false;   // Snap moves it onto the grid, away from the exact crosshair point
         _aimOverride = Screen(topPt);
         StartMove(_aimOverride.Value); UpdateMove();
         var still = blk.Position;
         Check("move: no jump when grabbed", (still - new Vector3(1000, 0, wallZ0)).Length() < 8, $"{still}");
-        var groundPt = new Vector3(1530, 220, (float)GroundAt(1530, 220));
-        _aimOverride = Screen(groundPt); await Frames(1); UpdateMove();
-        var grabNow = blk.Position + _moveGrab;
-        var onScreen = Screen(grabNow);
-        Check("move: looking down at the floor, a wall grabbed at mid-height keeps its height", Mathf.Abs(blk.Position.Z - wallZ0) < 1,
-              $"z {blk.Position.Z - wallZ0:0.0} cm from the start");
-        Check("move: the grabbed point stays under the crosshair", onScreen.DistanceTo(_aimOverride.Value) < 4 && Mathf.Abs(blk.Position.X - 1000) > 50,
-              $"grab point {onScreen.DistanceTo(_aimOverride.Value):0.0} px from the crosshair, wall at {blk.Position.X:0},{blk.Position.Y:0}");
-        // looking up: lifted at the holding distance, the grabbed point still under the crosshair
-        var upPt = blk.Position + _moveGrab + new Vector3(0, 0, 250);
-        _aimOverride = Screen(upPt); await Frames(1); UpdateMove();
-        float rose = blk.Position.Z - wallZ0;
-        var onScreen2 = Screen(blk.Position + _moveGrab);
-        Check("move: looking up lifts it (grabbed point under the crosshair)", rose > 150 && onScreen2.DistanceTo(_aimOverride.Value) < 4,
-              $"rose {rose:0} cm, grab point {onScreen2.DistanceTo(_aimOverride.Value):0.0} px off");
-        // the wheel pushes it away
-        var camNow = CameraUu(); float d0 = new Vector2(blk.Position.X + _moveGrab.X - camNow.X, blk.Position.Y + _moveGrab.Y - camNow.Y).Length();
-        OnWheel(1); OnWheel(1); UpdateMove();
-        float d1 = new Vector2(blk.Position.X + _moveGrab.X - camNow.X, blk.Position.Y + _moveGrab.Y - camNow.Y).Length();
-        Check("move: the wheel pushes it further away", d1 > d0 * 1.15f, $"{d0:0} -> {d1:0} uu");
+        float jump = 0; var last = blk.Position;
+        for (int i = 1; i <= 40; i++)
+        {   // the crosshair glides over the floor to another spot
+            var g1 = new Vector3(1000 + 20 * i, 700 - 12 * i, (float)G0);
+            _aimOverride = Screen(g1); UpdateMove();
+            if (i > 1) jump = Mathf.Max(jump, (blk.Position - last).Length()); last = blk.Position;
+        }
+        Check("move: it stands on the floor at the crosshair", new Vector2(blk.Position.X - 1800, blk.Position.Y - 220).Length() < 3 && Mathf.Abs(blk.Position.Z - wallZ0) < 1 && jump < 120,
+              $"at {blk.Position.X:0},{blk.Position.Y:0}, z {blk.Position.Z - wallZ0:0.0} cm from the start, largest step {jump:0} cm");
+        // looking up over the horizon: lifted at its distance
+        _aimOverride = Screen(blk.Position + new Vector3(0, 0, 450)); await Frames(1); UpdateMove();
+        var inAir = blk.Position;
+        _aimOverride += new Vector2(0, -150); UpdateMove();
+        Check("move: looking up at the sky lifts it", blk.Position.Z - inAir.Z > 60 && Mathf.Abs(blk.Position.Z - wallZ0) > 60, $"rose {blk.Position.Z - inAir.Z:0} cm, {blk.Position.Z - wallZ0:0} over the floor");
+        // the wheel pushes it away, and it stays held at that distance when the crosshair is on the floor again
+        var camNow = CameraUu(); float Away() => new Vector2(blk.Position.X - camNow.X, blk.Position.Y - camNow.Y).Length();
+        float d0 = Away(); OnWheel(1); OnWheel(1); UpdateMove(); float d1 = Away();
+        Check("move: the wheel pushes it further away", d1 > d0 * 1.1f, $"{d0:0} -> {d1:0} uu");
         EndMove();
-        // a floating wall comes down when you look down, and stops resting on the ground (it could not be lowered)
+        {   // aimed at a wall's side: beside it, touching, on the floor
+            _objects.Objects.Clear();
+            var stand = PutAt("wall", 1000, 600); var box = PutAt("crate_pile", 300, 0); _objects.Rebuild(); await Frames(2);
+            Look(700, -700, G0 + 250, 70, -10); await Frames(2);
+            _aimOverride = Screen(box.Position + box.TurnedOffset()); StartMove(_aimOverride.Value); UpdateMove();
+            var side = stand.Position + stand.TurnedOffset() - stand.UnrealAxes().Y * stand.Size.Y / 2;
+            _aimOverride = Screen(side); await Frames(1); UpdateMove();
+            var (_, wy, _) = stand.UnrealAxes();
+            float gap = Mathf.Abs((Centre(box) - Centre(stand)).Dot(wy)) - stand.Size.Y / 2 - HalfExtentAlong(box, wy);
+            Check("move: aimed at a wall it stands beside it, touching", gap is > -1 and < 3 && Mathf.Abs(box.Position.Z - box.HalfHeightUu() - (float)G0) < 3, $"gap {gap:0.0} cm, bottom {box.Position.Z - box.HalfHeightUu() - G0:0.0} cm over the floor");
+            // a right click puts it back
+            var was = _moveStart[box]; ToolClick(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true });
+            Check("move: a right click while dragging puts it back", !_moving && _objects.Objects.Any(o => o.PrefabId == "crate_pile" && o.Position.IsEqualApprox(was)) && _redo.Count == 0, _status.Text);
+        }
+        // a floating wall comes down onto the floor
         {
             _objects.Objects.Clear();
             var fl = PutAt("wall", 1000, 0); fl.Position = new Vector3(1000, 0, fl.Position.Z + 300); _objects.Rebuild(); await Frames(2);
@@ -100,13 +112,8 @@ public partial class EditorScreen
             _aimOverride = Screen(fl.Position + fl.TurnedOffset());
             StartMove(_aimOverride.Value); UpdateMove();
             float lowest = float.MaxValue;
-            for (int i = 1; i <= 12; i++)
-            {
-                _aimOverride = Screen(fl.Position + _moveGrab + new Vector3(0, 0, -60 * i)); await Frames(1); UpdateMove();
-                lowest = Mathf.Min(lowest, fl.Position.Z);
-            }
-            Check("move: a floating wall comes down when looking down and rests on the ground (never below)", Mathf.Abs(lowest - groundZ) < 2,
-                  $"lowest {lowest - groundZ:0.0} cm over the ground");
+            for (int i = 0; i <= 12; i++) { _aimOverride = Screen(new Vector3(1000 + 40 * i, 1500 - 100 * i, (float)G0)); await Frames(1); UpdateMove(); lowest = Mathf.Min(lowest, fl.Position.Z); }
+            Check("move: a floating wall comes down onto the floor (never below)", Mathf.Abs(fl.Position.Z - groundZ) < 2 && lowest > groundZ - 2, $"{fl.Position.Z - groundZ:0.0} cm over the floor, lowest {lowest - groundZ:0.0}");
             EndMove();
         }
         _snap = snapWas;
@@ -269,7 +276,7 @@ public partial class EditorScreen
             }
             // the blob (the old single-ball mode): reached with the wheel; a click puts a ball on top of the ground, B sinks it in
             {
-                SetTool(Tool.DirtColumn); OnWheel(-1);
+                SetTool(Tool.DirtColumn); _UnhandledInput(new InputEventKey { Keycode = Godot.Key.R, PhysicalKeycode = Godot.Key.R, Pressed = true });
                 bool reached = _tool == Tool.DirtBlob;
                 // pictures of the preview: on top, then sunk in halfway
                 Look(6500, -1500, G0 + 220, 90, -18); await Frames(2);
@@ -288,7 +295,7 @@ public partial class EditorScreen
                 _UnhandledInput(new InputEventKey { Keycode = Godot.Key.Minus, PhysicalKeycode = Godot.Key.Minus, Pressed = true });
                 _blobSunk = false;
                 bool onTop = Math.Abs(top.Z - top.R - groundV) < top.R * 0.2, half = Math.Abs(sunk.Z - groundV) < 0.6;
-                Check("dirt blob: the wheel reaches it; a click puts a ball on top of the ground, B sinks it in halfway, + makes it bigger",
+                Check("dirt blob: R reaches it; a click puts a ball on top of the ground, B sinks it in halfway, + makes it bigger",
                       reached && onTop && half && sunk.R == r0b + 1 && top.Stroke == 0,
                       $"tool {_tool}, on top: bottom {top.Z - top.R - groundV:0.00} voxels over the ground, sunk: centre {sunk.Z - groundV:0.00}, r {top.R} -> {sunk.R}");
                 _aimOverride = centre; SetTool(Tool.Select);

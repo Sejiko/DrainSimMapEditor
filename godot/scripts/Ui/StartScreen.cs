@@ -4,7 +4,7 @@ using static DrainSimMapEditor.Ui.Widgets;
 
 namespace DrainSimMapEditor.Ui;
 
-/// <summary>Start menu: create level, edit level, import a scene, paks, settings, quit; the most recent levels for a quick start.</summary>
+/// <summary>Start menu: tutorial, create level, edit level, import a scene, paks, settings, quit; the most recent levels for a quick start.</summary>
 public partial class StartScreen : Control
 {
     readonly App _app;
@@ -30,10 +30,16 @@ public partial class StartScreen : Control
         col.AddChild(Lbl("Build DrainSim levels faster, with more freedom.", "Muted"));
         col.AddChild(Gap(28));
 
-        col.AddChild(Btn("Create level", app.ShowCreate, "AccentButton", 340));
+        // round 3, 2: the tutorial has its own button; while there is no level yet it is the first and highlighted one
+        bool first = recent.Count == 0;
+        var tutorial = Btn("Tutorial", app.OpenTutorial, first ? "AccentButton" : null, 340);
+        tutorial.TooltipText = "Build a small level step by step, in a new level \"My first level\". About 10 minutes.";
+        if (first) col.AddChild(tutorial);
+        col.AddChild(Btn("Create level", app.ShowCreate, first ? null : "AccentButton", 340));
         col.AddChild(Btn("Edit level", app.ShowBrowser, null, 340));
         col.AddChild(Btn("Import scene", () => { var d = new ImportPanel(app); AddChild(d); d.PopupCentered(); }, null, 340));
         col.AddChild(Btn("Paks", () => AddChild(new PaksPanel(app.Settings.GameValid ? app.Settings.Game.WorkshopDir : null)), null, 340));
+        if (!first) col.AddChild(tutorial);
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
         col.AddChild(Btn("Quit", app.QuitApp, null, 340));
 

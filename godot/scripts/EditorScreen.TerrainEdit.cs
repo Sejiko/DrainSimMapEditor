@@ -22,13 +22,16 @@ public sealed class TerrainProxy : PlacedObject
     public WaterLayer.Body WaterValue;        // Water (one of its rectangles)
     public List<WaterLayer.Body> WaterBodies, StartWater;   // Water: all rectangles of the fill (one piece)
     public DirtAreas.Area AreaValue;          // Area
+    public List<DirtAreas.Area> AreaParts, StartAreas;      // Area: all areas of a fill (one piece); one for a drawn area
     public double StartRaise;
     // the state the box was made from (edits are applied from it, so nothing drifts)
     public List<DirtAreas.Sphere> StartSpheres;
     public (Vector3 Pos, Vector3 Size, float Yaw, float Pitch, float Roll) Start;
     public (Vector3 Pos, Vector3 Size, float Yaw, float Pitch, float Roll) Applied;
 
-    public string Name => Kind switch { Kinds.Stroke => "brush stroke", Kinds.Blob => "blob", Kinds.Water => "water", _ => AreaValue.Column ? "dirt block" : "dirt area" };
+    public string Name => Kind switch { Kinds.Stroke => "brush stroke", Kinds.Blob => "blob", Kinds.Water => "water", _ => AreaParts is { Count: > 1 } ? "dirt fill" : AreaValue.Column ? "dirt block" : "dirt area" };
+    /// <summary>A piece of several rectangles (a fill): it moves and changes its height as one, its outline stays.</summary>
+    public bool Many => Kind == Kinds.Water ? WaterBodies is { Count: > 1 } : AreaParts is { Count: > 1 };
     public bool CanTurn => Kind == Kinds.Stroke;
     public bool EvenScaleOnly => Kind is Kinds.Stroke or Kinds.Blob;
 }
@@ -44,7 +47,7 @@ public partial class EditorScreen
         return _tool switch
         {
             Tool.Rotate => tp.CanTurn,
-            Tool.Scale => !tp.EvenScaleOnly || axis == 3,
+            Tool.Scale => tp.EvenScaleOnly ? axis == 3 : !tp.Many || axis == 2,
             Tool.Move => !(tp.Kind == TerrainProxy.Kinds.Area && axis == 2),   // a dirt area stands on the ground: its height is Scale's
             _ => true,
         };
@@ -84,7 +87,7 @@ public partial class EditorScreen
                 tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = w.Body, WaterBodies = _water.GroupOf(w.Body) };
                 break;
             case Terrain.Area when i >= 0 && i < _dirt.Areas.Count:
-                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = _dirt.Areas[i] };
+                tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = _dirt.Areas[i], AreaParts = _dirt.GroupOf(_dirt.Areas[i]) };
                 break;
         }
         if (tp == null) return null;
@@ -149,6 +152,21 @@ public partial class EditorScreen
             default:
             {
                 var a = tp.AreaValue;
+                tp.AreaParts ??= _dirt.GroupOf(a);
+                tp.StartAreas = tp.AreaParts.ToList();
+                if (tp.AreaParts.Count > 1)
+                {   // a fill between walls: one box around all its rectangles
+                    tp.StartRaise = _dirt.RaiseOf(a);
+                    double t1 = double.MinValue, b1 = double.MaxValue;
+                    foreach (var part in tp.AreaParts)
+                    {
+                        double s = _dirt.SurfaceUu((part.X0 + part.X1) / 2, (part.Y0 + part.Y1) / 2);
+                        t1 = Math.Max(t1, s); b1 = Math.Min(b1, s - _dirt.RaiseOf(part));
+                    }
+                    lo = new Vector3((float)(tp.AreaParts.Min(q => q.X0) * V), (float)(tp.AreaParts.Min(q => q.Y0) * V), (float)b1);
+                    hi = new Vector3((float)((tp.AreaParts.Max(q => q.X1) + 1) * V), (float)((tp.AreaParts.Max(q => q.Y1) + 1) * V), (float)t1);
+                    break;
+                }
                 int idx = _dirt.Areas.IndexOf(a);
                 int cx = (a.X0 + a.X1) / 2, cy = (a.Y0 + a.Y1) / 2;
                 double top = idx >= 0 ? _dirt.TopUu(idx, cx, cy) : _dirt.SurfaceUu(cx, cy);
@@ -203,6 +221,23 @@ public partial class EditorScreen
                     dirt = true;
                     break;
                 }
+                case TerrainProxy.Kinds.Area when tp.StartAreas is { Count: > 1 } parts:
+                {   // a fill of many rectangles: it moves, and its height changes, as one
+                    int dx = (int)Math.Round((tp.Position.X - tp.Start.Pos.X) / V), dy = (int)Math.Round((tp.Position.Y - tp.Start.Pos.Y) / V);
+                    double grow = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
+                    if (Mathf.Abs(tp.Size.Z - tp.Start.Size.Z) < 0.01f) grow = 0;   // moved, not made higher
+                    var now2 = parts.Select(q => q with { X0 = q.X0 + dx, X1 = q.X1 + dx, Y0 = q.Y0 + dy, Y1 = q.Y1 + dy, Raise = grow == 0 ? q.Raise : Math.Max(10, _dirt.RaiseOf(q) + grow) }).ToList();
+                    if (!now2.SequenceEqual(tp.AreaParts))
+                    {
+                        _dirt.Areas.RemoveAll(tp.AreaParts.Contains);
+                        _dirt.Areas.AddRange(now2);
+                        tp.AreaParts = now2; tp.AreaValue = now2[0]; dirt = true;
+                        if (grow == 0) movedAreas.Add(tp);
+                    }
+                    tp.Size = new Vector3(tp.Start.Size.X, tp.Start.Size.Y, tp.Size.Z);
+                    tp.Position = new Vector3(tp.Start.Pos.X + (float)(dx * V), tp.Start.Pos.Y + (float)(dy * V), grow == 0 ? tp.Applied.Pos.Z : tp.Position.Z);
+                    break;
+                }
                 default:
                 {
                     // whole cells (water 15 cm, dirt areas 30 cm columns); the box's top is the water level / the area's top
@@ -220,6 +255,11 @@ public partial class EditorScreen
                         var (cx0, cy0, cx1, cy1) = tp.Kind == TerrainProxy.Kinds.Water ? (tp.WaterValue.X0, tp.WaterValue.Y0, tp.WaterValue.X1, tp.WaterValue.Y1)
                                                                                        : (tp.AreaValue.X0, tp.AreaValue.Y0, tp.AreaValue.X1, tp.AreaValue.Y1);
                         (x0, y0, x1, y1) = (cx0 + mx, cy0 + my, cx1 + mx, cy1 + my);
+                        if (tp.Kind == TerrainProxy.Kinds.Area && mx == 0 && my == 0)
+                        {   // not a whole column yet (or only up / down, which dirt does not do): nothing to draw again
+                            tp.Position = tp.Applied.Pos;
+                            break;
+                        }
                     }
                     if (tp.Kind == TerrainProxy.Kinds.Water && tp.StartWater is { Count: > 1 } sw)
                     {   // a fill of many rectangles: moves and its level changes as one (its shape stays)
@@ -253,7 +293,7 @@ public partial class EditorScreen
                         // ground, PO); resized: the box's top is the area's top
                         var na = move ? tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 }
                                       : tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Raise = Math.Max(10, tp.StartRaise + dTop) };
-                        _dirt.Areas[i] = na; tp.AreaValue = na; dirt = true;
+                        _dirt.Areas[i] = na; tp.AreaValue = na; tp.AreaParts = new() { na }; dirt = true;
                         if (move) movedAreas.Add(tp);
                     }
                     // the box shows the columns it now covers
@@ -266,13 +306,8 @@ public partial class EditorScreen
         }
         if (dirt) _dirt.Rebuild();
         foreach (var tp in movedAreas)
-        {   // the box sits on the ground of the new place, as tall as before
-            int idx = _dirt.Areas.IndexOf(tp.AreaValue);
-            var a = tp.AreaValue; int cx = (a.X0 + a.X1) / 2, cy = (a.Y0 + a.Y1) / 2;
-            double top = idx >= 0 ? _dirt.TopUu(idx, cx, cy) : double.NaN;
-            if (double.IsNaN(top)) top = _dirt.SurfaceUu(cx, cy);
-            tp.Position = tp.Position with { Z = (float)(top - tp.Size.Z / 2) };
-            tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
+        {   // the box sits on the ground of the new place
+            FitProxy(tp);
         }
         if (dirt || water)
         {   // a pool's level drag: its cells lifted in the last water pass, the mesh only (a whole pass per 15 cm step froze ~0.5 s)
@@ -312,6 +347,7 @@ public partial class EditorScreen
             AddChild(_terrainOutline);
         }
         var boxes = _objects.Selected.OfType<TerrainProxy>().Select(t => (t, 1f)).ToList();
+        foreach (var pt in _previewTerrain) if (!boxes.Any(b => SameTerrain(b.t, pt))) boxes.Add((pt, 0.8f));   // a box select being swept
         if (_hoverTerrain != null && !boxes.Any(b => SameTerrain(b.t, _hoverTerrain))) boxes.Add((_hoverTerrain, 0.8f));
         // unchanged boxes and view: the outline stays (it was built again every frame)
         var key = new HashCode();
@@ -359,7 +395,7 @@ public partial class EditorScreen
         TerrainProxy.Kinds.Stroke => a.StrokeId == b.StrokeId,
         TerrainProxy.Kinds.Blob => a.BlobValue == b.BlobValue,
         TerrainProxy.Kinds.Water => a.WaterBodies != null && b.WaterBodies != null ? a.WaterBodies.Contains(b.WaterValue) : a.WaterValue == b.WaterValue,
-        _ => a.AreaValue == b.AreaValue,
+        _ => a.AreaParts != null ? a.AreaParts.Contains(b.AreaValue) : a.AreaValue == b.AreaValue,
     };
 
     /// <summary>Hover for the object tools when no object is aimed: the dirt or water under the crosshair (faint blue).</summary>
@@ -382,6 +418,76 @@ public partial class EditorScreen
         if (stale.Count > 0) _objects.SetSelection(_objects.Selected.Except(stale).ToList());
     }
 
+    /// <summary>A copy of a piece of dirt or water in the level's data, moved by whole 30 cm columns.</summary>
+    TerrainProxy CopyTerrain(TerrainProxy tp, Vector3 shift)
+    {
+        int dx = Mathf.RoundToInt(shift.X / V), dy = Mathf.RoundToInt(shift.Y / V);
+        var c = new TerrainProxy { Kind = tp.Kind, PrefabId = "", Material = "" };
+        switch (tp.Kind)
+        {
+            case TerrainProxy.Kinds.Stroke or TerrainProxy.Kinds.Blob:
+                int id = tp.Kind == TerrainProxy.Kinds.Stroke ? _dirt.NextStrokeId() : 0;
+                var balls = ProxySpheres(tp).Select(s => s with { X = s.X + dx, Y = s.Y + dy, Stroke = id }).ToList();
+                _dirt.Spheres.AddRange(balls);
+                c.StrokeId = id; c.BlobValue = balls.Count > 0 ? balls[0] : default;
+                break;
+            case TerrainProxy.Kinds.Water:
+                int g = _water.NewGroup();
+                c.WaterBodies = tp.WaterBodies.Select(b => b with { X0 = b.X0 + 2 * dx, X1 = b.X1 + 2 * dx, Y0 = b.Y0 + 2 * dy, Y1 = b.Y1 + 2 * dy, Group = g }).ToList();
+                c.WaterValue = c.WaterBodies[0];
+                _water.Bodies.AddRange(c.WaterBodies);
+                break;
+            default:
+                int ag = tp.Many ? _dirt.NewAreaGroup() : 0;
+                c.AreaParts = (tp.AreaParts ?? new() { tp.AreaValue }).Select(a => a with { X0 = a.X0 + dx, X1 = a.X1 + dx, Y0 = a.Y0 + dy, Y1 = a.Y1 + dy, Group = ag }).ToList();
+                c.AreaValue = c.AreaParts[0];
+                _dirt.Areas.AddRange(c.AreaParts);
+                break;
+        }
+        return c;
+    }
+
+    /// <summary>The wheel with Rotate or Scale on one piece of dirt or water: a stroke turns; Scale changes the height in
+    /// 10 cm steps, with X or Y held the width or depth in 30 cm columns; blobs and strokes grow evenly.</summary>
+    void WheelTerrain(TerrainProxy tp, int dir, bool ax, bool ay)
+    {
+        if (_tool == Tool.Rotate)
+        {
+            if (!tp.CanTurn) { ShowStatus($"The {tp.Name} lies on the game's grid: it does not turn."); return; }
+            TurnAboutCentre(tp, 0, dir * AngleStep);
+        }
+        else if (tp.EvenScaleOnly) tp.Size *= dir > 0 ? 1.1f : 1 / 1.1f;
+        else if (IsPool(tp))
+        {
+            var info = InfoOf(tp);
+            double level = Math.Clamp(PoolLevel(tp) + dir * 10, info.Floor + 10, Math.Max(info.Floor + 10, info.Rim));
+            if (RefillPool(tp, level)) _water.RebuildSoon();
+            return;
+        }
+        else if ((ax || ay) && !tp.Many)
+        {
+            int k = ax ? 0 : 1; var s = tp.Size;
+            s[k] = Mathf.Max((float)V, s[k] + dir * (float)V);
+            tp.Position += (ax ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0)) * ((s[k] - tp.Size[k]) / 2);
+            tp.Size = s;
+        }
+        else SetTerrainHeight(tp, Math.Max(10, TerrainHeight(tp) + dir * 10));
+        SyncTerrainProxies();
+        ShowStatus($"{char.ToUpper(tp.Name[0])}{tp.Name[1..]}: {tp.Size.X / 100:0.0} × {tp.Size.Y / 100:0.0} m, {TerrainHeight(tp) / 100:0.00} m {(tp.Kind == TerrainProxy.Kinds.Water ? "deep" : "high")}");
+    }
+
+    /// <summary>Dirt: its height over what it lies on; water: its depth over the lowest ground (uu).</summary>
+    double TerrainHeight(TerrainProxy tp) => tp.Kind == TerrainProxy.Kinds.Area
+        ? tp.StartRaise + (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2) : tp.Size.Z;
+
+    /// <summary>Move the top so that the piece is `height` (uu) high; the bottom stays.</summary>
+    void SetTerrainHeight(TerrainProxy tp, double height)
+    {
+        float d = (float)(height - TerrainHeight(tp));
+        tp.Size += new Vector3(0, 0, d);
+        tp.Position += new Vector3(0, 0, d / 2);
+    }
+
     /// <summary>Delete selected dirt / water boxes (with Del or the Delete key path). True when any.</summary>
     bool DeleteSelectedTerrain()
     {
@@ -394,7 +500,7 @@ public partial class EditorScreen
                 case TerrainProxy.Kinds.Stroke: _dirt.Spheres.RemoveAll(s => s.Stroke == tp.StrokeId); break;
                 case TerrainProxy.Kinds.Blob: _dirt.Spheres.Remove(tp.BlobValue); break;
                 case TerrainProxy.Kinds.Water: _water.Bodies.RemoveAll((tp.WaterBodies ?? new() { tp.WaterValue }).Contains); break;
-                default: _dirt.Areas.Remove(tp.AreaValue); break;
+                default: _dirt.Areas.RemoveAll((tp.AreaParts ?? new() { tp.AreaValue }).Contains); break;
             }
         _objects.SetSelection(_objects.Selected.Except(tps).ToList());
         _dirt.Rebuild(); _water.RebuildSoon(); ObjectsChanged();

@@ -14,7 +14,8 @@ namespace DrainSimMapEditor;
 /// when the job is done, and the jobs together build a small example level (a walled basin with dirt and water, a
 /// player start, a truck spawn and a goal). Then the helpers nobody finds alone (Alt, V, middle click, many at once, one axis, the hotbar, tool modes). The first step
 /// checks the mouse: looking up with the mouse going down offers inverted looking (PO, section 4).
-/// Started from the first-start question or Esc › Tutorial, in a new flat level "My first level"; Enter skips a step.
+/// Started from the first-start question or Esc › Tutorial, in a new flat level "My first level"; Enter skips a step,
+/// Backspace goes back one, Esc › Tutorial lists them all.
 /// `--onboarding` starts it in the opened level, `--onboarding-step N` at step N (tests, pictures).
 /// </summary>
 public partial class EditorScreen
@@ -35,7 +36,7 @@ public partial class EditorScreen
     int _onbDirt, _onbWater, _onbObjects;
     Dictionary<PlacedObject, Vector3> _onbPos = new();
     // the hidden keys, ticked where they are handled
-    bool _onbSawV, _onbSawMiddle, _onbSawUndo, _onbSawMenu, _onbSawE, _onbSawFree, _onbSawAxis, _onbSawAssign;
+    bool _onbSawV, _onbSawMiddle, _onbSawUndo, _onbSawMenu, _onbSawE, _onbSawFree, _onbSawAxis, _onbSawAssign, _onbSawType;
 
     int CountOf(string id) => _objects.Objects.Count(o => o.PrefabId == id);
     int Added(string id) => CountOf(id) - _onbCounts.GetValueOrDefault(id);
@@ -56,7 +57,7 @@ public partial class EditorScreen
             () => _onbCamStart = _camera.GlobalPosition),
         new("Build a basin: walls",
             "Press 1 to take a wall in hand and click to place it. Point near its end, or just past it: the next wall jumps flush against it (yellow line). Four walls round a square make a basin.",
-            new[] { ("1", "wall"), ("Left click", "place"), ("Wheel", "turn it"), ("Hold left + pull", "a whole row"), ("Right click", "stop placing") },
+            new[] { ("1", "wall"), ("Left click", "place"), ("Wheel", "turn it"), ("Hold left + pull", "a whole row"), ("Right click", "one step back: stop placing") },
             () => Added("wall") >= 4, () => $"{Math.Min(4, Added("wall"))} / 4 walls"),
         new("Alt: place it freely",
             "Snapping in the way? Take a wall (1) and hold Alt: it stands exactly where you point. Let go and it snaps again. G switches snapping off for longer.",
@@ -68,7 +69,7 @@ public partial class EditorScreen
             () => _onbSawE && !_propsDialog.Visible, Enter: () => _onbSawE = false),
         new("Q: the tools",
             "Hold Q: a ring of tools opens. Point at Move and let go. Then click a wall and drag one of its arrows.",
-            new[] { ("Hold Q", "tools"), ("Left on an arrow", "move along it"), ("Hold left on it", "move it freely") },
+            new[] { ("Hold Q", "tools"), ("Left on an arrow", "move along it"), ("Hold left on it", "it stands where you aim"), ("Right click", "cancel, then put the tool away") },
             () => _tool == Tool.Move && !GizmoDragging && _onbPos.Any(kv => _objects.Objects.Contains(kv.Key) && kv.Key.Position.DistanceTo(kv.Value) > 5),
             Enter: () => _onbPos = _objects.Objects.ToDictionary(o => o, o => o.Position)),
         new("Ctrl+Z: undo",
@@ -76,12 +77,12 @@ public partial class EditorScreen
             new[] { ("Ctrl+Z", "undo"), ("Ctrl+Y", "redo") },
             () => _onbSawUndo, Enter: () => _onbSawUndo = false),
         new("Dirt",
-            "Press 6 (Dirt area). Hold left and sweep over the ground inside your basin: dirt the player digs away. While you hold left, the wheel makes it higher or lower (0.5 m steps).",
-            new[] { ("6", "dirt area"), ("Hold left", "sweep"), ("Wheel (holding left)", "height"), ("Wheel", "area / brush / block / blob") },
+            "Press 6 (Dirt area). Hold left and sweep over the ground inside your basin: dirt the player digs away. The wheel makes it higher or lower (0.5 m steps), before and while you sweep.",
+            new[] { ("6", "dirt area"), ("Hold left", "sweep"), ("Wheel", "height"), ("R", "area / fill / brush / block / blob"), ("Del", "remove what you aim at") },
             () => DirtCount > _onbDirt, Enter: () => _onbDirt = DirtCount),
         new("Water",
-            "Press 7 (Water). Hold left and drag a rectangle inside the walls: standing water the player has to pump out. The wheel switches to Pool: one click fills a basin up to its walls.",
-            new[] { ("7", "water"), ("Hold left", "drag a box"), ("+ / -", "depth"), ("Wheel", "box / pool") },
+            "Press 7 (Water). Hold left and drag a rectangle inside the walls: standing water the player has to pump out. The wheel sets how deep. R switches to Pool: one click fills a basin up to its walls.",
+            new[] { ("7", "water"), ("Hold left", "drag a box"), ("Wheel", "depth"), ("R", "box / pool"), ("E on water", "its exact depth") },
             () => _water.Bodies.Count > _onbWater, Enter: () => _onbWater = _water.Bodies.Count),
         new("Tab: every prefab",
             "Press Tab: everything you can place, by group, and a search field. The building pieces and their materials are under Build, the tools the player finds in the level under Hand tools. Pick anything and place it.",
@@ -97,8 +98,8 @@ public partial class EditorScreen
             new[] { ("Middle click", "take that prefab"), ("Paint tool", "takes its material"), ("Water tool", "takes its depth") },
             () => _onbSawMiddle, Enter: () => _onbSawMiddle = false),
         new("Many at once",
-            "Right click to put the wall away. Then hold Ctrl and click a wall: all walls are selected. Or hold left and sweep a box over things. Move, Rotate, Paint, Duplicate and Delete then act on all of them.",
-            new[] { ("Ctrl + click", "all of the same kind"), ("Hold left + sweep", "all in a box"), ("Wheel (sweeping)", "box height"), ("Del", "delete the selection") },
+            "Right click to put the wall away. Then double click a wall: all walls like it are selected. Ctrl + click adds one more or takes it out. Or hold left and sweep a box over things. Move, Rotate, Paint, Duplicate and Delete then act on all of them.",
+            new[] { ("Double click", "all of the same kind"), ("Ctrl + click", "add / take out"), ("Hold left + sweep", "all in a box (Ctrl: adds)"), ("Wheel (sweeping)", "box height"), ("Del", "delete the selection") },
             () => _tool != Tool.Place && _objects.Selected.Count >= 2, () => $"{_objects.Selected.Count} selected",
             () => _objects.SetSelection(Array.Empty<PlacedObject>())),
         new("X, Y, Z + wheel: exact steps",
@@ -106,13 +107,13 @@ public partial class EditorScreen
             new[] { ("Hold Z + wheel", "up / down"), ("Hold X or Y + wheel", "sideways"), ("Hold X / Y / Z (dragging)", "only that way") },
             () => _onbSawAxis, Enter: () => _onbSawAxis = false),
         new("Your own hotbar",
-            "Open Tab, point at something you use a lot and press a number from 1 to 9: it moves to that slot of the bar below.",
-            new[] { ("Tab, point + 1-9", "put it on that slot"), ("Ctrl + wheel", "scroll through the bar") },
+            "Open Tab and drag something you use a lot onto one of the nine slots at the bottom, or point at it and press a number from 1 to 9.",
+            new[] { ("Tab, drag", "onto a slot (right click empties it)"), ("Tab, point + 1-9", "put it on that slot"), ("Ctrl + wheel", "scroll through the bar") },
             () => _onbSawAssign, Enter: () => _onbSawAssign = false),
-        new("The wheel changes the tool",
-            "Press 6 for dirt and turn the wheel: Area, Brush, Block, Blob. The brush paints heaps like in a drawing program. The Water tool switches between Box and Pool the same way.",
-            new[] { ("6, then wheel", "area / brush / block / blob"), ("+ / -", "brush size"), ("B", "brush height") },
-            () => _tool is Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob),
+        new("The wheel sets the size, R the type",
+            "Press 6 for dirt and press R: Area, Fill, Brush, Block, Blob. Fill puts dirt up to the walls around a point with one click. The brush paints heaps like in a drawing program; the wheel makes it bigger. The Water tool switches between Box and Pool with R too.",
+            new[] { ("6, then R", "area / fill / brush / block / blob"), ("Wheel", "height, depth or brush size"), ("B", "brush height") },
+            () => _onbSawType, Enter: () => _onbSawType = false),
         new("More keys worth knowing",
             "You will not need them every minute, but they save time. F1 shows the keys of the tool you hold, a second F1 shows all.",
             new[]
@@ -162,13 +163,16 @@ public partial class EditorScreen
         RefitRightColumn();
     }
 
-    void GoToStep(int i)
+    bool _onbAgain;   // a step shown again whose job is already done: it waits for Enter instead of ticking off at once
+
+    void GoToStep(int i, bool again = false)
     {
         if (i >= _onbSteps.Length) { StopOnboarding(); ShowStatus("Tutorial done. Esc › Tutorial starts it again."); return; }
         _onbStep = i; _onbDoneAt = -1;
         _onbCounts = new[] { "wall", "player_start", "truck_spawn", "goal_area" }.ToDictionary(id => id, CountOf);
         _onbCamStart = _camera.GlobalPosition;
         _onbSteps[i].Enter?.Invoke();
+        _onbAgain = again && _onbSteps[i].Done();
         _onbCard.Visible = true;
         DrawOnbCard(false);
     }
@@ -203,7 +207,7 @@ public partial class EditorScreen
             _onbBox.AddChild(pl);
         }
         bool infoOnly = s.InfoOnly || _onbStep == _onbSteps.Length - 1;
-        _onbBox.AddChild(Lbl(_onbStep == _onbSteps.Length - 1 ? "Enter: end the tutorial" : infoOnly ? "Enter: next" : "Enter: skip this step   ·   Esc › Tutorial: stop", "Muted"));
+        _onbBox.AddChild(Lbl(_onbStep == _onbSteps.Length - 1 ? "Enter: end the tutorial" : (infoOnly || _onbAgain ? "Enter: next" : "Enter: skip") + (_onbStep > 0 ? "   ·   Backspace: back" : "") + "   ·   Esc › Tutorial: all steps", "Muted"));
         RefitRightColumn();
     }
 
@@ -221,7 +225,8 @@ public partial class EditorScreen
         double now = Time.GetTicksMsec() / 1000.0;
         if (_onbDoneAt >= 0) { if (now - _onbDoneAt > 1.2) GoToStep(_onbStep + 1); return; }
         if (_onbStep == 0) CheckInvertedLook();
-        if (s.Done())
+        if (_onbAgain && !s.Done()) { _onbAgain = false; DrawOnbCard(false); }
+        if (!_onbAgain && s.Done())
         {
             _onbDoneAt = now;
             DrawOnbCard(true);
@@ -248,9 +253,10 @@ public partial class EditorScreen
             });
     }
 
-    /// <summary>Enter while the tutorial runs: on to the next step (skips the current job).</summary>
+    /// <summary>Enter while the tutorial runs: on to the next step (skips the current job); Backspace: the step before (round 3, 3).</summary>
     bool OnboardingKey(InputEventKey k)
     {
+        if (OnboardingActive && k.Keycode == Key.Backspace) { GoToStep(Math.Max(0, _onbStep - 1), again: true); return true; }
         if (!OnboardingActive || k.Keycode is not (Key.Enter or Key.KpEnter)) return false;
         GoToStep(_onbStep + 1);
         return true;
@@ -271,10 +277,28 @@ public partial class EditorScreen
         d.PopupCentered();
     }
 
-    /// <summary>Esc › Tutorial: stop it when it runs, else start it (in a new flat level; the current one is saved first).</summary>
+    /// <summary>All steps of the running tutorial: double click or Go to jump to one, or stop it.</summary>
+    void ShowOnbSteps()
+    {
+        var d = new ConfirmationDialog { Title = "Tutorial", OkButtonText = "Go to this step", CancelButtonText = "Close", Theme = UiTheme.Shared, MinSize = new Vector2I(520, 0) };
+        var list = new ItemList { CustomMinimumSize = new Vector2(480, 420) };
+        for (int i = 0; i < _onbSteps.Length; i++) list.AddItem($"{i + 1}   {_onbSteps[i].Title}");
+        list.Select(_onbStep); list.EnsureCurrentIsVisible();
+        d.AddChild(list);
+        void Go(long i) { d.QueueFree(); GoToStep((int)i, again: true); }
+        list.ItemActivated += Go;
+        d.Confirmed += () => Go(list.GetSelectedItems().FirstOrDefault());
+        d.Canceled += () => d.QueueFree();
+        d.AddButton("Stop the tutorial", false, "stop");
+        d.CustomAction += a => { if (a == "stop") { d.QueueFree(); StopOnboarding(); ShowStatus("Tutorial stopped. Esc › Tutorial starts it again."); } };
+        _ui.AddChild(d);
+        d.PopupCentered();
+    }
+
+    /// <summary>Esc › Tutorial: its list of steps when it runs, else start it (in a new flat level; the current one is saved first).</summary>
     void TutorialFromMenu()
     {
-        if (OnboardingActive) { StopOnboarding(); ShowStatus("Tutorial stopped. Esc › Tutorial starts it again."); return; }
+        if (OnboardingActive) { ShowOnbSteps(); return; }
         Confirm(_ui, "Tutorial", "Build a small example level step by step? It opens a new level, \"My first level\"." +
                 (_project.IsTemporary ? "" : " This level is saved first."), "Start the tutorial", () => _ = OpenTutorialLevel());
     }

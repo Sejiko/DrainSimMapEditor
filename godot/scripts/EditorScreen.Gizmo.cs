@@ -201,6 +201,7 @@ public partial class EditorScreen
         }
         DrawGoalTarget();
         DrawWaterAim();
+        DrawDirtFill();
         var o = GizmoPrimary;
         bool show = (GizmoTool || PoolInWaterTool) && o != null && !_moving && !ToolMenusOpen && !_escMenu.Visible && !FinishOpen && !MapSettingsOpen;
         if (!show) { _hotHandle = -1; return; }
@@ -268,9 +269,11 @@ public partial class EditorScreen
                 float rw = thick * (hot ? 1.6f : 1f);
                 RingStrip(ring, rw * 1.9f, OutlineColor with { A = col.A * 0.75f }, camPos);
                 RingStrip(ring, rw, col, camPos);
+                PoolTag(3 + ci, Uu(rgc), "XYZ"[ci].ToString(), 2);
                 continue;
             }
             var tip = gc + dir * len / 100;
+            PoolTag(3 + k, Uu(tip + dir * 30 * wpp), "XYZ"[k].ToString(), 2);   // the key that locks to this axis (round 3, 44)
             OLine(gc, tip, thick * (hot ? 1.6f : 1f), col, camPos);
             if (_tool == Tool.Move) OBall(tip + dir * 9 * wpp, 10 * wpp * (hot ? 1.3f : 1f), col, wpp);   // 6.2 (PO: spheres)
             else if (_tool == Tool.Scale && Stretching) OCone(tip, dir, 9 * wpp, 22 * wpp, col, wpp);   // Ctrl: stretch arrows
@@ -578,7 +581,15 @@ public partial class EditorScreen
         float dl = _dragDir.LengthSquared();
         if (dl < 1e-6f) return;
         float amount = _dragAcc.Dot(_dragDir) / dl;   // uu (move / scale) or degrees (rotate)
-        foreach (var (o, s) in _gizmoStart)
+        if (_gizmoStart.Count > 1)
+        {   // round 3, 8: several move, turn and scale as one piece
+            _objects.ResizeLive = _tool == Tool.Scale;
+            if (_tool == Tool.Move) MoveGroup(_gizmoStart, amount);
+            else if (_tool == Tool.Rotate) TurnGroup(_gizmoStart, h.Axis, amount, 0);
+            else ScaleGroup(_gizmoStart, h.Axis, h.Axis == 3 ? Mathf.Exp(_dragAcc.Dot(_dragDir) / 250f)
+                : 1 + (_stretchDrag || h.Axis == 2 ? 1 : 2) * amount / Mathf.Max(GroupExtent(_gizmoStart, _dragAxis), 1), _stretchDrag);
+        }
+        else foreach (var (o, s) in _gizmoStart)
         {
             switch (_tool)
             {
@@ -607,12 +618,13 @@ public partial class EditorScreen
                         float f = Mathf.Exp(_dragAcc.Dot(_dragDir) / 250f);
                         o.Size = (s.Size * f).Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
                     }
-                    else if (_stretchDrag)
+                    else if (_stretchDrag || h.Axis == 2 && o is TerrainProxy)   // dirt and water: only the top moves (round 3, 24)
                     {   // stretch: the dragged side follows, the opposite side stays; with Snap the size lands on the grid while
                         // dragging (the 15 cm water grid), as the release did before
                         var sz = s.Size;
                         float v = Mathf.Clamp(sz[h.Axis] + amount, 5, 20000);
-                        if (_snap) v = Mathf.Max(WaterGrid, Mathf.Snapped(v, WaterGrid));
+                        if (_snap && o is TerrainProxy) v = Mathf.Max(10, s.Size[h.Axis] + Mathf.Snapped(amount, 10));
+                        else if (_snap) v = Mathf.Max(WaterGrid, Mathf.Snapped(v, WaterGrid));
                         sz[h.Axis] = v;
                         o.Size = sz;
                         o.Position = s.Pos + _dragAxis * ((v - s.Size[h.Axis]) / 2);
@@ -634,6 +646,8 @@ public partial class EditorScreen
         {
             Tool.Move => $"{amount / 100:+0.00;-0.00} m",
             Tool.Rotate => GizmoPrimary is PlacedObject r ? $"{_lastTurn:+0;-0}°   (yaw {r.Yaw:0}°, pitch {r.Pitch:0}°, roll {r.Roll:0}°)" : $"{_lastTurn:+0;-0}°",
+            _ when _gizmoStart.Count > 1 => $"{_gizmoStart.Count} pieces, {_groupFactor * 100:0} %",
+            _ when GizmoPrimary is TerrainProxy { Kind: TerrainProxy.Kinds.Area } dt => $"{dt.Size.X / 100:0.0} x {dt.Size.Y / 100:0.0} m, {(dt.StartRaise + dt.Position.Z + dt.Size.Z / 2 - dt.Start.Pos.Z - dt.Start.Size.Z / 2) / 100:0.00} m high",
             _ => GizmoPrimary is PlacedObject p ? $"W {p.Size.X / 100:0.00} x D {p.Size.Y / 100:0.00} x H {p.Size.Z / 100:0.00} m{(_snap && OnWaterGridShape(p) ? "   (water grid: 15 cm steps)" : "")}" : "",
         };
     }

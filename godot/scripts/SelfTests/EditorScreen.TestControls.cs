@@ -138,7 +138,7 @@ public partial class EditorScreen
                 Check("undo of the only water redraws it", _water.Bodies.Count == 0 && _waterStale, $"{_water.Bodies.Count} water, redraw {_waterStale}"); await Frames(3);
             }
             Check("tutorial: the goal comes after the clicks on walls (its box covers them)", StepOf("Middle") < StepOf("What a level") && StepOf("Many") < StepOf("What a level") && StepOf("Walk") < StepOf("What a level"), "");
-            SetTool(Tool.Dirt); GoToStep(StepOf("The wheel")); OnWheel(1); UpdateOnboarding(); bool wheel = _onbDoneAt >= 0; SetTool(Tool.Select);
+            SetTool(Tool.Dirt); GoToStep(StepOf("The wheel")); OnWheel(1); ToolKey(new InputEventKey { Keycode = Key.R, Pressed = true }); UpdateOnboarding(); bool wheel = _onbDoneAt >= 0; SetTool(Tool.Select);
             Check("tutorial: Alt while placing, many selected and the wheel's modes are noticed", free && !before && many && wheel, $"alt {free}, many {many}, wheel {wheel}, aimed at something {_ghost != null}");
             Check("tutorial: every group it names is in Tab", new[] { "Start & goal", "Build", "Hand tools" }.All(Prefabs.Groups.Contains) && !_onbSteps.Any(x => x.Body.Contains("Gameplay")), "");
             foreach (var (t, f) in new[] { ("Build a basin", "walls_text"), ("Many", "many"), ("Your own", "hotbar") }) { GoToStep(StepOf(t)); await Frames(); await Shot("tutorial_" + f); }
@@ -171,7 +171,7 @@ public partial class EditorScreen
         var selChips = _crosshair.Chips;
         Hold(Prefabs.Get("block")); await Frames();
         var placeChips = _crosshair.Chips;
-        Check("chips: the tool's keys and Q", selChips.Length is >= 2 and <= 4 && selChips[^1].Key == "Q" && selChips[0] == ("LMB", "select"),
+        Check("chips: the tool's keys and Q", selChips.Length is >= 2 and <= 5 && selChips[^1].Key == "Hold Q" && selChips[0] == ("LMB", "select"),
               string.Join(" ", selChips.Select(c => $"[{c.Key}] {c.What}")));
         Check("chips: change with the tool", placeChips.Any(c => c.Key == "Wheel" && c.What == "turn") && placeChips[0].What.StartsWith("place"),
               string.Join(" ", placeChips.Select(c => $"[{c.Key}] {c.What}")));
@@ -189,8 +189,8 @@ public partial class EditorScreen
                 bool leftSide = cr.Position.X < 40, rightSide = vs.X - cr.End.X < 40;
                 bool ok = cr.HasArea() && !cr.Intersects(hb) && where switch
                 {
-                    AppSettings.KeyHintsBottomLeft => leftSide && vs.Y - cr.End.Y < 40,
-                    AppSettings.KeyHintsBottomRight => rightSide && vs.Y - cr.End.Y < 40,
+                    AppSettings.KeyHintsBottomLeft => leftSide && (vs.Y - cr.End.Y < 40 || Mathf.Abs(hb.Position.Y - cr.End.Y) < 20),   // over the hotbar where the view is too narrow for both
+                    AppSettings.KeyHintsBottomRight => rightSide && (vs.Y - cr.End.Y < 40 || Mathf.Abs(hb.Position.Y - cr.End.Y) < 20),
                     AppSettings.KeyHintsTopLeft => leftSide && cr.Position.Y >= tl.End.Y && cr.Position.Y < tl.End.Y + 30,
                     _ => rightSide && cr.Position.Y >= tr.End.Y && cr.Position.Y < tr.End.Y + 30,
                 };
@@ -238,7 +238,7 @@ public partial class EditorScreen
                 bool clear = _midTags.Drawn.All(t => !t.Intersects(cr));
                 var cc = _crosshair.GlobalPosition + _crosshair.Size / 2;
                 Check("aimed tag: only the aimed block's, clear of the key list; the list starts level with the crosshair",
-                      _midTags.Names.SequenceEqual(new[] { blk.Prefab.Name }) && clear && Mathf.Abs(cr.Position.Y + 4 + 11 - cc.Y) < 2,
+                      _midTags.Names.SequenceEqual(new[] { blk.Prefab.Name }) && clear && Mathf.Abs(cr.Position.Y + 4 + 14 - cc.Y) < 2,
                       $"tags {string.Join(", ", _midTags.Names)}, chips {cr}, centre {cc}, drawn {string.Join(" ", _midTags.Drawn)}");
                 await Shot("info_card");
             }
@@ -343,7 +343,7 @@ public partial class EditorScreen
                 var bc = G(blk.Position + blk.TurnedOffset()); _camera.LookTowards(bc); await Frames();
                 var at = GetViewport().GetVisibleRect().Size / 2; _aimOverride = at;
                 StartMove(at); var m0 = blk.Position;
-                Axis(Key.Z, true);
+                Axis(Key.Z, true); UpdateMove();
                 _camera.Rotation = _camera.Rotation with { X = _camera.Rotation.X + 0.15f }; await Frames(); UpdateMove();
                 var m1 = blk.Position;
                 Axis(Key.Z, false); EndMove(); _aimOverride = null;

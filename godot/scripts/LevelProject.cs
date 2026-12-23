@@ -140,7 +140,7 @@ public class LevelProject
         {
             if (dirt["areas"] is JsonArray areas)
                 foreach (var a in areas)
-                    Read(a, p._unreadAreas, () => p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false, (bool?)a["flat"] ?? false)));
+                    Read(a, p._unreadAreas, () => p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false, (bool?)a["flat"] ?? false, (int?)a["group"] ?? 0)));
             if (dirt["spheres"] is JsonArray spheres)
                 foreach (var s in spheres)
                     Read(s, p._unreadSpheres, () => p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0)));
@@ -179,6 +179,7 @@ public class LevelProject
             if (!double.IsNaN(a.Raise)) o["raise"] = a.Raise;
             if (a.Column) o["column"] = true;
             if (a.Flat) o["flat"] = true;
+            if (a.Group > 0) o["group"] = a.Group;
             areas.Add(o);
         }
         foreach (var u in _unreadAreas) areas.Add(u.DeepClone());
