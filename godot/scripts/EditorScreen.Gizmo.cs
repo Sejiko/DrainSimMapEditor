@@ -87,7 +87,11 @@ public partial class EditorScreen
     {
         var sel = _objects.Selected;
         if (_tool != Tool.Rotate && _gizmoAnchor is Vector3 a && _anchorFor != null && sel.Count == _anchorFor.Count && sel.All(_anchorFor.Contains))
+        {
+            // a hold-and-drag move: the gizmo goes with the object (PO: it stayed at the old place)
+            if (_moving && _movePrimary != null && _moveStart != null && _moveStart.TryGetValue(_movePrimary, out var ms)) return a + (_movePrimary.Position - ms);
             return GizmoFollows && _gizmoStart != null && GizmoPrimary is PlacedObject p && _gizmoStart.TryGetValue(p, out var st) ? a + (p.Position - st.Pos) : a;
+        }
         var sum = Vector3.Zero;
         foreach (var o in sel) sum += o.Position + o.TurnedOffset();
         return sum / sel.Count;
@@ -382,10 +386,10 @@ public partial class EditorScreen
         Cone(tip, dir, r, h, col);
     }
 
-    /// <summary>6.1 experiment (F6): while an arrow drags, the gizmo travels with the object along the axis (and stays at
-    /// the new place after); false: it stays where the object was clicked (it was so before).</summary>
+    /// <summary>While an arrow drags, the gizmo travels with the object along the axis (and stays at the new place after);
+    /// it starts where the object was clicked. Always on since round 2 (finding 7); false only in tests.</summary>
     public static bool GizmoFollows;
-    /// <summary>6.1, third state (with GizmoFollows): the view turns with the drag so the crosshair (the captured mouse)
+    /// <summary>Settings > Experimental, "Camera follows the gizmo" (with GizmoFollows): the view turns with the drag so the crosshair (the captured mouse)
     /// stays on the grabbed point of the handle.</summary>
     public static bool GizmoViewFollows;
     Vector3? _grabPoint;   // Unreal: the point of the handle under the crosshair when the drag started

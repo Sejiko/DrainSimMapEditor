@@ -22,13 +22,17 @@ public sealed class PakMesh
     public List<string> Slots = new();   // material package path + "." + object name, per slot
     public Aabb Bounds;           // Unreal cm
 
+    static ReadOnlySpan<byte> Stride12 => new byte[] { 12, 0, 0, 0 };
+
     /// <summary>The position buffer: [stride 12][count][element size 12][count] then count x 3 floats.</summary>
     static IEnumerable<(int At, int Count)> PositionBuffers(byte[] d, int from, int to)
     {
         to = Math.Min(to, d.Length - 16);
         for (int o = Math.Max(0, from); o < to; o++)
         {
-            if (d[o] != 12 || d[o + 1] != 0 || d[o + 2] != 0 || d[o + 3] != 0) continue;
+            int next = d.AsSpan(o, to - o + 3).IndexOf(Stride12);
+            if (next < 0) yield break;
+            o += next;
             int n = BitConverter.ToInt32(d, o + 4);
             if (n < 3 || n > 20_000_000 || BitConverter.ToInt32(d, o + 8) != 12 || BitConverter.ToInt32(d, o + 12) != n) continue;
             if ((long)o + 16 + (long)n * 12 > d.Length) continue;
@@ -161,25 +165,49 @@ public sealed class PakMesh
         }
     }
 
-    /// <summary>A Godot mesh: Unreal cm to Godot m (x, z, y); one surface per section, coloured by `colorOf(slot)`.</summary>
-    public ArrayMesh ToGodot(Func<int, Color> colorOf)
+    /// <summary>One surface ready for Godot (metres, x z y).</summary>
+    public sealed record Surface(Vector3[] Vertices, Vector3[] Normals, int[] Indices, int Slot);
+
+    /// <summary>The surfaces for Godot: Unreal cm to Godot m (x, z, y), one per section, each with only the vertices it uses
+    /// (every surface used to carry all of the mesh's vertices). Pure arithmetic: runs on any thread.</summary>
+    public List<Surface> Surfaces()
     {
-        var am = new ArrayMesh();
-        var verts = Positions.Select(p => new Vector3(p.X, p.Z, p.Y) / 100).ToArray();
-        var norms = Normals?.Select(v => new Vector3(v.X, v.Z, v.Y)).ToArray();
+        var list = new List<Surface>(Sections.Count);
+        var map = new int[Positions.Length];   // vertex -> its number in this surface + 1
         foreach (var s in Sections)
         {
+            Array.Clear(map);
+            var used = new List<int>(Math.Min(Positions.Length, s.Triangles * 3));
             var idx = new int[s.Triangles * 3];
+            int Own(int v) { if (map[v] == 0) { used.Add(v); map[v] = used.Count; } return map[v] - 1; }
             for (int t = 0; t < s.Triangles; t++)
             {   // the axis swap mirrors the mesh: turn each triangle round so its front stays outside
                 int b = s.FirstIndex + 3 * t;
-                idx[3 * t] = Indices[b]; idx[3 * t + 1] = Indices[b + 2]; idx[3 * t + 2] = Indices[b + 1];
+                idx[3 * t] = Own(Indices[b]); idx[3 * t + 1] = Own(Indices[b + 2]); idx[3 * t + 2] = Own(Indices[b + 1]);
             }
+            var verts = new Vector3[used.Count];
+            var norms = Normals == null ? null : new Vector3[used.Count];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var p = Positions[used[i]]; verts[i] = new Vector3(p.X, p.Z, p.Y) / 100;
+                if (norms != null) { var n = Normals[used[i]]; norms[i] = new Vector3(n.X, n.Z, n.Y); }
+            }
+            list.Add(new Surface(verts, norms, idx, s.Slot));
+        }
+        return list;
+    }
+
+    /// <summary>A Godot mesh from prepared surfaces, coloured by `colorOf(slot)` (main thread).</summary>
+    public static ArrayMesh ToGodot(List<Surface> surfaces, Func<int, Color> colorOf)
+    {
+        var am = new ArrayMesh();
+        foreach (var s in surfaces)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts;
-            if (norms != null) arrays[(int)Mesh.ArrayType.Normal] = norms;
-            arrays[(int)Mesh.ArrayType.Index] = idx;
+            arrays[(int)Mesh.ArrayType.Vertex] = s.Vertices;
+            if (s.Normals != null) arrays[(int)Mesh.ArrayType.Normal] = s.Normals;
+            arrays[(int)Mesh.ArrayType.Index] = s.Indices;
             am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, new StandardMaterial3D { AlbedoColor = colorOf(s.Slot), Roughness = 0.85f });
         }

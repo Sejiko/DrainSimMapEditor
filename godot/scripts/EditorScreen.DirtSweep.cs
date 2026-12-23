@@ -40,9 +40,10 @@ public partial class EditorScreen
         var area = DirtAreas.MakeArea(a, b);
         if (_tool == Tool.DirtColumn) area = area with { Column = true };   // a block: straight sides, digs away quickly
         // the top rises to the far corner's height when that is higher than the usual 0.5 m (fly up while sweeping)
-        double limit = Formats.GameUnits.MaxTopZ - _dirt.SurfaceUu(a.X, a.Y);
+        double baseUu = _dirt.SurfaceUu(a.X, a.Y);
+        double limit = Formats.GameUnits.MaxTopZ - baseUu;
         // the wheel's height while sweeping, else (or when flying up reaches higher) the far corner's height
-        double raise = double.IsNaN(_dirtCornerZ) ? double.NaN : _dirtCornerZ - _dirt.SurfaceUu(a.X, a.Y);
+        double raise = double.IsNaN(_dirtCornerZ) ? double.NaN : _dirtCornerZ - baseUu;
         if (!double.IsNaN(_dirtWheelRaise)) return area with { Raise = Math.Min(double.IsNaN(raise) ? _dirtWheelRaise : Math.Max(raise, _dirtWheelRaise), limit) };
         if (double.IsNaN(raise)) return area;
         return raise > _dirt.RaiseUu ? area with { Raise = Math.Min(raise, limit) } : area;

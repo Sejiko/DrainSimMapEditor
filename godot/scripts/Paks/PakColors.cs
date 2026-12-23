@@ -47,7 +47,9 @@ public static class PakColors
     static readonly Regex IsColour = new(@"colou?r|albedo|diffuse|basecolor|_d$|_bc$|_c$|_a$|_col$|palette", RegexOptions.IgnoreCase);
 
     /// <summary>The colour of a material (package path "/Plugin/Dir/M_X"), read from the pak `files`.</summary>
-    public static Color Of(PakContent files, string materialPath, int depth = 0)
+    public static Color Of(PakContent files, string materialPath) => files.Colours.GetOrAdd(materialPath, m => Of(files, m, 0));
+
+    static Color Of(PakContent files, string materialPath, int depth)
     {
         string name = materialPath[(materialPath.LastIndexOf('/') + 1)..];
         if (depth < 3 && files.Package(materialPath) is { } pkg)
@@ -69,12 +71,12 @@ public static class PakColors
     /// <summary>The 1 x 1 mip of a cooked texture (stored last in its .uexp: block data, then SizeX 1, SizeY 1, SizeZ 1).</summary>
     public static Color? TextureColour(PakContent files, string texturePath)
     {
-        var d = files.Read(texturePath, ".uexp");
-        if (d == null) return null;
-        int f = IndexOf(d, "PF_"u8.ToArray(), 0);
+        if (files.ReadEnds(texturePath, ".uexp") is not var (head, d)) return null;
+        int f = head.AsSpan().IndexOf("PF_"u8);
         if (f < 0) return null;
-        int fe = Array.IndexOf(d, (byte)0, f);
-        string format = System.Text.Encoding.ASCII.GetString(d, f, fe - f);
+        int fe = Array.IndexOf(head, (byte)0, f);
+        if (fe < 0) return null;
+        string format = System.Text.Encoding.ASCII.GetString(head, f, fe - f);
         int bs = format switch
         {
             "PF_DXT1" or "PF_BC4" => 8, "PF_DXT5" or "PF_BC7" or "PF_DXT3" => 16, "PF_B8G8R8A8" or "PF_R8G8B8A8" => 4, "PF_G8" => 1,
@@ -143,17 +145,6 @@ public static class PakColors
             }
             default: return null;
         }
-    }
-
-    static int IndexOf(byte[] d, byte[] pat, int from)
-    {
-        for (int i = from; i <= d.Length - pat.Length; i++)
-        {
-            int k = 0;
-            while (k < pat.Length && d[i + k] == pat[k]) k++;
-            if (k == pat.Length) return i;
-        }
-        return -1;
     }
 
     static int LastIndexOf(byte[] d, byte[] pat, int lowest)

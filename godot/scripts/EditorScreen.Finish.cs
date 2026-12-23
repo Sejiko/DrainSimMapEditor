@@ -69,7 +69,7 @@ public partial class EditorScreen
     {
         ClearFinishBody();
         var b = _finishBody;
-        b.AddChild(Lbl("FINISH LEVEL", "HeaderSmall"));
+        b.AddChild(Lbl("PUBLISH", "HeaderSmall"));
         var title = Lbl(_project.Title, "HeaderMedium");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         b.AddChild(title);
@@ -138,7 +138,7 @@ public partial class EditorScreen
         buttons.AddChild(Btn("Back to editor", CloseFinish, null, 170));
         buttons.AddChild(Btn("How does export work?", () => ShowTutorialPage(0), "FlatButton"));
         buttons.AddChild(Spacer());
-        _finishExport = Btn("Finish and export", FinishAndExport, "AccentButton", 220);
+        _finishExport = Btn("Export for publishing", FinishAndExport, "AccentButton", 220);
         buttons.AddChild(_finishExport);
         b.AddChild(buttons);
         RefreshChecks();
@@ -151,26 +151,26 @@ public partial class EditorScreen
     // Workshop tab > the map > Start Mission.
     (string Title, string[] Lines)[] TutorialPages => new[]
     {
-        ("1  Finish your level here", new[]
+        ("1  Get it ready here", new[]
         {
-            "Finish level checks your level and gets it ready for DrainSim.",
+            "Publish checks your level and gets it ready for DrainSim.",
             "Write a short description: what should players do, any tips?",
             "Pick a preview picture: fly to a nice view and take a picture, or use an image file. It becomes the thumbnail.",
             "Look at the checks. Red items must be fixed first; yellow ones are only hints.",
         }),
         ("2  Export to DrainSim", new[]
         {
-            "\"Finish and export\" writes your level into DrainSim's own level editor, as a scene with the same name as your level.",
+            "\"Export for publishing\" writes your level into DrainSim's own level editor, as a scene with the same name as your level.",
             "Your level stays in this editor too: keep working on it any time.",
-            "Changed something later? Use Finish level again. It replaces the scene in DrainSim.",
+            "Changed something later? Use Publish again. It replaces the scene in DrainSim.",
         }),
         ("3  Play it with the truck (test slot)", new[]
         {
             "DrainSim's own level editor has no truck, so there are no pumps or hoses to test with there.",
             $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\". Subscribe to it once (Settings has the link) and start DrainSim once so it downloads.",
-            "Esc > Test in game (test slot) puts your level into your own copy of that map. Nothing is uploaded and nobody else sees it.",
+            "Esc > Play in DrainSim puts your level into your own copy of that map. Nothing is uploaded and nobody else sees it.",
             $"In DrainSim: Play > Continue, walk to the mission board and press E, click the workshop icon (top left of the map), open the Workshop tab, pick \"{GamePaths.TestSlotTitle}\" and press Start Mission.",
-            "Changed something? Press Test in game again and start the mission again. If a Steam update brings the original level back, test again.",
+            "Changed something? Press Play in DrainSim again and start the mission again. If a Steam update brings the original level back, test again.",
         }),
         ("4  Publish from DrainSim's level editor", new[]
         {
@@ -185,10 +185,10 @@ public partial class EditorScreen
     {
         ClearFinishBody();
         var b = _finishBody;
-        b.AddChild(Lbl("FINISH LEVEL", "HeaderSmall"));
+        b.AddChild(Lbl("PUBLISH", "HeaderSmall"));
         b.AddChild(Lbl("Do you want a short export tutorial?", "HeaderMedium"));
         b.AddChild(Lbl("Four quick pages: how finishing works, where your level goes, how to play it with the truck, and how to publish it from DrainSim's editor.", "Muted", wrap: true));
-        var never = new CheckBox { Text = "Don't ask again (the tutorial stays in the Finish window)", FocusMode = Control.FocusModeEnum.None };
+        var never = new CheckBox { Text = "Don't ask again (the tutorial stays in the Publish window)", FocusMode = Control.FocusModeEnum.None };
         b.AddChild(Gap(2));
         b.AddChild(never);
         void Remember() { if (never.ButtonPressed) { Settings.ShowExportTutorial = false; Settings.Save(); } }
@@ -227,7 +227,7 @@ public partial class EditorScreen
         buttons.AddChild(Spacer());
         if (i > 0) buttons.AddChild(Btn("Back", () => ShowTutorialPage(i - 1), null, 120));
         bool last = i == TutorialPages.Length - 1;
-        buttons.AddChild(Btn(last ? "Got it, finish my level" : "Next", () => { if (last) ShowFinishForm(); else ShowTutorialPage(i + 1); }, "AccentButton", last ? 240 : 120));
+        buttons.AddChild(Btn(last ? "Got it, publish my level" : "Next", () => { if (last) ShowFinishForm(); else ShowTutorialPage(i + 1); }, "AccentButton", last ? 240 : 120));
         b.AddChild(buttons);
     }
 
@@ -349,7 +349,7 @@ public partial class EditorScreen
         if (meshes > 0) list.Add(new(Severity.Ok, $"{meshes} building piece(s)."));
         var goals = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Goal).ToList();
         if (goals.Count == 0)
-            list.Add(new(Severity.Warning, "No goal area: the level never ends. Add one (Tab > Water)."));
+            list.Add(new(Severity.Warning, "No goal area: the level never ends. Add one (Tab › Start & goal)."));
         // the game needs standing water in at least one goal (it hangs on loading otherwise); dry goals are fine next to it
         var probe = new SceneExporter { Water = _water };
         var starts = goals.Select(probe.StartDepth).ToList();
@@ -476,7 +476,7 @@ public partial class EditorScreen
     {
         ClearFinishBody();
         var b = _finishBody;
-        b.AddChild(Lbl("LEVEL FINISHED", "HeaderSmall"));
+        b.AddChild(Lbl("READY TO PUBLISH", "HeaderSmall"));
         b.AddChild(Lbl($"{_project.Title} is in DrainSim's level editor", "HeaderMedium"));
         var row = HBox(16);
         b.AddChild(row);
@@ -492,13 +492,13 @@ public partial class EditorScreen
         steps.AddChild(Lbl("To publish it:", "HeaderSmall"));
         string[] lines =
         {
-            "1.  Test it with the truck first: Esc > Test in game (test slot).",
+            "1.  Test it with the truck first: Esc > Play in DrainSim.",
             "2.  Open DrainSim's level editor: Steam > Play > \"Launch Level Editor\".",
             $"3.  File > Open Scene, type \"{SceneName}\" into Level Name, open it.",
             "4.  Publish it with the Upload tab (at the end of the menu bar).",
         };
         foreach (var l in lines) steps.AddChild(Lbl(l, wrap: true));
-        steps.AddChild(Lbl("Changed something later? Use Finish level again; it replaces the scene.", "Muted", wrap: true));
+        steps.AddChild(Lbl("Changed something later? Use Publish again; it replaces the scene.", "Muted", wrap: true));
 
         b.AddChild(Gap(4));
         var buttons = HBox(12);

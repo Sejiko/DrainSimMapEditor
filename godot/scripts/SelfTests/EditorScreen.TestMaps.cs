@@ -128,7 +128,7 @@ public partial class EditorScreen
         _water.Bodies.Clear();
         _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());   // a rebuild must not stand on the old dirt
         double y = -6000;
-        foreach (var g in System.Linq.Enumerable.Concat(Prefabs.Groups, Prefabs.AdvancedGroups))
+        foreach (var g in Prefabs.Groups)
         {
             double x = -6000, rowW = 0;
             foreach (var p in Prefabs.Menu(true))

@@ -115,11 +115,14 @@ public partial class EditorScreen
         bool atClick = hitPt is Vector3 hp && anchor.DistanceTo(hp) < 1 && anchor.DistanceTo(blk.Position) > 10;
         UpdateGizmo();
         var arrow = _handles.First(h => h.Axis == 0); _aimOverride = arrow.Screen[1]; UpdateGizmo();   // aim at the red arrow's tip
+        var before = blk.Position;
         _hotHandle = _handles.FindIndex(h => h.Axis == 0); bool dragging = StartGizmoDrag(); FeedGizmoDrag(new Vector2(200, 0)); await Frames();
-        bool stays = GizmoCentre().DistanceTo(anchor) < 0.01f && blk.Position.DistanceTo(new Vector3(1500, 0, blk.Position.Z)) > 10;
+        // round 2 finding 7: the gizmo travels with the object (it keeps the clicked point's offset), with GizmoFollows off it stays
+        var want = GizmoFollows ? anchor + (blk.Position - before) : anchor;
+        bool stays = GizmoCentre().DistanceTo(want) < 0.01f && blk.Position.DistanceTo(new Vector3(1500, 0, blk.Position.Z)) > 10;
         EndGizmoDrag();
         bool okG = atClick && stays && dragging;
-        GD.Print(okG ? "PASS gizmo at the clicked point, stays there while dragging" : $"FAIL gizmo anchor: at click {atClick} ({anchor} vs {hitPt}), stays {stays} (object {blk.Position})");
+        GD.Print(okG ? "PASS gizmo at the clicked point, keeps that offset while dragging" : $"FAIL gizmo anchor: at click {atClick} ({anchor} vs {hitPt}), stays {stays} (object {blk.Position})");
         ok &= okG;
         _gizmoAnchor = null; SetTool(Tool.Move); _objects.SetSelection(new[] { blk });
         foreach (var yawDeg in new[] { 0, 60, 135, 220, 300 })
@@ -143,13 +146,14 @@ public partial class EditorScreen
             _aimOverride = GetViewport().GetVisibleRect().Size / 2; UpdateGhost(); await Frames();
             _test.ZoopNow = false; _test.LeftHeld = true;
             StartZoop();
-            Look(-2000, -2000, g + 300, 0, -8); await Frames(); UpdateZoop();   // the aim ran far along the row at once
+            Look(-2000, -2000, g + 300, 35, -20); await Frames(); UpdateZoop();   // the aim ran far along the row (the wall's length, across the view) at once
             int quick = _zoopRow?.Count ?? 0;
             await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout); UpdateZoop();
             int heldN = _zoopRow?.Count ?? 0;
+            int axisSeen = _zoopAxis; float yawSeen = _zoopStart?.Yaw ?? -1;
             _test.LeftHeld = false; EndZoop(); _test.LeftHeld = null;
             bool zOk = quick == 1 && heldN > 1;
-            GD.Print(zOk ? $"PASS zoop: a quick click is one piece, held 0.3 s a row ({heldN})" : $"FAIL zoop: quick {quick}, held {heldN}");
+            GD.Print(zOk ? $"PASS zoop: a quick click is one piece, held 0.3 s a row ({heldN})" : $"FAIL zoop: quick {quick}, held {heldN}, axis {axisSeen}, yaw {yawSeen}, hint {_placeHint}");
             ok &= zOk;
             _aimOverride = GetViewport().GetVisibleRect().Size / 2;
         }
@@ -171,7 +175,7 @@ public partial class EditorScreen
         bool fpsOk = _fpsLabel.Visible && _fpsLabel.Text.EndsWith("FPS");
         GD.Print(fpsOk ? $"PASS F2 shows the frame rate ({_fpsLabel.Text})" : $"FAIL F2 frame rate: '{_fpsLabel?.Text}'");
         ok &= fpsOk;
-        GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe aimed at a wall's side: {_ghost?.Position} vs hit {h0}");
+        GD.Print(ok ? "PASS pipe aimed at a wall's side: centred on the aimed spot" : $"FAIL pipe test: some checks above failed (last ghost {_ghost?.Position}, hit {h0})");
         GetTree().Quit(ok ? 0 : 1);
     }
 }

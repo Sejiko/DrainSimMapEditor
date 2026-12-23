@@ -45,6 +45,7 @@ public partial class EditorScreen
         {
             Tool.Rotate => tp.CanTurn,
             Tool.Scale => !tp.EvenScaleOnly || axis == 3,
+            Tool.Move => !(tp.Kind == TerrainProxy.Kinds.Area && axis == 2),   // a dirt area stands on the ground: its height is Scale's
             _ => true,
         };
     }
@@ -154,6 +155,7 @@ public partial class EditorScreen
                 if (double.IsNaN(top)) top = _dirt.SurfaceUu(cx, cy);
                 tp.StartRaise = _dirt.RaiseOf(a);
                 double bottom = top - tp.StartRaise;
+                if (a.Flat && idx >= 0) { top = _dirt.FlatTopUu(idx); bottom = Math.Min(top - tp.StartRaise, _dirt.LowestUnderUu(idx)); }   // reaches down to the lowest ground
                 lo = new Vector3((float)(a.X0 * V), (float)(a.Y0 * V), (float)bottom);
                 hi = new Vector3((float)((a.X1 + 1) * V), (float)((a.Y1 + 1) * V), (float)top);
                 break;
@@ -170,6 +172,7 @@ public partial class EditorScreen
     void SyncTerrainProxies()
     {
         bool dirt = false, water = false;
+        var movedAreas = new List<TerrainProxy>();
         foreach (var tp in _objects.Selected.OfType<TerrainProxy>().ToList())
         {
             var now = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
@@ -208,6 +211,16 @@ public partial class EditorScreen
                     int x0 = (int)Math.Round(lo.X / U), x1 = Math.Max(x0, (int)Math.Round(hi.X / U) - 1);
                     int y0 = (int)Math.Round(lo.Y / U), y1 = Math.Max(y0, (int)Math.Round(hi.Y / U) - 1);
                     double dTop = (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2);
+                    // a move (the box kept its size): whole cells from the last applied place, the width kept (each edge
+                    // rounded on its own made it a column wider or narrower, PO: "move dirt stretches it")
+                    bool move = tp.Size.IsEqualApprox(tp.Applied.Size);
+                    if (move && tp.Kind != TerrainProxy.Kinds.Water || move && tp.StartWater is not { Count: > 1 })
+                    {
+                        int mx = (int)Math.Round((tp.Position.X - tp.Applied.Pos.X) / U), my = (int)Math.Round((tp.Position.Y - tp.Applied.Pos.Y) / U);
+                        var (cx0, cy0, cx1, cy1) = tp.Kind == TerrainProxy.Kinds.Water ? (tp.WaterValue.X0, tp.WaterValue.Y0, tp.WaterValue.X1, tp.WaterValue.Y1)
+                                                                                       : (tp.AreaValue.X0, tp.AreaValue.Y0, tp.AreaValue.X1, tp.AreaValue.Y1);
+                        (x0, y0, x1, y1) = (cx0 + mx, cy0 + my, cx1 + mx, cy1 + my);
+                    }
                     if (tp.Kind == TerrainProxy.Kinds.Water && tp.StartWater is { Count: > 1 } sw)
                     {   // a fill of many rectangles: moves and its level changes as one (its shape stays)
                         int dx = (int)Math.Round((tp.Position.X - tp.Start.Pos.X) / U), dy = (int)Math.Round((tp.Position.Y - tp.Start.Pos.Y) / U);
@@ -236,9 +249,12 @@ public partial class EditorScreen
                     {
                         int i = _dirt.Areas.IndexOf(tp.AreaValue);
                         if (i < 0) break;
-                        double raise = Math.Max(10, tp.StartRaise + dTop);
-                        var na = tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Raise = raise };
+                        // moved: the same height above the ground of its new place (up / down stretched it from the
+                        // ground, PO); resized: the box's top is the area's top
+                        var na = move ? tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 }
+                                      : tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Raise = Math.Max(10, tp.StartRaise + dTop) };
                         _dirt.Areas[i] = na; tp.AreaValue = na; dirt = true;
+                        if (move) movedAreas.Add(tp);
                     }
                     // the box shows the columns it now covers
                     tp.Position = new Vector3((float)((x0 + x1 + 1) * U / 2), (float)((y0 + y1 + 1) * U / 2), tp.Position.Z);
@@ -249,6 +265,15 @@ public partial class EditorScreen
             tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
         }
         if (dirt) _dirt.Rebuild();
+        foreach (var tp in movedAreas)
+        {   // the box sits on the ground of the new place, as tall as before
+            int idx = _dirt.Areas.IndexOf(tp.AreaValue);
+            var a = tp.AreaValue; int cx = (a.X0 + a.X1) / 2, cy = (a.Y0 + a.Y1) / 2;
+            double top = idx >= 0 ? _dirt.TopUu(idx, cx, cy) : double.NaN;
+            if (double.IsNaN(top)) top = _dirt.SurfaceUu(cx, cy);
+            tp.Position = tp.Position with { Z = (float)(top - tp.Size.Z / 2) };
+            tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
+        }
         if (dirt || water)
         {   // a pool's level drag: its cells lifted in the last water pass, the mesh only (a whole pass per 15 cm step froze ~0.5 s)
             bool lifted = water && !dirt && _poolLifted && SelectedPool is TerrainProxy lp && lp.StartWater is { Count: > 0 } sw0;

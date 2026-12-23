@@ -24,7 +24,10 @@ public partial class SetupScreen : Control
         _app = app;
         _firstRun = firstRun;
         _s = app.Settings.Clone();
-        if (string.IsNullOrWhiteSpace(_s.ProjectsDir)) _s.ProjectsDir = AppSettings.DefaultProjectsDir();
+        if (firstRun) { _s.GameDir = ""; _s.ScenesDirOverride = ""; _s.ProjectsDir = ""; }   // empty until the detection below fills them (PO)
+        else if (string.IsNullOrWhiteSpace(_s.ProjectsDir)) _s.ProjectsDir = AppSettings.DefaultProjectsDir();
+        // C1: on first start the interface size comes from the screen (shown at once; saved with Continue)
+        if (firstRun && (!_s.UiScaleSaved || App.Arg(OS.GetCmdlineUserArgs(), "--screen-height") != null)) _s.UiScale = app.DetectedUiScale();
         Fill(this);
         AddChild(Backdrop(4));
 
@@ -32,30 +35,44 @@ public partial class SetupScreen : Control
         AddChild(scroll);
         if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // dev: UI shots of the lower sections
             scroll.Ready += () => scroll.GetTree().CreateTimer(0.3).Timeout += () => scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
-        var center = Margins(96, 56, 96, 40);
-        center.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(center);
-        var col = VBox(14);
-        col.CustomMinimumSize = new Vector2(860, 0);
-        col.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        center.AddChild(col);
+        // one centred column, at most ColumnMax wide; narrower windows (or a big interface size) shrink it, nothing
+        // is cut off at the right any more
+        _center = Margins(40, 48, 40, 40);
+        _center.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        scroll.AddChild(_center);
+        var col = VBox(16);
+        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _center.AddChild(col);
+        Resized += FitColumn;
+        Ready += FitColumn;
 
         col.AddChild(Lbl(firstRun ? "WELCOME" : "SETTINGS", "HeaderSmall"));
         col.AddChild(Lbl(firstRun ? "Set up the editor" : "Settings", "HeaderLarge"));
         if (firstRun)
-            col.AddChild(Lbl("Pick your folders once. You can change everything later under Settings.", "Muted"));
+            col.AddChild(Lbl("Three things, once. Everything else (controls, autosave, ...) is under Settings, any time.", "Muted", wrap: true));
 
         // folders
-        var folders = Section(col, "Folders");
-        _game = FolderRow(folders, "DrainSim folder", _s.GameDir, ".../steamapps/common/DrainSim", out _gameStatus,
-            d => { _game.Text = d; Validate(); }, ("Detect", () => { _game.Text = GamePaths.Detect() ?? _game.Text; Validate(); }));
-        _scenes = FolderRow(folders, "SaveScenes folder", _s.ScenesDirOverride, "", out _scenesStatus,
+        var folders = Section(col, firstRun ? "2   DrainSim" : "Folders");
+        _game = FolderRow(folders, "DrainSim folder", _s.GameDir, firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,
+            d => { _game.Text = d; Validate(); }, ("Detect", () => Detect(true)));
+        _scenes = FolderRow(folders, "SaveScenes folder (DrainSim's level editor maps)", _s.ScenesDirOverride, "", out _scenesStatus,
             d => { _scenes.Text = d; Validate(); }, ("Default", () => { _scenes.Text = ""; Validate(); }));
-        _projects = FolderRow(folders, "Project folder", _s.ProjectsDir, AppSettings.DefaultProjectsDir(), out _projectsStatus,
+        if (firstRun)
+        {   // it follows from the DrainSim folder: only its status line on the first start (Settings can change it)
+            var sc = _scenes.GetParent<Control>();
+            var label = (Control)folders.GetChild(sc.GetIndex() - 1);
+            sc.Visible = label.Visible = false;
+        }
+        var levels = firstRun ? Section(col, "3   Your levels") : folders;
+        _projects = FolderRow(levels, "Project folder (where your levels are kept)", _s.ProjectsDir, firstRun ? "" : AppSettings.DefaultProjectsDir(), out _projectsStatus,
             d => { _projects.Text = d; Validate(); }, null);
 
+        // the rest: Settings only (the first start asks just the three things)
+        var more = VBox(16);
+        col.AddChild(more);
+        more.Visible = !firstRun;
         // autosave
-        var autosave = Section(col, "Autosave");
+        var autosave = Section(more, "Autosave");
         var every = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
         foreach (int m in AppSettings.AutosaveChoices) every.AddItem(m == 0 ? "Off" : m == 1 ? "Every minute" : $"Every {m} minutes");
         every.Select(Math.Max(0, Array.IndexOf(AppSettings.AutosaveChoices, _s.AutosaveMinutes)));
@@ -66,7 +83,7 @@ public partial class SetupScreen : Control
         Row(autosave, "Backups to keep", keep, Lbl("Older versions of each level, in its backups folder.", "Muted"));
 
         // controls
-        var controls = Section(col, "Controls");
+        var controls = Section(more, "Controls");
         SliderRow(controls, "Mouse sensitivity", 0.2, 3, 0.05, _s.MouseSensitivity, v => _s.MouseSensitivity = (float)v, v => $"{v:0.00}x");
         var invert = new CheckBox { Text = "Invert mouse up/down", ButtonPressed = _s.InvertY };
         invert.Toggled += on => _s.InvertY = on;
@@ -82,7 +99,7 @@ public partial class SetupScreen : Control
             v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
 
         // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
-        var slot = Section(col, "Test in game");
+        var slot = Section(more, "Play in DrainSim");
         var slotEdit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         slotEdit.TextChanged += t =>
         {   // accept the page link or the bare number
@@ -98,19 +115,33 @@ public partial class SetupScreen : Control
         // the note goes on its own line under the box: in the row it got no width and wrapped after every letter
         var slotNote = HBox(12);
         slotNote.AddChild(HGap(200));
-        var noteText = Lbl("Subscribe to this map once. Esc > Test in game puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true);
+        var noteText = Lbl("Subscribe to this map once. Esc > Play in DrainSim puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true);
         noteText.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         slotNote.AddChild(noteText);
         slot.AddChild(slotNote);
 
         // display
-        var display = Section(col, "Display");
+        var display = Section(firstRun ? col : more, firstRun ? "1   Text size" : "Display");
         var scale = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        float[] scales = { 0.75f, 0.9f, 1f, 1.15f, 1.25f, 1.5f, 1.75f, 2f };
-        foreach (var f in scales) scale.AddItem($"{f * 100:0}%");
-        scale.Select(Math.Max(0, Array.FindIndex(scales, f => Math.Abs(f - _s.UiScale) < 0.01f)));
-        scale.ItemSelected += i => _s.UiScale = scales[i];
-        Row(display, "Interface size", scale, null);
+        float[] scales = AppSettings.UiScales;
+        float detected = _app.DetectedUiScale();
+        foreach (var f in scales) scale.AddItem($"{f * 100:0}%" + (Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""));
+        int cur = Array.FindIndex(scales, f => Math.Abs(f - _s.UiScale) < 0.01f);
+        if (cur < 0) cur = Array.FindIndex(scales, f => Math.Abs(f - detected) < 0.01f);
+        scale.Select(Math.Max(0, cur));
+        // live: the page grows or shrinks at once, so the size can be judged before saving (kept only on Save)
+        scale.ItemSelected += i => { _s.UiScale = scales[i]; GetTree().Root.ContentScaleFactor = scales[i]; };
+        Ready += () => GetTree().Root.ContentScaleFactor = Math.Clamp(_s.UiScale, 0.5f, 3f);
+        TreeExiting += () => { if (GetTree()?.Root is Window r) r.ContentScaleFactor = Math.Clamp(_app.Settings.UiScale, 0.5f, 3f); };
+        Row(display, "Interface size", scale, Lbl(_firstRun ? "picked for your screen; it changes at once" : "it changes at once", "Muted"));
+        if (!firstRun)
+        {   // the tool's key list (PO round 2); also in the editor's Esc menu
+            var hints = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
+            foreach (var n in AppSettings.KeyHintNames) hints.AddItem(n);
+            hints.Select(_s.KeyHints);
+            hints.ItemSelected += i => _s.KeyHints = (int)i;
+            Row(display, "Key hints", hints, Lbl("the current tool's keys while you edit", "Muted"));
+        }
         var screen = new OptionButton { CustomMinimumSize = new Vector2(320, 0) };
         screen.AddItem("Main screen", 0);
         int screens = DisplayServer.GetScreenCount();
@@ -122,15 +153,62 @@ public partial class SetupScreen : Control
         screen.Select(_s.Screen >= 0 && _s.Screen < screens ? _s.Screen + 1 : 0);
         screen.ItemSelected += i => _s.Screen = (int)i - 1;
         Row(display, "Open the editor on", screen, null);
+        if (screens < 2) screen.GetParent<Control>().Visible = false;   // one screen: nothing to choose
+        // experimental (round 2, finding 7): off by default, saved
+        var exp = Section(more, "Experimental");
+        var camFollow = new CheckBox { Text = "Camera follows the Move gizmo while dragging", ButtonPressed = _s.CameraFollowsGizmo, FocusMode = FocusModeEnum.None };
+        camFollow.Toggled += on => _s.CameraFollowsGizmo = on;
+        exp.AddChild(camFollow);
+        exp.AddChild(Lbl("The view turns with the drag so the crosshair stays on the arrow you hold. Try it and tell us.", "Muted", wrap: true));
+
+        // first start: the size first, so the rest of the page is read at a size that suits (PO round 2)
+        if (firstRun) col.MoveChild(display.GetParent(), folders.GetParent().GetIndex());
+        else col.MoveChild(more, folders.GetParent().GetIndex() + 1);
 
         // buttons
+        // the buttons stay on screen at the bottom (the Continue button was below the fold at bigger sizes)
+        var footer = new PanelContainer { ThemeTypeVariation = "Overlay" };
+        footer.AnchorLeft = 0; footer.AnchorRight = 1; footer.AnchorTop = footer.AnchorBottom = 1;
+        footer.GrowVertical = GrowDirection.Begin;
+        AddChild(footer);
+        _footer = Margins(40, 12, 40, 12);
+        footer.AddChild(_footer);
         var buttons = HBox(12);
-        col.AddChild(Gap(4));
-        col.AddChild(buttons);
+        _footer.AddChild(buttons);
+        footer.Resized += () => scroll.OffsetBottom = -footer.Size.Y;
         if (!firstRun) buttons.AddChild(Btn("Back", app.ShowStart, null, 140));
         _save = Btn(firstRun ? "Continue" : "Save", SaveAndLeave, "AccentButton", 180);
         buttons.AddChild(_save);
+        _saveWhy = Lbl("", "Muted");
+        _saveWhy.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        buttons.AddChild(_saveWhy);
         Validate();
+        if (firstRun) Ready += () => GetTree().CreateTimer(0.4).Timeout += () => { if (IsInstanceValid(this)) Detect(false); };
+    }
+
+    MarginContainer _center, _footer;
+    Label _saveWhy;
+    const float ColumnMax = 920;
+
+    void FitColumn()
+    {
+        float w = Size.X, side = Math.Max(32, (w - ColumnMax) / 2);
+        _center.AddThemeConstantOverride("margin_left", (int)side);
+        _center.AddThemeConstantOverride("margin_right", (int)side);
+        if (_footer != null) { _footer.AddThemeConstantOverride("margin_left", (int)side); _footer.AddThemeConstantOverride("margin_right", (int)side); }
+    }
+
+    /// <summary>Finds DrainSim (Steam libraries) and fills the empty fields from it: the SaveScenes folder follows the
+    /// game, the project folder gets its default. `pressed`: the Detect button (says so when nothing is found).</summary>
+    void Detect(bool pressed)
+    {
+        SetStatus(_gameStatus, "Looking for DrainSim in your Steam libraries…", UiTheme.Muted);
+        var found = GamePaths.Detect();
+        if (found != null) _game.Text = found;
+        if (found != null && _projects.Text.Trim().Length == 0) _projects.Text = AppSettings.DefaultProjectsDir();
+        Validate();
+        if (found == null) SetStatus(_gameStatus, pressed ? "✗  Not found in your Steam libraries. Browse to the folder that contains DrainSim.exe." :
+            "Not found by itself: Browse to the folder that contains DrainSim.exe (Steam › DrainSim › Manage › Browse local files).", UiTheme.Warning);
     }
 
     static VBoxContainer Section(VBoxContainer parent, string title)
@@ -150,6 +228,8 @@ public partial class SetupScreen : Control
         l.CustomMinimumSize = new Vector2(200, 0);
         row.AddChild(l);
         row.AddChild(control);
+        if (control is CheckBox cb) { cb.AutowrapMode = TextServer.AutowrapMode.WordSmart; cb.SizeFlagsHorizontal = SizeFlags.ExpandFill; }
+        if (after is Label al) { al.AutowrapMode = TextServer.AutowrapMode.WordSmart; al.SizeFlagsHorizontal = SizeFlags.ExpandFill; al.CustomMinimumSize = new Vector2(120, 0); }   // long notes wrap: they pushed the page past the window
         if (after != null) row.AddChild(after);
         parent.AddChild(row);
     }
@@ -167,19 +247,15 @@ public partial class SetupScreen : Control
     {
         var edit = new LineEdit { Text = value ?? "", PlaceholderText = placeholder, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         edit.TextChanged += _ => Validate();
+        parent.AddChild(Lbl(label));
         var row = HBox(8);
-        var l = Lbl(label);
-        l.CustomMinimumSize = new Vector2(200, 0);
-        row.AddChild(l);
         row.AddChild(edit);
         row.AddChild(Btn("Browse", () => PickFolder(this, label, edit.Text.Length > 0 ? edit.Text : edit.PlaceholderText, picked)));
         if (extra is var (text, act)) row.AddChild(Btn(text, act));
         parent.AddChild(row);
-        status = Lbl("", "Muted");
-        var indent = HBox(12);
-        indent.AddChild(HGap(200));
-        indent.AddChild(status);
-        parent.AddChild(indent);
+        status = Lbl("", "Muted", wrap: true);
+        parent.AddChild(status);
+        parent.AddChild(Gap(4));
         return edit;
     }
 
@@ -196,25 +272,26 @@ public partial class SetupScreen : Control
         _s.ProjectsDir = _projects.Text.Trim();
 
         if (_s.GameValid) SetStatus(_gameStatus, "✓  DrainSim found", UiTheme.Ok);
-        else if (_s.GameDir.Length == 0) SetStatus(_gameStatus, "Choose the folder that contains DrainSim.exe (Steam > DrainSim > Manage > Browse local files).", UiTheme.Warning);
+        else if (_s.GameDir.Length == 0) SetStatus(_gameStatus, _firstRun ? "Looking for DrainSim…" : "Choose the folder that contains DrainSim.exe (Steam › DrainSim › Manage › Browse local files).", _firstRun ? UiTheme.Muted : UiTheme.Warning);
         else SetStatus(_gameStatus, "✗  No DrainSim.exe in this folder", UiTheme.Error);
 
-        _scenes.PlaceholderText = _s.GameValid ? _s.Game.SaveScenesDir : "found from the DrainSim folder";
+        _scenes.PlaceholderText = _s.GameValid ? _s.Game.SaveScenesDir : "";
         string scenes = _s.ScenesDir;
-        if (scenes.Length == 0) SetStatus(_scenesStatus, "Set the DrainSim folder first.", UiTheme.Muted);
+        if (scenes.Length == 0) SetStatus(_scenesStatus, "Follows from the DrainSim folder.", UiTheme.Muted);
         else if (Directory.Exists(scenes))
         {
             int n = Directory.GetFiles(scenes, "*.json").Count(f => !Path.GetFileName(f).StartsWith("00_Editor_Temp"));
-            SetStatus(_scenesStatus, $"✓  {n} map(s). DrainSim's level editor loads its maps from here; exports go here.", UiTheme.Ok);
+            SetStatus(_scenesStatus, $"✓  {n} map(s) in DrainSim's SaveScenes folder: its level editor loads maps from there, and exports go there.", UiTheme.Ok);
         }
         else SetStatus(_scenesStatus, "Not there yet. DrainSim creates it when you save a map in its level editor once; the first export creates it too.", UiTheme.Warning);
 
-        if (_s.ProjectsDir.Length == 0) SetStatus(_projectsStatus, "Choose where your levels are kept.", UiTheme.Warning);
+        if (_s.ProjectsDir.Length == 0) SetStatus(_projectsStatus, _s.GameValid ? "Choose where your levels are kept." : "Filled in once DrainSim is found (or Browse).", _s.GameValid ? UiTheme.Warning : UiTheme.Muted);
         else if (Directory.Exists(_s.ProjectsDir))
             SetStatus(_projectsStatus, $"✓  {LevelProject.List(_s.ProjectsDir).Count} level(s)", UiTheme.Ok);
         else SetStatus(_projectsStatus, "New folder, created when you continue.", UiTheme.Muted);
 
         _save.Disabled = !_s.Complete;
+        if (_saveWhy != null) _saveWhy.Text = _s.Complete ? "" : !_s.GameValid ? "needs the DrainSim folder" : "needs a project folder";
     }
 
     void SaveAndLeave()
@@ -238,6 +315,8 @@ public partial class SetupScreen : Control
         _app.Settings.FlySpeedMax = Math.Max(_s.FlySpeedMin, _s.FlySpeedMax);
         _app.Settings.Fov = _s.Fov;
         _app.Settings.UiScale = _s.UiScale;
+        _app.Settings.CameraFollowsGizmo = _s.CameraFollowsGizmo;
+        _app.Settings.KeyHints = _s.KeyHints;
         _app.Settings.Screen = _s.Screen;
         _app.Settings.Save();
         _app.ApplyDisplaySettings();

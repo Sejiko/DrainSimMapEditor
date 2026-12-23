@@ -28,9 +28,11 @@ public partial class EditorScreen
         ObjectsChanged();
     }
 
-    /// <summary>Delete tool: remove only the object under the crosshair (never the selection), on a left click.</summary>
+    /// <summary>Delete tool, a left click: the object (or dirt / water) under the crosshair; when it is part of the
+    /// selection, the whole selection (PO). Another object goes alone and the selection stays.</summary>
     void DeleteAt(Vector2 screen)
     {
+        if (AimedInSelection(screen)) { DeleteSelection(); return; }
         if (BallBeforeObject(screen)) { RemoveAimedTerrain(screen); return; }
         if (WaterBeforeObject(screen)) { RemoveWaterAt(screen); return; }
         if (PickObject(screen) is not PlacedObject o)
@@ -160,13 +162,26 @@ public partial class EditorScreen
 
     void DeleteSelection()
     {
-        if (DeleteSelectedTerrain()) return;
+        if (_objects.Selected.Any(o => o is TerrainProxy))
+        {   // dirt / water and objects selected together go together, as one undo step (the objects stayed before)
+            int objs = _objects.Selected.Count(o => o is not TerrainProxy);
+            DeleteSelectedTerrain();
+            if (objs == 0) return;
+            DeleteObjects(remember: false);
+            ShowStatus($"Deleted the selection ({objs} object(s) with the dirt / water). Ctrl+Z brings it back.");
+            return;
+        }
         if (_objects.Selected.Count == 0 && BallBeforeObject(AimPoint())) { RemoveAimedTerrain(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && WaterBeforeObject(AimPoint())) { RemoveWaterAt(AimPoint()); return; }
         if (_objects.Selected.Count == 0 && Targets() is { Count: > 0 } aimed) _objects.SetSelection(aimed);
         if (_objects.Selected.Count == 0 && RemoveAimedTerrain(AimPoint())) return;
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object, dirt or water (or select objects) to delete it."); return; }
-        Remember();
+        DeleteObjects(remember: true);
+    }
+
+    void DeleteObjects(bool remember)
+    {
+        if (remember) Remember();
         int n = _objects.Selected.Count;
         _objects.Objects.RemoveAll(o => _objects.Selected.Contains(o));
         _objects.SetSelection(Array.Empty<PlacedObject>());

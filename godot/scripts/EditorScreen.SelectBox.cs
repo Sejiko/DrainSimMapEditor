@@ -23,7 +23,13 @@ public partial class EditorScreen
         _selStartScreen = at; _selStartCam = _camera.GlobalTransform;
     }
 
-    bool SelectIsClick(Vector2 at) => at.DistanceTo(_selStartScreen) < 6 && _camera.GlobalTransform.IsEqualApprox(_selStartCam);
+    /// <summary>A click, not a sweep: the start point is still (nearly) under the crosshair. It had to be the very same
+    /// view, so a hair of mouse movement or flying on made a tiny box of nothing (PO: select worked half the time).</summary>
+    bool SelectIsClick(Vector2 at)
+    {
+        if (at.DistanceTo(_selStartScreen) < 6 && _camera.GlobalTransform.IsEqualApprox(_selStartCam)) return true;
+        return _selStart is Vector3 a && !_camera.IsPositionBehind(a) && _camera.UnprojectPosition(a).DistanceTo(at) < 24;
+    }
 
     /// <summary>The swept ground rectangle (Godot x/z) and its height range, or null when it is only a click.</summary>
     (Vector3 Min, Vector3 Max)? SelectRect(Vector2 at)
@@ -31,9 +37,11 @@ public partial class EditorScreen
         if (_selStart is not Vector3 a || SelectIsClick(at)) return null;
         if (GroundAt(at) is Vector3 g) _selLast = g;
         if (_selLast is not Vector3 b) return null;
-        float bottom = Mathf.Min(a.Y, b.Y) - 0.2f;
+        // from just under the lower corner to the box height over the higher one (a sweep that started on a block's top
+        // lifted the whole box off the ground)
+        float bottom = Mathf.Min(a.Y, b.Y) - 0.5f;
         var min = new Vector3(Mathf.Min(a.X, b.X), bottom, Mathf.Min(a.Z, b.Z));
-        var max = new Vector3(Mathf.Max(a.X, b.X), bottom + _selHeight, Mathf.Max(a.Z, b.Z));
+        var max = new Vector3(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y) + _selHeight, Mathf.Max(a.Z, b.Z));
         if (max.X - min.X < 0.3f && max.Z - min.Z < 0.3f) return null;   // a click: the aim did not move
         return (min, max);
     }
@@ -44,29 +52,58 @@ public partial class EditorScreen
         return Aim(at, AimKind.Solid)?.Position;
     }
     Vector3? _selLast;   // the last aimed ground corner
-    float _selHeight = 3;   // m: the box's height, wheel while sweeping
+    float _selHeight = 5;   // m: the box's height over the higher corner, wheel while sweeping
 
     void EndSelectBox(Vector2 at, bool same)
     {
         var rect = SelectRect(at);
-        _selStart = null;
+        _selStart = null; _previewRect = null; _objects.SetPreview(null);
         if (_selBox != null) _selBox.Visible = false;
         if (rect is not var (min, max)) { SelectAt(at, false, same); return; }
-        var inside = _objects.Objects.Where(o => !o.Hidden && !o.Locked).Where(o =>
-        {
-            float x = o.Position.X / 100, z = o.Position.Y / 100, y = o.Position.Z / 100;   // Unreal x/y/z -> Godot x/z/y
-            return x >= min.X && x <= max.X && z >= min.Z && z <= max.Z && y >= min.Y && y <= max.Y;
-        }).ToList();
+        // PO: everything that touches the box (its middle had to be inside: a wall reaching in was missed). The objects'
+        // own turned boxes, not their bounds: a turned wall that only comes close stays out.
+        var inside = ObjectsInBox(min, max);
+        _objects.SetPreview(null);
         _objects.SetSelection(inside);
         UpdateProps();
         ShowStatus(inside.Count == 0 ? "Nothing inside the box." : $"Selected {inside.Count} object{(inside.Count == 1 ? "" : "s")}.");
     }
 
+    /// <summary>Whether an object's (turned) box touches an upright box (centre, half sizes; Unreal uu): no separating
+    /// axis among the two boxes' sides and their edge crossings.</summary>
+    static bool Touches(PlacedObject o, Vector3 bc, Vector3 bh)
+    {
+        var (ax, ay, az) = o.UnrealAxes();
+        var oa = new[] { ax.Normalized(), ay.Normalized(), az.Normalized() };
+        var oh = o.Size / 2;
+        var d = o.Position + o.TurnedOffset() - bc;
+        var world = new[] { Vector3.Right, Vector3.Up, Vector3.Back };   // Unreal X, Y, Z as plain axes
+        var axes = new System.Collections.Generic.List<Vector3>(world);
+        axes.AddRange(oa);
+        foreach (var w in world) foreach (var a in oa) { var c = w.Cross(a); if (c.LengthSquared() > 1e-6f) axes.Add(c.Normalized()); }
+        foreach (var l in axes)
+        {
+            float rb = Mathf.Abs(l.X) * bh.X + Mathf.Abs(l.Y) * bh.Y + Mathf.Abs(l.Z) * bh.Z;
+            float ro = Mathf.Abs(l.Dot(oa[0])) * oh.X + Mathf.Abs(l.Dot(oa[1])) * oh.Y + Mathf.Abs(l.Dot(oa[2])) * oh.Z;
+            if (Mathf.Abs(l.Dot(d)) > rb + ro) return false;
+        }
+        return true;
+    }
+
+    System.Collections.Generic.List<PlacedObject> ObjectsInBox(Vector3 min, Vector3 max)
+    {
+        var bc = new Vector3((min.X + max.X) / 2 * 100, (min.Z + max.Z) / 2 * 100, (min.Y + max.Y) / 2 * 100);   // Godot -> Unreal uu
+        var bh = new Vector3((max.X - min.X) / 2 * 100, (max.Z - min.Z) / 2 * 100, (max.Y - min.Y) / 2 * 100);
+        return _objects.Objects.Where(o => !o.Hidden && !o.Locked && Touches(o, bc, bh)).ToList();
+    }
+    (Vector3, Vector3)? _previewRect;
+
     void UpdateSelectBox()
     {
         if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), false); return; }
         var rect = _selStart == null ? null : SelectRect(AimPoint());
-        if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; return; }
+        if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; _objects.SetPreview(null); _previewRect = null; return; }
+        if (_previewRect != rect) { _previewRect = rect; _objects.SetPreview(ObjectsInBox(min, max)); }   // lit live while sweeping
         if (_selBox == null)
         {
             _selBox = new MeshInstance3D

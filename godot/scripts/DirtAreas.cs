@@ -15,8 +15,9 @@ namespace DrainSimMapEditor;
 public partial class DirtAreas : Node3D
 {
     /// <summary>Rectangle in voxel coordinates, inclusive (x0 ≤ x1, y0 ≤ y1); x = Unreal +X, y = Unreal +Y.
-    /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).</summary>
-    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false)
+    /// Raise: dirt top above what lies under it, in uu (NaN = use RaiseUu).
+    /// Flat: one level top (PO: "flush"), Raise above the highest ground under it, instead of following the ground.</summary>
+    public record struct Area(int X0, int Y0, int X1, int Y1, double Raise = double.NaN, bool Column = false, bool Flat = false)
     {
         public bool Covers(int vx, int vy) => vx >= X0 && vx <= X1 && vy >= Y0 && vy <= Y1;
     }
@@ -51,7 +52,9 @@ public partial class DirtAreas : Node3D
     List<int>[] _blocks;
     int _blocksFor = -1;
     const int Block = 16, Blocks = 2 * GameUnits.HalfVoxels / Block;
-    void ClearTops() { _tops.Clear(); _blocks = null; }
+    void ClearTops() { _tops.Clear(); _blocks = null; _flat.Clear(); }
+    /// <summary>Flat areas: the level of their top (uu), per area index.</summary>
+    readonly Dictionary<int, double> _flat = new();
 
     public override void _Ready()
     {
@@ -230,6 +233,61 @@ void fragment() {
     (int[] Index, double[] Top) ColumnTops(int vx, int vy)
     {
         if (_tops.TryGetValue((vx, vy), out var t)) return t;
+        EnsureBlocks();
+        var near = _blocks[BlockOf(vy) * Blocks + BlockOf(vx)];
+        var idx = new List<int>(); var top = new List<double>();
+        double under = GroundUu(vx, vy);
+        if (near != null)
+            foreach (int i in near)   // in area order: later areas stack on earlier ones
+            {
+                if (!Areas[i].Covers(vx, vy)) continue;
+                double h = TopOver(i, under);
+                idx.Add(i); top.Add(h);
+                under = Math.Max(under, h);
+            }
+        t = (idx.ToArray(), top.ToArray());
+        _tops[(vx, vy)] = t;
+        return t;
+    }
+
+    /// <summary>Area i's top over `under` (what lies below it in that column).</summary>
+    double TopOver(int i, double under) => Areas[i].Flat ? Math.Max(FlatTopUu(i), under) : Math.Min(under + RaiseOf(Areas[i]), GameUnits.MaxTopZ);
+
+    /// <summary>A flat area's level: its raise above the highest ground (and earlier dirt) it covers.</summary>
+    public double FlatTopUu(int i)
+    {
+        if (_flat.TryGetValue(i, out double f)) return f;
+        EnsureBlocks();
+        var a = Areas[i]; double hi = double.MinValue;
+        for (int x = a.X0; x <= a.X1; x++) for (int y = a.Y0; y <= a.Y1; y++) hi = Math.Max(hi, UnderUu(i, x, y));
+        return _flat[i] = Math.Min(hi + RaiseOf(a), GameUnits.MaxTopZ);
+    }
+
+    /// <summary>What lies under area i in a column: the ground and the areas placed before it.</summary>
+    double UnderUu(int i, int vx, int vy)
+    {
+        double under = GroundUu(vx, vy);
+        var near = _blocks[BlockOf(vy) * Blocks + BlockOf(vx)];
+        if (near != null)
+            foreach (int j in near)
+            {
+                if (j >= i) break;
+                if (Areas[j].Covers(vx, vy)) under = Math.Max(under, TopOver(j, under));
+            }
+        return under;
+    }
+
+    /// <summary>The lowest ground (and earlier dirt) under area i (uu): a flat area's box reaches down to it.</summary>
+    public double LowestUnderUu(int i)
+    {
+        EnsureBlocks();
+        var a = Areas[i]; double lo = double.MaxValue;
+        for (int x = a.X0; x <= a.X1; x++) for (int y = a.Y0; y <= a.Y1; y++) lo = Math.Min(lo, UnderUu(i, x, y));
+        return lo;
+    }
+
+    void EnsureBlocks()
+    {
         if (_blocks == null || _blocksFor != Areas.Count)
         {
             _blocks = new List<int>[Blocks * Blocks];
@@ -241,22 +299,8 @@ void fragment() {
                     (_blocks[by * Blocks + bx] ??= new List<int>()).Add(i);
             }
             _blocksFor = Areas.Count;
-            _tops.Clear();
+            _tops.Clear(); _flat.Clear();
         }
-        var near = _blocks[BlockOf(vy) * Blocks + BlockOf(vx)];
-        var idx = new List<int>(); var top = new List<double>();
-        double under = GroundUu(vx, vy);
-        if (near != null)
-            foreach (int i in near)   // in area order: later areas stack on earlier ones
-            {
-                if (!Areas[i].Covers(vx, vy)) continue;
-                double h = Math.Min(under + RaiseOf(Areas[i]), GameUnits.MaxTopZ);
-                idx.Add(i); top.Add(h);
-                under = Math.Max(under, h);
-            }
-        t = (idx.ToArray(), top.ToArray());
-        _tops[(vx, vy)] = t;
-        return t;
     }
 
     /// <summary>Top (uu) of area `index` in a column it covers (NaN where it does not): stacked on the ground and on earlier
@@ -292,7 +336,22 @@ void fragment() {
     public const double SmoothSeamUu = 30;
 
     /// <summary>Top a new area would get in this column (it stacks on everything already there).</summary>
-    double NewTopUu(Area a, int vx, int vy) => Math.Min(SurfaceUu(vx, vy) + RaiseOf(a), GameUnits.MaxTopZ);
+    double NewTopUu(Area a, int vx, int vy) => a.Flat ? Math.Max(NewFlatTopUu(a), SurfaceUu(vx, vy)) : Math.Min(SurfaceUu(vx, vy) + RaiseOf(a), GameUnits.MaxTopZ);
+
+    /// <summary>The highest surface (ground and dirt) under a rectangle (uu).</summary>
+    public double HighestSurfaceUu(Area a)
+    {
+        double hi = double.MinValue;
+        for (int x = a.X0; x <= a.X1; x++) for (int y = a.Y0; y <= a.Y1; y++) hi = Math.Max(hi, SurfaceUu(x, y));
+        return hi;
+    }
+    (Area A, double Top) _newFlat;
+    /// <summary>A new flat area's level (the sweep preview; kept for the same rectangle).</summary>
+    double NewFlatTopUu(Area a)
+    {
+        if (_newFlat.A != a) _newFlat = (a, Math.Min(HighestSurfaceUu(a) + RaiseOf(a), GameUnits.MaxTopZ));
+        return _newFlat.Top;
+    }
 
     // ---------------------------------------------------------------- changes and history
     /// <summary>Raised after every change to the areas or spheres (for saving).</summary>
@@ -521,8 +580,8 @@ void fragment() {
     /// <summary>Drop the kept meshes (the ground under them changed: a base world swap); the next Rebuild makes all anew.</summary>
     public void ClearCache()
     {
-        foreach (var nodes in _cache.Values) foreach (var n in nodes) n.QueueFree();
-        _cache.Clear();
+        foreach (var b in _built) if (b != null) foreach (var n in b.Nodes) n.QueueFree();
+        _built.Clear();
     }
 
     /// <summary>Rebuild all meshes and colliders (after a change or when the landscape changed).</summary>
@@ -536,40 +595,7 @@ void fragment() {
         ClearTops();
         foreach (var m in _meshes) m.QueueFree();
         _meshes.Clear();
-        // areas and stroke tubes whose shape did not change keep their mesh and collider (building them, the trimesh
-        // collider above all, was most of the time a dirt edit took)
-        var oldCache = new Dictionary<string, Node3D[]>(_cache);
-        _cache.Clear();
-        Node3D[] Reuse(string key, Func<Node3D[]> make)
-        {
-            if (oldCache.Remove(key, out var nodes) && !_cache.ContainsKey(key)) { _cache[key] = nodes; return nodes; }
-            nodes = make();
-            foreach (var n in nodes) AddChild(n);
-            if (!_cache.ContainsKey(key)) _cache[key] = nodes; else _meshes.AddRange(nodes);
-            return nodes;
-        }
-        for (int i = 0; i < Areas.Count; i++)
-        {
-            int index = i;
-            var area = Areas[i];
-            var hash = new HashCode();
-            hash.Add(area);
-            for (int x = area.X0; x <= area.X1; x++) for (int y = area.Y0; y <= area.Y1; y++) hash.Add(TopUu(index, x, y));
-            if (!area.Column)
-            {   // its seams follow the dirt around it
-                for (int x = area.X0 - 1; x <= area.X1 + 1; x++) { hash.Add(DirtTopUu(x, area.Y0 - 1)); hash.Add(DirtTopUu(x, area.Y1 + 1)); }
-                for (int y = area.Y0; y <= area.Y1; y++) { hash.Add(DirtTopUu(area.X0 - 1, y)); hash.Add(DirtTopUu(area.X1 + 1, y)); }
-            }
-            Reuse($"area|{area}|{hash.ToHashCode()}", () =>
-            {
-                var mesh = BuildMesh(area, (x, y) => TopUu(index, x, y), 0, smooth: !area.Column);
-                var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = area.Column ? _columnMat : _dirtMat };
-                var body = new StaticBody3D { Name = "DirtCollision" };
-                body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
-                return new Node3D[] { m, body };
-            });
-        }
-        foreach (var nodes in oldCache.Values) foreach (var n in nodes) n.QueueFree();
+        RebuildAreas();
         foreach (var sp in Spheres) if (sp.Stroke == 0) AddSphereNode(sp);
         foreach (var g in Spheres.Where(s => s.Stroke > 0).GroupBy(s => s.Stroke))
         {   // a brush stroke: one smooth tube (with round ends) to look at, a capsule collider per segment to aim at and stand on
@@ -592,8 +618,74 @@ void fragment() {
         (_tubes, _tubesNext) = (_tubesNext, _tubes);
         _tubesNext.Clear();
     }
-    /// <summary>Area meshes and colliders by shape (Rebuild keeps the unchanged ones); stroke tube meshes by their spheres.</summary>
-    readonly Dictionary<string, Node3D[]> _cache = new();
+    /// <summary>The areas as last drawn, in order: the area, a hash of its tops, a hash of its look (tops and the seams to
+    /// the dirt around it), and its mesh and collider.</summary>
+    sealed record Built(Area A, int TopHash, int LookHash, Node3D[] Nodes);
+    List<Built> _built = new();
+    (double Raise, bool Flat) _builtFor;
+    /// <summary>Area i's drawn mesh bounds (tests).</summary>
+    public Aabb? AreaMeshBounds(int i) => i < _built.Count && _built[i]?.Nodes[0] is MeshInstance3D m && m.Mesh != null ? m.Mesh.GetAabb() : null;
+    /// <summary>Areas drawn again by the last rebuild (tests).</summary>
+    public int LastRebuiltAreas;
+
+    /// <summary>Only the areas a change can reach are worked out again (PO: "nothing to compute" while editing; one more
+    /// area on a map of 3000 redid all 3000, ~100 ms): the added and removed ones, then every area within a column of
+    /// them, and on from each whose own top moved (dirt stacked on it, a flat top over it). The rest keep their mesh.</summary>
+    void RebuildAreas()
+    {
+        if (_builtFor != (RaiseUu, Superflat)) { ClearCache(); _builtFor = (RaiseUu, Superflat); }
+        int n = Areas.Count;
+        var next = new Built[n];
+        var old = new Dictionary<Area, Queue<Built>>();
+        foreach (var b in _built) if (b != null) { if (!old.TryGetValue(b.A, out var q)) old[b.A] = q = new Queue<Built>(); q.Enqueue(b); }
+        var dirty = new List<(int X0, int Y0, int X1, int Y1)>();
+        for (int i = 0; i < n; i++)
+            if (old.TryGetValue(Areas[i], out var q) && q.Count > 0) next[i] = q.Dequeue();
+            else dirty.Add((Areas[i].X0, Areas[i].Y0, Areas[i].X1, Areas[i].Y1));
+        foreach (var q in old.Values) foreach (var b in q) { dirty.Add((b.A.X0, b.A.Y0, b.A.X1, b.A.Y1)); foreach (var nd in b.Nodes) nd.QueueFree(); }
+        int rebuilt = 0;
+        for (int k = 0; k < dirty.Count; k++)
+        {
+            var d = dirty[k];
+            for (int i = 0; i < n; i++)
+            {
+                var area = Areas[i];
+                if (area.X1 < d.X0 - 1 || area.X0 > d.X1 + 1 || area.Y1 < d.Y0 - 1 || area.Y0 > d.Y1 + 1) continue;   // seams look one column out
+                var (th, lh) = Hashes(i);
+                var had = next[i];
+                if (had == null || had.LookHash != lh)
+                {
+                    if (had != null) foreach (var nd in had.Nodes) nd.QueueFree();
+                    int index = i;
+                    var mesh = BuildMesh(area, (x, y) => TopUu(index, x, y), 0, smooth: !area.Column);
+                    var m = new MeshInstance3D { Mesh = mesh, MaterialOverride = area.Column ? _columnMat : _dirtMat };
+                    var body = new StaticBody3D { Name = "DirtCollision" };
+                    body.AddChild(new CollisionShape3D { Shape = mesh.CreateTrimeshShape() });
+                    AddChild(m); AddChild(body);
+                    next[i] = new Built(area, th, lh, new Node3D[] { m, body });
+                    rebuilt++;
+                }
+                if (had != null && had.TopHash != th) dirty.Add((area.X0, area.Y0, area.X1, area.Y1));   // its top moved: on from it
+            }
+        }
+        _built = next.ToList();
+        LastRebuiltAreas = rebuilt;
+    }
+
+    (int Top, int Look) Hashes(int index)
+    {
+        var area = Areas[index];
+        var top = new HashCode();
+        for (int x = area.X0; x <= area.X1; x++) for (int y = area.Y0; y <= area.Y1; y++) top.Add(TopUu(index, x, y));
+        int th = top.ToHashCode();
+        var look = new HashCode(); look.Add(th);
+        if (!area.Column)
+        {   // its seams follow the dirt around it
+            for (int x = area.X0 - 1; x <= area.X1 + 1; x++) { look.Add(DirtTopUu(x, area.Y0 - 1)); look.Add(DirtTopUu(x, area.Y1 + 1)); }
+            for (int y = area.Y0; y <= area.Y1; y++) { look.Add(DirtTopUu(area.X0 - 1, y)); look.Add(DirtTopUu(area.X1 + 1, y)); }
+        }
+        return (th, look.ToHashCode());
+    }
     Dictionary<string, ArrayMesh> _tubes = new(), _tubesNext = new();
 
     static Vector3 SpherePos(Sphere sp) => WorldCoords.FromUnreal(sp.X * GameUnits.Voxel, sp.Y * GameUnits.Voxel, GameUnits.VoxelToWorldZ(sp.Z));

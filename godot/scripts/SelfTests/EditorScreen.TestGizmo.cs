@@ -20,6 +20,8 @@ public partial class EditorScreen
         _focusLost = false;
         double G0 = GroundAt(0, 0);
 
+        Check("finding 7: the gizmo travels with the object by default; camera follow is the setting",
+              GizmoFollows && GizmoViewFollows == Settings.CameraFollowsGizmo, $"{GizmoFollows} {GizmoViewFollows}");
         // 6.1: the same arrow drag with the gizmo staying put and travelling with the object
         var results = new System.Collections.Generic.List<Vector3>();
         foreach (bool follow in new[] { false, true })

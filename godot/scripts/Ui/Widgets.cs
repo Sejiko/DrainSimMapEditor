@@ -6,6 +6,18 @@ namespace DrainSimMapEditor.Ui;
 /// <summary>Small builders shared by the menu screens and the editor HUD.</summary>
 public static class Widgets
 {
+    /// <summary>A comma typed into a number field (German keyboards) counts as the dot; Godot dropped all after it.</summary>
+    public static void CommaIsDot(SpinBox spin)
+    {
+        var line = spin.GetLineEdit();
+        line.TextChanged += t =>
+        {
+            if (!t.Contains(',')) return;
+            int caret = line.CaretColumn;
+            line.Text = t.Replace(',', '.'); line.CaretColumn = caret;
+        };
+    }
+
     public static Label Lbl(string text, string variation = null, bool wrap = false)
     {
         var l = new Label { Text = text };

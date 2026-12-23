@@ -27,10 +27,14 @@ public partial class EditorScreen
     }
 
 
+    Label _waterMoreHint;
+
     void UpdatePaintStrip()
     {
         if (_paintStrip == null) return;
         _paintStrip.Visible = _tool is Tool.Paint or Tool.Dirt or Tool.DirtSphere or Tool.DirtColumn or Tool.DirtBlob or Tool.Water;
+        // the key chips go above the mode strip while it shows (they sat on top of each other)
+        if (_crosshair != null) { _crosshair.ChipsAboveBottom = _paintStrip.Visible ? 212 : 152; _crosshair.QueueRedraw(); }
         if (!_paintStrip.Visible) return;
         foreach (var c in _paintStrip.GetChildren()) c.QueueFree();
         if (_tool == Tool.Water)
@@ -50,6 +54,14 @@ public partial class EditorScreen
                 box.AddChild(l2);
                 _paintStrip.AddChild(panel);
             }
+            // finding 4 (round 2): Tab holds every water thing; this tool is the shortcut for standing water
+            var more = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+            more.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Background with { A = 0.6f }, UiTheme.Border with { A = 0.5f }, 8, 1, 6, 6));
+            var ml = Widgets.Lbl("Sources & drains:  Tab › Water", "Muted");
+            ml.AddThemeFontSizeOverride("font_size", 13);
+            more.AddChild(ml);
+            _waterMoreHint = ml;
+            _paintStrip.AddChild(more);
             return;
         }
         if (_tool != Tool.Paint)
@@ -122,7 +134,7 @@ public partial class EditorScreen
         if (o == null) { ShowStatus("Aim at a building piece to paint it."); return; }
         var targets = _objects.Selected.Contains(o) ? _objects.Selected.ToList() : new List<PlacedObject> { o };
         targets = targets.Where(x => x.Prefab?.Kind == PrefabKind.Mesh).ToList();
-        if (targets.Count == 0) { ShowStatus("Only building pieces (Build group, dam walls) take a material."); return; }
+        if (targets.Count == 0) { ShowStatus("Only building pieces (Tab › Build) take a material."); return; }
         var id = Prefabs.Materials[_paintIndex].Id;
         Remember();
         foreach (var x in targets) { x.Material = id; _objects.Refresh(x); }

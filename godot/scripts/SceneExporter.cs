@@ -507,7 +507,7 @@ public class SceneExporter
 			var pak = DrainSimMapEditor.Paks.PakLibrary.Usable(o.PrefabId);
 			if (pak == null) continue;   // pak missing: left out (the Finish window says so)
 			var (_, model) = DrainSimMapEditor.Paks.PakLibrary.Find(o.PrefabId);
-			actors.Add(PakActor(o, model, $"Editor_pak_{n++}"));
+			actors.Add(OwnMeshActor(o, model.GamePath, $"Editor_pak_{n++}"));
 			if (!UsedPaks.Contains(pak)) UsedPaks.Add(pak);
 		}
 		data["MountedPaks"] = new JsonArray(UsedPaks.Select(p => (JsonNode)p.FileName).ToArray());
@@ -517,8 +517,8 @@ public class SceneExporter
 	/// <summary>The paks the last WriteJson listed in MountedPaks.</summary>
 	public readonly System.Collections.Generic.List<DrainSimMapEditor.Paks.PakInfo> UsedPaks = new();
 
-	/// <summary>A pak model: StaticMeshActor of its mesh with its own materials; scale = placed size / the mesh's size.</summary>
-	static JsonObject PakActor(Objects.PlacedObject o, DrainSimMapEditor.Paks.PakModel model, string name)
+	/// <summary>A pak's or the game's plain model: StaticMeshActor of its mesh with its own materials; scale = placed size / the mesh's size.</summary>
+	static JsonObject OwnMeshActor(Objects.PlacedObject o, string gamePath, string name)
 	{
 		var p = o.Prefab;
 		var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, 100, 100, 100, "");
@@ -526,8 +526,8 @@ public class SceneExporter
 		a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
 		a["Transform"]!["scale3D"] = Vec(Math.Round(o.Size.X / p.Size.X, 5), Math.Round(o.Size.Y / p.Size.Y, 5), Math.Round(o.Size.Z / p.Size.Z, 5));
 		var ct = a["ComponentsTree"]!.AsObject();
-		ct["StaticMesh"] = model.GamePath;
-		ct.Remove("Materials");   // the mesh's own materials from the pak
+		ct["StaticMesh"] = gamePath;
+		ct.Remove("Materials");   // the mesh's own materials
 		return a;
 	}
 
@@ -835,6 +835,7 @@ public class SceneExporter
 	{
 		_templates ??= JsonNode.Parse(Godot.FileAccess.GetFileAsString("res://templates/objects.json"))!.AsObject();
 		var p = o.Prefab;
+		if (p?.GameMesh is string gm) return OwnMeshActor(o, $"/Script/Engine.StaticMesh'{gm}.{gm[(gm.LastIndexOf('/') + 1)..]}'", name);
 		if (p?.Template == null || _templates[p.Template] is not JsonObject t) return null;
 		var a = t["actor"]!.DeepClone().AsObject();
 		// the hint area keeps the game editor's empty name: the only difference to a game-saved hint whose text shows

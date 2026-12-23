@@ -60,6 +60,7 @@ public partial class ObjectLayer : Node3D
         }
         foreach (var (o, e) in _nodes.ToList())
             if (!live.Contains(o) || e.Key != LookKey(o)) Spare(o, e);
+        Paks.PakLibrary.Preload(Objects.Where(o => Paks.PakLibrary.IsPakId(o.PrefabId) && !_nodes.ContainsKey(o)).Select(o => o.PrefabId));
         foreach (var o in Objects)
         {
             if (_nodes.TryGetValue(o, out var e)) { e.Node.Transform = o.GodotTransform(); continue; }
@@ -73,6 +74,7 @@ public partial class ObjectLayer : Node3D
             else Add(o);
         }
         foreach (var st in spare.Values) foreach (var e in st) e.Node.QueueFree();
+        foreach (var k in _partBoxes.Keys.Where(k => !live.Contains(k)).ToList()) _partBoxes.Remove(k);
         foreach (var o in Objects) { ApplyGlow(o); ApplyHidden(o); }
     }
 
@@ -214,6 +216,9 @@ uniform vec4 oth_r0[16]; uniform vec4 oth_r1[16]; uniform vec4 oth_r2[16]; unifo
 // not drawn (two flush walls showed a line where they meet)
 uniform int nb_n = 0;
 uniform vec4 nb_r0[24]; uniform vec4 nb_r1[24]; uniform vec4 nb_r2[24]; uniform vec3 nb_half[24];
+// 1: that neighbour is outlined too (selected with this one): only against those is an edge a seam left out (PO: the
+// border of a selected wall stopped where an unselected wall stood against it)
+uniform float nb_own[24];
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 lp;
 void vertex() {
@@ -253,6 +258,15 @@ bool in_neighbour(vec3 wp) {
     }
     return false;
 }
+bool in_own_neighbour(vec3 wp) {
+    for (int i = 0; i < nb_n; i++) {
+        if (nb_own[i] < 0.5) continue;
+        vec4 h = vec4(wp, 1.0);
+        vec3 q = abs(vec3(dot(nb_r0[i], h), dot(nb_r1[i], h), dot(nb_r2[i], h))) - nb_half[i];
+        if (max(q.x, max(q.y, q.z)) < -0.003) return true;
+    }
+    return false;
+}
 int smallest(vec3 d) { return d.x <= d.y && d.x <= d.z ? 0 : d.y <= d.z ? 1 : 2; }
 void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, inout float alpha) {
     for (int i = 0; i < oth_n; i++) {
@@ -283,50 +297,53 @@ void intersections(vec3 wp, vec3 wn, float own_edge, float pxm, inout vec3 col, 
         }
     }
 }
-void fragment() {
-    vec3 d = half_size - abs(lp);
-    int fa = smallest(d);                            // this face's axis
-    vec3 d2 = d; d2[fa] = 1e9;
-    int ea = smallest(d2);                           // the axis of the face across the nearest edge
-    float e = d[ea];                                 // distance (m) to that edge
-    vec3 ddx = dFdx(lp), ddy = dFdy(lp);
-    float pxm = max(length(abs(ddx) + abs(ddy)) * 0.7071, 1e-5);   // metres per pixel here (smooth over the face, no jumps at corners)
-    // metres per pixel across this edge: at a grazing view pxm is the long stretch along the face, and a line that wide
-    // grew into a big wedge on far edges
-    float pxe = max(length(vec2(ddx[ea], ddy[ea])), 1e-5);
-    // Is the face across the edge seen? Facing us, and not hidden by something else (a flush neighbour wall):
-    // then it draws the other half of the line; otherwise this face draws the whole line (inner edges, seams).
+// One edge of this face (the face across it is on axis ea): its line's cover a, width w (m), distance e (m) and whether
+// the face across draws the other half. Both edges of a face are worked out and the stronger kept (PO: next to a seam
+// between two selected pieces the nearest edge was the seam, left out, and the long edge beside it had a gap; on a
+// narrow face each edge only got half the face).
+void edge_line(int ea, int fa, vec3 d, vec3 ddx, vec3 ddy, float pxm, mat4 model, mat4 view, mat4 proj, mat4 invproj,
+               out float a, out float w, out float e, out bool seen) {
+    e = d[ea];
+    float pxe = max(length(vec2(ddx[ea], ddy[ea])), 1e-5);   // metres per pixel across this edge
     vec3 q = lp; q[ea] = sign(lp[ea]) * half_size[ea]; q[fa] -= sign(lp[fa]) * min(pxm * 3.0, half_size[fa]);
     vec3 nrm = vec3(0.0); nrm[ea] = sign(lp[ea]);
-    vec4 qv = VIEW_MATRIX * MODEL_MATRIX * vec4(q, 1.0);
-    vec3 nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nrm, 0.0)).xyz);
-    // the nearest point on the edge (world): an edge deep inside a neighbour block is drawn through it, by both faces
+    vec4 qv = view * model * vec4(q, 1.0);
+    vec3 nv = normalize((view * model * vec4(nrm, 0.0)).xyz);
     vec3 ep = lp; ep[ea] = sign(lp[ea]) * half_size[ea]; ep[fa] = sign(lp[fa]) * half_size[fa];
-    vec3 wep = (MODEL_MATRIX * vec4(ep, 1.0)).xyz;
+    vec3 wep = (model * vec4(ep, 1.0)).xyz;
     float edge_sd = nb_n > 0 ? nb_sd(wep) : 1e9;
-    bool seen = dot(nv, -qv.xyz) > 0.0;
+    seen = dot(nv, -qv.xyz) > 0.0;
     if (seen && edge_sd >= -0.012) {
-        vec4 cp = PROJECTION_MATRIX * qv; vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
+        vec4 cp = proj * qv; vec2 uv = cp.xy / cp.w * 0.5 + 0.5;
         float raw = texture(depth_tex, uv).r;
-        vec4 vp = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, raw, 1.0);
+        vec4 vp = invproj * vec4(uv * 2.0 - 1.0, raw, 1.0);
         float sceneZ = vp.z / vp.w;
         seen = sceneZ <= qv.z + max(0.02, pxm * 4.0);   // nothing in front of the point across the edge
     }
-    // px pixels wide everywhere (no metre minimum: close up it made lines thicker than further away)
-    float w = px * pxe * (seen ? 0.5 : 1.0);
-    float a = 1.0 - smoothstep(w - pxe * 0.5, w + pxe * 0.5, e);
+    w = px * pxe * (seen ? 0.5 : 1.0);   // px pixels wide everywhere
+    a = 1.0 - smoothstep(w - pxe * 0.5, w + pxe * 0.5, e);
     if (a > 0.0 && nb_n > 0) {
-        // the nearest point on the edge, and 1 cm outside each of its two faces (moved 1 cm back from the edge along the
-        // other face): inside a neighbour there, that face lies against it (or in it), and the edge is a seam, not an outline
+        // 1 cm outside each of the edge's two faces: inside another outlined piece there, the edge is a seam between them
         vec3 nf = vec3(0.0); nf[fa] = sign(lp[fa]);
         vec3 ne = vec3(0.0); ne[ea] = sign(lp[ea]);
-        vec3 wnf = normalize((MODEL_MATRIX * vec4(nf, 0.0)).xyz), wne = normalize((MODEL_MATRIX * vec4(ne, 0.0)).xyz);
-        // a seam only when the edge lies on the neighbour's surface; an edge deep inside it is drawn through it (below)
-        if ((in_neighbour(wep + (wne - wnf) * 0.01) || in_neighbour(wep + (wnf - wne) * 0.01)) && edge_sd > -0.012) a = 0.0;
+        vec3 wnf = normalize((model * vec4(nf, 0.0)).xyz), wne = normalize((model * vec4(ne, 0.0)).xyz);
+        if ((in_own_neighbour(wep + (wne - wnf) * 0.01) || in_own_neighbour(wep + (wnf - wne) * 0.01)) && edge_sd > -0.012) a = 0.0;
     }
+}
+void fragment() {
+    vec3 d = half_size - abs(lp);
+    int fa = smallest(d);                            // this face's axis
+    int k1 = fa == 0 ? 1 : 0, k2 = fa == 2 ? 1 : 2;  // the axes of the faces across its edges
+    vec3 ddx = dFdx(lp), ddy = dFdy(lp);
+    float pxm = max(length(abs(ddx) + abs(ddy)) * 0.7071, 1e-5);   // metres per pixel here
+    float a1, w1, e1; bool s1; float a2, w2, e2; bool s2;
+    edge_line(k1, fa, d, ddx, ddy, pxm, MODEL_MATRIX, VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, a1, w1, e1, s1);
+    edge_line(k2, fa, d, ddx, ddy, pxm, MODEL_MATRIX, VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, a2, w2, e2, s2);
+    bool first = a1 >= a2;
+    float a = first ? a1 : a2, w = first ? w1 : w2, e = first ? e1 : e2; bool seen = first ? s1 : s2;
     vec3 yc = vec3(0.0); float ya = 0.0;
     if (oth_n > 0) { vec3 on = vec3(0.0); on[fa] = sign(lp[fa]);
-        intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), e, pxm, yc, ya); }
+        intersections((MODEL_MATRIX * vec4(lp, 1.0)).xyz, normalize((MODEL_MATRIX * vec4(on, 0.0)).xyz), min(e1, e2), pxm, yc, ya); }
     if (a <= 0.0 && ya <= 0.0) discard;
     // own depth test (the line sits a little in front of its face, like the old 0.4 % pull): hidden lines are dropped,
     // except the box's own edges inside a block it reaches into: those show through that block, fainter (
@@ -354,6 +371,33 @@ void fragment() {
     }
     static Shader _edgeShader;
 
+    /// <summary>An object's box parts in the world (AABB, transform, half size), kept until it moves or is rebuilt: the
+    /// crossing and seam scans read every object's parts on each change of the selection or hover and while dragging,
+    /// ~9 ms a frame through the engine on a map with 382 objects (PO: dragging walls lagged).</summary>
+    readonly Dictionary<PlacedObject, (int Sig, List<(Aabb Box, Transform3D T, Vector3 Half)> Parts)> _partBoxes = new();
+    List<(Aabb Box, Transform3D T, Vector3 Half)> PartBoxes(PlacedObject o, Entry e)
+    {
+        int sig = System.HashCode.Combine(o.Position, o.Size, o.Yaw, o.Pitch, o.Roll, e.Node.GetHashCode(), e.Geometry.Length, e.BuiltSize);
+        if (_partBoxes.TryGetValue(o, out var c) && c.Sig == sig) return c.Parts;
+        var parts = new List<(Aabb, Transform3D, Vector3)>();
+        foreach (var g in e.Geometry)
+            if (g is MeshInstance3D { Mesh: BoxMesh bm } mi && IsInstanceValid(mi) && mi.IsVisibleInTree())
+            {
+                var t = mi.GlobalTransform;
+                parts.Add((t * mi.GetAabb(), t, bm.Size / 2 * t.Basis.Scale));
+            }
+        _partBoxes[o] = (sig, parts);
+        return parts;
+    }
+    static void AddBox(Transform3D t, Vector3 half, List<Vector4> r0, List<Vector4> r1, List<Vector4> r2, List<Vector3> hs)
+    {
+        var inv = new Transform3D(t.Basis.Orthonormalized(), t.Origin).AffineInverse();
+        r0.Add(new Vector4(inv.Basis.Row0.X, inv.Basis.Row0.Y, inv.Basis.Row0.Z, inv.Origin.X));
+        r1.Add(new Vector4(inv.Basis.Row1.X, inv.Basis.Row1.Y, inv.Basis.Row1.Z, inv.Origin.Y));
+        r2.Add(new Vector4(inv.Basis.Row2.X, inv.Basis.Row2.Y, inv.Basis.Row2.Z, inv.Origin.Z));
+        hs.Add(half);
+    }
+
     /// <summary>White crossing lines (were yellow): the box parts of unselected objects the selection really cuts into (overlap over 2 cm
     /// on every axis, so flush neighbours don't count). Called every frame while something is selected.</summary>
     public void UpdateIntersections()
@@ -364,27 +408,24 @@ void fragment() {
         Neighbours((ShaderMaterial)EdgeOverlays[2], Selected);
         Neighbours((ShaderMaterial)EdgeOverlays[1], _hover != null && !Selected.Contains(_hover) ? new[] { _hover } : System.Array.Empty<PlacedObject>());
         var mat = (ShaderMaterial)EdgeOverlays[2];
-        var sel = new List<(Aabb box, MeshInstance3D mi)>();
-        foreach (var o in Selected) if (_nodes.TryGetValue(o, out var e)) foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: BoxMesh } mi && IsInstanceValid(mi)) sel.Add((mi.GlobalTransform * mi.GetAabb(), mi));
+        var sel = new List<Aabb>();
+        foreach (var o in Selected) if (_nodes.TryGetValue(o, out var e)) foreach (var p in PartBoxes(o, e)) sel.Add(p.Box);
         var r0 = new List<Vector4>(); var r1 = new List<Vector4>(); var r2 = new List<Vector4>(); var hs = new List<Vector3>();
         if (sel.Count > 0)
+        {
+            var all = sel[0]; foreach (var b in sel) all = all.Merge(b);
             foreach (var (o, e) in _nodes)
             {
+                if (r0.Count >= 16) break;
                 if (Selected.Contains(o) || o.Hidden) continue;
-                foreach (var g in e.Geometry)
+                foreach (var p in PartBoxes(o, e))
                 {
-                    if (r0.Count >= 16 || g is not MeshInstance3D { Mesh: BoxMesh bm } mi || !IsInstanceValid(mi) || !mi.IsVisibleInTree()) continue;
-                    var box = mi.GlobalTransform * mi.GetAabb();
-                    bool cuts = sel.Any(s => { var i = s.box.Intersection(box); return i.Size.X > 0.02f && i.Size.Y > 0.02f && i.Size.Z > 0.02f; });
-                    if (!cuts) continue;
-                    var t = mi.GlobalTransform; var sc = t.Basis.Scale;
-                    var inv = new Transform3D(t.Basis.Orthonormalized(), t.Origin).AffineInverse();
-                    r0.Add(new Vector4(inv.Basis.Row0.X, inv.Basis.Row0.Y, inv.Basis.Row0.Z, inv.Origin.X));
-                    r1.Add(new Vector4(inv.Basis.Row1.X, inv.Basis.Row1.Y, inv.Basis.Row1.Z, inv.Origin.Y));
-                    r2.Add(new Vector4(inv.Basis.Row2.X, inv.Basis.Row2.Y, inv.Basis.Row2.Z, inv.Origin.Z));
-                    hs.Add(bm.Size / 2 * sc);
+                    if (r0.Count >= 16 || !all.Intersects(p.Box)) continue;
+                    bool cuts = sel.Any(s => { var i = s.Intersection(p.Box); return i.Size.X > 0.02f && i.Size.Y > 0.02f && i.Size.Z > 0.02f; });
+                    if (cuts) AddBox(p.T, p.Half, r0, r1, r2, hs);
                 }
             }
+        }
         IntersectionCount = r0.Count;
         while (r0.Count < 16) { r0.Add(Vector4.Zero); r1.Add(Vector4.Zero); r2.Add(Vector4.Zero); hs.Add(Vector3.Zero); }
         mat.SetShaderParameter("oth_n", IntersectionCount);
@@ -401,31 +442,31 @@ void fragment() {
     void Neighbours(ShaderMaterial mat, IEnumerable<PlacedObject> outlined)
     {
         var own = new List<Aabb>();
-        foreach (var o in outlined) if (_nodes.TryGetValue(o, out var e)) foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: BoxMesh } mi && IsInstanceValid(mi)) own.Add((mi.GlobalTransform * mi.GetAabb()).Grow(0.01f));
+        foreach (var o in outlined) if (_nodes.TryGetValue(o, out var e)) foreach (var p in PartBoxes(o, e)) own.Add(p.Box.Grow(0.01f));
         var r0 = new List<Vector4>(); var r1 = new List<Vector4>(); var r2 = new List<Vector4>(); var hs = new List<Vector3>();
+        var mine = new List<float>();
+        var outlinedSet = outlined as ICollection<PlacedObject> ?? outlined.ToList();
         if (own.Count > 0)
+        {
+            var all = own[0]; foreach (var b in own) all = all.Merge(b);
             foreach (var (o, e) in _nodes)
             {
+                if (r0.Count >= 24) break;
                 if (o.Hidden) continue;
-                foreach (var g in e.Geometry)
+                float isOwn = outlinedSet.Contains(o) ? 1 : 0;
+                foreach (var p in PartBoxes(o, e))
                 {
-                    if (r0.Count >= 24 || g is not MeshInstance3D { Mesh: BoxMesh bm } mi || !IsInstanceValid(mi) || !mi.IsVisibleInTree()) continue;
-                    var box = mi.GlobalTransform * mi.GetAabb();
-                    if (!own.Any(b => b.Intersects(box))) continue;
-                    var t = mi.GlobalTransform; var sc = t.Basis.Scale;
-                    var inv = new Transform3D(t.Basis.Orthonormalized(), t.Origin).AffineInverse();
-                    r0.Add(new Vector4(inv.Basis.Row0.X, inv.Basis.Row0.Y, inv.Basis.Row0.Z, inv.Origin.X));
-                    r1.Add(new Vector4(inv.Basis.Row1.X, inv.Basis.Row1.Y, inv.Basis.Row1.Z, inv.Origin.Y));
-                    r2.Add(new Vector4(inv.Basis.Row2.X, inv.Basis.Row2.Y, inv.Basis.Row2.Z, inv.Origin.Z));
-                    hs.Add(bm.Size / 2 * sc);
+                    if (r0.Count >= 24 || !all.Intersects(p.Box) || !own.Any(b => b.Intersects(p.Box))) continue;
+                    AddBox(p.T, p.Half, r0, r1, r2, hs); mine.Add(isOwn);
                 }
             }
+        }
         int n = r0.Count;
         if (mat == EdgeOverlays[2]) NeighbourCount = n;
         if (n == 0 && _sentNone.Contains(mat)) return;   // nothing near, nothing to send
         if (n == 0) _sentNone.Add(mat); else _sentNone.Remove(mat);
-        while (r0.Count < 24) { r0.Add(Vector4.Zero); r1.Add(Vector4.Zero); r2.Add(Vector4.Zero); hs.Add(Vector3.Zero); }
-        mat.SetShaderParameter("nb_n", n);
+        while (r0.Count < 24) { r0.Add(Vector4.Zero); r1.Add(Vector4.Zero); r2.Add(Vector4.Zero); hs.Add(Vector3.Zero); mine.Add(0); }
+        mat.SetShaderParameter("nb_n", n); mat.SetShaderParameter("nb_own", mine.ToArray());
         mat.SetShaderParameter("nb_r0", r0.ToArray()); mat.SetShaderParameter("nb_r1", r1.ToArray());
         mat.SetShaderParameter("nb_r2", r2.ToArray()); mat.SetShaderParameter("nb_half", hs.ToArray());
     }
@@ -433,7 +474,7 @@ void fragment() {
     void ApplyGlow(PlacedObject o)
     {
         if (!_nodes.TryGetValue(o, out var e)) return;
-        int glow = Selected.Contains(o) ? 2 : o == _hover ? 1 : o.Hidden || o.Locked ? 3 : 0;   // 3: hidden or locked, faint grey
+        int glow = Selected.Contains(o) ? 2 : o == _hover || _preview.Contains(o) ? 1 : o.Hidden || o.Locked ? 3 : 0;   // 3: hidden or locked, faint grey
         if (glow == e.Glow) return;
         e.Glow = glow;
         foreach (var g in e.Geometry)
@@ -474,6 +515,19 @@ void fragment() {
 
     // ---------------------------------------------------------------- hover
     PlacedObject _hover;
+    readonly HashSet<PlacedObject> _preview = new();
+    /// <summary>Box select: the objects the box would take, lit like the hover while sweeping (PO: nothing showed until
+    /// the button was let go).</summary>
+    public void SetPreview(IEnumerable<PlacedObject> objects)
+    {
+        var next = objects?.ToHashSet() ?? new HashSet<PlacedObject>();
+        if (next.SetEquals(_preview)) return;
+        var changed = _preview.Concat(next).Distinct().ToList();
+        _preview.Clear(); _preview.UnionWith(next);
+        Version++;
+        foreach (var o in changed) ApplyGlow(o);
+    }
+    public IReadOnlyCollection<PlacedObject> Preview => _preview;
     public PlacedObject Hovered => _hover;
     /// <summary>Tests: does the object's node show the hover or selection glow?</summary>
     public bool Glows(PlacedObject o) => _nodes.TryGetValue(o, out var e) && e.Glow is 1 or 2;

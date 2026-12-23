@@ -187,7 +187,7 @@ public partial class EditorScreen
             Check("a pak added is in the Tab menu at once", ws1 != null && Prefabs.Menu(false).Any(p => p.Id == PakLibrary.IdOf(ws1, ws1.Models[0])), wsInfo.Reason);
         }
 
-        // placing a pak model (or any object that holds no water) leaves the drawn water alone; a wall redraws it
+        // placing a pak model (or any object that holds no water) leaves the drawn water alone
         // (PO 2026-12-18: "placing models down is laggy": every click redrew the water, ~0.6 s on the dam level)
         {
             _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(-10, -10, 10, 10, GroundAt(0, 0) + 100));
@@ -198,7 +198,9 @@ public partial class EditorScreen
             bool afterPak = _waterStale;
             var wall = PlacedObject.Create(Prefabs.Get("wall"), new Vector3(-300, 300, (float)GroundAt(-300, 300) + 150));
             _objects.Objects.Add(wall); _objects.Rebuild(); ObjectsChanged();
-            Check("water: a placed pak model does not redraw it, a placed wall does", !afterPak && _waterStale, $"after pak {afterPak}, after wall {_waterStale}");
+            bool afterWall = _waterStale;   // drawn as placed: a wall does not redraw it either (the export and Esc compute), a changed water does
+            _water.Bodies.Add(new WaterLayer.Body(20, 20, 30, 30, GroundAt(0, 0) + 100)); ObjectsChanged();
+            Check("water: a placed pak model or wall does not redraw it, changed water does", !afterPak && !afterWall && _waterStale, $"after pak {afterPak}, after wall {afterWall}, after water {_waterStale}");
             _objects.Objects.Remove(pakObj); _objects.Objects.Remove(wall); _water.Bodies.Clear(); _objects.Rebuild(); ObjectsChanged();
         }
 

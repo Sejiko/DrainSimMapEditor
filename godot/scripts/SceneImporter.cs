@@ -169,6 +169,7 @@ public class SceneImporter
             }
             else _byClass.TryAdd(cls, p);
         }
+        foreach (var p in Prefabs.All.Where(p => p.GameMesh != null)) { _byMesh.TryAdd(p.GameMesh, p); _templateScale.TryAdd(p.Id, Vector3.One); }
         // the editor's basic shapes: the first prefab per mesh (the 1 m block, pillar, ball, cone, flat plane)
         foreach (var p in Prefabs.All.Where(p => p.Kind == PrefabKind.Mesh && !p.Legacy && p.Id is "block" or "pillar" or "ball" or "basic_cone" or "plane"))
             _byMesh.TryAdd(AssetOf(p.MeshPath), p);
@@ -211,7 +212,9 @@ public class SceneImporter
         }
         // what the exporter adds around the user's objects
         if (name is "Editor_SpawnPad") return;
-        if (ours && (name.Contains("_grate_") || name.Contains("_core_") || name.StartsWith("Editor_post_", StringComparison.Ordinal)))
+        // (Editor_<prefab>_grate_<n>; an object of the user's own is Editor_<prefab>_<n>, also when its id ends in "grate")
+        bool own = ours && name.LastIndexOf('_') is int cut and > 7 && Prefabs.Get(name[7..cut]) != null;
+        if (ours && !own && (name.Contains("_grate_") || name.Contains("_core_") || name.StartsWith("Editor_post_", StringComparison.Ordinal)))
             return;
 
         if (cls == "StaticMeshActor")
@@ -395,7 +398,8 @@ public class SceneImporter
             Notes.Add($"The scene is built in the level {CustomLevel} from {file}. Add {file} under Paks and import again to get its models.");
             return;
         }
-        var content = new Paks.PakContent(Paks.PakFile.Open(pak.Path), pak.Plugin);
+        using var pakFile = Paks.PakFile.Open(pak.Path);
+        var content = new Paks.PakContent(pakFile, pak.Plugin);
         var level = Paks.PakLevel.Read(content, CustomLevel);
         if (level == null) { Notes.Add($"{pak.FileName} has no level {CustomLevel}: its models are not imported."); return; }
         var own = level.Placements.Where(x => !x.Foliage).ToList();

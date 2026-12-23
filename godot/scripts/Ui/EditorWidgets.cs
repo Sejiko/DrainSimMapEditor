@@ -209,7 +209,9 @@ public partial class ToolWheel : Control
 
     public ToolWheel() { MouseFilter = MouseFilterEnum.Ignore; Visible = false; }
 
-    public void Open() { _dir = Vector2.Zero; Hovered = -1; Visible = true; QueueRedraw(); }
+    /// <summary>Opens on top of the HUD (it was added before the key panel and drew under it: Select / Move / Rotate were
+    /// hidden), with the rest of the screen dimmed.</summary>
+    public void Open() { _dir = Vector2.Zero; Hovered = -1; Visible = true; MoveToFront(); QueueRedraw(); }
 
 
 
@@ -230,6 +232,7 @@ public partial class ToolWheel : Control
     public override void _Draw()
     {
         var c = Size / 2;
+        DrawRect(new Rect2(Vector2.Zero, Size), UiTheme.Background with { A = 0.45f });   // dims the panels behind the ring
         DrawCircle(c, Radius + 62, UiTheme.Background with { A = 0.8f });
         DrawArc(c, Radius + 62, 0, Mathf.Tau, 96, UiTheme.Border, 2, true);
         var font = ThemeDB.FallbackFont;
@@ -423,7 +426,7 @@ public partial class HotbarSlot : Control
     {
         ["cone"] = "Cone", ["road_closed"] = "Sign", ["standing_water"] = "Water", ["player_start"] = "Player", ["truck_spawn"] = "Truck",
         ["drainsim_street_light"] = "Street light", ["construction_light"] = "Mast light", ["inflatable_barrier"] = "Barrier",
-        ["water_vacuum"] = "Vacuum", ["clogged_drain"] = "Clogged", ["broken_pipe"] = "Leak", ["flood_inflow"] = "Inflow",
+        ["water_vacuum"] = "Vacuum", ["water_source"] = "Source", ["clogged_drain"] = "Clogged", ["broken_pipe"] = "Leak", ["flood_inflow"] = "Inflow",
     };
 
     /// <summary>The prefab's name when it fits the slot, else a known short name, else its first word.</summary>
@@ -431,6 +434,7 @@ public partial class HotbarSlot : Control
     {
         if (p == null) return "";
         bool Fits(string t) => font.GetStringSize(t, HorizontalAlignment.Left, -1, 13).X <= width;
+        if (Shorts.TryGetValue(p.Id, out var pick) && p.Id == "water_source") return pick;   // two "Water ..." slots side by side
         if (Fits(p.Name)) return p.Name;
         if (Shorts.TryGetValue(p.Id, out var s) && Fits(s)) return s;
         return p.Name.Split(' ', ',')[0];
@@ -458,6 +462,7 @@ public partial class PrefabMenu : Control
     readonly Label _groupTitle, _detailName, _detailHint;
     readonly PrefabIcon _detailIcon;
     readonly OptionButton _material;
+    readonly Label _more;
     string _group = Prefabs.Groups[0];
     const float Tile = 150;
 
@@ -494,11 +499,10 @@ public partial class PrefabMenu : Control
             _material.AddIconItem(ImageTexture.CreateFromImage(img), m.Hint == null ? m.Name : $"{m.Name} ({m.Hint})", i + 1);
         }
         _material.ItemSelected += i => { MaterialChosen?.Invoke(i == 0 ? null : Prefabs.Materials[i - 1].Id); Build(); };
-        head.AddChild(_material);
         col.AddChild(head);
         _advanced = new Button { Text = "Advanced", ToggleMode = true, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(140, 0),
-                                      TooltipText = "Show more groups: extra building shapes, stronger pumps, vehicles and buildings, more props and lights" };
-        _advanced.Toggled += on => { if (!on && Array.IndexOf(Prefabs.Groups, _group) < 0) _group = Prefabs.Groups[0]; Build(); AdvancedChanged?.Invoke(on); };
+                                      TooltipText = "Also show the rarely needed variants of each group" };
+        _advanced.Toggled += on => { Build(); AdvancedChanged?.Invoke(on); };
         // a framed toggle left of the search: plain when off, accent filled with a tick when on
         _advanced.AddThemeFontSizeOverride("font_size", 18);
         _advanced.AddThemeStyleboxOverride("normal", UiTheme.Box(UiTheme.PanelRaised, UiTheme.Accent with { A = 0.7f }, 8, 2, 14, 6));
@@ -529,14 +533,27 @@ public partial class PrefabMenu : Control
         var right = VBox(8);
         right.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         body.AddChild(right);
+        // the group's title; on the Build page also the material (PO: only building pieces take one, on top of every group
+        // it looked as if it applied to all of them)
+        var titleRow = HBox(12);
+        titleRow.CustomMinimumSize = new Vector2(0, 40);   // the same height with and without the picker
         _groupTitle = Lbl("", "HeaderSmall");
-        right.AddChild(_groupTitle);
+        _groupTitle.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        titleRow.AddChild(_groupTitle);
+        titleRow.AddChild(Spacer());
+        titleRow.AddChild(_material);
+        right.AddChild(titleRow);
         _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         right.AddChild(_scroll);
         _items = new GridContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Columns = 4 };
         _items.AddThemeConstantOverride("h_separation", 12);
         _items.AddThemeConstantOverride("v_separation", 12);
-        _scroll.AddChild(_items);
+        var page = VBox(10);
+        page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        page.AddChild(_items);
+        _more = Lbl("", "Muted");
+        page.AddChild(_more);
+        _scroll.AddChild(page);
         _scroll.Resized += FitColumns;
 
         // the hovered prefab, described at the bottom
@@ -572,8 +589,7 @@ public partial class PrefabMenu : Control
     /// <summary>Show one group (for screenshots: `--tab --tab-group Helpers`).</summary>
     public void ShowGroup(string g)
     {
-        if (Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0) _advanced.ButtonPressed = true;
-        if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Array.IndexOf(Prefabs.AdvancedGroups, g) >= 0 || Paks.PakLibrary.Groups().Contains(g)) { _group = g; _search.Text = ""; Build(); }
+        if (Array.IndexOf(Prefabs.Groups, g) >= 0 || Paks.PakLibrary.Groups().Contains(g)) { _group = g; _search.Text = ""; Build(); }
     }
     public bool Advanced { get => _advanced.ButtonPressed; set { _advanced.SetPressedNoSignal(value); _advanced.Text = value ? "✓ Advanced" : "Advanced"; } }
     /// <summary>Show a material chosen elsewhere (the paint tool).</summary>
@@ -591,15 +607,15 @@ public partial class PrefabMenu : Control
         string q = _search.Text.Trim().ToLowerInvariant();
         bool adv = _advanced.ButtonPressed;
         var pakGroups = Paks.PakLibrary.Groups().ToList();
-        var groups = (adv ? Prefabs.Groups.Concat(Prefabs.AdvancedGroups) : Prefabs.Groups).Concat(pakGroups);
+        var all = Prefabs.Menu(true).ToList();
+        var offered = all.Where(p => adv || !p.Advanced).ToList();
+        var counts = offered.GroupBy(p => p.Group).ToDictionary(g => g.Key, g => g.Count());
+        var groups = Prefabs.Groups.Concat(pakGroups).ToList();
         foreach (var g in groups)
         {
-            if (g == Prefabs.AdvancedGroups[0] || pakGroups.Count > 0 && g == pakGroups[0])
-            {
-                var sep = Lbl(g == Prefabs.AdvancedGroups[0] ? "ADVANCED" : "PAKS", "Muted"); sep.AddThemeFontSizeOverride("font_size", 13);
-                _groups.AddChild(sep);
-            }
-            int count = Prefabs.Menu(adv).Count(p => p.Group == g);
+            string heading = pakGroups.Count > 0 && g == pakGroups[0] ? "PAKS" : Prefabs.Sections.FirstOrDefault(s => s.Groups[0] == g).Heading;
+            if (heading != null) { var sep = Lbl(heading, "Muted"); sep.AddThemeFontSizeOverride("font_size", 13); _groups.AddChild(sep); }
+            int count = counts.GetValueOrDefault(g);
             var b = Btn($"{g}   ({count})", () => { _group = g; _search.Text = ""; Build(); }, g == _group && q.Length == 0 ? "AccentButton" : "FlatButton");
             b.Alignment = HorizontalAlignment.Left;
             _groups.AddChild(b);
@@ -610,8 +626,13 @@ public partial class PrefabMenu : Control
         _groups.AddChild(manage);
         if (!groups.Contains(_group)) _group = Prefabs.Groups[0];
         var items = q.Length > 0
-            ? Prefabs.Menu(adv).Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
-            : Prefabs.Menu(adv).Where(p => p.Group == _group).ToList();
+            ? offered.Where(p => p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q)).ToList()
+            : offered.Where(p => p.Group == _group).ToList();
+        _material.Visible = q.Length == 0 && _group == Prefabs.PaintGroup;
+        int hidden = adv ? 0 : all.Count(p => p.Advanced && (q.Length > 0
+            ? p.Name.ToLowerInvariant().Contains(q) || p.Group.ToLowerInvariant().Contains(q) || p.Hint.ToLowerInvariant().Contains(q) : p.Group == _group));
+        _more.Visible = hidden > 0;
+        _more.Text = $"{hidden} more with Advanced on (top right).";
         _groupTitle.Text = q.Length > 0 ? $"SEARCH: {items.Count} FOUND" : _group.ToUpperInvariant();
         foreach (var p in items) _items.AddChild(Item(p));
         FitColumns();
@@ -673,7 +694,7 @@ public partial class KeymapPanel : PanelContainer
             row.AddChild(Lbl(what, "Muted"));
             _box.AddChild(row);
         }
-        _box.AddChild(Lbl(footer, "Muted"));
+        if (!string.IsNullOrEmpty(footer)) _box.AddChild(Lbl(footer, "Muted"));
     }
 }
 /// <summary>Flat symbols for the needs chips (the prefab renders were too small at chip size): a person (player start),

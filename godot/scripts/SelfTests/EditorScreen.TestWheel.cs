@@ -100,13 +100,13 @@ public partial class EditorScreen
         Check("key-repeat pairs while Q is held keep the ring; letting go then picks Delete", stayed && _tool == Tool.Delete && !_wheel.Visible, $"stayed {stayed}, tool {_tool}");
         Hold(Objects.Prefabs.Get("wall")); await Frames(2);
 
-        // picking a tool clears the selection glow left by the last tool
+        // picking a tool keeps the selection (PO, 2026-12-22: "make selection hold when switching tools"; it was cleared)
         {
             SetTool(Tool.Select);
             var gw = _objects.Objects[0]; _objects.SetSelection(new[] { gw }); await Frames(2);
             bool glowBefore = _objects.Glows(gw);
             await ReleaseOn("Paint", 110);
-            Check("picking a tool removes the selection glow", glowBefore && _tool == Tool.Paint && _objects.Selected.Count == 0 && !_objects.Glows(gw),
+            Check("picking a tool keeps the selection", glowBefore && _tool == Tool.Paint && _objects.Selected.SequenceEqual(new[] { gw }) && _objects.Glows(gw),
                   $"before {glowBefore}, tool {_tool}, selected {_objects.Selected.Count}, glows {_objects.Glows(gw)}");
             Hold(Objects.Prefabs.Get("wall")); await Frames(2);
         }

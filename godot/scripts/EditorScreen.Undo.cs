@@ -28,6 +28,7 @@ public partial class EditorScreen
 
     bool UndoRedo(bool redo)
     {
+        if (!redo) _onbSawUndo = true;
         var from = redo ? _redo : _undo;
         var to = redo ? _undo : _redo;
         if (from.Count == 0) return false;

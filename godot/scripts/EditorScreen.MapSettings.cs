@@ -30,6 +30,7 @@ public partial class EditorScreen
         }
         catch (Exception e) { ShowStatus("Rename failed: " + e.Message); return; }
         _titleLabel.Text = _project.Title;
+        if (_publishButton != null) _publishButton.Text = PublishLabel;
         _folderLabel.Text = FolderLine;
         DisplayServer.WindowSetTitle($"DrainSim Map Editor - {_project.Title}");
         UpdateSavedLabel();
@@ -65,7 +66,7 @@ public partial class EditorScreen
 
         box.AddChild(Lbl("Title"));
         var title = new LineEdit { Text = _project.Title, MaxLength = 60 };
-        title.TextChanged += t => { if (t.Trim().Length == 0) return; _project.Title = t.Trim(); _titleLabel.Text = _project.Title; _dirty = true; UpdateSavedLabel(); };
+        title.TextChanged += t => { if (t.Trim().Length == 0) return; _project.Title = t.Trim(); _titleLabel.Text = _project.Title; if (_publishButton != null) _publishButton.Text = PublishLabel; _dirty = true; UpdateSavedLabel(); };
         box.AddChild(title);
         if (!_project.IsTemporary)
         {

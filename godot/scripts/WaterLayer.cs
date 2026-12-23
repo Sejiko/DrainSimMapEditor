@@ -220,11 +220,14 @@ public partial class WaterLayer : Node3D
 		_liftKey = int.MinValue;
 		if (DrawPixels == null) return;
 		var keep = new HashSet<int>();
-		var groups = Bodies.Select((b, i) => (b, i)).Where(t => t.b.Pool).GroupBy(t => PoolKeyOf(t.b, t.i));
+		// every piece of water as boxes (PO: the editor only draws where the water is; the export's per-pixel pass, which
+		// clips it at walls, runs on export and, in the background, when the Esc menu opens). Box water with the exact
+		// water shown: that mesh draws it until the next change.
+		var groups = Bodies.Select((b, i) => (b, i)).Where(t => t.b.Pool || !_exactShown).GroupBy(t => PoolKeyOf(t.b, t.i));
 		foreach (var g in groups)
 		{
 			var rects = g.Select(t => t.b).ToList();
-			double floor = PoolFloorOf?.Invoke(rects) ?? rects.Min(LowestGround);
+			double floor = rects[0].Pool ? PoolFloorOf?.Invoke(rects) ?? rects.Min(LowestGround) : BoxFloor(rects);
 			var look = new HashCode();
 			foreach (var r in rects) look.Add(r);
 			look.Add(floor);
@@ -247,6 +250,17 @@ public partial class WaterLayer : Node3D
 		foreach (var k in _poolBoxes.Keys.Where(k => !keep.Contains(k)).ToList())
 		{ var (w, r, _) = _poolBoxes[k]; w.QueueFree(); r.QueueFree(); _poolBoxes.Remove(k); }
 	}
+
+	/// <summary>Box water's floor, measured once per piece (its rectangles): redraws keep it.</summary>
+	double BoxFloor(List<Body> rects)
+	{
+		var h = new HashCode(); foreach (var r in rects) h.Add(r);
+		int k = h.ToHashCode();
+		if (_boxFloors.TryGetValue(k, out double f)) return f;
+		if (_boxFloors.Count > 512) _boxFloors.Clear();
+		return _boxFloors[k] = rects.Min(LowestGround);
+	}
+	readonly Dictionary<int, double> _boxFloors = new();
 
 	static StandardMaterial3D _rimMat;
 	static StandardMaterial3D RimMat => _rimMat ??= new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.97f, 1f), CullMode = BaseMaterial3D.CullModeEnum.Disabled };
@@ -320,17 +334,27 @@ public partial class WaterLayer : Node3D
 	/// <summary>Rebuild without stopping the editor: the export's water pass (about 0.4 s on the dam level, over the whole
 	/// map) runs on a worker thread and the new water shows when it is done. Releasing the gizmo after moving a floor that
 	/// holds water froze the editor for that long ("gizmo lags after using it").</summary>
-	public void RebuildSoon()
+	public void RebuildSoon() => Rebuild();
+
+	/// <summary>The exact water (the export's per-pixel pass, clipped at wall faces) in the background, shown in place of the
+	/// box water when done, until the next change (the Esc menu asks for it).</summary>
+	public void ShowExact()
 	{
-		Version++;
-		if (PixelJob == null || !Bodies.Any(b => !b.Pool)) { Rebuild(); return; }
-		RebuildPools();   // boxes: at once (the rest of the water follows from the background pass)
+		if (PixelJob == null || !Bodies.Any(b => !b.Pool) || _exactShown) return;
 		if (_job != null) { _again = true; return; }
 		StartJob();
 	}
+	bool _exactShown;
+	/// <summary>The exact water is on screen (until the next change).</summary>
+	public bool ExactShown => _exactShown;
+	/// <summary>Pieces of water drawn as boxes (tests).</summary>
+	public int BoxCount => _poolBoxes.Count;
 
+	/// <summary>Counters for the tests: background passes started.</summary>
+	public int PassesStarted;
 	void StartJob()
 	{
+		PassesStarted++;
 		var (work, done) = PixelJob();
 		_jobDone = done; _jobGen = _gen;
 		_job = System.Threading.Tasks.Task.Run(() => BuildPixelTools(work()));
@@ -341,11 +365,11 @@ public partial class WaterLayer : Node3D
 		if (_job == null || !_job.IsCompleted) return;
 		var job = _job; _job = null;
 		_jobDone?.Invoke(); _jobDone = null;
-		if (_jobGen != _gen) return;   // a rebuild since then already drew newer water
+		if (_jobGen != _gen) { if (_again) { _again = false; StartJob(); } return; }   // out of date: again, if still asked for
 		if (!job.IsCompletedSuccessfully) { GD.PushError($"water rebuild: {job.Exception?.GetBaseException()}"); _again = false; Rebuild(); return; }
 		var (st, ol) = job.Result;
 		ShowPixelMeshes(st?.Commit(), ol?.Commit());
-		if (_again) { _again = false; StartJob(); }   // changed again meanwhile: once more with the newest level
+		_exactShown = true; _again = false; RebuildPools();   // the box water gives way to it
 	}
 
 	public override void _ExitTree()
@@ -355,22 +379,29 @@ public partial class WaterLayer : Node3D
 		_job = null; _jobDone?.Invoke(); _jobDone = null;
 	}
 
-	/// <summary>Draws all the water again, now (DrawPixels must be set): the export's per-pixel pass for everything but the
-	/// pools, which are boxes. RebuildSoon does the pass in the background.</summary>
+	/// <summary>Draws all the water again, now: each piece as boxes over its filled rectangles (no calculation; the exact
+	/// water is the export's, see ShowExact).</summary>
 	public void Rebuild()
 	{
-		_gen++; _again = false;   // a background rebuild still running is out of date now
+		_gen++; _again = false;   // a background pass still running is out of date now
 		Version++;
 		if (DrawPixels == null) return;
-		var t0 = Time.GetTicksUsec();
-		bool any = Bodies.Any(b => !b.Pool);   // pools are drawn as boxes (RebuildPools)
-		var px = any ? DrawPixels() : default;
-		var t1 = Time.GetTicksUsec();
-		var (mesh, outline) = any ? BuildPixelMesh(px) : (null, null);
-		LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
-		if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[water] pixels {(t1 - t0) / 1000.0:0} ms, mesh {(Time.GetTicksUsec() - t1) / 1000.0:0} ms");
-		ShowPixelMeshes(mesh, outline);
+		_exactShown = false;
+		if (_pixelMesh != null) { _pixelMesh.Mesh = null; _outlineMesh.Mesh = null; }
 		RebuildPools();
+	}
+
+	/// <summary>The exact water, now, on this thread (tests): the export's per-pixel pass.</summary>
+	public void RebuildExactNow()
+	{
+		Rebuild();
+		if (!Bodies.Any(b => !b.Pool)) return;
+		var t0 = Time.GetTicksUsec();
+		var px = DrawPixels();
+		var (mesh, outline) = BuildPixelMesh(px);
+		LastPixelMs = (Time.GetTicksUsec() - t0) / 1000.0;
+		ShowPixelMeshes(mesh, outline);
+		_exactShown = true; RebuildPools();
 	}
 
 	void ShowPixelMeshes(ArrayMesh mesh, ArrayMesh outline)

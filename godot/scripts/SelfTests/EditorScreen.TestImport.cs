@@ -57,6 +57,21 @@ public partial class EditorScreen
             Check("pak level: foliage matrix to quaternion", worstM < 1e-3, $"worst axis error {worstM:0.000000}");
         }
 
+        {   // Import list: an added folder is searched itself and one level down; a scene found twice is listed once
+            string root = Path.Combine(Path.GetTempPath(), $"dsme_import_dirs_{System.Environment.ProcessId}");
+            string sub = Path.Combine(root, "backup");
+            Directory.CreateDirectory(sub);
+            foreach (var (folder, n) in new[] { (root, "top_scene"), (sub, "sub_scene") })
+            { File.WriteAllText(Path.Combine(folder, n + ".json"), "{}"); File.WriteAllText(Path.Combine(folder, n + "_Height.exr"), ""); }
+            File.WriteAllText(Path.Combine(root, "notes.json"), "{}");   // no _Height.exr / _voxel.sav: not a scene
+            var s = new AppSettings { GameDir = "", ScenesDirOverride = sub, ImportDirs = new[] { root, Path.Combine(root, "missing") } };
+            var list = Ui.ImportPanel.Scenes(s);
+            var names = list.Select(x => Path.GetFileNameWithoutExtension(x.Json)).ToList();
+            Check("import list: added folder and its subfolders", names.Contains("top_scene") && names.Contains("sub_scene") && !names.Contains("notes"), string.Join(",", names));
+            Check("import list: no scene twice", names.Count(n => n == "sub_scene") == 1 && list.First(x => x.Json.Contains("sub_scene")).Where == "Level editor");
+            Directory.Delete(root, true);
+        }
+
         // the level
         float G = (float)GameUnits.DefaultSurfaceZ;
         PlacedObject Put(string id, float x, float y, float z, float yaw = 0, float pitch = 0, float roll = 0)
@@ -81,6 +96,10 @@ public partial class EditorScreen
             Put("street_light", 1500, -300, G, 120),
             Put("hint_area", -1500, -400, G + 100),
         };
+        // every model of data/game_props.json: exported as the game's own mesh, and found again by it
+        int props0 = objs.Count;
+        foreach (var (p, i) in Prefabs.All.Where(p => p.GameMesh != null).Select((p, i) => (p, i))) objs.Add(Put(p.Id, -2000 + i % 12 * 330, -3000 - i / 12 * 400, G + 10, i * 7));
+        objs[props0].Size *= 1.5f;
         objs[1].Size = new Vector3(150, 80, 60); objs[1].Material = "grey"; objs[1].BlocksWater = false;
         objs[2].Material = "metal";
         objs[5].Settings = new() { ["Intensity"] = 7, ["Mode"] = 1 };
@@ -103,6 +122,9 @@ public partial class EditorScreen
         string dir = Path.Combine(Path.GetTempPath(), $"dsme-import-{System.Environment.ProcessId}");
         Directory.CreateDirectory(dir);
         new SceneExporter { Level = 0, Weather = 7, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.Export(dir, "import_test");
+        string sceneText = File.ReadAllText(Path.Combine(dir, "import_test.json"));
+        var lost = objs.Skip(props0).Where(o => !sceneText.Contains(o.Prefab.GameMesh + "." + o.Prefab.GameMesh.Split('/').Last())).ToList();
+        Check("game models: exported with the game's mesh", objs.Count - props0 > 60 && lost.Count == 0, $"{objs.Count - props0} models, missing: {string.Join(" ", lost.Select(o => o.PrefabId))}");
         var im = new SceneImporter(Path.Combine(dir, "import_test.json"));
         im.Read();
         GD.Print(im.Report());

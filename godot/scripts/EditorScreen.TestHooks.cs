@@ -10,6 +10,8 @@ public partial class EditorScreen
     {
         /// <summary>The left mouse button counts as held (true) or let go (false); null: the real button.</summary>
         public bool? LeftHeld;
+        /// <summary>Alt held while placing (Snap the other way round).</summary>
+        public bool? FreeHeld;
         /// <summary>The brush size key (+ / -) counts as held; null: the real key.</summary>
         public bool? SizeHeld;
         /// <summary>Zoop starts at once, without the hold time.</summary>

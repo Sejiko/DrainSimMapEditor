@@ -1,4 +1,5 @@
 using System;
+using Microsoft.Win32.SafeHandles;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -18,7 +19,7 @@ public sealed class PakException : Exception { public PakException(string m) : b
 /// bytes of single files (stored or Zlib / Gzip compressed; Oodle can't be decoded here). Only the index and the files asked
 /// for are read, never the whole pak (paks can be many GB).
 /// </summary>
-public sealed class PakFile
+public sealed class PakFile : IDisposable
 {
     public const uint Magic = 0x5A6F12E1;
     public string FilePath { get; private set; }
@@ -31,14 +32,22 @@ public sealed class PakFile
 
     public static PakFile Open(string path)
     {
-        var p = new PakFile { FilePath = path };
-        using var f = File.OpenRead(path);
-        p.FileSize = f.Length;
-        p.ReadIndex(f);
+        var p = new PakFile { FilePath = path, _file = File.OpenHandle(path, options: FileOptions.RandomAccess) };
+        try
+        {
+            p.FileSize = RandomAccess.GetLength(p._file);
+            p.ReadIndex(p._file);
+        }
+        catch { p.Dispose(); throw; }
         return p;
     }
 
-    void ReadIndex(FileStream f)
+    /// <summary>Kept open while the pak is read (every file used to open it again); positioned reads, so several threads
+    /// can read at once.</summary>
+    SafeFileHandle _file;
+    public void Dispose() => _file?.Dispose();
+
+    void ReadIndex(SafeFileHandle f)
     {
         if (FileSize < 221) throw new PakException("Not a pak file (too small).");
         int tail = (int)Math.Min(FileSize, 512);
@@ -127,27 +136,46 @@ public sealed class PakFile
     public byte[] Read(PakEntry e)
     {
         if (e.Encrypted || !CanDecode(e.Method)) return null;
-        using var f = File.OpenRead(FilePath);
-        if (e.Method == "None") return ReadAt(f, e.Offset + e.Header, (int)e.Size);
+        if (e.Method == "None") return ReadAt(_file, e.Offset + e.Header, (int)e.Size);
         var outBuf = new byte[e.Size];
         int at = 0;
-        foreach (var (start, len) in e.Blocks)
-        {
-            var src = ReadAt(f, e.Offset + start, (int)len);
-            using var ms = new MemoryStream(src);
-            using Stream z = e.Method == "Zlib" ? new ZLibStream(ms, CompressionMode.Decompress) : new GZipStream(ms, CompressionMode.Decompress);
-            int n;
-            while (at < outBuf.Length && (n = z.Read(outBuf, at, outBuf.Length - at)) > 0) at += n;
-        }
+        foreach (var block in e.Blocks) at += Unpack(e, block, outBuf, at);
         return outBuf;
     }
 
-    static byte[] ReadAt(FileStream f, long at, int n)
+    /// <summary>Unpack one compressed block into `to` from `at` on; how many bytes it held.</summary>
+    int Unpack(PakEntry e, (long Start, long Length) block, byte[] to, int at)
+    {
+        using var ms = new MemoryStream(ReadAt(_file, e.Offset + block.Start, (int)block.Length));
+        using Stream z = e.Method == "Zlib" ? new ZLibStream(ms, CompressionMode.Decompress) : new GZipStream(ms, CompressionMode.Decompress);
+        int n, from = at;
+        while (at < to.Length && (n = z.Read(to, at, to.Length - at)) > 0) at += n;
+        return at - from;
+    }
+
+    const int BlockSize = 65536;   // Unreal's compression block
+
+    /// <summary>The first and the last bytes of a file (up to a compression block each; the whole file twice when it is
+    /// small): a texture's colour needs its format name and its last mip, not the megabytes between.</summary>
+    public (byte[] Head, byte[] Tail)? ReadEnds(PakEntry e)
+    {
+        if (e.Encrypted || !CanDecode(e.Method)) return null;
+        if (e.Size <= 3 * BlockSize) { var all = Read(e); return (all, all); }
+        if (e.Method == "None") return (ReadAt(_file, e.Offset + e.Header, BlockSize), ReadAt(_file, e.Offset + e.Header + e.Size - BlockSize, BlockSize));
+        byte[] Part(int first, int count)
+        {
+            var b = new byte[count * BlockSize]; int at = 0;
+            for (int i = first; i < first + count; i++) at += Unpack(e, e.Blocks[i], b, at);
+            return at == b.Length ? b : b[..at];
+        }
+        return (Part(0, 1), Part(e.Blocks.Length - 2, 2));   // two at the end: the last one can hold a few bytes only
+    }
+
+    static byte[] ReadAt(SafeFileHandle f, long at, int n)
     {
         var b = new byte[n];
-        f.Seek(at, SeekOrigin.Begin);
         int got = 0;
-        while (got < n) { int r = f.Read(b, got, n - got); if (r <= 0) throw new PakException("Broken pak (cut short)."); got += r; }
+        while (got < n) { int r = RandomAccess.Read(f, b.AsSpan(got), at + got); if (r <= 0) throw new PakException("Broken pak (cut short)."); got += r; }
         return b;
     }
 

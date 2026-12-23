@@ -29,10 +29,10 @@ public partial class EditorScreen
         box.AddChild(Section(sel.Count == 1 ? "PLACE" : $"{sel.Count} OBJECTS"));
         if (sel.Count == 1)
         {
-            Row3(box, "Position (m)", "p", o.Position / 100, v => o.Position = v * 100, 0.1);
-            Row3(box, "Turn (°)", "r", new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
+            Row3(box, "Position (m)", "p", () => o.Position / 100, v => o.Position = v * 100, 0.1);
+            Row3(box, "Turn (°)", "r", () => new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
             if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Goal || o.Prefab?.Shape == PrefabShape.Zone && o.Prefab.Kind == PrefabKind.Game)
-                Row3(box, "Size (m)", "s", o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05, "Width", "Depth", "Height");
+                Row3(box, "Size (m)", "s", () => o.Size / 100, v => o.Size = new Vector3(Mathf.Max(v.X, 0.05f), Mathf.Max(v.Y, 0.05f), Mathf.Max(v.Z, 0.05f)) * 100, 0.05, "Width", "Depth", "Height");
             if (OnWaterGrid(o))
             {   // 3.2: sizes in whole 15 cm water-grid steps; exported as shown
                 var wg = Lbl($"Width {o.Size.X / 100:0.0000} m, depth {o.Size.Y / 100:0.0000} m: sized to the game's 15 cm water grid (calm water needs it).", "Muted");
@@ -73,7 +73,13 @@ public partial class EditorScreen
             var d = Lbl(o.Prefab.Hint, "Muted"); d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(400, 0);
             box.AddChild(d);
         }
-        if (sel.Count == 1 && o.Settings != null)
+        // settings a prefab gained later (MudCount on the mud drains, round 2): placed objects get them at the prefab's value
+        if (sel.Count == 1 && o.Prefab?.Settings is { } ps)
+        {
+            o.Settings ??= new();
+            foreach (var (pk, pv) in ps) if (!o.Settings.ContainsKey(pk)) o.Settings[pk] = pv;
+        }
+        if (sel.Count == 1 && o.Settings != null && o.Settings.Keys.Any(k => k != "MudLift"))
         {
             box.AddChild(Gap(4));
             box.AddChild(Section("GAME SETTINGS"));
@@ -82,7 +88,7 @@ public partial class EditorScreen
             grid.AddThemeConstantOverride("h_separation", 18);
             grid.AddThemeConstantOverride("v_separation", 10);
             box.AddChild(grid);
-            foreach (var key in o.Settings.Keys.ToList())
+            foreach (var key in o.Settings.Keys.Where(k => k != "MudLift").OrderBy(k => k == "GrowTime" ? 1 : 0).ToList())   // MudLift: fixed at 10 cm (PO round 2)
             {
                 var cell = VBox(2);
                 cell.CustomMinimumSize = new Vector2(230, 0);
@@ -90,8 +96,9 @@ public partial class EditorScreen
                 var row = HBox(6);
                 var l = Lbl(key); l.CustomMinimumSize = new Vector2(100, 0); l.TooltipText = Prefabs.SettingHint(key);
                 row.AddChild(l);
-                var spin = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" ? 1 : 0.5, Value = o.Settings[key],
+                var spin = new SpinBox { MinValue = key == "MudCount" ? 1 : -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" or "MudCount" ? 1 : 0.5, Value = o.Settings[key],
                                          CustomMinimumSize = new Vector2(110, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
+                CommaIsDot(spin);
                 string k = key;
                 spin.ValueChanged += v => { Remember($"set:{k}"); o.Settings[k] = v; _objects.Refresh(o); ObjectsEdited(); };
                 row.AddChild(spin);
@@ -130,17 +137,18 @@ public partial class EditorScreen
 
     static readonly Color[] SizeAxisColors = { new(1f, 0.45f, 0.45f), new(0.5f, 0.9f, 0.5f), new(0.5f, 0.65f, 1f) };
 
-    void Row3(VBoxContainer box, string label, string key, Vector3 v, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")
+    void Row3(VBoxContainer box, string label, string key, Func<Vector3> get, Action<Vector3> set, double step, string a = "x", string b = "y", string c = "z")
     {
         var row = HBox(4);
         var l = Lbl(label); l.CustomMinimumSize = new Vector2(120, 0);
         row.AddChild(l);
         var spins = new SpinBox[3];
         string[] names = { a, b, c };
-        float[] vals = { v.X, v.Y, v.Z };
+        var v = get(); float[] vals = { v.X, v.Y, v.Z };
         for (int i = 0; i < 3; i++)
         {
-            var s = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = step, Value = vals[i], CustomMinimumSize = new Vector2(84, 0), TooltipText = names[i], SelectAllOnFocus = true };
+            var s = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = 0.01, CustomArrowStep = step, Value = vals[i], CustomMinimumSize = new Vector2(84, 0), TooltipText = names[i], SelectAllOnFocus = true };
+            CommaIsDot(s);
             s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
             spins[i] = s;
             _fields[$"{key}{i}"] = s;
@@ -154,14 +162,18 @@ public partial class EditorScreen
             row.AddChild(axis);
             row.AddChild(s);
         }
-        foreach (var s in spins)
-            s.ValueChanged += _ =>
+        for (int i = 0; i < 3; i++)
+        {
+            int axisNo = i;
+            spins[i].ValueChanged += to =>
             {
                 Remember($"prop:{key}");
-                set(new Vector3((float)spins[0].Value, (float)spins[1].Value, (float)spins[2].Value));
+                var now = get(); now[axisNo] = (float)to;   // only this axis: the fields are rounded, the others keep their exact value
+                set(now);
                 foreach (var x in _objects.Selected.ToList()) _objects.Refresh(x);
                 ObjectsEdited();   // the drawn water follows a typed wall position too
             };
+        }
         box.AddChild(row);
     }
 

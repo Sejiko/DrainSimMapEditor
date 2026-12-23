@@ -33,6 +33,24 @@ public partial class EditorScreen
             }
             return times;
         }
+        // the Tab menu's pak group for the first time: the click itself, then frames until every picture is there
+        foreach (var run in new[] { "first", "second" })
+        {
+            var opening = Stopwatch.StartNew();
+            OpenMenu(); _menu.ShowGroup(paks[0].Group);
+            double click = opening.Elapsed.TotalMilliseconds;
+            var frames = new List<double>(); ulong at = Time.GetTicksUsec(); double ready = -1;
+            for (int i = 0; i < 3000 && ready < 0; i++)
+            {
+                await Frame();
+                ulong now = Time.GetTicksUsec(); frames.Add((now - at) / 1000.0); at = now;
+                if (Paks.PakIcons.Pending == 0 && i > 2) ready = opening.Elapsed.TotalMilliseconds;
+            }
+            GD.Print($"PAKLAG menu, {run} time: click {click:0} ms, all pictures after {ready:0} ms; frames {Stats(frames)}");
+            CloseMenu();
+            await Frame();
+        }
+        GD.Print($"PAKLAG memory {OS.GetStaticMemoryUsage() / 1e6:0} MB static, {System.GC.GetTotalMemory(false) / 1e6:0} MB managed, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.BufferMemUsed) / 1e6:0} MB buffers");
         var picks = new[] { paks.OrderBy(p => p.Size.Length()).ElementAt(paks.Count / 2), paks.OrderByDescending(p => p.Size.Length()).First() };
         var mixed = paks.Where((_, i) => i % 15 == 0).Take(30).ToList();
         foreach (var p in picks)

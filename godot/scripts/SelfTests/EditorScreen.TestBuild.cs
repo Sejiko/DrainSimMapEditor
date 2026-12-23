@@ -587,6 +587,19 @@ public partial class EditorScreen
         Check("zoop: then pulled up, it stacks upwards (axis not locked)", up, string.Join(" ", _zoopRow.Select(o => $"{o.Position}")));
         _zoopStart = null; _zoopRow = null; _objects.ShowGhosts(null, true);
 
+        // PO: dragging a wall up stacked it behind (the thin depth also points up on screen seen from above): up stays up
+        foreach (var pitch in new[] { -20, -35, -55 })
+        {
+            Look(0, -1500, G0 + 300 + (-pitch) * 25, 90, pitch); await Frames();
+            _aimOverride = Screen(zs); UpdateGhost();
+            StartZoop(); var w0 = _zoopStart;
+            var axes = new System.Collections.Generic.List<int>(); var top = Screen(w0.Position);
+            for (int k = 20; k <= 260; k += 20) { _aimOverride = top + new Vector2(0, -k); UpdateZoop(); axes.Add(_zoopAxis); }
+            Check($"zoop: a wall pulled straight up on screen stacks upwards, never behind (view {pitch}°)", w0 != null && !axes.Contains(1) && axes.Contains(2),
+                  $"axes {string.Join(",", axes)}");
+            _zoopStart = null; _zoopRow = null; _objects.ShowGhosts(null, true);
+        }
+
         // zoop steadiness: a row along the length keeps its axis and length while the aim wobbles (up, sideways, along)
         _aimOverride = Screen(zs); UpdateGhost();
         StartZoop();
@@ -619,7 +632,8 @@ public partial class EditorScreen
               _ghost == null ? "no ghost" : $"rel x {rel.Dot(bx):0.0} y {rel.Dot(by):0.0} z {rel.Z:0.0}, yaw {_ghost.Yaw}");
         await Shot("face_snap");
 
-        // face snapping on a wall's long side: a block at the aimed spot, in 45 cm steps (3 water grid cells) from the wall's corner
+        // face snapping on a wall's long side: a block at the aimed spot along the wall, in 45 cm steps (3 water grid cells)
+        // from the wall's corner, standing on the ground (PO round 2: not at the aimed height)
         _objects.Objects.Clear();
         var wall = PutAt("wall", 0, 4500); _objects.Rebuild();
         Hold(Prefabs.Get("block")); _template.Yaw = 0; _followYaw = null;
@@ -630,9 +644,38 @@ public partial class EditorScreen
         var wr = _ghost != null ? _ghost.Position - wc : Vector3.Zero;
         var gh = (_ghost?.Size ?? Vector3.One) / 2;
         float wantX = -wall.Size.X / 2 + Mathf.Round((120 - gh.X + wall.Size.X / 2) / (3 * WaterGrid)) * (3 * WaterGrid) + gh.X;
-        float wantZ = -wall.Size.Z / 2 + Mathf.Round((-20 - gh.Z + wall.Size.Z / 2) / (3 * WaterGrid)) * (3 * WaterGrid) + gh.Z;
-        Check("face snap: a block on a wall's side at the aimed spot", _ghost != null && Mathf.Abs(wr.X - wantX) < 1 && Mathf.Abs(wr.Y + wall.Size.Y / 2 + gh.Y) < 1 && Mathf.Abs(wr.Z - wantZ) < 1,
+        float wantZ = -wall.Size.Z / 2 + gh.Z;   // the wall stands on the ground: so does the block
+        Check("face snap: a block on a wall's side at the aimed spot, on the ground", _ghost != null && Mathf.Abs(wr.X - wantX) < 1 && Mathf.Abs(wr.Y + wall.Size.Y / 2 + gh.Y) < 1 && Mathf.Abs(wr.Z - wantZ) < 1,
               _ghost == null ? "no ghost" : $"rel {wr}, want x {wantX:0.0} y {-wall.Size.Y / 2 - gh.Y:0.0} z {wantZ:0.0}");
+
+        // PO round 2: nothing hangs at the aimed height. A game object aimed at a wall's side stands beside it on the
+        // ground, its back touching the wall; the snap dot it took is named "beside"
+        Hold(Prefabs.Get("pump"));
+        var aimP = wc + new Vector3(-60, -wall.Size.Y / 2, 60);
+        Look(aimP.X, aimP.Y - 400, aimP.Z + 100, 90, -10); await Frames();
+        _aimOverride = Screen(aimP); UpdateGhost(); UpdateSnapDots();
+        if (_ghost != null)
+        {
+            var pc = _ghost.Position + _ghost.TurnedOffset();
+            float back = pc.Y + HalfExtentAlong(_ghost, new Vector3(0, 1, 0));
+            float foot = _ghost.Position.Z - _ghost.HalfHeightUu();
+            Check("a game object aimed at a wall's side stands beside it on the ground", Mathf.Abs(back - (wc.Y - wall.Size.Y / 2)) < 2
+                  && Mathf.Abs(foot - (float)GroundAt(pc.X, pc.Y)) < 2 && _snapLabel.Visible && _snapLabel.Text == "beside",
+                  $"back {back:0.0} vs face {wc.Y - wall.Size.Y / 2:0.0}, foot {foot:0.0} vs ground {GroundAt(pc.X, pc.Y):0.0}, label {_snapLabel.Text} {_snapLabel.Visible}");
+        }
+        else Check("a game object aimed at a wall's side stands beside it on the ground", false, "no ghost");
+        await Shot("beside_wall");
+
+        // aimed at the underside of a raised floor (a platform 2 m up): a block stands on the ground below it
+        _objects.Objects.Clear();
+        var deck = Piece("floor", -300, 6000, 300, 6000, 20, 600, z0: 200); _objects.Rebuild(); await Frames();
+        Hold(Prefabs.Get("block")); _template.Yaw = 0; _followYaw = null;
+        var under = deck.Position - new Vector3(0, 0, deck.Size.Z / 2);
+        Look(under.X, under.Y - 500, under.Z - 120, 90, 12); await Frames();
+        _aimOverride = Screen(under); UpdateGhost();
+        float uFoot = _ghost == null ? float.NaN : _ghost.Position.Z + _ghost.TurnedOffset().Z - _ghost.Size.Z / 2;
+        Check("a block aimed at a platform's underside stands on the ground below", _ghost != null && Mathf.Abs(uFoot - (float)GroundAt(under.X, under.Y)) < 2,
+              $"foot {uFoot:0.0} vs ground {GroundAt(under.X, under.Y):0.0}, hint {_placeHint}");
 
         SetTool(Tool.Select);
         GD.Print(fails == 0 ? "BUILD ALL PASS" : $"BUILD {fails} FAILED");

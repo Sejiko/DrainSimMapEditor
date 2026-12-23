@@ -52,6 +52,10 @@ public partial class EditorScreen : Node3D
     Label _modeLabel;
     ToolIcon _toolIcon;
     PanelContainer _topLeft;
+    Button _publishButton;
+    /// <summary>"Publish (map name)" (PO round 2), or "Publish map" when the name is long or not set.</summary>
+    string PublishLabel => _project.IsTemporary || string.IsNullOrWhiteSpace(_project.Title) || _project.Title.Length > 24 ? "Publish map" : $"Publish {_project.Title}";
+    Control _dirtSep, _dirtHead;
     DateTime? _lastSave;
     double _autosaveIn, _labelTick;
 
@@ -87,7 +91,7 @@ public partial class EditorScreen : Node3D
         _water.PoolFloorOf = rects =>
         {   // the same pool, pieces and dirt: the floor found before (PoolFloor samples up to 64 x 64 columns a rectangle)
             var h = new HashCode(); foreach (var r in rects) h.Add(r);
-            var key = (h.ToHashCode(), _objects.ShapeVersion, _dirt.Version);
+            var key = (h.ToHashCode(), 0, 0);   // measured once per pool, not again after every wall move or dirt edit (drawn as placed)
             if (_poolFloors.TryGetValue(key, out double f)) return f;
             if (_poolFloors.Count > 64) _poolFloors.Clear();
             return _poolFloors[key] = PoolFloor(rects, rects[0].Level, out _);
@@ -106,7 +110,9 @@ public partial class EditorScreen : Node3D
         AddChild(_camera);
         bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
         if (int.TryParse(App.Arg(_args, "--grab-hand"), out int gh)) _grabPreview = gh;
-        GizmoFollows = GizmoViewFollows = false;   // PO: every start with the gizmo staying put (F6 is an experiment, not saved)
+        // round 2, finding 7 (like Blender, Fusion, Unreal): the gizmo starts where the object was clicked and travels with
+        // it; the camera following it is an experiment (Settings > Experimental)
+        GizmoFollows = true; GizmoViewFollows = Settings.CameraFollowsGizmo;
         if (_project.IsTemporary && int.TryParse(App.Arg(_args, "--level"), out int lvl)) _project.BaseWorld = Math.Clamp(lvl, 0, BaseWorlds.All.Length - 1);
         BuildHud();
         BuildEscMenu();
@@ -143,7 +149,7 @@ public partial class EditorScreen : Node3D
         _water.Rebuild();
         _waterShapeKey = WaterShapeKey();   // drawn for these walls: the first placed lamp or pak model needs no redraw
         UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red
-        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale = true; };   // water follows the dirt (once a frame at most, in the background)
+        _dirt.Changed += () => { _dirty = true; UpdateDirtLabel(); UpdateSavedLabel(); _waterStale |= _water.ExactShown; };   // the exact water (Esc) is out of date; the box water is drawn as placed
         UpdateDirtLabel();
 
         if (_project.Camera is { Length: 5 } c) _camera.Set(new Vector3(c[0], c[1], c[2]), c[3], c[4]);
@@ -171,7 +177,11 @@ public partial class EditorScreen : Node3D
         StartJobs(args, BuildJobs);   // command-line jobs: levels and pictures (SelfTests/EditorScreen.Jobs.cs)
         if (args.Contains("--finish")) { OpenFinish(); ShowFinishForm(); }
         if (App.Arg(args, "--tutorial-page") is string tp) { OpenFinish(); ShowTutorialPage(int.Parse(tp)); }
-        if (int.TryParse(App.Arg(args, "--tour"), out int tourCard)) Callable.From(() => ShowTour(tourCard)).CallDeferred();   // a tour card (pictures)
+        // the tutorial: --onboarding-start (opened from the first-start question or Esc › Tutorial), --onboarding[-step N] (tests, pictures)
+        if (args.Contains("--onboarding-start") && _project.Camera == null)   // close to the building place (it began 53 m up)
+            _camera.Set(WorldCoords.FromUnreal(0, -1400, (float)GroundAt(0, -1400) + 500), WorldCoords.YawFromUnreal(90), Mathf.DegToRad(-14));
+        if (args.Contains("--onboarding-start") || args.Contains("--onboarding") || App.Arg(args, "--onboarding-step") != null)
+            Callable.From(() => StartOnboarding(int.TryParse(App.Arg(args, "--onboarding-step"), out int os) ? os : 0)).CallDeferred();
         if (args.Contains("--dirt-tool")) SetTool(Tool.Dirt);
         if (args.Contains("--paint-tool")) SetTool(Tool.Paint);
         if (args.Contains("--test-slot-check")) ExportTestSlot(quit: false);   // the needs check (a level without missing needs exports!)
@@ -185,8 +195,8 @@ public partial class EditorScreen : Node3D
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
         if (args.Contains("--select-terrain")) SelectTerrainForShot(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--rotate-tool") ? Tool.Rotate : Tool.Move);   // pictures of a selected pool / dirt
         if (args.Contains("--object-settings")) Callable.From(OpenObjectSettings).CallDeferred();   // screenshots of the E dialog (with --select)
-        // the first time: the short tour (not in command-line runs: tests and screenshots)
-        if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(() => ShowTour()).CallDeferred();
+        // the first time: offer the tutorial (not in command-line runs: tests and screenshots)
+        if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(OfferOnboarding).CallDeferred();
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
     }
 
@@ -279,50 +289,50 @@ public partial class EditorScreen : Node3D
         var box = VBox(8);
         panel.AddChild(box);
 
-        var title = Lbl(_project.Title, "HeaderMedium");
+        var title = Lbl(_project.Title, "HeaderSmall");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         title.CustomMinimumSize = new Vector2(350, 0);
         _titleLabel = title;
         box.AddChild(title);
         _folderLabel = Lbl(FolderLine, "Muted");
         box.AddChild(_folderLabel);
-        // fly / walk badge (Map settings: E menu)
-        var modeRow = HBox(8);
-        _modeIcon = new ModeIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-        modeRow.AddChild(_modeIcon);
+        // PO round 2 (finding 1, B2): one status row, flying / walking and the tool side by side; the tool's description
+        // is a hover hint (the cursor hint and F1 carry the rest)
+        var row = HBox(8);
+        _modeIcon = new ModeIcon { CustomMinimumSize = new Vector2(26, 26), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        row.AddChild(_modeIcon);
         _modeLabel = Lbl("");
         _modeLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        modeRow.AddChild(_modeLabel);
-        box.AddChild(modeRow);
-
-        box.AddChild(new HSeparator());
-        var toolRow = HBox(10);
-        _toolIcon = new ToolIcon { CustomMinimumSize = new Vector2(46, 46) };
-        toolRow.AddChild(_toolIcon);
+        row.AddChild(_modeLabel);
+        row.AddChild(new VSeparator());
+        _toolIcon = new ToolIcon { CustomMinimumSize = new Vector2(30, 30), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        row.AddChild(_toolIcon);
         _toolLabel = Lbl("", "HeaderSmall");
         _toolLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        toolRow.AddChild(_toolLabel);
-        box.AddChild(toolRow);
-        _toolHint = Lbl("", "Muted", wrap: true);
-        _toolHint.CustomMinimumSize = new Vector2(350, 0);
+        _toolLabel.MouseFilter = Control.MouseFilterEnum.Pass;
+        row.AddChild(_toolLabel);
+        box.AddChild(row);
+        _toolHint = Lbl("", "Muted", wrap: true);   // kept for the text; shown only as the tool's hover hint
+        _toolHint.Visible = false;
         box.AddChild(_toolHint);
-        // dirt: its own small section (it read like part of the tool's hint)
-        box.AddChild(new HSeparator());
-        var dirtHead = Lbl("DIRT IN THIS LEVEL", "HeaderSmall");
-        dirtHead.AddThemeFontSizeOverride("font_size", 14);
-        box.AddChild(dirtHead);
+        // dirt numbers: expert view only (F2)
+        _dirtSep = new HSeparator();
+        box.AddChild(_dirtSep);
+        _dirtHead = Lbl("DIRT IN THIS LEVEL", "HeaderSmall");
+        _dirtHead.AddThemeFontSizeOverride("font_size", 14);
+        box.AddChild(_dirtHead);
         _dirtLabel = Lbl("", "Muted", wrap: true);
         box.AddChild(_dirtLabel);
 
-        box.AddChild(new HSeparator());
         _saved = Lbl("", "Muted");
         box.AddChild(_saved);
+        ApplyExpertView();
         _status = Lbl("", "Muted", wrap: true);
         _status.CustomMinimumSize = new Vector2(350, 0);
         _status.Visible = false;
         box.AddChild(_status);
 
-        // Finish level and Test in game live in the Esc menu only (one place each, no duplicates)
+        // Finish level and Play in DrainSim live in the Esc menu only (one place each, no duplicates)
 
 
         _resume = new Label { Text = "Click to continue editing", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -345,6 +355,7 @@ public partial class EditorScreen : Node3D
 
         void ShowStatus(string text)
     {
+        _status.AddThemeColorOverride("font_color", UiTheme.Muted);   // an error's red is for that message only
         _status.Text = text;
         _status.Visible = text.Length > 0;
     }
@@ -394,19 +405,21 @@ public partial class EditorScreen : Node3D
         t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         box.AddChild(t);
         box.AddChild(Gap(6));
-        box.AddChild(Btn("Resume", () => ToggleEscMenu(false), "AccentButton"));
+        // round 2, finding 5: playing is the main thing; the names say what each does
+        box.AddChild(Btn("Resume", () => ToggleEscMenu(false)));
+        var play = Btn("Play in DrainSim   (F5)", () => { ToggleEscMenu(false); TestInGame(); }, "AccentButton");
+        play.TooltipText = "Plays your level with the truck and all tools, in your copy of the test slot map.";
+        box.AddChild(play);
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
-        var play = Btn("Test in game (test slot)", () => { ToggleEscMenu(false); TestInGame(); });
-        play.TooltipText = "Play this level in DrainSim with the truck and all tools, in your copy of the test slot map.";
-        box.AddChild(play);
-        var quick = Btn("Quick export to the level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
-        quick.TooltipText = "Write the level into DrainSim's level editor now, without the finishing steps (no truck when played there).";
+        var quick = Btn("Send to DrainSim's level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
+        quick.TooltipText = "Copies the level into DrainSim's own level editor so you can open it there. No truck when played there.";
         box.AddChild(quick);
-        var fin = Btn("Finish level", OpenFinish);
+        var fin = Btn(PublishLabel, OpenFinish);
         fin.Disabled = _project.IsTemporary;
-        fin.TooltipText = "Description, picture, checks, export and how to publish";
+        fin.TooltipText = "Description, picture, checks, then export for the Workshop";
+        _publishButton = fin;
         box.AddChild(fin);
         box.AddChild(Btn("Map settings", OpenMapSettings));
         // level-wide actions (the E ring had them; E now opens the aimed object's settings)
@@ -417,7 +430,15 @@ public partial class EditorScreen : Node3D
         Act("Show all hidden", () => ShowOrUnlockAll(true));
         Act("Unlock all", () => ShowOrUnlockAll(false));
         Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt (areas, blocks, brush strokes, blobs)? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
-        Act("Show the tour", () => ShowTour());
+        Act("Tutorial", TutorialFromMenu);
+        {   // the key list's place (PO round 2): one click steps through bottom right / beside the crosshair / off; saved
+            string Text() => $"Key hints: {AppSettings.KeyHintNames[Settings.KeyHints]}";
+            Button hb = null;
+            hb = Btn(Text(), () => { Settings.KeyHints = (Settings.KeyHints + 1) % AppSettings.KeyHintNames.Length; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); hb.Text = Text(); });
+            hb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            hb.TooltipText = "Where the current tool's keys show while you edit";
+            acts.AddChild(hb);
+        }
         box.AddChild(acts);
         box.AddChild(Gap(4));
         box.AddChild(Btn(_project.IsTemporary ? "Exit to menu" : "Save and exit to menu", () => _ = ExitToMenu()));
@@ -444,7 +465,7 @@ public partial class EditorScreen : Node3D
     {
         _escMenu.Visible = show;
         _camera.InputEnabled = !show;
-        if (show) { _camera.StopLooking(); _dragStart = null; _dirt.ShowPreview(null); }
+        if (show) { _camera.StopLooking(); _dragStart = null; _dirt.ShowPreview(null); _water.ShowExact(); }   // PO: the exact water on Esc (and on export)
     }
 
     async Task ExitToMenu()
@@ -668,7 +689,7 @@ public partial class EditorScreen : Node3D
     }
 
     /// <summary>Save level.json (previous version to backups/) and a fresh thumbnail from the current view.</summary>
-    async Task SaveProject(bool autosave = false)
+    async Task SaveProject(bool autosave = false, bool keepStatus = false)
     {
         if (_project.IsTemporary || _busy) return;
         _busy = true;
@@ -680,7 +701,7 @@ public partial class EditorScreen : Node3D
             _lastSave = DateTime.Now;
             var thumb = await Capture(new Vector2I(640, 360));
             thumb.SaveJpg(_project.ThumbnailPath, 0.85f);
-            if (!autosave) ShowStatus("");
+            if (!autosave && !keepStatus) ShowStatus("");
         }
         catch (Exception err)
         {
@@ -802,11 +823,11 @@ public partial class EditorScreen : Node3D
                    quit, markExported: false);
     }
 
-    /// <summary>Esc > Test in game: first the steps (until "don't show again"), then into the test slot.</summary>
+    /// <summary>Esc > Play in DrainSim: first the steps (until "don't show again"), then into the test slot.</summary>
     void TestInGame()
     {
         if (!Settings.ShowTestTutorial) { ExportTestSlot(quit: false); return; }
-        var d = new ConfirmationDialog { Title = "Test in game", OkButtonText = "Put it in the test slot", CancelButtonText = "Cancel", MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared };
+        var d = new ConfirmationDialog { Title = "Play in DrainSim", OkButtonText = "Put it in the test slot", CancelButtonText = "Cancel", MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared };
         var box = VBox(10);
         box.AddChild(Lbl("Play your level in DrainSim with the truck", "HeaderSmall"));
         string[] steps =
@@ -816,7 +837,7 @@ public partial class EditorScreen : Node3D
             "3.  Play > Continue, walk to the mission board and press E.",
             $"4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"{GamePaths.TestSlotTitle}\".",
             "5.  Press Start Mission. The truck is there with all tools.",
-            "Changed something? Test in game again, then restart the mission. If a Steam update brings the original level back, test again.",
+            "Changed something? Play in DrainSim again, then restart the mission. If a Steam update brings the original level back, test again.",
         };
         foreach (var t in steps) { var l = Lbl(t, wrap: true); l.CustomMinimumSize = new Vector2(600, 0); box.AddChild(l); }
         var never = new CheckBox { Text = "Don't show this again", FocusMode = Control.FocusModeEnum.None };
@@ -830,16 +851,16 @@ public partial class EditorScreen : Node3D
 
     void ShowTestSlotHelp(string id)
     {
-        var d = new AcceptDialog { Title = "Test in game", DialogAutowrap = true, MinSize = new Vector2I(560, 0), OkButtonText = "Close" };
+        var d = new AcceptDialog { Title = "Play in DrainSim", DialogAutowrap = true, MinSize = new Vector2I(560, 0), OkButtonText = "Close" };
         d.DialogText = id == ""
             ? "No test slot set up yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
               $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\"; this editor puts your level into your own copy of it.\n\n" +
               "1. Subscribe to the test slot map on the Steam Workshop and start DrainSim once, so it downloads.\n" +
-              "2. Paste its Workshop link under Settings > Test in game.\n" +
-              "3. Press Esc > Test in game (test slot) here.\n" +
+              "2. Paste its Workshop link under Settings > Play in DrainSim.\n" +
+              "3. Press Esc > Play in DrainSim here.\n" +
               $"4. In DrainSim: Play > Continue, mission board (E) > workshop icon > Workshop tab > {GamePaths.TestSlotTitle} > Start Mission."
             : $"Subscribe to the test slot map \"{GamePaths.TestSlotTitle}\" on the Steam Workshop once, start DrainSim so it " +
-              "downloads, then press Test in game again.\n\nThe editor only replaces your local copy of that map; nothing is uploaded.";
+              "downloads, then press Play in DrainSim again.\n\nThe editor only replaces your local copy of that map; nothing is uploaded.";
         if (id != "")
         {
             string url = $"https://steamcommunity.com/sharedfiles/filedetails/?id={id}";
@@ -888,7 +909,7 @@ public partial class EditorScreen : Node3D
                 _project.LastExported = DateTime.Now;
                 _project.ExportedScene = name;
                 ok = true;   // the game's files are written: a failing save after it is reported on its own (SaveProject)
-                await SaveProject();
+                await SaveProject(keepStatus: true);   // (it wiped the "Exported ..." message)
             }
             ok = true;
         }
@@ -911,6 +932,18 @@ public partial class Crosshair : Control
     FontVariation _thin;
     /// <summary>Short line under the crosshair: what the current tool would do here.</summary>
     public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
+
+    (string Key, string What)[] _chips = System.Array.Empty<(string, string)>();
+    /// <summary>B1: two or three key chips above the hotbar, the current tool's main keys ([LMB] place · [Wheel] turn ·
+    /// [Q] tools). Empty hides them.</summary>
+    public (string Key, string What)[] Chips
+    {
+        get => _chips;
+        set { value ??= System.Array.Empty<(string, string)>(); if (value.SequenceEqual(_chips)) return; _chips = value; QueueRedraw(); }
+    }
+
+    /// <summary>The chip row's centre, in pixels above the bottom of the screen (just over the hotbar).</summary>
+    public float ChipsAboveBottom = 152;
 
     string _blockedText = "";
     int _grab;   // 0 crosshair, 1 open hand (over a gizmo handle), 2 closed hand (dragging one)
@@ -981,18 +1014,183 @@ public partial class Crosshair : Control
             DrawArc(c, r, 0, Mathf.Tau, 48, new Color(0, 0, 0, 0.45f), 6, true);                              // track
             if (_progress > 0) DrawArc(c, r, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _progress, 48, UiTheme.Ok, 3.5f, true);   // filled part, clockwise from the top
         }
-        if (!_blocked && _hint.Length > 0)
-        {
-            _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };   // bolder strokes over a lighter plate
-            var f = _thin;
-            // on a dark rounded plate (hard to read over bright ground and water)
-            const int Fs = 15;
-            var hs = f.GetStringSize(_hint, HorizontalAlignment.Left, -1, Fs);
-            var hp = c + new Vector2(-hs.X / 2, 40);
-            var plate = new Rect2(hp + new Vector2(-10, -f.GetAscent(Fs) - 5), new Vector2(hs.X + 20, f.GetHeight(Fs) + 10));
-            DrawStyleBox(new StyleBoxFlat { BgColor = new Color(0.06f, 0.08f, 0.11f, 0.45f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 }, plate);
-            DrawString(f, hp + new Vector2(1, 1), _hint, HorizontalAlignment.Left, -1, Fs, new Color(0, 0, 0, 0.6f));
-            DrawString(f, hp, _hint, HorizontalAlignment.Left, -1, Fs, Colors.White);   // lighter than bold white
-        }
+        if (_chips.Length > 0 && _grab == 0) DrawChips(c); else ChipsRect = default;
+        if (ChipsWhere != AppSettings.KeyHintsOff && HotbarRect.HasArea()) DrawHotbarHint();
+        if (!_blocked && _hint.Length > 0) DrawHint(c);
     }
+
+    /// <summary>Where the chips were drawn last (global; empty when none): the name tags keep out of it.</summary>
+    public Rect2 ChipsRect { get; private set; }
+
+    public static readonly Color Amber = new(1f, 0.70f, 0.16f), Cyan = new(0.35f, 0.85f, 1f);
+    static readonly Color PillBg = new(0.10f, 0.13f, 0.19f, 0.88f), PillText = new(0.86f, 0.90f, 0.95f);
+    FontVariation _bold;
+
+    static StyleBoxFlat Rounded(Color bg, float r) => new()
+    {
+        BgColor = bg, CornerRadiusTopLeft = (int)r, CornerRadiusTopRight = (int)r, CornerRadiusBottomLeft = (int)r, CornerRadiusBottomRight = (int)r,
+        AntiAliasing = true,
+    };
+
+    /// <summary>The key chips (PO round 2, after a building game's cursor list, then less cluttered): one action per line
+    /// right of the crosshair, the first line level with it, hanging on a thin amber bar. The pills share one width: the
+    /// action in capitals on the left, the keys in one column on the right (a small cyan HOLD for held keys, SCROLL for
+    /// the wheel, the key in amber, mouse buttons as a small mouse with the pressed button cyan).</summary>
+    /// <summary>Where the key list goes: AppSettings.KeyHintsCorner or KeyHintsBeside.</summary>
+    public int ChipsWhere { get => _where; set { if (_where != value) { _where = value; QueueRedraw(); } } }
+    /// <summary>Global: where the info panel (top left) and the key column (top right) end, and the hotbar.</summary>
+    public float TopLeftBelow { get => _tlBelow; set { if (_tlBelow != value) { _tlBelow = value; QueueRedraw(); } } }
+    public float TopRightBelow { get => _trBelow; set { if (_trBelow != value) { _trBelow = value; QueueRedraw(); } } }
+    public Rect2 HotbarRect { get => _hotbarRect; set { if (_hotbarRect != value) { _hotbarRect = value; QueueRedraw(); } } }
+    int _where; float _tlBelow, _trBelow; Rect2 _hotbarRect;
+    const float CornerMargin = 24;
+    void DrawChips(Vector2 c)
+    {
+        _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
+        _bold ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.9f };
+        const int Fs = 12, KeyFs = 13, TagFs = 9; const float Row = 22, Space = 3, BarX = 40, PadL = 10, PadR = 9, MouseW = 12, MouseH = 17;
+        float total = _chips.Length * Row + (_chips.Length - 1) * Space;
+        // the keys of a line as pieces, left to right: a small cyan HOLD for held keys; keys joined by " + "; a mouse key
+        // as a small mouse (pressed button cyan) with SCROLL / CLICK in front for the wheel / middle button
+        float PieceW((int Kind, string Text, int Button) p) => p.Kind switch
+        {
+            0 => _bold.GetStringSize(p.Text, HorizontalAlignment.Left, -1, TagFs).X,
+            1 => _bold.GetStringSize(p.Text, HorizontalAlignment.Left, -1, KeyFs).X,
+            2 => _thin.GetStringSize(p.Text, HorizontalAlignment.Left, -1, Fs).X,
+            _ => MouseW,
+        };
+        var rows = _chips.Select(ch =>
+        {
+            var pieces = new System.Collections.Generic.List<(int Kind, string Text, int Button)>();   // 0 tag, 1 key, 2 plus, 3 mouse
+            string keys = ch.Key;
+            if (keys.StartsWith("Hold ")) { pieces.Add((0, "HOLD", 0)); keys = keys[5..]; }
+            var parts = keys.Split(" + ");
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i > 0) pieces.Add((2, "+", 0));
+                if (MouseKey(parts[i]) is { } mk)
+                {
+                    int button = mk.Button;
+                    if (parts[i] == "Wheel") pieces.Add((0, "SCROLL", 0)); else if (parts[i] == "MMB") pieces.Add((0, "CLICK", 0));
+                    pieces.Add((3, "", button));
+                }
+                else pieces.Add((1, parts[i], 0));
+            }
+            float keysW = pieces.Sum(PieceW) + (pieces.Count - 1) * 4;
+            string label = ch.What.ToUpperInvariant();
+            return (label, pieces, keysW, labelW: _thin.GetStringSize(label, HorizontalAlignment.Left, -1, Fs).X);
+        }).ToArray();
+        float w = PadL + rows.Max(r => r.labelW) + 14 + rows.Max(r => r.keysW) + PadR;
+        // where (PO): a corner (bottom left by default; top left under the info panel, top right under the key column),
+        // or beside the crosshair with the first line level with it. Bottom corners stay clear of the hotbar.
+        var view = GetViewportRect().Size - GlobalPosition;   // the visible area's bottom right, in this control's space
+        float left = -GlobalPosition.X + CornerMargin, right = view.X - CornerMargin - w - 4;
+        float bottom = view.Y - CornerMargin - total;
+        var (bar, top) = ChipsWhere switch
+        {
+            AppSettings.KeyHintsBeside => (c.X + BarX, c.Y - Row / 2),
+            AppSettings.KeyHintsBottomRight => (right, bottom),
+            AppSettings.KeyHintsTopLeft => (left, TopLeftBelow - GlobalPosition.Y + 12),
+            AppSettings.KeyHintsTopRight => (right, TopRightBelow - GlobalPosition.Y + 12),
+            _ => (left, bottom),
+        };
+        var hot = new Rect2(HotbarRect.Position - GlobalPosition, HotbarRect.Size);
+        if (HotbarRect.HasArea() && new Rect2(bar - 3, top - 4, w + 9, total + 8).Intersects(hot)) top = hot.Position.Y - 10 - total;
+        float y = top;
+        var bg = Rounded(PillBg with { A = 0.72f }, Row / 2);
+        foreach (var r in rows)
+        {
+            var pill = new Rect2(new Vector2(bar + 4, y), new Vector2(w, Row));
+            DrawStyleBox(bg, pill);
+            float mid = y + Row / 2;
+            float Base(Font f, int fs) => mid - f.GetHeight(fs) / 2 + f.GetAscent(fs);
+            DrawString(_thin, new Vector2(pill.Position.X + PadL, Base(_thin, Fs)), r.label, HorizontalAlignment.Left, -1, Fs, PillText);
+            float x = pill.End.X - PadR - r.keysW;   // the keys' column: right-aligned
+            foreach (var p in r.pieces)
+            {
+                switch (p.Kind)
+                {
+                    case 0: DrawString(_bold, new Vector2(x, Base(_bold, TagFs)), p.Text, HorizontalAlignment.Left, -1, TagFs, Cyan); break;
+                    case 1: DrawString(_bold, new Vector2(x, Base(_bold, KeyFs)), p.Text, HorizontalAlignment.Left, -1, KeyFs, Amber); break;
+                    case 2: DrawString(_thin, new Vector2(x, Base(_thin, Fs)), p.Text, HorizontalAlignment.Left, -1, Fs, PillText); break;
+                    default: DrawMouse(new Rect2(x, mid - MouseH / 2, MouseW, MouseH), p.Button); break;
+                }
+                x += PieceW(p) + 4;
+            }
+            y += Row + Space;
+        }
+        DrawRect(new Rect2(bar - 1, top - 2, 3, total + 4), Amber with { A = 0.9f });   // the bar the list hangs on
+        ChipsRect = new Rect2(GlobalPosition + new Vector2(bar - 3, top - 4), new Vector2(w + 9, total + 8));
+    }
+
+    /// <summary>Ctrl + scroll for the hotbar (PO: it was nowhere): one small pill on the hotbar's top right edge, in the
+    /// key list's look; left out where the key list is.</summary>
+    void DrawHotbarHint()
+    {
+        _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
+        _bold ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.9f };
+        const int Fs = 12, KeyFs = 13, TagFs = 9; const float Row = 22, MouseW = 12, MouseH = 17;
+        string label = "HOTBAR";
+        float lw = _thin.GetStringSize(label, HorizontalAlignment.Left, -1, Fs).X;
+        float kw = _bold.GetStringSize("Ctrl", HorizontalAlignment.Left, -1, KeyFs).X, pw = _thin.GetStringSize("+", HorizontalAlignment.Left, -1, Fs).X;
+        float tw = _bold.GetStringSize("SCROLL", HorizontalAlignment.Left, -1, TagFs).X;
+        float w = 10 + lw + 12 + kw + 4 + pw + 4 + tw + 4 + MouseW + 9;
+        var hb = new Rect2(HotbarRect.Position - GlobalPosition, HotbarRect.Size);
+        var pill = new Rect2(hb.End.X - w - 4, hb.Position.Y - Row - 6, w, Row);
+        if (ChipsRect.HasArea() && new Rect2(pill.Position + GlobalPosition, pill.Size).Intersects(ChipsRect)) return;
+        DrawStyleBox(Rounded(PillBg with { A = 0.72f }, Row / 2), pill);
+        float mid = pill.Position.Y + Row / 2;
+        float Base(Font f, int fs) => mid - f.GetHeight(fs) / 2 + f.GetAscent(fs);
+        float x = pill.Position.X + 10;
+        DrawString(_thin, new Vector2(x, Base(_thin, Fs)), label, HorizontalAlignment.Left, -1, Fs, PillText); x += lw + 12;
+        DrawString(_bold, new Vector2(x, Base(_bold, KeyFs)), "Ctrl", HorizontalAlignment.Left, -1, KeyFs, Amber); x += kw + 4;
+        DrawString(_thin, new Vector2(x, Base(_thin, Fs)), "+", HorizontalAlignment.Left, -1, Fs, PillText); x += pw + 4;
+        DrawString(_bold, new Vector2(x, Base(_bold, TagFs)), "SCROLL", HorizontalAlignment.Left, -1, TagFs, Cyan); x += tw + 4;
+        DrawMouse(new Rect2(x, mid - MouseH / 2, MouseW, MouseH), MouseKey("Wheel")!.Value.Button);
+        HotbarHintRect = new Rect2(pill.Position + GlobalPosition, pill.Size);
+    }
+    public Rect2 HotbarHintRect;
+
+    /// <summary>The live values (sizes, depths, what a snap does) in one small line: under the key list, else under the
+    /// crosshair.</summary>
+    void DrawHint(Vector2 c)
+    {
+        _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
+        const int Fs = 13;
+        var hs = _thin.GetStringSize(_hint, HorizontalAlignment.Left, -1, Fs);
+        var local = ChipsRect.HasArea() && ChipsWhere == AppSettings.KeyHintsBeside ? new Rect2(ChipsRect.Position - GlobalPosition, ChipsRect.Size) : default;
+        var pos = local.HasArea() ? new Vector2(local.Position.X + 3, local.End.Y + 6) : c + new Vector2(-hs.X / 2 - 10, 26);
+        var plate = new Rect2(pos, new Vector2(hs.X + 20, _thin.GetHeight(Fs) + 8));
+        DrawStyleBox(Rounded(PillBg with { A = 0.72f }, plate.Size.Y / 2), plate);
+        DrawString(_thin, pos + new Vector2(10, 4 + _thin.GetAscent(Fs)), _hint, HorizontalAlignment.Left, -1, Fs, Colors.White);
+        if (local.HasArea()) ChipsRect = ChipsRect.Merge(new Rect2(plate.Position + GlobalPosition, plate.Size));   // tags keep out of it too
+    }
+
+    /// <summary>A mouse key ("LMB", "Hold LMB", "RMB", "MMB", "Wheel", "LMB ring"): which button to light (0 left, 1 right,
+    /// 2 middle / wheel) and the words beside the mouse; null for a keyboard key.</summary>
+    static (int Button, string Words)? MouseKey(string key)
+    {
+        foreach (var (name, b) in new[] { ("LMB", 0), ("RMB", 1), ("MMB", 2), ("Wheel", 2) })
+            if (key.Split(' ').Contains(name)) return (b, string.Join(" ", key.Split(' ').Where(w => w != name)).ToLowerInvariant());
+        return null;
+    }
+
+    /// <summary>A small mouse in amber: rounded body, the button split, the given button filled (2: the wheel).</summary>
+    void DrawMouse(Rect2 r, int button)
+    {
+        var body = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = Amber, BorderWidthLeft = 2, BorderWidthTop = 2, BorderWidthRight = 2, BorderWidthBottom = 2,
+                                      CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6, AntiAliasing = true };
+        float mid = r.Position.X + r.Size.X / 2, split = r.Position.Y + r.Size.Y * 0.45f;
+        if (button < 2)
+        {
+            var lit = new StyleBoxFlat { BgColor = Cyan, AntiAliasing = true };   // the pressed button, in cyan like HOLD
+            if (button == 0) { lit.CornerRadiusTopLeft = 5; DrawStyleBox(lit, new Rect2(r.Position + new Vector2(1, 1), new Vector2(r.Size.X / 2 - 1, split - r.Position.Y - 1))); }
+            else { lit.CornerRadiusTopRight = 5; DrawStyleBox(lit, new Rect2(new Vector2(mid, r.Position.Y + 1), new Vector2(r.Size.X / 2 - 1, split - r.Position.Y - 1))); }
+        }
+        DrawStyleBox(body, r);
+        DrawLine(new Vector2(r.Position.X + 1, split), new Vector2(r.End.X - 1, split), Amber, 1.5f);
+        if (button == 2) DrawLine(new Vector2(mid, r.Position.Y + 3), new Vector2(mid, split - 2), Cyan, 3.5f);   // the wheel
+        else DrawLine(new Vector2(mid, r.Position.Y + 1), new Vector2(mid, split), Amber, 1.5f);
+    }
+
 }

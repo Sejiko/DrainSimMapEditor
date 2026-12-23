@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -36,8 +37,30 @@ public class AppSettings
     /// <summary>F11: fullscreen (remembered).</summary>
     public bool Fullscreen;
     public float UiScale = 1f;
+    /// <summary>Which default hotbar the saved one was made from (3: round 2's clean-up, B5).</summary>
+    public int HotbarVersion = 3;
+    /// <summary>Settings > Experimental: the view turns with a Move drag so the crosshair stays on the grabbed handle.</summary>
+    public bool CameraFollowsGizmo;
+    /// <summary>The key list of the current tool (PO round 2): in a corner (bottom left by default; top left sits under
+    /// the info panel, top right under the key / tutorial column), beside the crosshair, or off.</summary>
+    public int KeyHints;
+    public const int KeyHintsBottomLeft = 0, KeyHintsBottomRight = 1, KeyHintsTopLeft = 2, KeyHintsTopRight = 3, KeyHintsBeside = 4, KeyHintsOff = 5;
+    public static readonly string[] KeyHintNames = { "Bottom left", "Bottom right", "Top left", "Top right", "Beside the crosshair", "Off" };
+    /// <summary>False until the interface size was saved once (first start: picked from the screen, see DetectUiScale).</summary>
+    public bool UiScaleSaved;
+    /// <summary>The interface sizes offered (Setup page), up to 300 % for 4K and big TVs.</summary>
+    public static readonly float[] UiScales = { 0.75f, 0.9f, 1f, 1.15f, 1.25f, 1.33f, 1.5f, 1.75f, 2f, 2.5f, 3f };
+
+    /// <summary>C1: the interface size for a screen: from its height (1080 -> 100 %, 1440 -> 133 %, 2160 -> 200 %) or
+    /// the desktop's own scale, whichever is larger, rounded to the nearest size offered.</summary>
+    public static float DetectUiScale(int screenHeight, float desktopScale)
+    {
+        float want = System.Math.Max(screenHeight / 1080f, desktopScale > 0 ? desktopScale : 1f);
+        want = System.Math.Clamp(want, 1f, 3f);
+        return UiScales.OrderBy(f => System.Math.Abs(f - want)).First();
+    }
     public bool ShowExportTutorial = true;
-    /// <summary>Show the "Test in game" steps before putting the level into the test slot.</summary>
+    /// <summary>Show the "Play in DrainSim" steps before putting the level into the test slot.</summary>
     public bool ShowTestTutorial = true;
     /// <summary>Workshop id of the test slot (GamePaths.TestSlotItem unless set in settings.json as "test_slot").</summary>
     public string TestSlot = GamePaths.TestSlotItem;
@@ -45,6 +68,8 @@ public class AppSettings
     public string[] Hotbar = System.Array.Empty<string>();
     /// <summary>The prefab menu's Advanced switch: show the extra groups.</summary>
     public bool AdvancedPrefabs;
+    /// <summary>Extra folders the Import scene list searches (added with "Add a folder"), besides SaveScenes and the Workshop.</summary>
+    public string[] ImportDirs = System.Array.Empty<string>();
 
     /// <summary>Not saved: a different projects folder for this run only (command line --projects).</summary>
     public string ProjectsDirRunOverride;
@@ -59,6 +84,15 @@ public class AppSettings
 
     public static string DefaultProjectsDir() =>
         System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments), "DrainSimMapEditor", "projects");
+
+    /// <summary>A first start for testing: settings.json becomes settings.json.bak-DATE (move it back to restore).</summary>
+    public static void MoveAside()
+    {
+        if (!FileAccess.FileExists(Path_)) return;
+        string to = $"{Path_}.bak-{System.DateTime.Now:yyyyMMdd-HHmmss}";
+        if (DirAccess.RenameAbsolute(ProjectSettings.GlobalizePath(Path_), ProjectSettings.GlobalizePath(to)) == Error.Ok)
+            GD.Print($"settings moved to {ProjectSettings.GlobalizePath(to)}");
+    }
 
     public static AppSettings Load()
     {
@@ -87,8 +121,13 @@ public class AppSettings
                 s.Screen = (int)Num("screen", -1);
                 s.LastScreen = (int)Num("last_screen", -1);
                 s.Maximized = d.ContainsKey("maximized") && d["maximized"].AsBool();
+                s.UiScaleSaved = d.ContainsKey("ui_scale");
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
                 if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
+                s.HotbarVersion = (int)Num("hotbar_version", 1);
+                s.CameraFollowsGizmo = d.ContainsKey("camera_follows_gizmo") && d["camera_follows_gizmo"].AsBool();
+                s.KeyHints = System.Math.Clamp((int)Num("key_hints", KeyHintsBottomLeft), 0, KeyHintNames.Length - 1);
+                if (d.ContainsKey("import_dirs")) s.ImportDirs = d["import_dirs"].AsStringArray();
                 s.AdvancedPrefabs = d.ContainsKey("advanced_prefabs") && d["advanced_prefabs"].AsBool();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
                 s.ShowTestTutorial = !d.ContainsKey("show_test_tutorial") || d["show_test_tutorial"].AsBool();
@@ -122,11 +161,15 @@ public class AppSettings
             ["last_screen"] = LastScreen,
             ["maximized"] = Maximized,
             ["ui_scale"] = UiScale,
+            ["hotbar_version"] = HotbarVersion,
+            ["camera_follows_gizmo"] = CameraFollowsGizmo,
+            ["key_hints"] = KeyHints,
             ["show_export_tutorial"] = ShowExportTutorial,
             ["show_test_tutorial"] = ShowTestTutorial,
             ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
             ["advanced_prefabs"] = AdvancedPrefabs,
+            ["import_dirs"] = ImportDirs ?? System.Array.Empty<string>(),
         };
         using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);
         f?.StoreString(Json.Stringify(d, "  "));

@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-19 (code review refactor, see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-23 (paks faster, Tab regrouped, 68 game models, forgiving snapping, tutorial, round 3 decision page; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -47,7 +47,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   `--export-test-slot`, `--test-slot ID`.
 - Pictures: `--shot out.png [--size WxH] [--cam x,y,z,yaw,pitch] [--shot-ui]`, `--ui-shot out.png`, `--tab [--tab-group G]`,
   `--wheel [--wheel-at x,y]`, `--select N [--move-tool|--scale-tool]`, `--tool NAME`, `--object-settings`, `--prefab-menu`, `--finish`,
-  `--tutorial-page N`, `--tour N` (a tour card), `--esc`, `--map-settings`, `--box-markers` (F2: object boxes coloured by side + frame rate).
+  `--tutorial-page N`, `--onboarding-step N` (a tutorial step), `--esc`, `--map-settings`, `--box-markers` (F2: object boxes coloured by side + frame rate).
 - Dev aids: `--render-icons res://assets/icons` (then run `icon_touchup.py` again: a render overwrites the touch-ups),
   `--fps-probe SECONDS`, `--box-corners` (black posts on each game object's box in the export), `DSME_MODEL_DEBUG=1`
   (prints every model fit), `--list-screens`.
@@ -58,12 +58,12 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 16 without names), each in its own
-  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap paks`. One line per
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 18 without names), each in its own
+  window and `--projects` folder: `round1 round2 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import`. One line per
   test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - **Run only the tests for the area you changed** (product owner's rule), e.g. `./run_tests.sh gizmo build`. Which test covers what:
-  gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap wheel`; selection,
+  gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap snap-feel wheel`; selection,
   E ring, keys: `controls`; aim / picking: `aim`; delete: `delete dirt-delete`; water tool and water drawing:
   `water-sweep round1`; dirt brush / blobs: `brush`; dirt / water boxes: `terrain`; pipes: `pipe`; map rename / save:
   `rename`; paks: `paks`; general tools: `round2`. A change with no test of its own (a model's look, an outline shader):
@@ -195,7 +195,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - `EditorScreen*.cs`: the editor (partial class). `Tools` (setup, keymap, input dispatch: `HandleToolInput` ->
   `ToolKey` / `ToolClick`, the per-frame loop), `Undo`, `Changes` (`ObjectsChanged` / `ObjectsEdited`, `WaterShapeKey`),
   `Aim` (per-frame aim memo keyed on frame + object / dirt / water versions), `Picking`, `Placing`, `Moving` (incl.
-  Duplicate), `Delete`, `Props` (properties panel), `Paint`, `Snapping`, `GoalArea`, `Gizmo` (was Handles), `PoolGizmo`,
+  Duplicate), `Delete`, `Props` (properties panel), `Paint`, `Snapping` (direct rules), `Magnet` (near misses, beside, push out), `GoalArea`, `Gizmo` (was Handles), `PoolGizmo`,
   `WaterTool` (Box / Pool, preview job, `WaterToolClick`), `DirtSweep`, `TerrainEdit`, `SelectBox`, `ObjectSettings`
   (E dialog), `MapSettings`, `Required` (needs bar), `Finish`, `WaterGrid`, `Tour`, `TestHooks` (the few test stand-ins
   for real input). `WaterFill.cs`: the pure flood-fill (blocker index, BFS, cancellable). Self-tests, probes, builders and
@@ -228,8 +228,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   click takes the aimed prefab; E opens the aimed object's settings (Hide / Lock / Delete inside; hidden or locked objects
   read-only); Esc menu: Map settings, Test in game, Finish, Show all hidden, Unlock all, Clear dirt, tour; F1 full key list,
   H hides it; Ctrl+Z / Ctrl+Y (undo keeps the selection); Del; F11 fullscreen; box select in the Select tool.
-- **Placing:** snap 0.5 m; edge, corner, stack and face snapping for building pieces; placing on a wall's side centres on the
-  aimed spot; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 10° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
+- **Placing:** snap to the 15 cm water grid, held Alt = the other way round; near misses count for the piece; edge, corner, stack and face snapping for building pieces; aimed at a wall's side it
+  stands on the floor beside it; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 10° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
   Sticking objects (leak, spot/point light, plates, rungs), standing ones (cones), wall-mounted ones (switch box; town square
   lamp with its +Y face on the wall).
 - **Move / Rotate / Scale:** a press on an object selects it, holding 600 ms grabs it (the grabbed point stays under the
@@ -303,6 +303,328 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### Paks, Tab groups, game models, snapping, tutorial (2026-12-22)
+PO: seven points in one message. Nothing committed. Nothing of this checked in the real game.
+- **Paks load faster.** Measured with Vesper.pak (1.49 GB, 188 models), warm disk cache:
+  | | before | after |
+  |---|---|---|
+  | check when added | 5.9-6.2 s | 1.6 s (peak memory 1.44 -> 1.95 GB: 8 threads) |
+  | first opening of its Tab group, pictures cached | 3.2 s freeze | 0.17 s |
+  | same without cached pictures | 6.4 s freeze | 2.1 s in the background, longest frame 257 ms |
+  | GPU buffers | 530 MB | 29-45 MB |
+
+  How: one open file handle with positioned reads (`PakFile`, thread-safe, `IDisposable`), only a texture's ends read for
+  its colour, a surface keeps only its own vertices (`PakMesh.Surface`), `PakLibrary.Check` in parallel, `PrepareAsync` /
+  `Preload`, pictures read in the background and rendered by 6 booths within ~4 ms a frame (`PakIcons`). Same cache files,
+  byte for byte: old caches stay valid. Taking a huge model (160 m) in hand the first time: one 62-108 ms frame.
+- **Tab:** groups by purpose under three headings (`Prefabs.Sections`): Shape the level (Build, Dirt, Water), Play (Start &
+  goal, Hand tools, Pumps & power, Helpers), Scenery (Lights, Street & site, Furniture & props, Nature, Vehicles, Farm). All
+  eight hand tools in one group. Rare variants: `AdvancedIds` (single prefabs, no longer whole groups; it must stand above
+  `All` in the file: static fields start in text order). The **material picker** sits in the Build page's title row and
+  nowhere else; everything paintable is in Build.
+- **68 models of the game** (`godot/data/game_props.json`, `Prefab.GameMesh`): the game editor's own curated list
+  (`DA_MeshCollection_BasementProps`) and plain meshes that 22 local Workshop maps use (only names and counts taken from
+  those). Only mesh paths, names and measured boxes ship, no game files. Exported as a StaticMeshActor with the mesh's own
+  materials (`SceneExporter.OwnMeshActor`), imported back by mesh. In the editor most are plain boxes of the right size.
+  **Next: a candidate sheet of free models for them** (the PO's rule: search first, show candidates).
+  Fixed with it: the importer threw away objects whose id ends in "grate" (`_grate_` = the exporter's own drain covers).
+- **Snapping** (`EditorScreen.Magnet.cs` new). Measured first: `--test-snap-feel` sweeps the crosshair over pieces with
+  wall, floor, block and ramp in hand (43,936 spots, ~10 s; in run_tests.sh, fails above limits):
+  | spots where the held piece ... | before | after |
+  |---|---|---|
+  | runs off to the ground far behind | 4.20 % (14 % at a raised floor) | 0 % |
+  | sticks in another piece | 3.84 % (40 % at a turned wall) | 0.07 % |
+  | leaves a small gap | 2.96 % | 0.22 % |
+  | is buried | 2.09 % (12 % at a slab's edge) | 0 % |
+
+  (Ramps: gap and buried are measured more leniently in the second run.) Rules: a near miss (4.5 % of the screen height)
+  counts for the piece when the ray ends far behind it (`NearMiss` / `SnapToMissed`); a taller piece aimed at a top's edge
+  stands on it (`StandOnTop`; it hung down into the ground); beside a piece turned another way the held one turns along
+  unless its turn was set by hand (`TurnAlong` / `HandTurned`); ends line up within 45 cm (`Detent`); aimed past a wall's
+  end the row goes on in line; a piece that would stick into another moves out (`PushOut`); **Alt held while placing =
+  Snap the other way round** (was Ctrl for a few hours: Ctrl + wheel scrolls the hotbar). About 0.2 ms per frame.
+- **Tutorial:** 20 steps (was 15). New: Alt to place freely, many at once, X / Y / Z + wheel, own hotbar, the wheel's
+  modes; steps 11-17 carry "Hidden helpers". The needs (goal) come second to last, after
+  every step that clicks walls: the goal box covers them. The level is Flat grass (was Grass hills) and starts 5 m up. Fixed: it said H hides the aimed object (H is the key list; Hide is in E),
+  and named the old group "Gameplay".
+- **`--play FILE`** (`ScriptPlayer`, SelfTests/EditorScreen.PlayScript.cs): runs a list of real keys, clicks and wheel
+  turns on any screen, takes pictures, prints the visible texts and the state. With `kwin_wayland --virtual` it runs
+  off-screen. Used by the twelve UX testers.
+- **UX test:** twelve agents, one area each: `docs/proposal-round-3/index.html` (59 problems, how others solve them, 1-5
+  solutions each, recommendation). **Waiting for the PO's picks.** Sources to rebuild the page (findings, scripts, `play.sh`
+  for the hidden display, `doc/make_curate.py`, `doc/build.py`): `../DrainSimMapEditor-dev/ux-round-3/`. Its `program/` is a
+  copy of the editor from that night, to compare old and new; it can be deleted.
+- **Faults from the test, already fixed (2026-12-23):** a floor pulled away from you became a pile (`UpdateZoop`: no upward
+  row for thin slabs); the wall closing a corner on a slab jumped off it (`ShareCorner`: walls may share the corner on a
+  slab's edge); a ramp down from a platform turned up (`MeetEdge`: only when its middle would be buried; its foot may sink
+  in, so `snap-feel` counts a ramp as buried only from its middle on); number fields took no comma (`Widgets.CommaIsDot`)
+  and wrote back all three rounded values (`Row3`: only the edited axis, 1 cm steps); the export message was wiped by the
+  save after it; the status line stayed red after an error; material "default" did not reset the held piece; Ctrl+Z of a
+  level's only water left it drawn; Publish named the wrong Tab group for the goal.
+- Test fixed: `paks` still expected a placed wall to redraw the water (the rule changed in round 2).
+- Tests, last runs: snap-feel 12, build 52, block-snap 20, pipe 12, aim 20, round1 23, round2 64, wheel 27, controls 72,
+  gizmo 10, water-sweep 10, import 92, paks 38, all passed. Not run: delete, dirt-delete, rename, brush, terrain. Not tried
+  by hand. The status line's red was fixed from the code, not replayed.
+
+### Tools act on the whole selection (2026-12-22)
+- PO: "when things are selected use the tools also on all of them." Reproduced in `controls` (three checks failed):
+  a click in Rotate / Scale on one of several selected objects kept only that one; the Delete tool deleted only the
+  aimed object ("never the selection"); the Duplicate tool copied only the aimed object.
+- Rule now (`AimedInSelection`, EditorScreen.Picking.cs): a click on an object (or dirt / water piece) that is part of
+  the selection acts on the whole selection; a click on something else acts on that alone (Delete leaves the selection,
+  Rotate / Scale select it). Already so before: the gizmo, the wheel in Move / Rotate / Scale, Paint, Del, Ctrl+D.
+  - Rotate / Scale / Move (on dirt): the selection stays.
+  - Delete: `DeleteSelection()`; dirt / water and objects selected together now go together as one undo step (the
+    objects stayed behind before).
+  - Duplicate: all selected objects are copied, placed beside the group on the player's side, and grabbed together.
+  - Key chips say it: "delete all N selected", "copy all N selected and move", "paint all N selected".
+- Also fixed, found by the new test: after switching from Scale to Move / Rotate while aiming at Scale's all-sides
+  handle, `HandleChips` and the hint threw IndexOutOfRange every frame (`"XYZ"[3]`).
+- Tests: controls 64 (4 new checks), delete, wheel, gizmo, round1, round2, build, pipe, brush, terrain, water-sweep,
+  aim, block-snap. Not tried by hand.
+### Selection holds across tools; a wall pulled up stacks up, not behind (2026-12-22)
+- PO: "make selection hold when switching tools." The Q menu cleared the selection on every pick (an earlier PO
+  finding: it hid the paint), and so did picking a hotbar piece; both keep it now. In Move / Rotate / Scale the gizmo
+  follows the look only while the selection is one made by looking (`_lookSelected`); a click, a box or a selection
+  brought from another tool holds (`SelectAt` marks it on purpose). The `wheel` check "picking a tool removes the
+  selection glow" now checks the opposite.
+- PO: "dragging a wall up should not stack behind it." Pulling a row of walls up on screen, from the front or at an
+  angle, picked the wall's thin depth (it also points up on screen) every time: copies stacked behind it. Reproduced in
+  `build` (views -20, -35, -55 degrees: axis 1 in every step). Now a thin lying side (under a quarter of the longest)
+  only counts when looking steeply down (round 2's "sideways copies from above" still works); the row goes up.
+  The `pipe` zoop check pulls sideways now (it pulled forward, along the thin depth).
+- Tests: controls 60, build 52, round1, round2, pipe, wheel, delete, water-sweep, brush, gizmo, aim, terrain,
+  block-snap. Not by hand. If "dragging up" meant the Move tool's hold-drag instead of a row: not changed, say so.
+### Dragging walls: no lag; everything drawn as it is (2026-12-22)
+- PO: "same for walls that are dragged, there is a noticeable lag. Make the rule: everything is drawn how it is and
+  later on export deals with exactly exporting what was drawn."
+- Probe `--test-drag-lag` (SelfTests/EditorScreen.TestDragLag.cs, on an opened level): frame times while a wall is
+  held and dragged with Move, while a row of walls is pulled out, and the releases, with `Prof` parts.
+- Measured on the PO's `bigdam_breach_2x` (382 objects, 184 water pieces): dragging 9.9 ms median a frame, of it 8.9 ms
+  "intersections" (the crossing and seam scans of `ObjectLayer` read every object's box parts through the engine on
+  each change); release frame 44 ms, of it 19 ms water redraw (a moved wall marked the water stale, and every pool's
+  floor was measured again). Small levels were smooth (2 ms).
+- Fixes: `ObjectLayer.PartBoxes` keeps each object's part boxes until it moves (signature of position, size, turn,
+  node), and the scans skip parts outside the outlined boxes' bounds. Water is drawn as placed: only a water change
+  redraws it (or the exact water on screen, which a wall / dirt change makes out of date); pool and box-water floors
+  are measured once per piece (`_poolFloors` keyed by the rectangles only, `WaterLayer.BoxFloor`).
+- After: dragging 2.0 ms median (intersections 0.9 ms), release frame 18 ms (gizmo 5.7, objects changed 4, rebuild
+  1.6; no water). The first drag frame is still ~20 ms (one frame). Export unchanged: it writes the placed objects,
+  dirt and water, and computes the exact water there.
+- Tests: water-sweep 10 (a moved wall leaves the water; with the exact water shown it goes back to boxes), round1,
+  round2, build, pipe, delete, wheel, controls, dirt-delete, brush, gizmo, aim, terrain, block-snap (flaky once with
+  all windows, passed alone). Not by hand in the editor.
+### Nothing to compute while editing: water and dirt drawn directly (2026-12-22)
+- PO: "water takes too long to show up after drawn"; "there should be nothing to compute, every calculation should
+  happen on export, same with dirt. Editor only draws where stuff is. Export computes or on escape."
+- Water: every piece is drawn as boxes over its filled rectangles (`WaterLayer.RebuildPools`, also for box water now);
+  `Rebuild` / `RebuildSoon` no longer run the export's per-pixel pass. Before: after letting go of a box nothing showed
+  until that whole-map pass finished in the background (~90 ms on an empty level, ~0.45 s on the dam), and the
+  following `ObjectsChanged` queued a second pass. Now the release takes ~6.5 ms with the water on screen, no pass.
+  The exact water (clipped at wall faces, as exported) runs in the background when the Esc menu opens
+  (`ShowExact`) and replaces the box water until the next change; tests use `RebuildExactNow`. The export computes its
+  own as before.
+- Dirt: `DirtAreas.Rebuild` redid every area (hashing all their columns) on any change: ~100 ms per added / removed
+  area on a map with 3000 areas. Now `RebuildAreas` is incremental: the added / removed areas, every area within one
+  column of them, and on from each area whose own top moved (stacked dirt, flat tops). 3000 areas: add 6.5 ms, remove
+  3 ms. `ClearCache` (base world swap) and a RaiseUu / Superflat change rebuild all.
+- Tests: water-sweep 8 (drawn at once, no pass; Esc shows the exact water; the next change boxes again), terrain
+  (3000-area timing, neighbours only, a change two deep under stacked dirt redraws the top one), aim (wall clipping via
+  the exact water), round1, round2, build, pipe, delete, wheel, controls, dirt-delete, brush, gizmo, block-snap,
+  import. Not by hand: the look of box water beside walls (it is no longer clipped at wall faces until Esc).
+### Dirt area: B for a flush (level) top, on selected areas (2026-12-22)
+- PO: a dirt area's top can be flat instead of curving with the terrain; B switches it, on selections only (not for new
+  sweeps). In Select / Move / Rotate / Scale, B with dirt areas selected (`ToggleFlush`): any that follows the ground ->
+  all flush, else all follow again; one undo step; the boxes refit. `Area.Flat`: one level top, its raise above the
+  highest ground (and earlier dirt) it covers (`DirtAreas.FlatTopUu`, cached per area, cleared with the column tops).
+  Export goes through `TopUu`, so the game gets the flat top. The selection box: top = level, bottom = lowest ground.
+  Saved as `"flat": true`.
+- Key list with a dirt area selected: "B · flush top / follow ground" (second line); F1 lists it.
+- Tests: terrain 23 (a new sweep ignores B, B on a selected area over a 1.5 m step, key list line, box, B back, undo,
+  save / load), controls, round1, round2, brush, delete, wheel, aim, gizmo, import. controls failed once with all test
+  windows open (the key-hint corner checks in a small window) and passed alone. Shot `terrain/dirt_flush_top`.
+
+### Selection outline: no gaps where selected pieces meet (2026-12-22)
+- PO screenshot: two selected walls end to end had a gap / notch in their long edges at the joint and uneven lines.
+  The edge shader (`ObjectLayer.Edges`) drew only the nearest edge of each face pixel; near the joint that was the
+  seam between the two selected walls (left out), so the long edge beside it went missing for a line's width; on a
+  narrow face (a wall's top) each edge only got half the face. Now `edge_line()` works out both edges of the face and
+  the stronger one is drawn. Reproduced with probe shots `outline_multi` / `outline_multi_close` in `controls` (notch
+  before, straight lines after).
+- `controls`: the axis checks put the camera near their block (earlier probe shots left it far away: one failure).
+- Tests: controls 58, round1, round2, build, gizmo, aim, block-snap, pipe. Not by hand: a big selection with many
+  joints (the shader keeps 24 neighbour boxes).
+### Gizmo follows the look, live box select, joined outlines, hotbar hint (2026-12-22)
+- Move / Rotate / Scale: the gizmo goes to the object looked at, no click (`GizmoToAimed`); it stays while the
+  crosshair is within 40 px of its own handles, while dragging, and with several objects selected; dirt / water still
+  take a click. A hold-and-drag move takes the gizmo along (`GizmoCentre` during `_moving`, `EndMove` keeps it there):
+  it stayed at the old click point.
+- Box select: what the box would take is lit (hover look) while sweeping (`ObjectLayer.SetPreview`), cleared on release.
+- Selection outline: an edge was left out wherever any box touched it, so a selected wall against an unselected one had
+  an open border. Now only edges between outlined pieces are seams (`nb_own` in the edge shader). Probe shots
+  `outline_front / steep / above` in `controls`.
+- Key list: "X / Y / Z + scroll" lines shortened ("nudge", "one axis"). Ctrl + scroll for the hotbar: a small pill on
+  the hotbar's top right (`DrawHotbarHint`), left out with key hints Off or where the key list is.
+- Tests: controls 58, round1, round2, build, gizmo, pipe, aim, terrain, block-snap, delete, brush, wheel (block-snap and
+  brush failed once with all windows open, passed alone). Not by hand: the gizmo following while flying around a busy
+  scene.
+- Open for the next round (PO): snapping needs fixing (no details yet).
+### Key list stays on gizmo handles; box select fixed (2026-12-22)
+- PO: "gizmo handle hides keys, fix that" (the earlier change hid the list on a handle). Now `HandleChips()`: on a
+  handle the list's first line says what it does ("Hold LMB: move along X", "turn about Z", "resize width" plus
+  "Hold Ctrl: one side only", pool "water level", goal "target water depth"), then the tool's other keys; while
+  dragging only the handle's own lines. The "This handle: …" hint shows only when the key list is Off.
+- PO: "select area does only work half the time". Reproduced in `controls` first, two causes:
+  - Box select (`EditorScreen.SelectBox.cs`): an object counted only when its pivot was inside a 3 m box that started
+    20 cm under the lower corner, so a block up on a wall (or a tall piece) was missed. Now: its middle inside the swept
+    rectangle and any part of its height inside the box; the box reaches 5 m (was 3, wheel as before) over the higher
+    corner, from 50 cm under the lower one. Then (PO): everything that touches the box is selected (`Touches`: the
+    object's turned box against the upright box, separating axes), so a wall reaching in counts; a turned wall whose
+    bounds overlap but which does not touch stays out. Floors under the box are taken too (PO chose this).
+  - A click had to keep the exact same view; a hair of mouse movement (0.6°) made it a tiny box of nothing. Now a
+    click when the start point is still within 24 px of the crosshair.
+- Tests: controls 52, round1, round2, build, gizmo, aim, terrain, pipe, block-snap, delete. Not by hand.
+### Moving a dirt area no longer stretches it (2026-12-22)
+- PO screenshot: a selected dirt area moved with the gizmo grew. Two causes in `SyncTerrainProxies`
+  (`EditorScreen.TerrainEdit.cs`): moving up raised the area's top (its Raise, height above the ground), so it grew
+  from the ground; and each edge was rounded to the 30 cm columns on its own (round half to even), so half a column
+  across made it a column wider or narrower. Reproduced in `terrain` first (raise 150 -> 270, width 11 -> 10 columns).
+- Now a change that keeps the box's size is a move: whole columns from the last applied place, width kept; a dirt area
+  keeps its height above the ground of the new place and its box sits there. A single water rectangle moves the same
+  way (its level still follows the box's top). Resizing (Scale, the box's top) works as before.
+- Move's up arrow is locked (grey) for a dirt area: its height is Scale's.
+- Tests: terrain 16 (three moves, a real arrow drag in small steps), gizmo, round1, round2, aim, brush, dirt-delete,
+  water-sweep, controls. Not by hand: a free drag (hold left) of a dirt area over uneven ground.
+### Key hints: any corner, hidden on handles, X / Y / Z + wheel everywhere (2026-12-22)
+- `AppSettings.KeyHints`: Bottom left (default) / Bottom right / Top left (under the info panel `_topLeft`) / Top
+  right (under the key column `_rightCol`, so under the tutorial card too) / Beside the crosshair / Off. Settings >
+  Display and the Esc button step through them. Bottom corners move up above the hotbar when they would touch it.
+- The list hides while the crosshair is on a gizmo handle or one is dragged (the "This handle: …" line says what it
+  does) and while the H / F1 list is open.
+- X / Y / Z now mean one thing in Move, Rotate and Scale: hold + wheel = nudge along (Move, 10 cm or a grid step
+  with Snap, new) / turn about (Rotate) / size along (Scale) that axis; held during a Move drag = only along it. Shown
+  as "X / Y / Z + SCROLL (mouse)" lines; F1 lists name it for all three.
+- Fixed with it: Z held during a Move drag froze the object (now up / down by looking); with Snap the grid shifted an
+  axis-locked drag sideways (the lock now applies after the grid); Rotate with Z held could take the last ring's axis.
+- Lines reworded to say what happens ("stop placing", "place a row", "object settings", "draw dirt", "remove water",
+  "box / pool", "take its material", "next object here", "Hold Ctrl: drag one side only").
+- Test `aim`: the delete check read the removed "Click to delete the X" hint; it now checks the aimed object.
+- Tests: controls 50, round1 23, round2 64, build 49, gizmo 10, pipe 12, block-snap 20, aim 20.
+- Not by hand: the X / Y / Z keys on the German keyboard (labels, so Z should be the Z key), the Esc button, the
+  Settings row.
+### Key list in the bottom right corner, setting to hide it (2026-12-22)
+- PO: the list beside the crosshair felt like it moved with the cursor; "one axis" (X / Y / Z) was wrong; wanted a
+  setting to hide it. Now fixed in the bottom right corner right of the hotbar by default (`Crosshair.ChipsWhere`,
+  `RefreshChips()`); hidden while the H / F1 key list is open. The live-value hint stays under the crosshair.
+- `AppSettings.KeyHints` (`key_hints`: 0 bottom right, 1 beside the crosshair, 2 off). Settings page > Display > "Key
+  hints" (not on first start), and Esc menu "Key hints: …" steps through the three (saved at once).
+- Move: no X / Y / Z line any more (X / Y / Z only acts during a drag; the F1 list still names it).
+- Tests: controls 43 (corner, off, no axis line), round1 23, round2 64. Not seen: the Settings row on screen (the page
+  is taller than the window in the shot), the Esc button by hand.
+### Key list checked against the input code, less clutter (2026-12-22)
+- PO: too much clutter, the list sat too high, the tag showed two values, bottom hints doubtful, some keys wrong.
+- The list's first line is now level with the crosshair and the list goes down (`DrawChips`, `top = c.Y - Row / 2`).
+- `ToolChips()` rewritten against the real input code; it follows the state (placing a row, box select, dragging,
+  sweeping dirt, drawing water). Were wrong: Rotate "turn freely" (it is: wheel turns, hold left drags a ring),
+  Scale had no drag line, Paint middle click is "pick material", Place lacked hold-for-a-row, Water / brush / blob
+  lacked right click remove, B and + / -. Ramp: + / - tilt. Delete: V next piece here.
+- Bottom hints: kept only for live values (sizes, depths, tilt, snap state, pool state, what the aimed handle does),
+  drawn as one small line under the list (`DrawHint`). Removed every hint that repeated keys ("Click to place…",
+  "Hold left and drag: …", "Hold left to move the X" and so on).
+- Name tags: only the aimed object gets one, one style, name only (no size line). Dots smaller (9 → 6 px).
+- Test `pipe`: the gizmo-anchor check still expected the gizmo to stay put while dragging; since finding 7 it travels
+  with the object, so the check now expects that (it failed with the round-2 work, passed on HEAD).
+- Tests: controls 40, round1 23, round2 64, build 49, pipe 12, gizmo 10.
+- Not checked by hand: the list mid-sweep / mid-drag, a busy scene, the snap Label3D next to the list.
+### Cursor helpers redone after a building game's look, then decluttered (2026-12-21)
+- `Crosshair.DrawChips`: the tool's actions as a list right of the crosshair on a thin amber bar; pills of one width,
+  the ACTION in capitals left, the keys in one right-aligned column: amber key or amber mouse (pressed button cyan),
+  a small cyan HOLD for held keys and SCROLL for the wheel. With a tool hint the list ends above it, else centred.
+  The hint has the same pill look. Smaller and more see-through than the first try (PO: cluttered).
+- No big info card any more (PO: too intrusive, odd place): the aimed object's name tag sits at its yellow dot,
+  a bit brighter, a thin yellow edge on the dot's side, its size (W × D × H m, locked / hidden) in a small second line.
+  Tags that would cut into the list move to the left of their dot (`MidTags.Avoid`). The Select hint "Click to select
+  the X" is gone.
+- Tests: controls 40 (list right of the crosshair, the aimed tag with its size, nothing on the list).
+- Tutorial step 7 said "fly up while sweeping" for the dirt height; it is the wheel while holding left (fixed).
+### Setup page rework (2026-12-21)
+- PO: the setup page needed rework; its fields stay empty until the editor detects DrainSim. `Ui/SetupScreen.cs`:
+  one centred column (at most 920 wide; nothing cut off at the right at 125-133 %), folder rows with the label
+  above the field, long notes and checkboxes wrap, Back / Save / Continue in a footer that stays on screen.
+- First start: three cards (1 Text size, 2 DrainSim, 3 Your levels); the rest only under Settings. The fields start
+  empty; 0.4 s after the page opens the Steam libraries are searched ("Looking for DrainSim…"), then the DrainSim
+  folder, the SaveScenes status and the project folder fill in. Not found: a note to Browse. "Open the editor on"
+  only with two screens or more. Continue says what it still needs.
+- Dev: `--ui-shot-wait S` waits S seconds more before a `--ui-shot`.
+### B4 tutorial replaces the tour; no Oodle (2026-12-21)
+- `EditorScreen.Onboarding.cs`: learn-by-doing tutorial, 15 steps, ticks itself off; hidden keys (V, middle click,
+  Ctrl+Z, H, F2, F3...) included; inverted-mouse question in step 1. First start asks; Esc › Tutorial. The tour file
+  is deleted. Details: `docs/round-2-plan.md` (B4). Hand test still to do: first start, "My first level".
+- `play.sh` (repo root, builds first): `./play.sh` as usual; `./play.sh clean` moves settings.json aside
+  (`settings.json.bak-DATE`) for a first start; `./play.sh tutorial` (new App flag `--tutorial`) opens a new
+  "My first level" with the tutorial running. Extra arguments go through to the editor.
+- Godot editor toolbar: addon `godot/addons/dsme_run` (enabled in project.godot) adds a run-mode picker and
+  "▶ Run mode": Normal, Clean start, Tutorial, Clean start + tutorial, Setup page preview. It sets
+  `editor/run/main_run_args` only for that run. Godot's "Customize Run Instances" was not used: it starts every
+  configured instance at once. New app flag `--clean-start` (settings.json → settings.json.bak-DATE, then a first start).
+- PO: no Oodle/ooz decoder at all (licence). Game story levels are not importable; that stays.
+### Mud count and grow time on clogged drains (2026-12-21)
+- PO follow-up: GrowTime (template default 10) is in the E menu too; MudLift is no longer shown (fixed at 10 cm,
+  `SceneExporter.MudDrainLift`; a value saved earlier still applies).
+- PO: the E menu of a drain sets its mud amount. `MudCount` (the game's field on the mud actor, template default 100,
+  Eldwick 170) is now a setting of the clogged drains (`clogged_drain`, `_open`, `_v2`) and goes into the export as is.
+  Drains placed before get the prefab's missing settings when their E menu opens (`EditorScreen.Props.cs`). Not checked
+  in game: whether a different count changes how long clearing takes. Test: `controls`.
+### Round 2 findings 4, 5, 7 (2026-12-21)
+- Water strip hint "Sources & drains: Tab › Water". Esc menu: Play in DrainSim (F5) / Save / Send to DrainSim's level
+  editor / Publish (map name) (`PublishLabel`); Finish screen says PUBLISH / Export for publishing / READY TO PUBLISH.
+- Gizmo always follows the object (`GizmoFollows` true at start); F6 removed; camera follow is
+  `AppSettings.CameraFollowsGizmo` under Settings › Experimental. Tests: `controls gizmo round1 round2`.
+### Default hotbar cleaned up (2026-12-21)
+- Round 2 B5: wall, floor, ramp, stairs, block, dirt area, standing water, water source, drain grate. Saved hotbars are
+  replaced once (`AppSettings.HotbarVersion` 3, `MigrateHotbar`). Slot look unchanged; chips lift over the mode strip.
+### Object dots only near the cursor, with name tags (2026-12-21)
+- Round 2 finding 3: `UpdateMidpoints` keeps the dots within 20 % of the screen height of the aim point (hovered /
+  selected: always) and within 20 m of the camera (selected: 50 m); the 5 nearest get name tags (`MidTags`, a HUD control). The key chips now sit above the hotbar.
+  Test: `controls`.
+### Interface size from the screen on first start (2026-12-21)
+- Round 2 C1: `AppSettings.DetectUiScale` (screen height / desktop scale, 75-300 %), preselected and applied live on the
+  first-start Setup page (Display card first). `--screen setup-first --screen-height H` shows it without saving.
+### Key chips under the crosshair (2026-12-21)
+- Round 2 B1: `Crosshair.Chips` draws the current tool's main keys plus "Q tools" as key caps under the hint;
+  `ToolChips()` in `EditorScreen.Tools.cs` (set from `UpdateKeymap`). Test: `controls`.
+### Slim HUD, keys on F1, expert view on F2 (2026-12-21)
+- Round 2 findings 1 / 8 and B2: the key panel starts closed ("F1 KEYS" chip; F1 cycles tool keys / all keys / closed);
+  the top-left panel is needs, title and one row (mode + tool, the description as hover hint). F2 = expert view
+  (`_expert`, `ApplyExpertView` in `EditorScreen.Tools.cs`): folder, dirt numbers, position bubble, box markers, FPS.
+  Test: `controls` (saves hud_*.png under `$DSME_SHOTS/controls` when set).
+### Placement: every placement is supported (2026-12-21)
+- PO round 2: "aimed at the floor it stands on the floor, aimed at an object it sits on a snap point" (snap points left
+  to us). Aimed at a side, any held object touches that side at the aimed spot and drops onto what is under it
+  (`PlaceAgainst` / `DropToSupport` in `EditorScreen.Placing.cs`; `SnapToFace` drops too); an underside puts it on the
+  floor below; tops and top edges stack as before. Lying pipes still go through walls (`IsLaidPipe`). Snap dots with a
+  name tag on the aimed object: `EditorScreen.SnapPoints.cs` (`MidDisc` now takes a mesh). Details in
+  `docs/round-2-plan.md`. Build suite: the wall-side face-snap check now expects the block on the ground; 2 new checks.
+### Round 2 decisions, Q wheel on top (2026-12-21)
+- PO answered the round-2 proposals: decisions and order in `docs/round-2-plan.md` (placement rule to confirm; findings
+  4, 5, 7 to discuss). Done: the Q wheel opens above the HUD and dims the screen (`ToolWheel.Open` / `_Draw`); wheel
+  27 and controls 9 checks pass.
+### Import scene: any folder or file (2026-12-21)
+- PO: the import needs a path choice, so maps from other places can be used too. `Ui/ImportPanel.cs` has two new buttons:
+  "Add a folder…" (saved in settings.json as `import_dirs`; the folder is searched itself and one level down, and each one
+  has a Remove button) and "Import a file…" (any scene .json). Scenes found twice are listed once. Dev: `--import-panel
+  --import-dir DIR` (this run only). Import suite: 23 passed (2 new checks on the list). The system file dialogs were
+  not clicked by hand.
+### Outside tester feedback, fix proposals (2026-12-21, no code changed)
+- Tester's video notes triaged in `docs/feedback-round-2.md`; proposals page with screenshots in
+  `docs/proposal-round-2/index.html` (also an artifact, private to the PO). PO said: plan first, no fixes until agreed.
+- Floating ghost (video 3:45) reproduced on a flat showcase level: aimed at a wall's side, a held block or pump hangs on
+  the face. Causes: `UpdateGhost` side-face branch (`EditorScreen.Placing.cs:47`, non-pieces centred at the aimed
+  height) and face snapping for pieces (ux-issues #5). Recommended: gravity first (drop to the floor below, Alt keeps
+  height) plus a drop line.
+- Walk-through findings: the KEYS / info panels cover the selected object and its gizmo at 1920x1080; the Q wheel draws
+  under the KEYS panel (Select / Move / Rotate hidden); midpoint dots everywhere; "Water" in Tab and in Q; three export
+  buttons in Esc without a hint; "F6 (experiment)" in the Move key list.
 ### Pak levels, smooth dirt seams (2026-12-20)
 - PO: Vesper Hollow's pak models were not placed. That scene loads a level from its pak as its world (stream loader
   `CustomLevel` "/Vesper/Maps/Vault"); the scene JSON only holds the valley model. `Paks/PakLevel.cs` reads the cooked

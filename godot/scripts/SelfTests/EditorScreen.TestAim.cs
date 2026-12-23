@@ -59,7 +59,7 @@ public partial class EditorScreen
             SetTool(Tool.Delete);
             Look(2000 + dx, dy, G0 + dz, 0, pitch); await Frames(3);
             UpdateHoverAndHint(); string hint = _crosshair.Hint ?? "";
-            bool saysGoal = hint.Contains("Goal");
+            bool saysGoal = _objects.Hovered == goal;   // round 2: the aimed object is named by its tag (glow), not the hint
             DeleteAt(mid); await Frames(2);
             bool goalGone = !_objects.Objects.Contains(goal), waterGone = _water.Bodies.Count == 0;
             tries++;
@@ -161,14 +161,14 @@ public partial class EditorScreen
             _objects.Objects.Clear(); _water.Bodies.Clear();
             var w = PutAt("wall", -1995, 0, 90); _objects.Rebuild();
             double gz = _dirt.SurfaceUu(-70, 0);
-            _water.Bodies.Add(new WaterLayer.Body(-160, -6, -134, 7, gz + 100)); _water.Rebuild(); await Frames(2);
+            _water.Bodies.Add(new WaterLayer.Body(-160, -6, -134, 7, gz + 100)); _water.RebuildExactNow(); await Frames(2);   // the exact water (Esc / export)
             var (depth, _) = ExportWaterPixels();
             int cs = Formats.GameUnits.CaptureSize, py = (int)Formats.GameUnits.WorldToPixel(0), last = -1;
             for (int x = 0; x < cs; x++) if (depth[py * cs + x] > 0) last = x;
             double wetEdge = (last - 511) * Formats.GameUnits.CapturePixel;
             var aabb = (_water.FindChild("WaterPixels", false, false) as MeshInstance3D)?.Mesh?.GetAabb();
             double drawnEdge = aabb is Aabb bb ? bb.End.X * 100 : double.NaN;
-            Check("placed water is drawn on the export's pixels and stops at a wall face that cuts a 30 cm column (x -2025)",
+            Check("the exact water (Esc) is drawn on the export's pixels and stops at a wall face that cuts a 30 cm column (x -2025)",
                   System.Math.Abs(wetEdge + 2025) < 1 && System.Math.Abs(drawnEdge + 2025) < 1, $"export wet to {wetEdge}, drawn to {drawnEdge:0.#}, rebuild {_water.LastPixelMs:0} ms");
             _water.Bodies.Clear(); _water.Rebuild(); _objects.Objects.Clear(); _objects.Rebuild();
         }

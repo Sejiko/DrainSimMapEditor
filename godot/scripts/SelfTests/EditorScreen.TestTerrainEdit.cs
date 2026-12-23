@@ -108,6 +108,109 @@ public partial class EditorScreen
             ap.Size = new Vector3(ap.Size.X + 60, ap.Size.Y, ap.Size.Z + 50); ap.Position += new Vector3(30, 0, 25); await Frames(2);
             var a1 = ap.AreaValue;
             Check("resizing a dirt area: 2 columns wider, 50 cm higher", a1.X1 - a1.X0 == 10 && Mathf.Abs((float)a1.Raise - 150) < 1, $"{a1}");
+            // PO: moving a dirt area stretched it (up: taller from the ground; half a column across: one column wider).
+            // Moving keeps its size and height above the ground; only Scale changes them.
+            ap.Start = ap.Applied = (ap.Position, ap.Size, ap.Yaw, ap.Pitch, ap.Roll);
+            ap.StartRaise = _dirt.RaiseOf(a1);
+            foreach (var (dx, dz) in new[] { (45f, 120f), (-15f, -60f), (75f, 300f) })
+            {
+                var prev = ap.AreaValue; var sz = ap.Size;
+                ap.Position += new Vector3(dx, 0, dz); await Frames(2);
+                var a2 = ap.AreaValue;
+                Check($"moving a dirt area ({dx:+0;-0} cm across, {dz:+0;-0} cm up): same size and height",
+                      a2.X1 - a2.X0 == prev.X1 - prev.X0 && a2.Y1 - a2.Y0 == prev.Y1 - prev.Y0 && a2.Y0 == prev.Y0
+                      && Mathf.Abs((float)(_dirt.RaiseOf(a2) - _dirt.RaiseOf(prev))) < 1 && ap.Size.IsEqualApprox(sz),
+                      $"{prev} -> {a2}, box {sz} -> {ap.Size}");
+            }
+            {   // the same with the gizmo: the red arrow dragged across; the up arrow is locked for a dirt area
+                var prev = ap.AreaValue; double raise0 = _dirt.RaiseOf(prev);
+                UpdateGizmo(); int hx = _handles.FindIndex(h => h.Axis == 0);
+                bool zLocked = !AxisAllowed(2) && AxisAllowed(0);
+                if (hx >= 0)
+                {
+                    _aimOverride = _handles[hx].Screen[1]; UpdateGizmo(); _hotHandle = _handles.FindIndex(h => h.Axis == 0);
+                    bool dragging = StartGizmoDrag();
+                    for (int k = 1; k <= 10; k++) { FeedGizmoDrag(new Vector2(25, 0)); await Frames(1); }   // small steps, like a mouse
+                    EndGizmoDrag(); await Frames(2);
+                    var a3 = ap.AreaValue;
+                    Check("gizmo drag of a dirt area: moves by whole columns, same size and height; up arrow locked",
+                          dragging && zLocked && a3.X0 != prev.X0 && a3.X1 - a3.X0 == prev.X1 - prev.X0 && a3.Y0 == prev.Y0 && a3.Y1 == prev.Y1 && Mathf.Abs((float)(_dirt.RaiseOf(a3) - raise0)) < 1,
+                          $"dragging {dragging}, z locked {zLocked}: {prev} -> {a3}");
+                }
+                else Check("gizmo drag of a dirt area: an X arrow", false);
+            }
+        }
+
+        {   // PO: B in the dirt area tool: a flush (level) top instead of one that follows what lies under it
+            _objects.SetSelection(new PlacedObject[0]); _aimOverride = null;
+            var fv = DirtAreas.VoxelAt(WorldCoords.FromUnreal(3000, 2000, G0));
+            _dirt.Add(new DirtAreas.Area(fv.X - 6, fv.Y - 5, fv.X - 1, fv.Y + 5, 150)); await Frames(2);   // a 1.5 m step under the left half
+            void PressB() { Input.ParseInputEvent(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = true }); Input.FlushBufferedEvents();
+                            Input.ParseInputEvent(new InputEventKey { Keycode = Key.B, PhysicalKeycode = Key.B, Pressed = false }); Input.FlushBufferedEvents(); }
+            // a new sweep follows the ground (PO: B only on selections)
+            SetTool(Tool.Dirt); await Frames(); PressB(); await Frames();
+            _dirtCornerZ = double.NaN; _dirtWheelRaise = double.NaN;
+            var area = MakeDirt(new Vector2I(fv.X - 10, fv.Y - 3), new Vector2I(fv.X + 6, fv.Y + 3));
+            Check("Dirt tool: B does nothing to new sweeps", !area.Flat && !_crosshair.Chips.Any(c => c.Key == "B"), string.Join(", ", _crosshair.Chips.Select(c => $"{c.Key} {c.What}")));
+            _dirt.Add(area); await Frames(2);
+            System.Collections.Generic.List<double> Tops() { int i = _dirt.Areas.IndexOf(_dirt.Areas.First(x => x.X0 == area.X0 && x.Y0 == area.Y0 && x.X1 == area.X1)); var t = new System.Collections.Generic.List<double>();
+                                  var a = _dirt.Areas[i]; for (int x = a.X0; x <= a.X1; x++) for (int y = a.Y0; y <= a.Y1; y++) t.Add(_dirt.TopUu(i, x, y)); return t; }
+            var t0 = Tops();
+            // select it as a box and press B
+            SetTool(Tool.Select); await Frames();
+            var fp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = area, PrefabId = "", Material = "" }; FitProxy(fp);
+            _objects.SetSelection(new PlacedObject[] { fp }); UpdateKeymap(); await Frames();
+            var chips = string.Join(", ", _crosshair.Chips.Select(c => $"{c.Key} {c.What}"));
+            bool chip = _crosshair.Chips.Any(c => c.Key == "B" && c.What == "flush top / follow ground");
+            PressB(); await Frames(2);
+            var flat = fp.AreaValue; var tops = Tops();
+            double want = G0 + 150 + _dirt.RaiseUu;
+            Check("Selected dirt area, B: flush top, level over the step (raise above its highest ground)", flat.Flat && t0.Max() - t0.Min() > 100 && tops.All(t => System.Math.Abs(t - want) < 1),
+                  $"flat {flat.Flat}, before {t0.Min() - G0:0}..{t0.Max() - G0:0}, after {tops.Min() - G0:0}..{tops.Max() - G0:0} want {want - G0:0}");
+            Check("Selected dirt area: the key list says B flush top / follow ground (PO)", chip, chips);
+            Check("Selected dirt area, B: its box spans the level top down to the ground", System.Math.Abs(fp.Position.Z + fp.Size.Z / 2 - want) < 1 && fp.Position.Z - fp.Size.Z / 2 <= G0 + 1,
+                  $"box {fp.Position.Z - fp.Size.Z / 2 - G0:0}..{fp.Position.Z + fp.Size.Z / 2 - G0:0}");
+            Look(3000, 600, G0 + 500, 90, -20); await Frames(3);
+            if (System.Environment.GetEnvironmentVariable("DSME_SHOTS") is string sd)
+            {   for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(sd, "terrain"));
+                GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(sd, "terrain", "dirt_flush_top.png")); }
+            PressB(); await Frames(2);
+            var back0 = Tops();
+            Check("Selected dirt area, B again: follows the ground again", !fp.AreaValue.Flat && back0.Max() - back0.Min() > 100, $"{back0.Min() - G0:0}..{back0.Max() - G0:0}");
+            UndoRedo(false); await Frames(2);
+            Check("Ctrl+Z brings the flush top back", _dirt.Areas.Any(x => x.X0 == area.X0 && x.Y0 == area.Y0 && x.Flat), "");
+            // saved and loaded
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"dsme-flat-{System.Environment.ProcessId}");
+            System.IO.Directory.CreateDirectory(dir);
+            var proj = LevelProject.Create(dir, "Flat test", "", 0); proj.Areas.Add(flat); proj.Save(0);
+            var back = LevelProject.Load(proj.Folder);
+            Check("Dirt area: flush top is kept in the level file", back.Areas.Count == 1 && back.Areas[0].Flat, $"{back.Areas.FirstOrDefault()}");
+            System.IO.Directory.Delete(dir, true);
+        }
+
+        {   // PO: "nothing to compute" while editing dirt: one more area on a level with 3000 (an imported map)
+            _objects.SetSelection(new PlacedObject[0]);
+            _dirt.Areas.Clear(); _dirt.Spheres.Clear();
+            var rnd = new System.Random(7);
+            for (int i = 0; i < 3000; i++) { int x = rnd.Next(-480, 470), y = rnd.Next(-480, 470); _dirt.Areas.Add(new DirtAreas.Area(x, y, x + rnd.Next(1, 6), y + rnd.Next(1, 6), rnd.Next(20, 200))); }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); _dirt.Rebuild(); double load = sw.Elapsed.TotalMilliseconds;
+            await Frames(3);
+            sw.Restart(); _dirt.Add(new DirtAreas.Area(10, 10, 30, 30, 100)); double add = sw.Elapsed.TotalMilliseconds;
+            sw.Restart(); await Frames(1); double frame = sw.Elapsed.TotalMilliseconds;
+            sw.Restart(); _dirt.RemoveArea(_dirt.Areas.Count - 1); double remove = sw.Elapsed.TotalMilliseconds;
+            GD.Print($"[dirt timing] 3000 areas: build {load:0} ms, add one {add:0.0} ms, next frame {frame:0.0} ms, remove one {remove:0.0} ms");
+            Check("dirt: one more area on a level with 3000 is quick (under 30 ms)", add < 30 && remove < 30, $"add {add:0.0} ms, remove {remove:0.0} ms, next frame {frame:0.0} ms");
+            Check("dirt: only the area that changed and its neighbours were drawn again", _dirt.LastRebuiltAreas <= 10, $"{_dirt.LastRebuiltAreas}");
+            // stacked: B lies on A; A gets higher -> B's top (and mesh) goes up although B itself did not change
+            _dirt.Areas.Clear(); _dirt.Rebuild();
+            _dirt.Areas.Add(new DirtAreas.Area(100, 100, 110, 110, 100)); _dirt.Areas.Add(new DirtAreas.Area(105, 105, 115, 115, 100)); _dirt.Areas.Add(new DirtAreas.Area(108, 108, 120, 120, 100));
+            _dirt.Rebuild();
+            float top0 = _dirt.AreaMeshBounds(2)?.End.Y ?? float.NaN;
+            _dirt.Areas[0] = _dirt.Areas[0] with { Raise = 300 }; _dirt.Rebuild();
+            float top1 = _dirt.AreaMeshBounds(2)?.End.Y ?? float.NaN;
+            Check("dirt: a change under stacked dirt redraws what lies on it (two deep)", top1 - top0 > 1.9f, $"top of the third {top0:0.00} -> {top1:0.00} m");
+            _dirt.Areas.Clear(); _dirt.Rebuild();
         }
 
         _aimOverride = null;

@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
 using Godot;
 
@@ -68,6 +71,8 @@ public static class PakLibrary
     /// <summary>Folder of the last pak picked: "Add pak..." opens there next time ("" = none yet).</summary>
     public static string LastDir = "";
     public static event Action Changed;
+    /// <summary>Counts paks added, checked again and removed (the page that changed nothing needs no redraw).</summary>
+    public static int Edits { get; private set; }
 
     public static IReadOnlyList<PakInfo> Paks { get { Load(); return _paks; } }
 
@@ -143,11 +148,12 @@ public static class PakLibrary
         Load();
         _paks.RemoveAll(p => SamePath(p.Path, info.Path));
         if (info.Ok) _paks.Add(info);
+        Edits++;
         _prefabs = null;   // its models are offered at once (Prefabs() indexed a list built before it was added)
         Save();
     }
 
-    public static void Remove(PakInfo info) { Load(); _paks.Remove(info); _prefabs = null; Save(); }
+    public static void Remove(PakInfo info) { Load(); _paks.Remove(info); Edits++; _prefabs = null; Save(); }
 
     static bool SamePath(string a, string b) => string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b), StringComparison.Ordinal);
 
@@ -169,10 +175,11 @@ public static class PakLibrary
         if (!path.EndsWith(".pak", StringComparison.OrdinalIgnoreCase)) return Refuse("Not a .pak file.");
         if (File.Exists(stem + ".utoc") || File.Exists(stem + ".ucas"))
             return Refuse("IoStore packages (.utoc / .ucas) are not supported by the game: cook to a classic .pak (turn off \"Use Io Store\").");
-        PakFile pak;
-        try { pak = PakFile.Open(path); }
+        PakFile opened;
+        try { opened = PakFile.Open(path); }
         catch (PakException e) { return Refuse(e.Message); }
         catch (Exception e) { return Refuse("Unreadable pak: " + e.Message); }
+        using var pak = opened;
 
         if (pak.Entries.Any(e => e.Encrypted)) return Refuse("Encrypted files in the pak: rebuild it unencrypted with Unreal 5.6.");
         // one content plugin: every file under Plugins/<Name>/, one AssetRegistry.bin at its root, the rest in Content/
@@ -217,24 +224,30 @@ public static class PakLibrary
             info.Ok = true;
             return info;
         }
-        int done = 0, wrongVersion = 0, uncooked = 0;
+        int done = 0, wrongVersion = 0, uncooked = 0, unusable = 0;
         string badFormat = null;
-        foreach (var pp in packages.OrderBy(x => x))
+        // several packages at once (at most 8: a big model takes up to a few hundred MB while it is read)
+        var ordered = packages.OrderBy(x => x).ToList();
+        var models = new PakModel[ordered.Count];
+        void Other(int legacy) { Interlocked.Increment(ref wrongVersion); Interlocked.CompareExchange(ref badFormat, legacy.ToString(), null); }
+        Parallel.For(0, ordered.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount - 1, 1, 8) }, i =>
         {
-            if (++done % 20 == 0) progress?.Invoke($"Reading {done} / {packages.Count} packages");
+            string pp = ordered[i];
+            int nth = Interlocked.Increment(ref done);
+            if (nth % 20 == 0) progress?.Invoke($"Reading {nth} / {ordered.Count} packages");
             var pkg = content.Package(pp);
             if (pkg == null)
             {
                 var head = content.Read(pp, ".uasset") ?? content.Read(pp, ".umap");
-                if (head != null && UPackage.LooksLikePackage(head) && BitConverter.ToInt32(head, 4) != -9) { wrongVersion++; badFormat ??= BitConverter.ToInt32(head, 4).ToString(); }
-                continue;   // a header this reader doesn't follow (levels with unusual tables): skipped
+                if (head != null && UPackage.LooksLikePackage(head) && BitConverter.ToInt32(head, 4) != -9) Other(BitConverter.ToInt32(head, 4));
+                return;   // a header this reader doesn't follow (levels with unusual tables): skipped
             }
-            if (pkg.Legacy != -9) { wrongVersion++; badFormat ??= pkg.Legacy.ToString(); continue; }
-            if (!pkg.Unversioned || (pkg.Flags & 0x80000000) == 0) { uncooked++; continue; }
+            if (pkg.Legacy != -9) { Other(pkg.Legacy); return; }
+            if (!pkg.Unversioned || (pkg.Flags & 0x80000000) == 0) { Interlocked.Increment(ref uncooked); return; }
             var classes = pkg.Exports.Select(e => e.Class).ToList();
-            if (classes.Contains("BlueprintGeneratedClass") || classes.Contains("World")) { info.Unusable++; continue; }
+            if (classes.Contains("BlueprintGeneratedClass") || classes.Contains("World")) { Interlocked.Increment(ref unusable); return; }
             var sm = pkg.Exports.FirstOrDefault(e => e.Class == "StaticMesh");
-            if (sm == null) continue;
+            if (sm == null) return;
             var model = new PakModel { Asset = pp, Object = sm.Name, Min = new Vector3(-50, -50, 0), Max = new Vector3(50, 50, 100) };
             try
             {
@@ -250,8 +263,10 @@ public static class PakLibrary
                 }
             }
             catch (Exception e) { GD.PrintErr($"[paks] {pp}: {e.Message}"); }
-            info.Models.Add(model);
-        }
+            models[i] = model;
+        });
+        info.Unusable = unusable;
+        info.Models.AddRange(models.Where(m => m != null));   // in path order, as before
         if (wrongVersion > 0 && info.Models.Count == 0)
             return Refuse($"Cooked for another Unreal version (package format {badFormat}): DrainSim needs Unreal 5.6.");
         if (uncooked > 0 && info.Models.Count == 0)
@@ -286,12 +301,12 @@ public static class PakLibrary
         using var w = new BinaryWriter(File.Create(file));
         w.Write(0x48534D44);   // "DMSH"
         w.Write(m.Positions.Length);
-        foreach (var p in m.Positions) { w.Write(p.X); w.Write(p.Y); w.Write(p.Z); }
+        w.Write(MemoryMarshal.AsBytes(m.Positions.AsSpan()));   // x, y, z floats
         bool normals = m.Normals != null;
         w.Write(normals);
-        if (normals) foreach (var n in m.Normals) { w.Write(n.X); w.Write(n.Y); w.Write(n.Z); }
+        if (normals) w.Write(MemoryMarshal.AsBytes(m.Normals.AsSpan()));
         w.Write(m.Indices.Length);
-        foreach (var i in m.Indices) w.Write(i);
+        w.Write(MemoryMarshal.AsBytes(m.Indices.AsSpan()));
         w.Write(m.Sections.Count);
         foreach (var s in m.Sections) { w.Write(s.Slot); w.Write(s.FirstIndex); w.Write(s.Triangles); }
         w.Write(colours.Count);
@@ -307,15 +322,9 @@ public static class PakLibrary
             if (r.ReadInt32() != 0x48534D44) return null;
             var m = new PakMesh();
             int n = r.ReadInt32();
-            m.Positions = new Vector3[n];
-            for (int i = 0; i < n; i++) m.Positions[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            if (r.ReadBoolean())
-            {
-                m.Normals = new Vector3[n];
-                for (int i = 0; i < n; i++) m.Normals[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            }
-            m.Indices = new int[r.ReadInt32()];
-            for (int i = 0; i < m.Indices.Length; i++) m.Indices[i] = r.ReadInt32();
+            m.Positions = Many<Vector3>(r, n);
+            if (r.ReadBoolean()) m.Normals = Many<Vector3>(r, n);
+            m.Indices = Many<int>(r, r.ReadInt32());
             int sc = r.ReadInt32();
             for (int i = 0; i < sc; i++) m.Sections.Add(new MeshSection(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
             var cols = new List<Color>();
@@ -326,20 +335,53 @@ public static class PakLibrary
         catch (Exception) { return null; }
     }
 
+    static T[] Many<T>(BinaryReader r, int n) where T : unmanaged
+    {
+        var a = new T[n];
+        r.BaseStream.ReadExactly(MemoryMarshal.AsBytes(a.AsSpan()));
+        return a;
+    }
+
     static readonly Dictionary<string, ArrayMesh> _meshes = new();
+
+    /// <summary>A model's shape read from the cache and prepared for Godot; any thread.</summary>
+    public sealed record Prepared(List<PakMesh.Surface> Surfaces, List<Color> Colours, Color Fallback)
+    {
+        public ArrayMesh Build() => PakMesh.ToGodot(Surfaces, slot => slot < Colours.Count ? Colours[slot] : Fallback);
+    }
+
+    /// <summary>The cache file of a readable model, or null.</summary>
+    static string MeshFile(PakInfo pak, PakModel model) =>
+        pak != null && model.Readable ? System.IO.Path.Combine(ProjectSettings.GlobalizePath(CacheDir), pak.CacheKey, CacheName(model.Asset)) : null;
+
+    static Prepared Prepare(string file, Color fallback) => file != null && ReadCache(file) is var (mesh, cols) ? new Prepared(mesh.Surfaces(), cols, fallback) : null;
+
+    /// <summary>Read and prepare a model's shape in the background (null result: no shape, draw the box).</summary>
+    public static Task<Prepared> PrepareAsync(string prefabId)
+    {
+        var (pak, model) = Find(prefabId);
+        string file = MeshFile(pak, model);
+        return file == null ? Task.FromResult<Prepared>(null) : Task.Run(() => Prepare(file, model.Color));
+    }
 
     /// <summary>The model's shape for the editor (Godot metres, its own origin as pivot), or null (draw the box).</summary>
     public static ArrayMesh GodotMesh(string prefabId)
     {
         if (_meshes.TryGetValue(prefabId, out var am)) return am;
-        am = null;
-        if (Find(prefabId) is var (pak, model) && pak != null && model.Readable)
+        var (pak, model) = Find(prefabId);
+        return _meshes[prefabId] = pak == null ? null : Prepare(MeshFile(pak, model), model.Color)?.Build();
+    }
+
+    /// <summary>Load the shapes a level needs before it is drawn: read and prepared side by side, a few at a time so the
+    /// memory stays low (one after the other, a level with many big models stood still for seconds).</summary>
+    public static void Preload(IEnumerable<string> prefabIds)
+    {
+        var want = prefabIds.Where(IsPakId).Distinct().Where(id => !_meshes.ContainsKey(id)).ToList();
+        foreach (var part in want.Chunk(16))
         {
-            string file = System.IO.Path.Combine(ProjectSettings.GlobalizePath(CacheDir), pak.CacheKey, CacheName(model.Asset));
-            if (ReadCache(file) is var (mesh, cols))
-                am = mesh.ToGodot(slot => slot < cols.Count ? cols[slot] : model.Color);
+            var tasks = part.Select(id => (Id: id, Task: PrepareAsync(id))).ToList();
+            foreach (var (id, t) in tasks) _meshes[id] = t.GetAwaiter().GetResult()?.Build();
         }
-        return _meshes[prefabId] = am;
     }
 
     /// <summary>Re-read every pak whose cache is gone (the cache folder was cleared): runs Check again in the caller's thread.</summary>

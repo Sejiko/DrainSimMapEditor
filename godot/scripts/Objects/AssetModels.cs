@@ -104,6 +104,11 @@ public static class AssetModels
         ["utility_box"] = new(Tint: ReviewRed), ["hanging_light"] = new(Tint: ReviewRed),
         ["generator"] = new(Tint: new Color(0.9f, 0.25f, 0.2f)), ["generator_small"] = new(Tint: new Color(0.98f, 0.82f, 0.25f)),
         ["inflatable_barrier"] = new(Tint: new Color(1f, 0.55f, 0.15f)),
+        // the game's props that look like a model we already have (the others are plain shapes until models are picked)
+        ["cedar_large"] = new(ModelOf: "fir_large", Fit: Fit.Stretch), ["cedar_medium"] = new(ModelOf: "fir_large", Fit: Fit.Stretch),
+        ["cedar_small"] = new(ModelOf: "fir_large", Fit: Fit.Stretch), ["hedge"] = new(ModelOf: "bush", Fit: Fit.Stretch),
+        ["house_plant"] = new(ModelOf: "fern"), ["cargo_van"] = new(ModelOf: "passenger_van", Turn: 180, Fit: Fit.Stretch),
+        ["prop_metal_bucket"] = new(ModelOf: "bucket", Tint: new Color(0.62f, 0.65f, 0.70f)),
     };
 
     static Look LookOf(string id) => Looks.GetValueOrDefault(id) ?? new Look();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,7 +14,9 @@ public sealed class PakContent
     public readonly PakFile Pak;
     public readonly string Plugin;
     readonly Dictionary<string, PakEntry> _files = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, UPackage> _packages = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, UPackage> _packages = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Material path -> its colour (models share materials: each was worked out again for every model).</summary>
+    public readonly ConcurrentDictionary<string, Godot.Color> Colours = new(StringComparer.OrdinalIgnoreCase);
 
     public PakContent(PakFile pak, string plugin)
     {
@@ -47,6 +50,8 @@ public sealed class PakContent
     public PakEntry Entry(string packagePath, string ext) => _files.TryGetValue(packagePath + ext, out var e) ? e : null;
 
     public byte[] Read(string packagePath, string ext) => Entry(packagePath, ext) is { } e ? Pak.Read(e) : null;
+
+    public (byte[] Head, byte[] Tail)? ReadEnds(string packagePath, string ext) => Entry(packagePath, ext) is { } e ? Pak.ReadEnds(e) : null;
 
     /// <summary>The package header, or null when it can't be read (Oodle, not a package).</summary>
     public UPackage Package(string packagePath)

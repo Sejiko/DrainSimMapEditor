@@ -1,0 +1,1313 @@
+{
+ "note": "Plain models of the game its own level editor can place: the editor's basement props collection, and what Workshop maps place through its browser (survey 2026-12-22). Boxes in uu, measured from the game's vertex data (numbers only). Drawn as a simple shape here; exported as the game's mesh.",
+ "props": [
+  {
+   "id": "prop_shelf_tall",
+   "name": "Shelf, tall",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_shel1",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -49.8,
+    -23.3,
+    -0.0
+   ],
+   "max": [
+    72.6,
+    31.8,
+    212.6
+   ],
+   "hint": "a basement shelf, 2.1 m"
+  },
+  {
+   "id": "prop_shelf_narrow",
+   "name": "Shelf, narrow",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_shel2",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -43.4,
+    -15.0,
+    -0.2
+   ],
+   "max": [
+    43.2,
+    28.3,
+    225.8
+   ],
+   "hint": "2.3 m high, 90 cm wide",
+   "advanced": true
+  },
+  {
+   "id": "prop_shelf_low",
+   "name": "Shelf, low",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_shel3",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -68.9,
+    -21.9,
+    -0.0
+   ],
+   "max": [
+    68.9,
+    21.7,
+    138.0
+   ],
+   "hint": "1.4 m wide and high"
+  },
+  {
+   "id": "prop_workbench",
+   "name": "Shelf, bench height",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_shel4",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -85.8,
+    -21.6,
+    -0.0
+   ],
+   "max": [
+    85.8,
+    25.4,
+    79.9
+   ],
+   "hint": "1.7 m wide, 80 cm high"
+  },
+  {
+   "id": "prop_rack",
+   "name": "Storage rack",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_T_she5",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -70.8,
+    -41.7,
+    -0.5
+   ],
+   "max": [
+    70.8,
+    41.9,
+    198.4
+   ],
+   "hint": "a deep rack, 2 m high"
+  },
+  {
+   "id": "prop_rack_b",
+   "name": "Storage rack 2",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_T_she5b",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -73.5,
+    -30.3,
+    -0.1
+   ],
+   "max": [
+    73.3,
+    30.3,
+    188.8
+   ],
+   "hint": "",
+   "advanced": true
+  },
+  {
+   "id": "prop_step_ladder",
+   "name": "Step ladder, folded",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_T_ladd",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -29.4,
+    -6.8,
+    -0.5
+   ],
+   "max": [
+    27.2,
+    11.3,
+    228.0
+   ],
+   "hint": "leans or stands; only for looks (the player can't pick it up)"
+  },
+  {
+   "id": "prop_water_heater",
+   "name": "Water heater",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_WaterHeater",
+   "shape": "Cylinder",
+   "color": "#e6e6e2",
+   "min": [
+    -27.8,
+    -37.3,
+    -0.0
+   ],
+   "max": [
+    28.1,
+    34.1,
+    163.7
+   ],
+   "hint": "a basement boiler, 1.6 m"
+  },
+  {
+   "id": "prop_fuse_box",
+   "name": "Fuse box",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_fusebox",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -17.7,
+    -9.1,
+    -0.3
+   ],
+   "max": [
+    17.3,
+    4.1,
+    63.4
+   ],
+   "hint": "a small wall box; only for looks, it switches nothing (the Light switch box does)"
+  },
+  {
+   "id": "prop_crate",
+   "name": "Crate",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_crate",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -15.6,
+    -22.9,
+    -0.5
+   ],
+   "max": [
+    15.6,
+    22.9,
+    32.0
+   ],
+   "hint": ""
+  },
+  {
+   "id": "prop_trunk",
+   "name": "Trunk",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_trunk1",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -65.1,
+    -36.3,
+    -0.0
+   ],
+   "max": [
+    65.2,
+    36.3,
+    63.3
+   ],
+   "hint": "an old chest, 1.3 m"
+  },
+  {
+   "id": "prop_trunk_small",
+   "name": "Trunk, small",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_trunk2",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -48.3,
+    -28.2,
+    -0.2
+   ],
+   "max": [
+    48.6,
+    28.7,
+    50.9
+   ],
+   "hint": "",
+   "advanced": true
+  },
+  {
+   "id": "prop_trash_bin",
+   "name": "Trash bin",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_trashbin",
+   "shape": "Box",
+   "color": "#33363a",
+   "min": [
+    -17.7,
+    -11.6,
+    -0.1
+   ],
+   "max": [
+    17.7,
+    15.7,
+    52.9
+   ],
+   "hint": ""
+  },
+  {
+   "id": "prop_toolbox",
+   "name": "Toolbox",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_Toolbox",
+   "shape": "Box",
+   "color": "#b8322a",
+   "min": [
+    -26.6,
+    -9.3,
+    -0.1
+   ],
+   "max": [
+    26.9,
+    8.4,
+    19.3
+   ],
+   "hint": "only for looks (the player can't pick it up)"
+  },
+  {
+   "id": "prop_plant_pot",
+   "name": "Plant pot",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_plantpot",
+   "shape": "Cylinder",
+   "color": "#a8593a",
+   "min": [
+    -16.1,
+    -16.0,
+    -0.3
+   ],
+   "max": [
+    16.1,
+    16.2,
+    31.6
+   ],
+   "hint": "empty"
+  },
+  {
+   "id": "prop_metal_bucket",
+   "name": "Metal bucket",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_bucket1",
+   "shape": "Cylinder",
+   "color": "#8c949e",
+   "min": [
+    -14.8,
+    -14.5,
+    0.0
+   ],
+   "max": [
+    14.6,
+    14.5,
+    33.0
+   ],
+   "hint": "only for looks (the player can't pick it up); the one to use is under Hand tools"
+  },
+  {
+   "id": "prop_canister",
+   "name": "Fuel can",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_can",
+   "shape": "Box",
+   "color": "#b8322a",
+   "min": [
+    -23.0,
+    -8.8,
+    0.1
+   ],
+   "max": [
+    18.5,
+    8.8,
+    50.9
+   ],
+   "hint": ""
+  },
+  {
+   "id": "prop_canister_small",
+   "name": "Fuel can, small",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_can2",
+   "shape": "Box",
+   "color": "#4d7338",
+   "min": [
+    -15.8,
+    -7.1,
+    0.0
+   ],
+   "max": [
+    15.7,
+    7.1,
+    35.7
+   ],
+   "hint": "",
+   "advanced": true
+  },
+  {
+   "id": "prop_paint_can",
+   "name": "Paint can",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_canp",
+   "shape": "Cylinder",
+   "color": "#e6e6e2",
+   "min": [
+    -6.8,
+    -6.8,
+    0.0
+   ],
+   "max": [
+    6.8,
+    6.8,
+    18.7
+   ],
+   "hint": ""
+  },
+  {
+   "id": "prop_spray_can",
+   "name": "Spray can",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_spray",
+   "shape": "Cylinder",
+   "color": "#b8322a",
+   "min": [
+    -4.3,
+    -4.3,
+    0.0
+   ],
+   "max": [
+    4.3,
+    4.3,
+    36.3
+   ],
+   "hint": "",
+   "advanced": true
+  },
+  {
+   "id": "prop_paint_roller",
+   "name": "Paint roller",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_roller",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -16.8,
+    -14.1,
+    -0.1
+   ],
+   "max": [
+    16.9,
+    26.2,
+    8.6
+   ],
+   "hint": "only for looks (the player can't pick it up)",
+   "advanced": true
+  },
+  {
+   "id": "prop_paper_pile",
+   "name": "Paper pile",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_paperpile",
+   "shape": "Box",
+   "color": "#e6e6e2",
+   "min": [
+    -13.2,
+    -15.0,
+    -0.2
+   ],
+   "max": [
+    11.2,
+    15.0,
+    4.5
+   ],
+   "hint": "",
+   "advanced": true
+  },
+  {
+   "id": "prop_axe",
+   "name": "Axe",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_axe",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -13.2,
+    -45.5,
+    -0.0
+   ],
+   "max": [
+    10.5,
+    20.2,
+    3.2
+   ],
+   "hint": "only for looks (the player can't pick it up)"
+  },
+  {
+   "id": "prop_hammer",
+   "name": "Hammer",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_hammer",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -9.6,
+    -26.8,
+    -0.2
+   ],
+   "max": [
+    5.6,
+    12.0,
+    5.6
+   ],
+   "hint": "only for looks (the player can't pick it up)"
+  },
+  {
+   "id": "prop_pliers",
+   "name": "Pliers",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_pliers",
+   "shape": "Box",
+   "color": "#b8322a",
+   "min": [
+    -3.7,
+    -9.5,
+    0.0
+   ],
+   "max": [
+    3.5,
+    17.4,
+    1.9
+   ],
+   "hint": "only for looks (the player can't pick it up)",
+   "advanced": true
+  },
+  {
+   "id": "prop_screwdriver",
+   "name": "Screwdriver",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_screw",
+   "shape": "Box",
+   "color": "#b8322a",
+   "min": [
+    -1.8,
+    -9.6,
+    -0.1
+   ],
+   "max": [
+    1.7,
+    27.6,
+    3.4
+   ],
+   "hint": "only for looks (the player can't pick it up)",
+   "advanced": true
+  },
+  {
+   "id": "prop_flashlight",
+   "name": "Flashlight",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_flashli",
+   "shape": "Box",
+   "color": "#33363a",
+   "min": [
+    -7.4,
+    -3.2,
+    -0.1
+   ],
+   "max": [
+    23.6,
+    3.1,
+    6.4
+   ],
+   "hint": "only for looks (the player can't pick it up), it does not shine",
+   "advanced": true
+  },
+  {
+   "id": "prop_garden_fork",
+   "name": "Garden hand tool",
+   "group": "Furniture & props",
+   "mesh": "/Game/BasementProps/meshes/SM_prop_garden",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -12.6,
+    -35.7,
+    -0.1
+   ],
+   "max": [
+    13.0,
+    9.6,
+    6.6
+   ],
+   "hint": "only for looks (the player can't pick it up)",
+   "advanced": true
+  },
+  {
+   "id": "couch",
+   "name": "Couch",
+   "group": "Furniture & props",
+   "mesh": "/Game/ResidentialHouses/Meshes/Couch/SM_Couch",
+   "shape": "Box",
+   "color": "#5b6f86",
+   "min": [
+    -43.5,
+    -85.8,
+    -0.9
+   ],
+   "max": [
+    59.6,
+    85.8,
+    94.3
+   ],
+   "hint": ""
+  },
+  {
+   "id": "coffee_table",
+   "name": "Coffee table",
+   "group": "Furniture & props",
+   "mesh": "/Game/QuietRuntimeEditor/UserContent/StaticMeshes/CubicExampleModels/SM_Coffetable",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -60.0,
+    -30.0,
+    -0.0
+   ],
+   "max": [
+    60.0,
+    30.0,
+    35.0
+   ],
+   "hint": ""
+  },
+  {
+   "id": "outside_chair",
+   "name": "Garden chair",
+   "group": "Furniture & props",
+   "mesh": "/Game/TownShops/Meshes/OutdoorFurniture/SM_OutsideChair",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -40.9,
+    -38.4,
+    -0.4
+   ],
+   "max": [
+    37.5,
+    38.4,
+    102.6
+   ],
+   "hint": ""
+  },
+  {
+   "id": "umbrella_table",
+   "name": "Table with umbrella",
+   "group": "Furniture & props",
+   "mesh": "/Game/Downtown_West/Assets/props/prop_table/SM_prop_table_umbrella_a",
+   "shape": "Cylinder",
+   "color": "#b8322a",
+   "min": [
+    -151.6,
+    -151.9,
+    -0.8
+   ],
+   "max": [
+    151.8,
+    151.8,
+    367.7
+   ],
+   "hint": "a cafe table, 3 m wide and 3.7 m high with its umbrella"
+  },
+  {
+   "id": "toilet",
+   "name": "Toilet",
+   "group": "Furniture & props",
+   "mesh": "/Game/ResidentialHouses/Meshes/Bathroom/SM_Toilet",
+   "shape": "Box",
+   "color": "#e6e6e2",
+   "min": [
+    -28.0,
+    -44.8,
+    -0.0
+   ],
+   "max": [
+    28.0,
+    45.7,
+    101.3
+   ],
+   "hint": ""
+  },
+  {
+   "id": "old_tv",
+   "name": "Old TV",
+   "group": "Furniture & props",
+   "mesh": "/Game/ResidentialHouses/Meshes/OldTV/SM_OldTV",
+   "shape": "Box",
+   "color": "#33363a",
+   "min": [
+    -30.0,
+    -27.7,
+    0.0
+   ],
+   "max": [
+    21.9,
+    27.7,
+    52.1
+   ],
+   "hint": ""
+  },
+  {
+   "id": "cardboard_box",
+   "name": "Cardboard box",
+   "group": "Furniture & props",
+   "mesh": "/Game/DefectPropsVol1/Geometry/BoxesAndCrates/SM_CardboardBox_01",
+   "shape": "Box",
+   "color": "#b0875a",
+   "min": [
+    -25.2,
+    -20.2,
+    -0.1
+   ],
+   "max": [
+    25.6,
+    19.9,
+    39.5
+   ],
+   "hint": ""
+  },
+  {
+   "id": "sewer_shelf",
+   "name": "Metal shelf",
+   "group": "Furniture & props",
+   "mesh": "/Game/Sewers/Meshes/StorageShelf/SM_StorageShelf",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -53.6,
+    -23.6,
+    -0.0
+   ],
+   "max": [
+    53.6,
+    23.6,
+    225.3
+   ],
+   "hint": "2.3 m high"
+  },
+  {
+   "id": "plastic_barrel",
+   "name": "Plastic barrel",
+   "group": "Furniture & props",
+   "mesh": "/Game/Sewers/Meshes/PlasticBarrel/SM_PlasticBarrel_Damaged",
+   "shape": "Cylinder",
+   "color": "#2f62a8",
+   "min": [
+    -26.1,
+    -30.0,
+    -0.1
+   ],
+   "max": [
+    26.8,
+    22.4,
+    92.5
+   ],
+   "hint": "dented, 93 cm"
+  },
+  {
+   "id": "toolbox_metal",
+   "name": "Toolbox, metal",
+   "group": "Furniture & props",
+   "mesh": "/Game/ConstructionSite/Environment/Toolbox_01/sm_Toolbox_01_01",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -10.2,
+    -21.5,
+    0.1
+   ],
+   "max": [
+    10.2,
+    21.5,
+    15.8
+   ],
+   "hint": "only for looks (the player can't pick it up)",
+   "advanced": true
+  },
+  {
+   "id": "big_grate",
+   "name": "Big grate",
+   "group": "Street & site",
+   "mesh": "/Game/DrainSim/Meshes/Grate/HugeGrate/sm_HugeGrate",
+   "shape": "Box",
+   "color": "#33363a",
+   "min": [
+    -3.2,
+    -50.0,
+    -50.0
+   ],
+   "max": [
+    3.1,
+    50.0,
+    50.0
+   ],
+   "hint": "an upright bar grate, 1 x 1 m; scale it over a pipe's mouth. Water runs through it"
+  },
+  {
+   "id": "street_drain",
+   "name": "Street drain, long",
+   "group": "Street & site",
+   "mesh": "/Game/BUILDINGS/VOL13_Sidewalks/Meshes/Other/SM_Drainage_A",
+   "shape": "Box",
+   "color": "#9d9b95",
+   "min": [
+    -100.1,
+    -400.0,
+    -21.8
+   ],
+   "max": [
+    0.1,
+    0.0,
+    0.3
+   ],
+   "hint": "a kerb piece with drain slots, 4 m; only for looks: put a Drain grate under it to drain. Lower it 20 cm with Move to sit flush"
+  },
+  {
+   "id": "street_drain_short",
+   "name": "Street drain, short",
+   "group": "Street & site",
+   "mesh": "/Game/BUILDINGS/VOL13_Sidewalks/Meshes/Other/SM_Drainage_C",
+   "shape": "Box",
+   "color": "#9d9b95",
+   "min": [
+    -100.0,
+    -150.0,
+    -21.7
+   ],
+   "max": [
+    0.1,
+    0.0,
+    0.3
+   ],
+   "hint": "like the long one, 1.5 m; only for looks"
+  },
+  {
+   "id": "kerb_drain",
+   "name": "Kerb with drain",
+   "group": "Street & site",
+   "mesh": "/Game/ConvenienceStore/Meshes/Sidewalk/SM_Curb_2_Drain",
+   "shape": "Box",
+   "color": "#9d9b95",
+   "min": [
+    -0.0,
+    -160.1,
+    -0.0
+   ],
+   "max": [
+    60.0,
+    0.2,
+    30.1
+   ],
+   "hint": "1.6 m; only for looks",
+   "advanced": true
+  },
+  {
+   "id": "street_piece",
+   "name": "Street piece",
+   "group": "Street & site",
+   "mesh": "/Game/DrainSim/Streets/Meshes/SM_IndustrialStreet",
+   "shape": "Box",
+   "color": "#4a4b4e",
+   "min": [
+    0.0,
+    -600.0,
+    -0.0
+   ],
+   "max": [
+    1905.0,
+    0.0,
+    8.0
+   ],
+   "hint": "19 x 6 m of road"
+  },
+  {
+   "id": "sidewalk",
+   "name": "Sidewalk",
+   "group": "Street & site",
+   "mesh": "/Game/BUILDINGS/VOL13_Sidewalks/Meshes/Curb_Concrete/SM_GS_Sidewalk_200_03a",
+   "shape": "Box",
+   "color": "#9d9b95",
+   "min": [
+    -201.2,
+    -114.7,
+    -0.0
+   ],
+   "max": [
+    0.8,
+    0.7,
+    21.0
+   ],
+   "hint": "2 x 1.2 m, 20 cm high"
+  },
+  {
+   "id": "site_fence",
+   "name": "Site fence",
+   "group": "Street & site",
+   "mesh": "/Game/ConstructionSite/Meshes/Fence/SM_Fence04",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -5.6,
+    -199.3,
+    0.1
+   ],
+   "max": [
+    3.6,
+    201.1,
+    274.1
+   ],
+   "hint": "4 m long, 2.7 m high. Water runs through it"
+  },
+  {
+   "id": "privacy_fence",
+   "name": "Privacy fence",
+   "group": "Street & site",
+   "mesh": "/Game/TownShops/Meshes/PrivacyFence/SM_PrivacyFence_4m",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -12.8,
+    -391.0,
+    -10.5
+   ],
+   "max": [
+    12.9,
+    12.8,
+    216.4
+   ],
+   "hint": "4 m long, 2.3 m high. Water runs through it"
+  },
+  {
+   "id": "railing",
+   "name": "Railing",
+   "group": "Street & site",
+   "mesh": "/Game/Downtown_West/Assets/props/props_dining_railings/SM_dining_railing_a",
+   "shape": "Box",
+   "color": "#33363a",
+   "min": [
+    -5.7,
+    -306.3,
+    -0.0
+   ],
+   "max": [
+    5.7,
+    6.2,
+    115.4
+   ],
+   "hint": "3 m long, 1.2 m high"
+  },
+  {
+   "id": "site_barrier",
+   "name": "Barrier board",
+   "group": "Street & site",
+   "mesh": "/Game/Construction_VOL1/Meshes/SM_ConstructionPylons_01f",
+   "shape": "Box",
+   "color": "#f2801f",
+   "min": [
+    -116.3,
+    -16.6,
+    -0.0
+   ],
+   "max": [
+    117.0,
+    16.6,
+    61.4
+   ],
+   "hint": "a road works barrier, 2.3 m"
+  },
+  {
+   "id": "metal_door",
+   "name": "Metal door",
+   "group": "Street & site",
+   "mesh": "/Game/AmericanCityPacks/Geometry/Doors/SM_MetalDoor_Openable",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -1.1,
+    -7.9,
+    -0.0
+   ],
+   "max": [
+    104.2,
+    10.8,
+    222.8
+   ],
+   "hint": "just the door leaf, 1 x 2.2 m; it does not open"
+  },
+  {
+   "id": "steel_ladder",
+   "name": "Steel ladder (looks only)",
+   "group": "Street & site",
+   "mesh": "/Game/BarnyardStructures/Meshes/Props/SM_Steel_Ladder_1",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -86.4,
+    -11.8,
+    -0.1
+   ],
+   "max": [
+    4.1,
+    41.6,
+    700.0
+   ],
+   "hint": "7 m; the player can't climb it: for climbing use Build > Ladder"
+  },
+  {
+   "id": "tunnel_arch",
+   "name": "Tunnel arch",
+   "group": "Street & site",
+   "mesh": "/Game/Sewers/Meshes/Structures/Tunnels/SM_Tunnel_Arch",
+   "shape": "Box",
+   "color": "#9d9b95",
+   "min": [
+    -300.5,
+    -18.7,
+    -0.1
+   ],
+   "max": [
+    300.6,
+    18.6,
+    495.1
+   ],
+   "hint": "a brick arch, 6 m wide and 5 m high"
+  },
+  {
+   "id": "wall_duct",
+   "name": "Air duct",
+   "group": "Street & site",
+   "mesh": "/Game/PipesVents/Meshes/SM_Air_Vent_01e",
+   "shape": "Box",
+   "color": "#8c949e",
+   "min": [
+    -29.6,
+    -200.0,
+    -29.6
+   ],
+   "max": [
+    29.6,
+    -0.0,
+    29.6
+   ],
+   "hint": "60 x 60 cm, 2 m long"
+  },
+  {
+   "id": "small_pipe",
+   "name": "Pipe, thin",
+   "group": "Street & site",
+   "mesh": "/Game/PipesVents/Meshes/SM_Pipes_03g",
+   "shape": "Pipe",
+   "color": "#8c949e",
+   "min": [
+    -150.0,
+    -8.9,
+    -8.9
+   ],
+   "max": [
+    0.0,
+    8.9,
+    8.9
+   ],
+   "hint": "18 cm across, 1.5 m long; only for looks",
+   "advanced": true
+  },
+  {
+   "id": "cedar_large",
+   "name": "Cedar, large",
+   "group": "Nature",
+   "mesh": "/Game/Brushify/Meshes/Foliage/Trees/Cedar/S_Cedar_Large",
+   "shape": "Fir",
+   "color": "#2f4a2c",
+   "min": [
+    -331.8,
+    -360.5,
+    -0.5
+   ],
+   "max": [
+    396.8,
+    355.5,
+    1862.4
+   ],
+   "hint": "18.6 m"
+  },
+  {
+   "id": "cedar_medium",
+   "name": "Cedar",
+   "group": "Nature",
+   "mesh": "/Game/Brushify/Meshes/Foliage/Trees/Cedar/S_Cedar_Medium",
+   "shape": "Fir",
+   "color": "#2f4a2c",
+   "min": [
+    -251.9,
+    -240.9,
+    -14.0
+   ],
+   "max": [
+    285.5,
+    266.0,
+    1189.6
+   ],
+   "hint": "12 m"
+  },
+  {
+   "id": "cedar_small",
+   "name": "Cedar, small",
+   "group": "Nature",
+   "mesh": "/Game/Brushify/Meshes/Foliage/Trees/Cedar/S_Cedar_Small",
+   "shape": "Fir",
+   "color": "#35522f",
+   "min": [
+    -204.4,
+    -205.3,
+    -3.7
+   ],
+   "max": [
+    185.4,
+    149.6,
+    945.5
+   ],
+   "hint": "9.5 m",
+   "advanced": true
+  },
+  {
+   "id": "palm",
+   "name": "Palm",
+   "group": "Nature",
+   "mesh": "/Game/FluidFlux/Demo/Environment/Palm/SM_Palm",
+   "shape": "Tree",
+   "color": "#4d7338",
+   "min": [
+    -428.4,
+    -348.9,
+    -42.8
+   ],
+   "max": [
+    361.1,
+    369.6,
+    1534.8
+   ],
+   "hint": "15.8 m"
+  },
+  {
+   "id": "hedge",
+   "name": "Hedge",
+   "group": "Nature",
+   "mesh": "/Game/ResidentialHouses/Meshes/Foliage/Bushes/Hedge/SM_Hedge_4m",
+   "shape": "Box",
+   "color": "#4d7338",
+   "min": [
+    -263.9,
+    -66.6,
+    -13.0
+   ],
+   "max": [
+    261.9,
+    64.6,
+    186.3
+   ],
+   "hint": "5.3 m long, 2 m high. Water runs through it"
+  },
+  {
+   "id": "house_plant",
+   "name": "House plant",
+   "group": "Nature",
+   "mesh": "/Game/ResidentialHouses/Meshes/Plants/SM_AglaonemaPlant",
+   "shape": "Sphere",
+   "color": "#4d7338",
+   "min": [
+    -33.7,
+    -31.6,
+    -11.5
+   ],
+   "max": [
+    36.6,
+    44.4,
+    40.9
+   ],
+   "hint": ""
+  },
+  {
+   "id": "flowers",
+   "name": "Flowers",
+   "group": "Nature",
+   "mesh": "/Game/TownShops/Meshes/Foliage/Flowers/SM_Flowers03",
+   "shape": "Sphere",
+   "color": "#c96a8f",
+   "min": [
+    -22.5,
+    -18.9,
+    -1.6
+   ],
+   "max": [
+    20.7,
+    22.7,
+    27.7
+   ],
+   "hint": ""
+  },
+  {
+   "id": "wood_planter",
+   "name": "Wooden planter",
+   "group": "Nature",
+   "mesh": "/Game/TownShops/Meshes/Planters/SM_WoodPlanter01",
+   "shape": "Box",
+   "color": "#9e7850",
+   "min": [
+    -33.0,
+    -33.0,
+    -0.1
+   ],
+   "max": [
+    33.0,
+    33.0,
+    62.3
+   ],
+   "hint": ""
+  },
+  {
+   "id": "rock_large",
+   "name": "Rock, large",
+   "group": "Nature",
+   "mesh": "/Game/MWConiferForest/Meshes/Rocks/SM_CF_RockLarge_A",
+   "shape": "Box",
+   "color": "#7d7a72",
+   "min": [
+    -345.3,
+    -294.2,
+    -13.4
+   ],
+   "max": [
+    296.2,
+    251.8,
+    268.7
+   ],
+   "hint": "6.4 m wide. Water runs through it: put a Block inside to stop it"
+  },
+  {
+   "id": "rock_flat",
+   "name": "Rock, wide",
+   "group": "Nature",
+   "mesh": "/Game/MWConiferForest/Meshes/Rocks/SM_CF_RockLarge_B",
+   "shape": "Box",
+   "color": "#7d7a72",
+   "min": [
+    -294.2,
+    -352.7,
+    -25.8
+   ],
+   "max": [
+    336.0,
+    389.5,
+    195.3
+   ],
+   "hint": "7.4 m wide, 2.2 m high. Water runs through it",
+   "advanced": true
+  },
+  {
+   "id": "rock_medium",
+   "name": "Rock",
+   "group": "Nature",
+   "mesh": "/Game/MWConiferForest/Meshes/Rocks/SM_CF_Rock_B",
+   "shape": "Box",
+   "color": "#7d7a72",
+   "min": [
+    -151.0,
+    -161.8,
+    -8.6
+   ],
+   "max": [
+    142.6,
+    138.2,
+    130.4
+   ],
+   "hint": "3 m wide. Water runs through it"
+  },
+  {
+   "id": "boulder",
+   "name": "Boulder",
+   "group": "Nature",
+   "mesh": "/Game/Downtown_West/Assets/props/prop_rocks/SM_rock_large_a_low",
+   "shape": "Sphere",
+   "color": "#7d7a72",
+   "min": [
+    -125.1,
+    -125.6,
+    -117.3
+   ],
+   "max": [
+    125.2,
+    125.7,
+    117.5
+   ],
+   "hint": "2.5 m, round. Water runs through it"
+  },
+  {
+   "id": "sewer_light",
+   "name": "Sewer lamp",
+   "group": "Lights",
+   "mesh": "/Game/Sewers/Meshes/Lights/SM_SewerLight",
+   "shape": "Box",
+   "color": "#ffeb99",
+   "min": [
+    -0.0,
+    -25.2,
+    -24.0
+   ],
+   "max": [
+    16.5,
+    25.2,
+    27.1
+   ],
+   "hint": "a wall lamp's body; it does not shine (add a Point light)"
+  },
+  {
+   "id": "fluorescent_light",
+   "name": "Fluorescent lamp",
+   "group": "Lights",
+   "mesh": "/Game/SewerPumpRoom/Meshes/Props/SM_Fluorescent_Light_01",
+   "shape": "Box",
+   "color": "#ffffe6",
+   "min": [
+    -15.1,
+    -150.0,
+    -24.8
+   ],
+   "max": [
+    15.1,
+    150.0,
+    0.0
+   ],
+   "hint": "a 3 m ceiling lamp's body; it does not shine (add a Point light)"
+  },
+  {
+   "id": "cargo_van",
+   "name": "Cargo van",
+   "group": "Vehicles",
+   "mesh": "/Game/Commercial_Vehicles_Pack/Meshes/SM_Cargo_Van",
+   "shape": "Box",
+   "color": "#e6e6e2",
+   "min": [
+    -299.1,
+    -121.4,
+    -0.8
+   ],
+   "max": [
+    300.1,
+    121.4,
+    274.4
+   ],
+   "hint": "parked; only for looks"
+  }
+ ]
+}

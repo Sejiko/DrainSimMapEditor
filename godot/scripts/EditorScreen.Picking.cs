@@ -71,8 +71,20 @@ public partial class EditorScreen
         return s;
     }
 
+    /// <summary>The object (or dirt / water piece) under the crosshair is part of the selection: then a tool click acts on
+    /// the whole selection (PO: "when things are selected use the tools also on all of them"). Dirt or water in front of
+    /// an object counts first, as in the Delete tool.</summary>
+    bool AimedInSelection(Vector2 screen)
+    {
+        if (_objects.Selected.Count == 0) return false;
+        bool terrainFirst = BallBeforeObject(screen) || WaterBeforeObject(screen);
+        if (!terrainFirst && PickObject(screen) is PlacedObject o) return _objects.Selected.Contains(o);
+        return TerrainProxyAt(screen) is TerrainProxy tp && _objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp));
+    }
+
     void SelectAt(Vector2 screen, bool add, bool same = false)
     {
+        _lookSelected = null;   // a click selects on purpose: it holds (also in Move / Rotate / Scale)
         PlacedObject o = PickObject(screen);
         if (o == null && TerrainProxyAt(screen) is TerrainProxy tp)
         {   // dirt or water: its box (blue); the same piece clicked again stays the same box

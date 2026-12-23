@@ -13,8 +13,18 @@ public partial class EditorScreen
 {
     // ---------------------------------------------------------------- placing
     string _placeHint;
+    const string SnappedHint = "Snapped (yellow: where they meet)   ·   hold Alt to place freely";
 
     void UpdateGhost()
+    {
+        bool snap = _snap;
+        _snap ^= _tool == Tool.Place && _zoopStart == null && FreeHeld();   // held Alt: Snap the other way round
+        try { UpdateGhostNow(); } finally { _snap = snap; }
+    }
+
+    bool FreeHeld() => _test.FreeHeld ?? Input.IsKeyPressed(Key.Alt);
+
+    void UpdateGhostNow()
     {
         // a zoop ends on the left button's release; when that release went to a panel instead, the editor stayed
         // in zoop mode and nothing snapped any more. The button's state decides now.
@@ -23,8 +33,22 @@ public partial class EditorScreen
         if (_tool != Tool.Place || _template == null || ToolMenusOpen) { _snapEdge = null; if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
         FollowView();
         var at = AimPoint();   // the crosshair (or the mouse when it is free; tests set it)
-        if (SurfaceAt(at) is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
-        _snapEdge = null;
+        var aimed = SurfaceAt(at);
+        _snapEdge = null; _onSlabEdge = false;
+        if (IsPiece(_template) && NearMiss(at, aimed) is var (missed, near))
+        {   // just past a piece: that piece counts, not the ground far behind it
+            _ghost = _template.Clone();
+            _ghost.Position = near;
+            AlignToWaterGrid(_ghost, size: true);
+            if (SnapToMissed(_ghost, missed, near))
+            {
+                PushOut(_ghost);
+                _objects.ShowGhost(_ghost, true);
+                _placeHint = SnappedHint;
+                return;
+            }
+        }
+        if (aimed is not Vector3 hit) { _objects.ShowGhost(null, true); _ghost = null; return; }
         _ghost = _template.Clone();
         if (_ghost.Prefab?.Sticks == true && SurfaceHitAt(at) is var (sp, sn))
         {   // stick to the aimed surface, facing out of it
@@ -46,12 +70,15 @@ public partial class EditorScreen
             _objects.ShowGhost(_ghost, true);
             return;
         }
-        if (!IsPiece(_ghost) && SurfaceHitAt(at) is var (fp, fn) && Mathf.Abs(fn.Z) < 0.5f)
-        {   // aimed at the side of a wall or object: centred on the aimed spot at its height (a pipe goes through the
-            // wall). The grid snap moved the point into the wall and then found the wall's top: the piece landed up there.
-            _ghost.Position = fp - _ghost.TurnedOffset();   // the visual centre on the spot (game objects pivot at their base)
+        if (!IsPiece(_ghost) && SurfaceHitAt(at) is var (fp, fn) && fn.Z < 0.5f)
+        {   // aimed at the side or the underside of something (PO round 2: nothing hangs at the aimed height any more)
+            if (fn.Z > -0.5f && IsLaidPipe(_ghost))
+            {   // a lying pipe goes through the wall: centred on the aimed spot (the wall holds it)
+                _ghost.Position = fp - _ghost.TurnedOffset();
+                _placeHint = "Through it: centred on the aimed spot   ·   pipes go through walls";
+            }
+            else _placeHint = PlaceAgainst(_ghost, fp, fn);
             _objects.ShowGhost(_ghost, true);
-            _placeHint = "On the side: centred on the aimed spot   ·   move it with the Move tool";
             return;
         }
         var pos = Snapped(hit);
@@ -61,11 +88,54 @@ public partial class EditorScreen
         StackOnPiece(_ghost, hit, at);
         if (_ghost.Prefab?.Kind == PrefabKind.Goal) LiftGoalOverDirt(_ghost);
         bool snapped = SnapToPiece(_ghost, hit);
-        if (!snapped && PickObject(at) is null) snapped = SnapBesidePiece(_ghost);   // aimed at the ground beside a piece
-        if (_zoopStart != null) { UpdateZoop(); return; }
+        string against = null;
+        if (!snapped && SurfaceHitAt(at) is var (ap, an) && an.Z < 0.5f) against = PlaceAgainst(_ghost, ap, an);   // a side or underside no snap took
+        if (!snapped && against == null && PickObject(at) is null) snapped = SnapBesidePiece(_ghost);   // aimed at the ground beside a piece
+        PushOut(_ghost);
         _objects.ShowGhost(_ghost, true);
-        _placeHint = snapped ? "Snapped (yellow: where they meet)   ·   aim at the middle to stack instead"
-            : CanZoop ? "Click to place   ·   hold and pull for a row" : null;
+        _placeHint = snapped ? SnappedHint
+            : against;   // the keys (click, hold for a row) are in the list beside the crosshair
+    }
+
+    /// <summary>
+    /// PO round 2: aimed at the floor an object stands on the floor; aimed at an object it takes a snap point of it, never
+    /// the aimed height in the air. Aimed at a side: it touches that side at the aimed spot and stands on whatever is
+    /// under it there (the floor, or a piece). Aimed at an underside (a platform from below): on the floor below.
+    /// Returns the hint.
+    /// </summary>
+    string PlaceAgainst(PlacedObject g, Vector3 hit, Vector3 normal)
+    {
+        if (normal.Z <= -0.5f)
+        {
+            g.Position = hit - g.TurnedOffset();
+            DropToSupport(g, hit.Z - 10);
+            return "Under it: standing on the floor below";
+        }
+        var n = new Vector3(normal.X, normal.Y, 0).Normalized();
+        g.Position = hit + n * (HalfExtentAlong(g, n) + 0.5f) - g.TurnedOffset();
+        DropToSupport(g, hit.Z);
+        return "Beside it: touching its side, standing on the floor below";
+    }
+
+    /// <summary>Half the object's size along a direction (Unreal), from its turned box.</summary>
+    static float HalfExtentAlong(PlacedObject g, Vector3 n)
+    {
+        var (ax, ay, az) = g.UnrealAxes();
+        return 0.5f * (Mathf.Abs(ax.Dot(n)) * g.Size.X + Mathf.Abs(ay.Dot(n)) * g.Size.Y + Mathf.Abs(az.Dot(n)) * g.Size.Z);
+    }
+
+    /// <summary>Lower the object onto the first surface under its middle, searching down from fromZ (uu).</summary>
+    void DropToSupport(PlacedObject g, float fromZ)
+    {
+        var c = g.Position + g.TurnedOffset();
+        g.Position = g.Position with { Z = SupportZ(c.X, c.Y, fromZ - 25, null) + g.HalfHeightUu() };
+    }
+
+    /// <summary>A pipe lying down (its long axis level: X for pipe shapes, Z for cylinders): it may go through a wall at the aimed spot.</summary>
+    static bool IsLaidPipe(PlacedObject g)
+    {
+        var (ax, _, az) = g.UnrealAxes();
+        return g.Prefab?.Shape switch { PrefabShape.Pipe => Mathf.Abs(ax.Z) < 0.5f, PrefabShape.Cylinder => Mathf.Abs(az.Z) < 0.5f, _ => false };
     }
 
     /// <summary>

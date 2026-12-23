@@ -45,7 +45,14 @@ public partial class EditorScreen
         // 2026-12-18: "placing models down is laggy")
         var key = WaterShapeKey();
         if (key.Pieces != _waterShapeKey.Pieces) _objects.ShapeChanged();   // e.g. "water flows around it" toggled
-        if (key != _waterShapeKey) { _waterShapeKey = key; _waterStale = _water.Bodies.Count > 0; }
+        // the water is drawn as placed (PO: "everything is drawn how it is, export deals with it"): a moved wall does not
+        // redraw it (19 ms a release on a map with 184 water pieces); only a water change does, or the exact water on
+        // screen (Esc), which a moved wall makes out of date
+        if (key != _waterShapeKey)
+        {   // (|=: Ctrl+Z of a level's only water left it drawn)
+            _waterStale |= key.Bodies != _waterShapeKey.Bodies || _water.Bodies.Count > 0 && _water.ExactShown;
+            _waterShapeKey = key;
+        }
         UpdateRequired();
         _dirty = true;
         UpdateSavedLabel();

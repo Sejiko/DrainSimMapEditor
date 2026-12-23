@@ -107,8 +107,8 @@ back in. Hold Alt and hover the buttons.
 ## Step 2: Prefab menu and hotbar
 
 **Tool: prefab menu (Tab).** It shows everything you can place as a grid of tiles, in groups: Build, Dirt, Water,
-Gameplay, Decoration, Helpers. **Advanced** (bottom left of the menu) shows five more groups. The search box searches
-all prefabs. The bar at the bottom describes the tile under the mouse. The material list (top right) sets the material
+Start & goal, Hand tools, Pumps & power, Helpers and the scenery groups. **Advanced** (top right) also shows the rare variants. The search box searches
+all prefabs. The bar at the bottom describes the tile under the mouse. The material list (only in Build) sets the material
 for new building pieces; their icons change colour with it.
 - **Click** a prefab to hold it (the Place tool).
 - **Hover a prefab and press 1 to 9** to put it in that hotbar slot.
@@ -141,7 +141,7 @@ of other pieces, puts objects on a 0.5 m grid and turns them in
 5° steps.
 
 **Do:** check Snap in the key list (top right, "SNAP ON"). Turn it off and on again with the toolbelt and
-leave it on. From Gameplay, place the **Player start** at (-25, 0) and the **Truck spawn**
+leave it on. From Start & goal, place the **Player start** at (-25, 0) and the **Truck spawn**
 at (-25, -16).
 
 **Notes:**
@@ -221,8 +221,8 @@ climb. Let go to place them all.
 2. **Ramp** (Build): aim at the platform's west top edge so the ramp snaps to it, running down toward the door. While
    placing, the wheel tilts it and **Z + wheel** turns it. Paint it **Metal**.
 3. Somewhere outside, try zoop: hold left with a ramp and pull to place a rising row of 3 or 4. Then delete them.
-4. From Gameplay, place the **Generator** on top of the platform. Turn it 180° with the Rotate tool.
-5. From Decoration, place a **Pallet stack** at (2, -4), turned 90°.
+4. From Pumps & power, place the **Generator** on top of the platform. Turn it 180° with the Rotate tool.
+5. From Street & site, place a **Pallet stack** at (2, -4), turned 90°.
 
 ![The platform and ramp](images/map-test/ramp.png)
 
@@ -288,7 +288,7 @@ Helpers are invisible in the game. In the editor they are see-through boxes with
 out means the helper blocks something. Select one to read its description in the Properties panel.
 
 **Do:**
-1. **Goal area** (Gameplay): over the inside of the workshop, size **8 x 10 x 2** (Size row, or the Scale handles).
+1. **Goal area** (Start & goal): over the inside of the workshop, size **8 x 10 x 2** (Size row, or the Scale handles).
    Give it the **Name** *Workshop*. Its yellow plane shows the target water depth: drag the handle on the middle
    pillar (or type TargetHeight); leave it at 5 cm.
 2. **Flood zone** (Helpers): over the whole workshop, 10 x 12 m. It marks the flooded area on the player's tablet.
