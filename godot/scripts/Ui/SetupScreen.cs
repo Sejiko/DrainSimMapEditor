@@ -7,8 +7,9 @@ using static DrainSimMapEditor.Ui.Widgets;
 namespace DrainSimMapEditor.Ui;
 
 /// <summary>
-/// Setup page (first launch) and settings: folders, autosave, controls, display. Edits a copy of the settings and
-/// stores it on Save / Continue. With `close` it lies over an open level (Esc > Settings): no folders, Back and Save return there.
+/// The first start's setup page (text size, DrainSim, your levels), and the settings: pages by topic on the left, one row a
+/// setting (name, what it does, control). Works on a copy of the settings; Save takes over what was changed. With `close` it
+/// lies over an open level (Esc > Settings): the folders cannot be changed there, Back and Save return to it.
 /// </summary>
 public partial class SetupScreen : Control
 {
@@ -16,9 +17,18 @@ public partial class SetupScreen : Control
     readonly bool _firstRun;
     readonly Action<bool> _close;   // over a level: called with true after Save
     readonly AppSettings _s;
+    readonly AppSettings _before;   // as the page opened: only what differs from it is saved
     LineEdit _game, _scenes, _projects;
     Label _gameStatus, _scenesStatus, _projectsStatus;
     Button _save;
+
+    sealed record Page(string Name, string About, Action<VBoxContainer> Build, Action<AppSettings> Reset) { public VBoxContainer Box; public Button Tab; }
+    readonly System.Collections.Generic.List<Page> _pages = new();
+    ScrollContainer _scroll;
+    Label _pageAbout;
+    Button _reset;
+    static int _lastPage;   // the page looked at last opens again
+    int _page;
 
     public SetupScreen(App app, bool firstRun, Action<bool> close = null)
     {
@@ -31,147 +41,60 @@ public partial class SetupScreen : Control
         // C1: on first start the interface size comes from the screen (shown at once; saved with Continue)
         if (firstRun && (!_s.UiScaleSaved || App.Arg(OS.GetCmdlineUserArgs(), "--screen-height") != null)) _s.UiScale = app.DetectedUiScale();
         Fill(this);
-        AddChild(close == null ? Backdrop(4) : Fill(new ColorRect { Color = UiTheme.Background with { A = 0.93f } }));
+        AddChild(close == null ? Backdrop(4) : Fill(new ColorRect { Color = UiTheme.Background with { A = 0.985f } }));
 
-        var scroll = Fill(new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled });
-        AddChild(scroll);
-        if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // dev: UI shots of the lower sections
-            scroll.Ready += () => scroll.GetTree().CreateTimer(0.3).Timeout += () => scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
-        // one centred column, at most ColumnMax wide; narrower windows (or a big interface size) shrink it, nothing
-        // is cut off at the right any more
-        _center = Margins(40, 48, 40, 40);
-        _center.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(_center);
-        var col = VBox(16);
-        col.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _center = Margins(40, firstRun ? 32 : 26, 40, 0);
+        AddChild(Fill(_center));
+        var col = VBox(14);
         _center.AddChild(col);
-        Resized += FitColumn;
-        Ready += FitColumn;
-
-        col.AddChild(Lbl(firstRun ? "WELCOME" : "SETTINGS", "HeaderSmall"));
-        col.AddChild(Lbl(firstRun ? "Set up the editor" : "Settings", "HeaderLarge"));
         if (firstRun)
-            col.AddChild(Lbl("Three things, once. Everything else (controls, autosave, ...) is under Settings, any time.", "Muted", wrap: true));
-
-        // folders
-        var folders = Section(col, firstRun ? "2   DrainSim" : "Folders");
-        _game = FolderRow(folders, "DrainSim folder", _s.GameDir, firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,
-            d => { _game.Text = d; Validate(); }, ("Detect", () => Detect(true)));
-        _scenes = FolderRow(folders, "SaveScenes folder (DrainSim's level editor maps)", _s.ScenesDirOverride, "", out _scenesStatus,
-            d => { _scenes.Text = d; Validate(); }, ("Default", () => { _scenes.Text = ""; Validate(); }));
-        if (firstRun)
-        {   // it follows from the DrainSim folder: only its status line on the first start (Settings can change it)
-            var sc = _scenes.GetParent<Control>();
-            var label = (Control)folders.GetChild(sc.GetIndex() - 1);
-            sc.Visible = label.Visible = false;
-        }
-        var levels = firstRun ? Section(col, "3   Your levels") : folders;
-        _projects = FolderRow(levels, "Project folder (where your levels are kept)", _s.ProjectsDir, firstRun ? "" : AppSettings.DefaultProjectsDir(), out _projectsStatus,
-            d => { _projects.Text = d; Validate(); }, null);
-
-        if (close != null) folders.GetParent<Control>().Visible = false;   // the open level lives in them: changed from the start menu
-
-        // the rest: Settings only (the first start asks just the three things)
-        var more = VBox(16);
-        col.AddChild(more);
-        more.Visible = !firstRun;
-        // autosave
-        var autosave = Section(more, "Autosave");
-        var every = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        foreach (int m in AppSettings.AutosaveChoices) every.AddItem(m == 0 ? "Off" : m == 1 ? "Every minute" : $"Every {m} minutes");
-        every.Select(Math.Max(0, Array.IndexOf(AppSettings.AutosaveChoices, _s.AutosaveMinutes)));
-        every.ItemSelected += i => _s.AutosaveMinutes = AppSettings.AutosaveChoices[i];
-        Row(autosave, "Save automatically", every, null);
-        var keep = new SpinBox { MinValue = 1, MaxValue = 50, Value = _s.BackupsToKeep, Suffix = "versions", CustomMinimumSize = new Vector2(220, 0) };
-        keep.ValueChanged += v => _s.BackupsToKeep = (int)v;
-        Row(autosave, "Backups to keep", keep, Lbl("Older versions of each level, in its backups folder.", "Muted"));
-
-        // controls
-        var controls = Section(more, "Controls");
-        SliderRow(controls, "Mouse sensitivity", 0.2, 3, 0.05, _s.MouseSensitivity, v => _s.MouseSensitivity = (float)v, v => $"{v:0.00}x");
-        var invert = new CheckBox { Text = "Invert mouse up/down", ButtonPressed = _s.InvertY };
-        invert.Toggled += on => _s.InvertY = on;
-        Row(controls, "", invert, null);
-        var along = new CheckBox { Text = "Fly where you look (W also climbs and sinks). Off: level flying, Space / Shift change the height", ButtonPressed = _s.FlyAlongView };
-        along.Toggled += on => _s.FlyAlongView = on;
-        Row(controls, "", along, null);
-        SliderRow(controls, "Fly speed at start", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
-        SliderRow(controls, "Fly speed after 3.5 s", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s   (speeds up while you keep moving)");
-        SliderRow(controls, "Dirt sweep reach", 5, 200, 1, _s.DirtReachM, v => _s.DirtReachM = (float)v, v => $"{v:0} m   (how far aimed ground counts as the dirt area's corner)");
-        float? gameFov = _s.Game.GameFov();
-        SliderRow(controls, "Field of view", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v,
-            v => $"{v:0}°" + (gameFov.HasValue ? $"   (DrainSim is set to {gameFov:0}°)" : "   (like DrainSim's setting)"));
-
-        // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
-        var slot = Section(more, "Play in DrainSim");
-        var slotEdit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        slotEdit.TextChanged += t =>
-        {   // accept the page link or the bare number
-            var m = System.Text.RegularExpressions.Regex.Match(t, @"(\d{6,})");
-            _s.TestSlot = m.Success ? m.Groups[1].Value : t.Trim();
-        };
-        var openPage = Btn("Open Workshop page", () => { if (_s.TestSlot.Length > 0) OS.ShellOpen($"https://steamcommunity.com/sharedfiles/filedetails/?id={_s.TestSlot}"); }, "FlatButton");
-        var slotRow = HBox(10);
-        slotRow.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        slotRow.AddChild(slotEdit);
-        slotRow.AddChild(openPage);
-        Row(slot, "Test slot map", slotRow, null);
-        // the note goes on its own line under the box: in the row it got no width and wrapped after every letter
-        var slotNote = HBox(12);
-        slotNote.AddChild(HGap(200));
-        var noteText = Lbl("Subscribe to this map once. Esc > Play in DrainSim puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true);
-        noteText.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        slotNote.AddChild(noteText);
-        slot.AddChild(slotNote);
-
-        // display
-        var display = Section(firstRun ? col : more, firstRun ? "1   Text size" : "Display");
-        var scale = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        float[] scales = AppSettings.UiScales;
-        float detected = _app.DetectedUiScale();
-        foreach (var f in scales) scale.AddItem($"{f * 100:0}%" + (Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""));
-        int cur = Array.FindIndex(scales, f => Math.Abs(f - _s.UiScale) < 0.01f);
-        if (cur < 0) cur = Array.FindIndex(scales, f => Math.Abs(f - detected) < 0.01f);
-        scale.Select(Math.Max(0, cur));
-        // live: the page grows or shrinks at once, so the size can be judged before saving (kept only on Save)
-        scale.ItemSelected += i => { _s.UiScale = scales[i]; GetTree().Root.ContentScaleFactor = scales[i]; };
-        Ready += () => GetTree().Root.ContentScaleFactor = Math.Clamp(_s.UiScale, 0.5f, 3f);
-        TreeExiting += () => { if (GetTree()?.Root is Window r) r.ContentScaleFactor = Math.Clamp(_app.Settings.UiScale, 0.5f, 3f); };
-        Row(display, "Interface size", scale, Lbl(_firstRun ? "picked for your screen; it changes at once" : "it changes at once", "Muted"));
-        if (!firstRun)
-        {   // the tool's key list (PO round 2); also in the editor's Esc menu
-            var hints = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-            foreach (var n in AppSettings.KeyHintNames) hints.AddItem(n);
-            hints.Select(_s.KeyHints);
-            hints.ItemSelected += i => _s.KeyHints = (int)i;
-            Row(display, "Key hints", hints, Lbl("the current tool's keys while you edit", "Muted"));
-        }
-        var screen = new OptionButton { CustomMinimumSize = new Vector2(320, 0) };
-        screen.AddItem("Main screen", 0);
-        int screens = DisplayServer.GetScreenCount();
-        for (int i = 0; i < screens; i++)
         {
-            var size = DisplayServer.ScreenGetSize(i);
-            screen.AddItem($"Screen {i + 1}: {size.X} x {size.Y}" + (i == DisplayServer.GetPrimaryScreen() ? " (main)" : ""), i + 1);
+            _scroll = Scroll(col, out var list);
+            list.AddChild(Lbl("WELCOME", "HeaderSmall"));
+            list.AddChild(Lbl("Set up the editor", "HeaderLarge"));
+            list.AddChild(Lbl("Three things, once. Everything else (controls, autosave, ...) is under Settings, any time.", "Muted", wrap: true));
+            // the size first, so the rest of the page is read at a size that suits (PO round 2)
+            SizeRow(Card(list, "1   Text size"));
+            var folders = Card(list, "2   DrainSim");
+            GameRow(folders); ScenesRow(folders);
+            // it follows from the DrainSim folder: only its status line on the first start (Settings can change it)
+            var sc = _scenes.GetParent<Control>(); sc.Visible = ((Control)folders.GetChild(sc.GetIndex() - 1)).Visible = false;
+            LevelsRow(Card(list, "3   Your levels"));
         }
-        screen.Select(_s.Screen >= 0 && _s.Screen < screens ? _s.Screen + 1 : 0);
-        screen.ItemSelected += i => _s.Screen = (int)i - 1;
-        Row(display, "Open the editor on", screen, null);
-        if (screens < 2) screen.GetParent<Control>().Visible = false;   // one screen: nothing to choose
-        // experimental (round 2, finding 7): off by default, saved
-        var exp = Section(more, "Experimental");
-        var camFollow = new CheckBox { Text = "Camera follows the Move gizmo while dragging", ButtonPressed = _s.CameraFollowsGizmo, FocusMode = FocusModeEnum.None };
-        camFollow.Toggled += on => _s.CameraFollowsGizmo = on;
-        exp.AddChild(camFollow);
-        exp.AddChild(Lbl("The view turns with the drag so the crosshair stays on the arrow you hold. Try it and tell us.", "Muted", wrap: true));
+        else
+        {
+            var head = HBox(16);
+            var title = Lbl("Settings"); title.AddThemeFontSizeOverride("font_size", 34);
+            head.AddChild(title);
+            _pageAbout = Lbl("", "Muted"); _pageAbout.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            head.AddChild(_pageAbout);
+            col.AddChild(head);
+            var body = HBox(18); body.SizeFlagsVertical = SizeFlags.ExpandFill;
+            col.AddChild(body);
+            var tabs = VBox(4); tabs.CustomMinimumSize = new Vector2(210, 0);
+            body.AddChild(tabs);
+            _scroll = Scroll(body, out var list);
+            _pages.Add(new("Files and saving", "where your levels are, how often they are saved", FilesPage, d => { _s.AutosaveMinutes = d.AutosaveMinutes; _s.BackupsToKeep = d.BackupsToKeep; _s.UndoSteps = d.UndoSteps; }));
+            _pages.Add(new("Mouse and flying", "how the camera follows your hands", FlyingPage, _s.ResetFlying));
+            _pages.Add(new("Building", "snapping, turning, placing and carrying", BuildingPage, _s.ResetBuilding));
+            _pages.Add(new("Screen", "text size, key hints and what is drawn over the level", ScreenPage, _s.ResetScreen));
+            _pages.Add(new("Graphics", "looks against speed", GraphicsPage, _s.ResetGraphics));
+            _pages.Add(new("DrainSim and help", "playing your level, publishing it, the tutorial", PlayPage, d => { _s.TestSlot = d.TestSlot; _s.ShowTestTutorial = _s.ShowExportTutorial = true; }));
+            var group = new ButtonGroup();
+            for (int i = 0; i < _pages.Count; i++)
+            {
+                var p = _pages[i]; int n = i;
+                p.Tab = Tab(p.Name, group); p.Tab.Pressed += () => ShowPage(n);
+                tabs.AddChild(p.Tab);
+                p.Box = VBox(14); p.Box.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                list.AddChild(p.Box);
+                p.Build(p.Box);
+            }
+        }
 
-        // first start: the size first, so the rest of the page is read at a size that suits (PO round 2)
-        if (firstRun) col.MoveChild(display.GetParent(), folders.GetParent().GetIndex());
-        else col.MoveChild(more, folders.GetParent().GetIndex() + 1);
-
-        // buttons
         // the buttons stay on screen at the bottom (the Continue button was below the fold at bigger sizes)
-        var footer = new PanelContainer { ThemeTypeVariation = "Overlay" };
+        var footer = new PanelContainer();
+        footer.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = UiTheme.Background with { A = 0.9f }, BorderColor = UiTheme.Border, BorderWidthTop = 1 });
         footer.AnchorLeft = 0; footer.AnchorRight = 1; footer.AnchorTop = footer.AnchorBottom = 1;
         footer.GrowVertical = GrowDirection.Begin;
         AddChild(footer);
@@ -179,20 +102,279 @@ public partial class SetupScreen : Control
         footer.AddChild(_footer);
         var buttons = HBox(12);
         _footer.AddChild(buttons);
-        footer.Resized += () => scroll.OffsetBottom = -footer.Size.Y;
-        if (!firstRun) buttons.AddChild(Btn("Back", () => { if (_close != null) _close(false); else app.ShowStart(); }, null, 140));
+        footer.Resized += () => _center.OffsetBottom = -footer.Size.Y;
+        if (!firstRun) buttons.AddChild(Btn("Back", Leave, null, 140));
         _save = Btn(firstRun ? "Continue" : "Save", SaveAndLeave, "AccentButton", 180);
         buttons.AddChild(_save);
         _saveWhy = Lbl("", "Muted");
         _saveWhy.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         buttons.AddChild(_saveWhy);
+        if (!firstRun)
+        {
+            buttons.AddChild(Spacer());
+            _reset = Btn("Reset this page", ResetPage, "FlatButton");
+            _reset.TooltipText = "Every setting on this page as it was when the editor was new (kept only with Save)";
+            buttons.AddChild(_reset);
+        }
+        Resized += FitColumn;
+        Ready += FitColumn;
+        // live: the page grows or shrinks at once, so the size can be judged before saving (kept only on Save)
+        Ready += () => _app.ApplyScale(_s.UiScale);
+        TreeExiting += () => _app.ApplyScale(_app.Settings.UiScale);
         Validate();
+        _before = firstRun ? app.Settings.Clone() : _s.Clone();
+        if (!firstRun) ShowPage(int.TryParse(App.Arg(OS.GetCmdlineUserArgs(), "--settings-page"), out int sp) ? sp : _lastPage);
         if (firstRun) Ready += () => GetTree().CreateTimer(0.4).Timeout += () => { if (IsInstanceValid(this)) Detect(false); };
     }
 
+    // ---------------------------------------------------------------- the pages
+    void FilesPage(VBoxContainer page)
+    {
+        var saving = Card(page, "Saving");
+        Choice(saving, "Save by itself", "An autosave never replaces your own save.", AppSettings.AutosaveChoices, _s.AutosaveMinutes, m => m == 0 ? "Off" : m == 1 ? "Every minute" : $"Every {m} minutes", v => _s.AutosaveMinutes = v);
+        Number(saving, "Older versions to keep", "Of each level: autosaves and earlier saves, under Esc › Earlier versions.", 1, 50, 1, _s.BackupsToKeep, v => _s.BackupsToKeep = (int)v, v => $"{v:0}");
+        Choice(saving, "Undo steps", "How far back Ctrl+Z goes. More steps need more memory in big levels.", new[] { 50, 100, 200, 500, 1000 }, _s.UndoSteps, v => $"{v}", v => _s.UndoSteps = v);
+        var folders = Card(page, "Folders");
+        GameRow(folders); ScenesRow(folders); LevelsRow(folders);
+        if (_close == null) return;
+        folders.GetParent<Control>().Visible = false;   // the open level lives in them
+        page.AddChild(Lbl("The folders can be changed from the start page, while no level is open.", "Muted", wrap: true));
+    }
+
+    void FlyingPage(VBoxContainer page)
+    {
+        var mouse = Card(page, "Mouse");
+        Number(mouse, "Mouse speed", "How far the view turns.", 0.2, 3, 0.05, _s.MouseSensitivity, v => _s.MouseSensitivity = (float)v, v => $"{v:0.00}x");
+        Switch(mouse, "Invert up and down", "Mouse forward looks down.", _s.InvertY, on => _s.InvertY = on);
+        var fly = Card(page, "Flying");
+        Switch(fly, "Fly where you look", "On: W also climbs and sinks. Off: W stays level, Space and Shift change the height.", _s.FlyAlongView, on => _s.FlyAlongView = on);
+        Number(fly, "Speed at the start", "", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
+        Number(fly, "Top speed", "Reached while you keep a key held.", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s");
+        Number(fly, "Time to top speed", "0 = at once.", 0, 10, 0.5, _s.FlyRampSeconds, v => _s.FlyRampSeconds = (float)v, v => $"{v:0.0} s");
+        float? gameFov = _s.Game.GameFov();
+        Number(Card(page, "View"), "Field of view", gameFov.HasValue ? $"DrainSim is set to {gameFov:0}°." : "Counted like DrainSim's own setting.", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v, v => $"{v:0}°");
+    }
+
+    void BuildingPage(VBoxContainer page)
+    {
+        var snap = Card(page, "Snapping and turning");
+        Switch(snap, "Snap when a level opens", "G switches it while you build, Alt turns it round while held.", _s.SnapAtStart, on => _s.SnapAtStart = on);
+        Choice(snap, "One wheel step turns", "While snapping is on. Without it: 1°.", AppSettings.TurnSteps, _s.TurnStep, v => $"{v:0.#}°", v => _s.TurnStep = v);
+        Switch(snap, "Grid dots in every tool", "Off: only with the dirt and water tools. F3 switches them while you build.", _s.DotsAtStart, on => _s.DotsAtStart = on);
+        var place = Card(page, "Placing and moving");
+        Switch(place, "Put a piece away after placing it", "On: back to Select after each click. Off: it stays in your hand for the next one.", _s.SelectAfterPlacing, on => _s.SelectAfterPlacing = on);
+        Number(place, "Hold to pull a row", "How long to hold the left button before a row starts.", 0.1, 1.5, 0.05, _s.RowHoldSeconds, v => _s.RowHoldSeconds = (float)v, v => $"{v:0.00} s");
+        Number(place, "Hold to carry", "How long to hold it on a piece until Move picks it up.", 0.1, 1.5, 0.05, _s.CarryHoldSeconds, v => _s.CarryHoldSeconds = (float)v, v => $"{v:0.00} s");
+        Number(place, "Reach of the dirt sweep", "Ground further away does not count as the area's corner.", 5, 200, 1, _s.DirtReachM, v => _s.DirtReachM = (float)v, v => $"{v:0} m");
+        Switch(place, "View turns with a dragged arrow", "Experiment: the crosshair stays on the arrow you hold.", _s.CameraFollowsGizmo, on => _s.CameraFollowsGizmo = on);
+        Switch(Card(page, "Prefabs"), "Show the rare ones in Tab", "The same as Advanced at the top of the Tab page.", _s.AdvancedPrefabs, on => _s.AdvancedPrefabs = on);
+    }
+
+    void ScreenPage(VBoxContainer page)
+    {
+        var text = Card(page, "Text and messages");
+        SizeRow(text);
+        Choice(text, "Key hints", "Where the keys of the current tool show.", Enumerable.Range(0, AppSettings.KeyHintNames.Length).ToArray(), _s.KeyHints, v => AppSettings.KeyHintNames[v], v => _s.KeyHints = v);
+        Choice(text, "Messages go away", "The line under the level's name.", AppSettings.MessageChoices, _s.MessageSeconds, v => v == 0 ? "With the next one" : $"After {v} seconds", v => _s.MessageSeconds = v);
+        var cross = Card(page, "Crosshair");
+        Choice(cross, "Colour", "", Enumerable.Range(0, AppSettings.CrosshairColors.Length).ToArray(), _s.CrosshairColor, v => AppSettings.CrosshairColors[v].Name, v => _s.CrosshairColor = v);
+        Number(cross, "Size", "", 0.5, 3, 0.25, _s.CrosshairScale, v => _s.CrosshairScale = (float)v, v => $"{v * 100:0}%");
+        var over = Card(page, "Over the level");
+        Switch(over, "Light beams", "Over the player start, the truck and the goal. Only in the editor.", _s.ShowBeams, on => _s.ShowBeams = on);
+        Switch(over, "Frame rate", "At the top of the screen.", _s.ShowFps, on => _s.ShowFps = on);
+        Switch(over, "Open levels in expert view", "Positions, dirt numbers, box colours. F2 switches it while you build.", _s.ExpertAtStart, on => _s.ExpertAtStart = on);
+        int screens = DisplayServer.GetScreenCount();
+        if (screens < 2) return;   // one screen: nothing to choose
+        var names = Enumerable.Range(-1, screens + 1).ToArray();
+        Choice(Card(page, "Window"), "Open the editor on", "From the next start on. F11 switches full screen.", names, _s.Screen < screens ? _s.Screen : -1,
+            v => v < 0 ? "Main screen" : $"Screen {v + 1}: {DisplayServer.ScreenGetSize(v).X} x {DisplayServer.ScreenGetSize(v).Y}", v => _s.Screen = v);
+    }
+
+    void GraphicsPage(VBoxContainer page)
+    {
+        var look = Card(page, "Picture");
+        Number(look, "Sharpness of the 3D view", "Lower is faster and blurrier. The text stays sharp.", 0.5, 1.5, 0.05, _s.RenderScale, v => _s.RenderScale = (float)v, v => $"{v * 100:0}%");
+        Choice(look, "Smooth edges", "Against stair steps on edges.", new[] { 0, 1, 2, 3 }, _s.Msaa, v => v == 0 ? "Off (fastest)" : v == 2 ? "4x (standard)" : v == 3 ? "8x (slowest)" : "2x", v => _s.Msaa = v);
+        Choice(look, "Shadows", "", new[] { 0, 1, 2 }, _s.Shadows, v => v switch { 0 => "Off (fastest)", 1 => "Near you", _ => "Everywhere (standard)" }, v => _s.Shadows = v);
+        Switch(look, "Rain, snow and dust", "Falling weather while you build. The game has its own.", _s.ShowWeatherFall, on => _s.ShowWeatherFall = on);
+        Switch(look, "Haze", "Off: far things stay clear in fog and storms too.", _s.ShowFog, on => _s.ShowFog = on);
+        var speed = Card(page, "Frames");
+        Choice(speed, "Frames per second", "Fewer keep the computer cooler and quieter.", AppSettings.FpsChoices, _s.FpsLimit, v => v == 0 ? "As the screen (standard)" : v < 0 ? "No limit" : $"{v}", v => _s.FpsLimit = v);
+        Choice(speed, "In the background", "While another window is in front.", AppSettings.BackgroundFpsChoices, _s.BackgroundFps, v => $"{v}", v => _s.BackgroundFps = v);
+        Switch(speed, "V-Sync", "Off: the mouse reacts a little faster, the picture may tear.", _s.VSync, on => _s.VSync = on);
+    }
+
+    void PlayPage(VBoxContainer page)
+    {
+        // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
+        var slot = Card(page, "Play in DrainSim (F5)");
+        slot.AddChild(Lbl("Subscribe to this Workshop map once. F5 puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true));
+        var edit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        edit.TextChanged += t =>
+        {   // accept the page link or the bare number
+            var m = System.Text.RegularExpressions.Regex.Match(t, @"(\d{6,})");
+            _s.TestSlot = m.Success ? m.Groups[1].Value : t.Trim();
+        };
+        var row = HBox(10);
+        row.AddChild(edit);
+        row.AddChild(Btn("Open Workshop page", () => { if (_s.TestSlot.Length > 0) OS.ShellOpen($"https://steamcommunity.com/sharedfiles/filedetails/?id={_s.TestSlot}"); }));
+        slot.AddChild(row);
+        var help = Card(page, "Help");
+        Switch(help, "Explain Play in DrainSim", "Shows the steps each time before it starts.", _s.ShowTestTutorial, on => _s.ShowTestTutorial = on);
+        Switch(help, "Explain publishing", "Shows the steps when you open Publish.", _s.ShowExportTutorial, on => _s.ShowExportTutorial = on);
+        Switch(help, "Offer the tutorial again", "Asks once more when you open a level. It is also under Esc › Tutorial.", !_s.TourSeen, on => _s.TourSeen = !on);
+    }
+
+    void ShowPage(int n)
+    {
+        _page = _lastPage = Math.Clamp(n, 0, _pages.Count - 1);
+        for (int i = 0; i < _pages.Count; i++) { _pages[i].Box.Visible = i == _page; _pages[i].Tab.SetPressedNoSignal(i == _page); }
+        _pageAbout.Text = _pages[_page].About;
+        _scroll.ScrollVertical = 0;
+    }
+    /// <summary>Self-tests and pictures.</summary>
+    public int PageCount => _pages.Count;
+    public string PageName(int n) => _pages[n].Name;
+    public void OpenPage(int n) => ShowPage(n);
+    public AppSettings Edited => _s;
+
+    void ResetPage()
+    {
+        var p = _pages[_page];
+        p.Reset(new AppSettings());
+        foreach (var c in p.Box.GetChildren()) { p.Box.RemoveChild(c); c.QueueFree(); }
+        p.Build(p.Box);
+        Validate();
+    }
+
+    /// <summary>Back and Esc: straight away when nothing was changed, else it asks (the changes were lost without a word).</summary>
+    public void Leave()
+    {
+        if (_firstRun) return;
+        if (_s.SameAs(_before)) { Go(); return; }
+        var d = new ConfirmationDialog { Title = "Save your changes?", DialogText = "You changed settings and did not save them.", OkButtonText = "Save", CancelButtonText = "Keep editing", MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
+        d.AddButton("Do not save", true, "drop");
+        d.CustomAction += _ => { d.QueueFree(); Go(); };
+        d.Confirmed += () => { d.QueueFree(); SaveAndLeave(); };
+        d.Canceled += () => d.QueueFree();
+        AddChild(d);
+        d.PopupCentered();
+        void Go() { if (_close != null) _close(false); else _app.ShowStart(); }
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (_close != null || _firstRun || e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;   // (over a level: EditorScreen)
+        GetViewport().SetInputAsHandled();
+        Leave();
+    }
+
+    double _look;
+    public override void _Process(double delta)
+    {
+        if (_firstRun || (_look += delta) < 0.15) return;
+        _look = 0;
+        if (_s.Complete) { _saveWhy.Text = _s.SameAs(_before) ? "" : "Changed, not saved yet"; _saveWhy.AddThemeColorOverride("font_color", UiTheme.Warning); }
+    }
+
+    // ---------------------------------------------------------------- the rows
+    static ScrollContainer Scroll(Container parent, out VBoxContainer list)
+    {
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        parent.AddChild(scroll);
+        if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // dev: UI shots of the lower sections
+            scroll.Ready += () => scroll.GetTree().CreateTimer(0.3).Timeout += () => scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
+        var air = Margins(0, 0, 14, 20); air.SizeFlagsHorizontal = SizeFlags.ExpandFill;   // room beside the scroll bar
+        scroll.AddChild(air);
+        list = VBox(14);
+        air.AddChild(list);
+        return scroll;
+    }
+
+    static Button Tab(string text, ButtonGroup group)
+    {
+        var b = new Button { Text = text, ToggleMode = true, ButtonGroup = group, Alignment = HorizontalAlignment.Left, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 44) };
+        StyleBoxFlat Look(Color bg, bool bar) { var x = UiTheme.Box(bg, null, 6, 0, 16, 8); if (bar) { x.BorderWidthLeft = 4; x.BorderColor = UiTheme.Accent; } return x; }
+        b.AddThemeStyleboxOverride("normal", Look(Colors.Transparent, false));
+        b.AddThemeStyleboxOverride("hover", Look(UiTheme.PanelRaised with { A = 0.6f }, false));
+        b.AddThemeStyleboxOverride("pressed", Look(UiTheme.PanelRaised, true));
+        b.AddThemeStyleboxOverride("hover_pressed", Look(UiTheme.PanelRaised, true));
+        b.AddThemeColorOverride("font_color", UiTheme.Muted);
+        return b;
+    }
+
+    static VBoxContainer Card(VBoxContainer parent, string title)
+    {
+        var card = new PanelContainer();
+        parent.AddChild(card);
+        var box = VBox(4);
+        card.AddChild(box);
+        var head = VBox(0); head.AddChild(Lbl(title, "HeaderSmall")); head.AddChild(Gap(6));
+        box.AddChild(head);
+        return box;
+    }
+
+    const float ControlWidth = 300;
+    /// <summary>One setting: its name with a line about it on the left, the control in a column of its own on the right.</summary>
+    static void Row(VBoxContainer card, string name, string about, Control control)
+    {
+        if (card.GetChildCount() > 1) card.AddChild(new HSeparator());
+        var row = HBox(24); row.CustomMinimumSize = new Vector2(0, 46);
+        var words = VBox(0); words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        words.AddChild(Lbl(name, wrap: true));
+        if (about.Length > 0) words.AddChild(Lbl(about, "Muted", wrap: true));
+        row.AddChild(words);
+        control.CustomMinimumSize = new Vector2(control is CheckButton ? 110 : ControlWidth, 0); control.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(control);
+        card.AddChild(row);
+    }
+
+    static void Switch(VBoxContainer card, string name, string about, bool on, Action<bool> set)
+    {
+        var sw = new CheckButton { ButtonPressed = on, FocusMode = FocusModeEnum.None, Text = on ? "On" : "Off", Alignment = HorizontalAlignment.Right };
+        sw.Toggled += v => { sw.Text = v ? "On" : "Off"; set(v); };
+        Row(card, name, about, sw);
+    }
+
+    static void Number(VBoxContainer card, string name, string about, double min, double max, double step, double value, Action<double> set, Func<double, string> fmt)
+    {
+        var box = HBox(12);
+        var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, Scrollable = false };   // the wheel scrolls the page, it does not turn a setting
+        var shown = Lbl(fmt(value)); shown.CustomMinimumSize = new Vector2(76, 0); shown.HorizontalAlignment = HorizontalAlignment.Right;
+        slider.ValueChanged += v => { set(v); shown.Text = fmt(v); };
+        box.AddChild(slider); box.AddChild(shown);
+        Row(card, name, about, box);
+    }
+
+    static OptionButton Choice<T>(VBoxContainer card, string name, string about, T[] values, T value, Func<T, string> text, Action<T> set)
+    {
+        var o = new OptionButton { FocusMode = FocusModeEnum.None };
+        if (!values.Contains(value)) values = values.Append(value).ToArray();   // set by hand in settings.json: kept
+        foreach (var v in values) o.AddItem(text(v));
+        o.Select(Array.IndexOf(values, value));
+        o.ItemSelected += i => set(values[i]);
+        Row(card, name, about, o);
+        return o;
+    }
+
+    void SizeRow(VBoxContainer card)
+    {
+        float detected = _app.DetectedUiScale();
+        float now = AppSettings.UiScales.OrderBy(f => Math.Abs(f - _s.UiScale)).First();
+        Choice(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", AppSettings.UiScales, now,
+            f => $"{f * 100:0}%" + (Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""), f => { _s.UiScale = f; _app.ApplyScale(f); });
+    }
+
+    void GameRow(VBoxContainer card) => _game = FolderRow(card, "DrainSim folder", _s.GameDir, _firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,
+        d => { _game.Text = d; Validate(); }, ("Detect", () => Detect(true)));
+    void ScenesRow(VBoxContainer card) => _scenes = FolderRow(card, "SaveScenes folder (DrainSim's level editor maps)", _s.ScenesDirOverride, "", out _scenesStatus,
+        d => { _scenes.Text = d; Validate(); }, ("Default", () => { _scenes.Text = ""; Validate(); }));
+    void LevelsRow(VBoxContainer card) => _projects = FolderRow(card, "Project folder (where your levels are kept)", _s.ProjectsDir, _firstRun ? "" : AppSettings.DefaultProjectsDir(), out _projectsStatus,
+        d => { _projects.Text = d; Validate(); }, null);
+
     MarginContainer _center, _footer;
     Label _saveWhy;
-    const float ColumnMax = 920;
+    float ColumnMax => _firstRun ? 920 : 1120;
 
     void FitColumn()
     {
@@ -213,37 +395,6 @@ public partial class SetupScreen : Control
         Validate();
         if (found == null) SetStatus(_gameStatus, pressed ? "✗  Not found in your Steam libraries. Browse to the folder that contains DrainSim.exe." :
             "Not found by itself: Browse to the folder that contains DrainSim.exe (Steam › DrainSim › Manage › Browse local files).", UiTheme.Warning);
-    }
-
-    static VBoxContainer Section(VBoxContainer parent, string title)
-    {
-        var card = new PanelContainer();
-        parent.AddChild(card);
-        var box = VBox(10);
-        card.AddChild(box);
-        box.AddChild(Lbl(title, "HeaderMedium"));
-        return box;
-    }
-
-    static void Row(VBoxContainer parent, string label, Control control, Control after)
-    {
-        var row = HBox(12);
-        var l = Lbl(label);
-        l.CustomMinimumSize = new Vector2(200, 0);
-        row.AddChild(l);
-        row.AddChild(control);
-        if (control is CheckBox cb) { cb.AutowrapMode = TextServer.AutowrapMode.WordSmart; cb.SizeFlagsHorizontal = SizeFlags.ExpandFill; }
-        if (after is Label al) { al.AutowrapMode = TextServer.AutowrapMode.WordSmart; al.SizeFlagsHorizontal = SizeFlags.ExpandFill; al.CustomMinimumSize = new Vector2(120, 0); }   // long notes wrap: they pushed the page past the window
-        if (after != null) row.AddChild(after);
-        parent.AddChild(row);
-    }
-
-    static void SliderRow(VBoxContainer parent, string label, double min, double max, double step, double value, Action<double> set, Func<double, string> fmt)
-    {
-        var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, CustomMinimumSize = new Vector2(320, 0), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        var shown = Lbl(fmt(value));
-        slider.ValueChanged += v => { set(v); shown.Text = fmt(v); };
-        Row(parent, label, slider, shown);
     }
 
     LineEdit FolderRow(VBoxContainer parent, string label, string value, string placeholder, out Label status,
@@ -271,6 +422,7 @@ public partial class SetupScreen : Control
 
     void Validate()
     {
+        if (_game == null || _scenes == null || _projects == null) return;
         _s.GameDir = _game.Text.Trim();
         _s.ScenesDirOverride = _scenes.Text.Trim();
         _s.ProjectsDir = _projects.Text.Trim();
@@ -294,6 +446,7 @@ public partial class SetupScreen : Control
             SetStatus(_projectsStatus, $"✓  {LevelProject.List(_s.ProjectsDir).Count} level(s)", UiTheme.Ok);
         else SetStatus(_projectsStatus, "New folder, created when you continue.", UiTheme.Muted);
 
+        if (_save == null) return;   // (while the page is built)
         _save.Disabled = !_s.Complete;
         if (_saveWhy != null) _saveWhy.Text = _s.Complete ? "" : !_s.GameValid ? "needs the DrainSim folder" : "needs a project folder";
     }
@@ -304,27 +457,11 @@ public partial class SetupScreen : Control
         if (!_s.Complete) return;
         try { Directory.CreateDirectory(_s.ProjectsDir); }
         catch (Exception e) { Info(this, "Project folder", $"Could not create the project folder:\n{e.Message}"); return; }
-        _s.ProjectsDirRunOverride = _app.Settings.ProjectsDirRunOverride;
-        _app.Settings.GameDir = _s.GameDir;
-        _app.Settings.ScenesDirOverride = _s.ScenesDirOverride;
-        _app.Settings.ProjectsDir = _s.ProjectsDir;
-        _app.Settings.AutosaveMinutes = _s.AutosaveMinutes;
-        _app.Settings.BackupsToKeep = _s.BackupsToKeep;
-        _app.Settings.MouseSensitivity = _s.MouseSensitivity;
-        _app.Settings.InvertY = _s.InvertY;
-        _app.Settings.FlyAlongView = _s.FlyAlongView;
-        _app.Settings.TestSlot = _s.TestSlot;
-        _app.Settings.FlySpeedMin = _s.FlySpeedMin;
-        _app.Settings.DirtReachM = _s.DirtReachM;
-        _app.Settings.FlySpeedMax = Math.Max(_s.FlySpeedMin, _s.FlySpeedMax);
-        _app.Settings.Fov = _s.Fov;
-        _app.Settings.UiScale = _s.UiScale;
-        _app.Settings.CameraFollowsGizmo = _s.CameraFollowsGizmo;
-        _app.Settings.KeyHints = _s.KeyHints;
-        _app.Settings.Screen = _s.Screen;
-        _app.Settings.Save();
-        if (_close != null) { GetTree().Root.ContentScaleFactor = Math.Clamp(_s.UiScale, 0.5f, 3f); _close(true); return; }
+        _s.FlySpeedMax = Math.Max(_s.FlySpeedMin, _s.FlySpeedMax);
+        _app.Settings.TakeChanges(_before, _s);
+        if (_app.Settings.ProjectsDirRunOverride == null) _app.Settings.Save();   // (--projects: a run that leaves settings.json alone)
         _app.ApplyDisplaySettings();
+        if (_close != null) { _close(true); return; }
         _app.ShowStart();
     }
 }

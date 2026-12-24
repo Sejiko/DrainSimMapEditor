@@ -27,6 +27,7 @@ public partial class EditorScreen
             (top, "on top"),
             (top + ax * h.X, "top edge"), (top - ax * h.X, "top edge"), (top + ay * h.Y, "top edge"), (top - ay * h.Y, "top edge"),
             (foot + ax * h.X, "beside"), (foot - ax * h.X, "beside"), (foot + ay * h.Y, "beside"), (foot - ay * h.Y, "beside"),
+            (c + ax * h.X, "middle"), (c - ax * h.X, "middle"), (c + ay * h.Y, "middle"), (c - ay * h.Y, "middle"),
         };
     }
 
@@ -72,18 +73,18 @@ public partial class EditorScreen
             if (d < best) { best = d; chosen = i; }
         }
         if (best > reach) chosen = -1;   // the ghost went elsewhere (the floor below a wall's middle is still "beside")
+        if (chosen < 0 || _camera.IsPositionBehind(G(pts[chosen].At))) return;
         _snapMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         for (int i = 0; i < pts.Length; i++)
         {
             var p = G(pts[i].At);
             if (_camera.IsPositionBehind(p)) continue;
-            bool on = i == chosen;
+            bool on = i == chosen; if (!on) continue;   // (playtest 4: only the one it takes)
             float px = on ? 7 : 4.5f;
             MidDisc(p, px + 2, new Color(0, 0, 0, 0.75f), _snapMesh);
             MidDisc(p, px, on ? SnapDotChosen : SnapDotColor with { A = 0.9f }, _snapMesh);
         }
         _snapMesh.SurfaceEnd();
-        if (chosen < 0) return;
         var at = G(pts[chosen].At);
         _snapLabel.Text = pts[chosen].Name;
         _snapLabel.GlobalPosition = at + _camera.GlobalBasis.X * (14 * WorldPerPixel(at));   // its name to the right of the dot

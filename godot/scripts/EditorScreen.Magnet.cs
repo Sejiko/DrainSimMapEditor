@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     const float MagnetGap = 60;        // a gap up to this closes (or half the held piece, if that is more)
-    const float MagnetDetent = 45;     // along a side: this close to flush ends (or the middle) goes there
+    float MagnetDetent => _keepTurn ? 30 : 45;     // along a side: this close to flush ends (or the middle) goes there (a moved piece: less, it should not hop about)
     const float MagnetFar = 250;       // the aim runs this far past a piece before the near miss counts for the piece
     const float MagnetDepth = 3000;    // near misses only this close to the camera
 
@@ -32,7 +32,7 @@ public partial class EditorScreen
         float d = Wrap(g.Yaw - t.Yaw);
         float q = Mathf.Round(d / 90f) * 90;
         if (Mathf.Abs(d - q) < 0.01f) return true;
-        if (Mathf.Abs(d - q) > 0.5f && HandTurned(g)) return false;
+        if (_keepTurn || Mathf.Abs(d - q) > 0.5f && HandTurned(g)) return false;
         var c = Centre(g);
         g.Yaw = Wrap(t.Yaw + q);
         if (!OnWaterGridShape(g) && _template != null) g.Size = _template.Size;
@@ -40,13 +40,14 @@ public partial class EditorScreen
         return true;
     }
 
-    /// <summary>A spot along a side of half length th, for a piece of half length gh: flush with either end, or in the
-    /// middle for the same length, when it is close to that; else as aimed.</summary>
-    static float Detent(float at, float th, float gh)
+    /// <summary>A spot along a side of half length th, for a piece of half length gh: flush with either end or in the middle
+    /// (playtest 5) when it is close to that; else as aimed.</summary>
+    float Detent(float at, float th, float gh)
     {
         float end = th - gh;
-        if (Mathf.Abs(end) < 0.5f) return Mathf.Abs(at) < Mathf.Max(MagnetDetent, th) ? 0 : at;
+        if (Mathf.Abs(end) < 0.5f) return Mathf.Abs(at) < (_keepTurn ? MagnetDetent : Mathf.Max(MagnetDetent, th)) ? 0 : at;   // (moving along a wall of the same length does not stick to it)
         float near = Mathf.Abs(at - end) < Mathf.Abs(at + end) ? end : -end;
+        if (Mathf.Abs(at) < Mathf.Abs(at - near)) near = 0;
         return Mathf.Abs(at - near) <= MagnetDetent ? near : at;
     }
 
@@ -92,7 +93,7 @@ public partial class EditorScreen
         PlacedObject best = null, bestTurned = null; int bestAxis = 0; float bestSide = 0, bestAt = 0, bestMove = float.MaxValue;
         foreach (var t in _objects.Objects)
         {
-            if (t == ghost || !IsPiece(t) || !IsUpright(t)) continue;
+            if (t == ghost || _snapSkip?.Contains(t) == true || !IsPiece(t) || !IsUpright(t)) continue;
             var tc = Centre(t);
             if (new Vector2(tc.X - gc.X, tc.Y - gc.Y).Length() > reach + (t.Size.X + t.Size.Y) / 2) continue;
             float tLow = tc.Z - t.Size.Z / 2;
@@ -108,8 +109,9 @@ public partial class EditorScreen
                 float gh = HalfExtentAlong(g, n), ghA = HalfExtentAlong(g, m);
                 float along = rel.Dot(n), at = rel.Dot(m);
                 float past = Mathf.Abs(at) - (thA + ghA);
-                if (past > MagnetGap / 2) continue;   // not in front of this side
-                float gap = Mathf.Abs(along) - (th + gh);
+                if (past > (_keepTurn ? 0 : MagnetGap / 2)) continue;   // not in front of this side
+                float gap = Mathf.Abs(along) - (th + gh);   // (under 0: it sticks into it that far)
+                if (_keepTurn && (gap > MagnetDetent || gap < (_moveFree ? -MagnetDetent : -MagnetGap))) continue;   // moved, not placed: only a short way (playtest 4: thrown 2 m aside)
                 if (gap > Mathf.Max(gh, MagnetGap)) continue;
                 float side = along >= 0 ? 1 : -1;
                 float to = past >= 0 ? Mathf.Sign(at) * Mathf.Abs(thA - ghA) : Detent(at, thA, ghA);   // off its corner: in line with that end
@@ -121,6 +123,9 @@ public partial class EditorScreen
         if (best == null) return false;
         ghost.Yaw = bestTurned.Yaw; ghost.Size = bestTurned.Size;
         PutBeside(ghost, best, bestAxis, bestSide, bestAt);
+        // held in the air: half way up the side too (not one standing on the ground, that stays there)
+        if (_moveFree && _keepTurn && IsUpright(ghost) && Centre(best).Z - Centre(ghost).Z is var up && Mathf.Abs(up) <= MagnetDetent
+            && gLow - GroundAt(ghost.Position.X, ghost.Position.Y) > 2) ghost.Position += new Vector3(0, 0, up);
         if (!IsUpright(ghost))
         {   // a ramp that ends about level with the piece's top: exactly level
             var (bx, by, _) = best.UnrealAxes(); var n = (bestAxis == 0 ? bx : by) * bestSide;
@@ -140,14 +145,18 @@ public partial class EditorScreen
         if (!_snap || !IsPiece(g) || !IsPiece(t) || !IsUpright(g) || !IsUpright(t)) return false;
         var tc = Centre(t);
         float top = tc.Z + t.Size.Z / 2;
-        if (aim.Z < top - 2 || g.Size.Z <= t.Size.Z + 1 || !TurnAlong(g, t)) return false;
+        bool slab = IsSlab(g) && !IsSlab(t);   // a floor on a block (playtest 4): on it, near its edge it goes on from that edge
+        if (aim.Z < top - 2 || g.Size.Z <= t.Size.Z + 1 && !slab || !TurnAlong(g, t)) return false;
         var (tx, ty, _) = t.UnrealAxes();
         var rel = aim - tc;
         float ax = rel.Dot(tx), ay = rel.Dot(ty);
+        if (slab && !_keepTurn && (Mathf.Abs(ax) > t.Size.X / 2 - Mathf.Min(80, t.Size.X * 0.25f) || Mathf.Abs(ay) > t.Size.Y / 2 - Mathf.Min(80, t.Size.Y * 0.25f))) return false;
         float x = Detent(ax, t.Size.X / 2, HalfExtentAlong(g, tx)), y = Detent(ay, t.Size.Y / 2, HalfExtentAlong(g, ty));
+        if (slab && Mathf.Abs(ax) < Mathf.Min(80, t.Size.X * 0.25f + 1)) x = 0;
+        if (slab && Mathf.Abs(ay) < Mathf.Min(80, t.Size.Y * 0.25f + 1)) y = 0;
         g.Position = tc + tx * x + ty * y - g.TurnedOffset();
         g.Position = g.Position with { Z = top + g.HalfHeightUu() };
-        if (OnWaterGrid(t)) AlignToWaterGrid(g, size: false);
+        if (OnWaterGrid(t) && !(slab && x == 0 && y == 0)) AlignToWaterGrid(g, size: false);
         if (x != ax || y != ay)
         {   // the edge it lines up with
             bool alongX = y != ay;
@@ -155,6 +164,22 @@ public partial class EditorScreen
             var d = alongX ? tx * t.Size.X / 2 : ty * t.Size.Y / 2;
             if ((alongX ? y : x) != 0) { _snapEdge = (e - d, e + d); _onSlabEdge = true; }
         }
+        return true;
+    }
+
+    /// <summary>A piece held in the air and set on another one's top: its sides go flush with the top's sides (or its middle over
+    /// the middle) where they are close; else it stays where it is held.</summary>
+    bool LineUpOn(PlacedObject g, PlacedObject t)
+    {
+        if (!IsUpright(g) || !TurnAlong(g, t)) return false;
+        var (tx, ty, _) = t.UnrealAxes(); var rel = Centre(g) - Centre(t); var by = Vector3.Zero;
+        foreach (var (n, th) in new[] { (tx, t.Size.X / 2), (ty, t.Size.Y / 2) })
+        {
+            float at = rel.Dot(n), gh = HalfExtentAlong(g, n);
+            float near = new[] { 0, th - gh, gh - th }.OrderBy(x => Mathf.Abs(x - at)).First();
+            if (Mathf.Abs(near - at) <= MagnetDetent) by += n * (near - at);
+        }
+        g.Position += by;
         return true;
     }
 
@@ -167,7 +192,7 @@ public partial class EditorScreen
     {
         if (!_snap || !IsPiece(g) || !IsPiece(t) || !IsUpright(g) || !IsUpright(t)) return false;
         float thin = Mathf.Min(t.Size.X, t.Size.Y);
-        if (g.Size.Z > 0.4f * Mathf.Min(g.Size.X, g.Size.Y) || thin > 60 || t.Size.Z < 2 * thin || Mathf.Min(g.Size.X, g.Size.Y) <= thin) return false;
+        if (g.Size.Z > 0.4f * Mathf.Min(g.Size.X, g.Size.Y) || thin > 61 || t.Size.Z < 2 * thin || Mathf.Min(g.Size.X, g.Size.Y) <= thin) return false;
         var tc = Centre(t); float top = tc.Z + t.Size.Z / 2;
         if (aim.Z < top - 2 || !TurnAlong(g, t)) return false;
         var (tx, ty, _) = t.UnrealAxes();
@@ -176,7 +201,7 @@ public partial class EditorScreen
         var rel = aim - tc;
         float along = Detent(rel.Dot(m), Mathf.Max(t.Size.X, t.Size.Y) / 2, gm);
         Vector3 At(float side) => tc + n * (side * (gn - thin / 2)) + m * along;
-        int Carried(float side) => _objects.Objects.Count(o => o != t && IsPiece(o) && IsUpright(o) && !o.Hidden && Mathf.Abs(Centre(o).Z + o.Size.Z / 2 - top) < 3
+        int Carried(float side) => _objects.Objects.Count(o => o != t && _snapSkip?.Contains(o) != true && IsPiece(o) && IsUpright(o) && !o.Hidden && Mathf.Abs(Centre(o).Z + o.Size.Z / 2 - top) < 3
             && (Centre(o) - At(side)) is var d && Mathf.Abs(d.Dot(n)) < gn + 5 && Mathf.Abs(d.Dot(m)) < gm + 5);
         int plus = Carried(1), minus = Carried(-1);
         float s = plus != minus ? plus > minus ? 1 : -1 : rel.Dot(n) >= 0 ? 1 : -1;
@@ -307,7 +332,7 @@ public partial class EditorScreen
             Vector3 push = default; float worst = 1;
             foreach (var t in _objects.Objects)
             {
-                if (!IsPiece(t) || !IsUpright(t)) continue;
+                if (_snapSkip?.Contains(t) == true || !IsPiece(t) || !IsUpright(t)) continue;
                 var tc = Centre(t); var d = Centre(g) - tc;
                 if (d.Length() > reach + t.Size.Length() / 2) continue;
                 if ((g.Size.Z + t.Size.Z) / 2 - Mathf.Abs(d.Z) <= 1) continue;   // on top of it
@@ -322,6 +347,7 @@ public partial class EditorScreen
                 if (least > worst) { worst = least; push = way; }
             }
             if (worst <= 1) return;   // free
+            if (_keepTurn && worst > MagnetGap) break;   // moved through it, not beside it
             g.Position += push;
             if ((g.Position - start).Length() > Mathf.Max(150, reach)) break;
         }

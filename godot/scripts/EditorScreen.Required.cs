@@ -103,14 +103,15 @@ public partial class EditorScreen
         _ui.AddChild(d);   // under the UI: DialogOpen() frees the mouse cursor for it
         d.PopupCentered(new Vector2I(580, 10));
         // the wrapped texts know their height only once laid out at the final width: shrink to the content, centre again
-        Callable.From(async () =>
+        async void Fit()   // (a lambda here would hand Godot its Task: "not supported for conversion to Variant")
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (!IsInstanceValid(d)) return;
             d.Size = new Vector2I(580, 10);
             d.ResetSize();
             d.PopupCentered(new Vector2I(580, (int)d.GetContentsMinimumSize().Y));
-        }).CallDeferred();
+        }
+        Callable.From(Fit).CallDeferred();
     }
 
     /// <summary>Before the test slot: no water blocks (DrainSim does not load it); missing player start, truck spawn or
@@ -132,7 +133,36 @@ public partial class EditorScreen
         return false;
     }
 
-    bool HasWater() => _water.Bodies.Count > 0 || _objects.Objects.Any(o => WaterIds.Contains(o.PrefabId));
+    /// <summary>Yellow, not red (playtest 1): the level loads as long as there is water somewhere in it.</summary>
+    const string DryGoals = "No goal area touches the water. The level loads, but it cannot be finished.";
+
+    /// <summary>Some goal area has standing water in its footprint, or a source or inflow in or right beside it.</summary>
+    bool GoalTouchesWater() => GoalTouchesWater(_objects.Objects, _water);
+    public static bool GoalTouchesWater(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
+    {
+        foreach (var g in objects.Where(o => o.Prefab?.Kind == PrefabKind.Goal))
+        {
+            var (ax, ay, _) = g.UnrealAxes();
+            float hx = g.Size.X / 2, hy = g.Size.Y / 2;
+            foreach (var s in objects.Where(o => WaterIds.Contains(o.PrefabId)))
+            {
+                var d = s.Position - g.Position; float r = Mathf.Max(s.Size.X, s.Size.Y) / 2;
+                if (Mathf.Abs(d.Dot(ax)) <= hx + r && Mathf.Abs(d.Dot(ay)) <= hy + r) return true;
+            }
+            if (water.Bodies.Count == 0) continue;
+            float step = Mathf.Max((float)WaterLayer.CellUu, Mathf.Min(hx, hy) / 20);
+            for (float u = -hx; u <= hx; u += step)
+            for (float w = -hy; w <= hy; w += step)
+            {
+                var p = g.Position + ax * u + ay * w;
+                if (!double.IsNaN(water.LevelAt((int)System.Math.Floor(p.X / WaterLayer.CellUu), (int)System.Math.Floor(p.Y / WaterLayer.CellUu)))) return true;
+            }
+        }
+        return false;
+    }
+
+    bool HasWater() => HasWater(_objects.Objects, _water.Bodies.Count);
+    public static bool HasWater(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, int bodies) => bodies > 0 || objects.Any(o => WaterIds.Contains(o.PrefabId));
     HBoxContainer _needsBar;
     Node3D _beacons;
 
@@ -163,13 +193,13 @@ public partial class EditorScreen
         // built again only when a need's object, its place or the water's state changed (it was on every change)
         var key = new System.HashCode();
         foreach (var (id, _) in Required) { var o = _objects.Objects.FirstOrDefault(x => x.PrefabId == id); key.Add(o); key.Add(o?.Position); }
-        key.Add(HasWater()); key.Add(_objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId)));
+        key.Add(HasWater()); key.Add(GoalTouchesWater()); key.Add(_objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId)));
         if (key.ToHashCode() == _needsKey && _needsKeySet) return;
         _needsKey = key.ToHashCode(); _needsKeySet = true;
         foreach (var c in _needsBar.GetChildren()) { _needsBar.RemoveChild(c); c.QueueFree(); }
-        void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed, bool required = false)
+        void Chip(Prefab p, string shortName, string tip, bool done, System.Action pressed, bool required = false, bool hint = false)
         {
-            var col = done ? UiTheme.Ok : required ? UiTheme.Error : UiTheme.Warning;
+            var col = done && !hint ? UiTheme.Ok : done ? UiTheme.Warning : required ? UiTheme.Error : UiTheme.Warning;
             var chip = new PanelContainer { TooltipText = tip, MouseFilter = Control.MouseFilterEnum.Pass };
             chip.AddThemeStyleboxOverride("panel", UiTheme.Box(col with { A = done ? 0.10f : 0.18f }, col with { A = 0.7f }, 6, 1, 6, 3));
             var row = HBox(6);
@@ -197,11 +227,11 @@ public partial class EditorScreen
         }
         {   // water: standing water, a water source or a flood inflow
             var src = _objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId));
-            bool done = HasWater();
+            bool done = HasWater(), dryGoals = done && _objects.Objects.Any(o => o.Prefab?.Kind == PrefabKind.Goal) && !GoalTouchesWater();
             var p = Prefabs.Get("water_source");
             Chip(p, "Water", "Required: DrainSim only loads a level that has water (standing water, a water source or a flood inflow).\n" +
-                             (done ? "Placed." : "Missing."),
-                 done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p), required: true);
+                             (!done ? "Missing." : dryGoals ? DryGoals : "Placed."),
+                 done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p), required: true, hint: dryGoals);
         }
         UpdateBeacons();
         // a hand-placed container keeps its widest size: shrink it to its content again (it grew over the key list)
@@ -257,7 +287,7 @@ void fragment() {
     float h = UV.y;                                            // 0 top, 1 bottom
     float edge = pow(abs(dot(NORMAL, VIEW)), 1.5);              // soft sides
     ALBEDO = col.rgb * 1.3;
-    ALPHA = edge * pow(h, 1.6) * 0.75;
+    ALPHA = edge * pow(clamp(h, 0.0, 1.0), 1.6) * 0.75;        // (just under 0 at the very top: not a number, the glow made a white blob of it)
 }" };
     static Shader DiamondShader => _diamond ??= new Shader { Code = @"shader_type spatial;
 render_mode unshaded, shadows_disabled, fog_disabled;

@@ -29,7 +29,10 @@ public partial class EditorScreen
 
     // ---------------------------------------------------------------- gizmo
     MeshInstance3D _gizmo;
-    ImmediateMesh _gizmoMesh;
+    ImmediateMesh _gizmoMesh, _gaugeMesh, _tabMesh;
+    bool _gaugeOpen;      // _gaugeMesh has an open surface (an empty one is an error)
+    bool _tabSolid;       // Tri draws the gauge's tab: into its own mesh, over everything
+    bool _inGauge;        // Tri draws a gauge: solid in front, faint through what hides it
     record struct Handle(int Axis, Vector2[] Screen, bool Ring);
     readonly List<Handle> _handles = new();
     int _hotHandle = -1;
@@ -64,6 +67,15 @@ public partial class EditorScreen
             },
         };
         AddChild(_gizmo);
+        // the gauges' solid copy: hidden behind walls and dirt (the gizmo's own copy shows faintly through them)
+        _gaugeMesh = new ImmediateMesh();
+        var gm = (StandardMaterial3D)((StandardMaterial3D)_gizmo.MaterialOverride).Duplicate();
+        gm.NoDepthTest = false; gm.RenderPriority = 101;
+        AddChild(new MeshInstance3D { Name = "Gauge", Mesh = _gaugeMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = DirtAreas.EditorOnlyLayer, MaterialOverride = gm });
+        // the tab: always over the ruler (two surfaces of one mesh are drawn in any order, and the white bar ran over the tab)
+        _tabMesh = new ImmediateMesh();
+        var tm = (StandardMaterial3D)gm.Duplicate(); tm.NoDepthTest = true; tm.RenderPriority = 102;
+        AddChild(new MeshInstance3D { Name = "GaugeTab", Mesh = _tabMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = DirtAreas.EditorOnlyLayer, MaterialOverride = tm });
     }
 
     static Vector3 G(Vector3 unreal) => new(unreal.X / 100, unreal.Z / 100, unreal.Y / 100);       // point, uu -> Godot m
@@ -189,12 +201,12 @@ public partial class EditorScreen
 
     void UpdateGizmo()
     {
-        _gizmoMesh.ClearSurfaces();
+        _gizmoMesh.ClearSurfaces(); _gaugeMesh.ClearSurfaces(); _tabMesh.ClearSurfaces();
         _handles.Clear();
         HidePoolTags();
-        if (_snapEdge is var (ea, eb) && _tool == Tool.Place && !Behind(ea))
+        if (_snapEdge is var (ea, eb) && (_tool == Tool.Place || _moving) && !Behind(ea))
         {   // the edge the held piece snapped to
-            float w = 6 * WorldPerPixel(G(ea));
+            float w = 6 * WorldPerPixel(G(ea));   // (placing and moving)
             _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
             Line(G(ea), G(eb), w, HotColor, _camera.GlobalPosition);
             _gizmoMesh.SurfaceEnd();
@@ -202,8 +214,9 @@ public partial class EditorScreen
         DrawGoalTarget();
         DrawWaterAim();
         DrawDirtFill();
+        DrawDirtAim();
         var o = GizmoPrimary;
-        bool show = (GizmoTool || PoolInWaterTool) && o != null && !_moving && !ToolMenusOpen && !_escMenu.Visible && !FinishOpen && !MapSettingsOpen;
+        bool show = (GizmoTool || GaugePiece != null) && o != null && !_moving && !ToolMenusOpen && !_escMenu.Visible && !FinishOpen && !MapSettingsOpen;
         if (!show) { _hotHandle = -1; return; }
         var c = GizmoCentre();
         if (Behind(c)) { _hotHandle = -1; return; }
@@ -213,7 +226,7 @@ public partial class EditorScreen
         var axes = GizmoAxes(o);
         var aim = AimPoint();
         var camPos = _camera.GlobalPosition;
-        if (SelectedPool is TerrainProxy pool) { DrawPoolGizmo(pool, c); return; }   // a Pool: only its level
+        if (GaugePiece is TerrainProxy gauge) { if (IsPool(gauge)) DrawPoolGizmo(gauge, c); else DrawPieceGauge(gauge); return; }   // only its level / height
 
         // screen-space handles for picking
         if (_tool == Tool.Rotate)
@@ -453,6 +466,13 @@ public partial class EditorScreen
 
     void Tri(Vector3 a, Vector3 b, Vector3 c, Color col)
     {
+        if (_tabSolid) { foreach (var q in new[] { a, b, c }) { _tabMesh.SurfaceSetColor(col); _tabMesh.SurfaceAddVertex(q); } return; }
+        if (_inGauge)
+        {
+            if (!_gaugeOpen) { _gaugeMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles); _gaugeOpen = true; }
+            foreach (var q in new[] { a, b, c }) { _gaugeMesh.SurfaceSetColor(col); _gaugeMesh.SurfaceAddVertex(q); }
+            col.A *= 0.22f;
+        }
         _gizmoMesh.SurfaceSetColor(col); _gizmoMesh.SurfaceAddVertex(a);
         _gizmoMesh.SurfaceSetColor(col); _gizmoMesh.SurfaceAddVertex(b);
         _gizmoMesh.SurfaceSetColor(col); _gizmoMesh.SurfaceAddVertex(c);
@@ -461,8 +481,8 @@ public partial class EditorScreen
     /// <summary>Left press on a handle: start dragging it. True when a handle was hit.</summary>
     bool StartGizmoDrag()
     {
-        if (!(GizmoTool || PoolInWaterTool) || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
-        if (SelectedPool is TerrainProxy pool) return StartPoolDrag(pool);
+        if (!(GizmoTool || GaugePiece != null) || _hotHandle < 0 || GizmoPrimary is not PlacedObject o) return false;
+        if (GaugePiece is TerrainProxy gauge) return IsPool(gauge) ? StartPoolDrag(gauge) : StartPieceDrag(gauge);
         // the gizmo's middle belongs to the object (after a click the gizmo sits under the crosshair, and a short arrow
         // pointing at the player took the next press there)
         if (_tool != Tool.Rotate && !Behind(GizmoCentre()) && Screen(GizmoCentre()).DistanceTo(AimPoint()) < 24) return false;
@@ -539,7 +559,7 @@ public partial class EditorScreen
 
     /// <summary>
     /// The turn (degrees, around the fixed direction `axis`) to apply to `o` with Snap: the turned angle lands on a
-    /// multiple of the step (10°). Wheel (`wheelDir` ±1): the next multiple in that direction (3° -> 10° -> 20°, back 3° -> 0°);
+    /// multiple of the step (15°). Wheel (`wheelDir` ±1): the next multiple in that direction (3° -> 15° -> 30°, back 3° -> 0°);
     /// drag (`wheelDir` 0): start + `amount` rounded. Pitch / roll of a tilted object whose other angles are not on 90°
     /// steps (compound angles) keep relative steps. Snap off: 1° (wheel) or the exact amount.
     /// </summary>
@@ -576,6 +596,7 @@ public partial class EditorScreen
     void FeedGizmoDrag(Vector2 relative)
     {
         if (_poolDrag) { FeedPoolDrag(relative); return; }
+        if (_gaugeDrag) { FeedPieceDrag(relative); return; }
         _dragAcc += relative;
         var h = _handles.Count > _dragHandle ? _handles[_dragHandle] : default;
         float dl = _dragDir.LengthSquared();
@@ -711,8 +732,10 @@ public partial class EditorScreen
 
     void EndGizmoDrag()
     {
-        if (_poolDrag) { EndPoolDrag(); return; }
-        if (_stretchDrag && _snap && _gizmoStart != null && _handles.Count > _dragHandle && _dragHandle >= 0 && _handles[_dragHandle].Axis < 2)
+        if (_poolDrag) { Saw("tab"); EndPoolDrag(); return; }
+        if (_stretchDrag) Saw("stretch");
+        if (_gaugeDrag) { Saw("tab"); _gaugeDrag = false; SyncTerrainProxies(); foreach (var gp0 in _objects.Selected.OfType<TerrainProxy>()) FitProxy(gp0); }
+        if (_stretchDrag && _snap && _gizmoStart is { Count: 1 } && _handles.Count > _dragHandle && _dragHandle >= 0 && _handles[_dragHandle].Axis < 2)
         {   // width / length on the water grid (the height may sit on a neighbour's top: SnapHeight)
             int axis = _handles[_dragHandle].Axis;
             foreach (var (o, s) in _gizmoStart)

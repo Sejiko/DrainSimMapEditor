@@ -57,17 +57,16 @@ public class VoxelReader
         return _chunks.TryGetValue((cx, cy, cz), out var c) ? c[(vx - (cx - 8)) + 16 * (vy - (cy - 8)) + 256 * (z - (cz - 8))] : null;
     }
 
-    /// <summary>
-    /// The top of the solid in every column (index (vy + 256) * 512 + vx + 256), in voxel z where the value crosses zero
-    /// (the editor's dirt top is this minus GameUnits.DirtLift); NaN where a column has no readable surface. Searched from
-    /// the top down: the first cell with an unsaturated value lies within a few voxels of the surface, and a value is
-    /// 8191.43 per voxel of distance (negative = solid).
-    /// </summary>
-    public double[] TopCrossings()
+    /// <summary>The dirt of every column from the top down (index (vy + 256) * 512 + vx + 256): where each solid stretch begins
+    /// and ends, in voxel z where the value crosses zero (the editor's dirt top is this minus GameUnits.DirtLift); Bottom is NaN
+    /// where it goes down to the ground. Null: nothing there. Heaps made with the game's brush can lie high up with air under them
+    /// (playtest 5: only the top was read, and a 2 m heap on a pak's ground became a 44 m pillar). -32768 is far from any
+    /// surface: solid deep under the ground (below voxel z -4, see VoxelWriter.CellValue), air everywhere else. The brush's slopes are steeper than the ground's 8191.43 a voxel.</summary>
+    public List<(double Top, double Bottom)>[] Runs()
     {
-        const int S = 2 * GameUnits.HalfVoxels;
-        var top = new double[S * S];
-        Array.Fill(top, double.NaN);
+        const int S = 2 * GameUnits.HalfVoxels; const double Per = 8191.43;
+        static bool Clear(int v) => v > -32767 && v < 32767;
+        var runs = new List<(double, double)>[S * S];
         var stacks = new Dictionary<(int, int), List<int>>();
         foreach (var (cx, cy, cz) in _chunks.Keys)
         {
@@ -80,25 +79,38 @@ public class VoxelReader
             for (int ly = 0; ly < 16; ly++)
             for (int lx = 0; lx < 16; lx++)
             {
-                int vx = cx - 8 + lx, vy = cy - 8 + ly;
+                List<(double, double)> found = null;
+                bool solid = false; double top = 0; int above = short.MinValue, last = int.MaxValue;
                 foreach (int cz in layers)
                 {
+                    if (last != int.MaxValue && cz != last - 16)
+                    {   // chunks between were never written: the untouched world, air up here
+                        if (solid) { (found ??= new()).Add((top, double.NaN)); solid = false; }
+                        above = short.MinValue;
+                    }
+                    last = cz;
                     var c = _chunks[(cx, cy, cz)];
-                    double found = double.NaN;
                     for (int lz = 15; lz >= 0; lz--)
                     {
-                        short v = c[lx + 16 * ly + 256 * lz];
-                        if (v == short.MinValue || v <= -32767 || v >= 32767) continue;
-                        found = cz - 8 + lz - v / 8191.43;
-                        break;
+                        int v = c[lx + 16 * ly + 256 * lz], z = cz - 8 + lz;
+                        if (!solid)
+                        {
+                            if (Clear(v) && v <= 0) { top = z + (Clear(above) && above > 0 ? -v / (double)(above - v) : Math.Min(1, -v / Per)); solid = true; }
+                            else if ((v == -32767 || v == short.MinValue && z < -4) && Clear(above) && above > 0) { top = z + 1 - Math.Min(1, above / Per); solid = true; }
+                        }
+                        else if (v > 0 || v == short.MinValue && z >= -4)
+                        {
+                            double bottom = v == short.MinValue ? z + 0.5 : Clear(above) ? Clear(v) ? z + v / (double)(v - above) : z + 1 - Math.Min(1, -above / Per) : z + Math.Min(1, v / Per);
+                            (found ??= new()).Add((top, bottom)); solid = false;
+                        }
+                        above = v;
                     }
-                    if (double.IsNaN(found)) continue;
-                    top[(vy + GameUnits.HalfVoxels) * S + vx + GameUnits.HalfVoxels] = found;
-                    break;
                 }
+                if (solid) (found ??= new()).Add((top, double.NaN));
+                runs[(cy - 8 + ly + GameUnits.HalfVoxels) * S + cx - 8 + lx + GameUnits.HalfVoxels] = found;
             }
         }
-        return top;
+        return runs;
     }
 
     static int IndexOf(byte[] hay, byte[] needle, int start)

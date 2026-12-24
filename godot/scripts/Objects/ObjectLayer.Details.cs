@@ -10,6 +10,15 @@ namespace DrainSimMapEditor.Objects;
 /// </summary>
 public partial class ObjectLayer
 {
+    const string DomeName = "StormDirtDome";
+    /// <summary>The dome of dirt on storm drains: only where the export adds it (not under dirt that lies there already).</summary>
+    public void ShowDomes(Func<PlacedObject, bool> show)
+    {
+        foreach (var o in Objects)
+            if (o.PrefabId == "storm_drain_dirt" && _nodes.TryGetValue(o, out var e))
+                foreach (var g in e.Geometry) if (g is MeshInstance3D { Mesh: SphereMesh { ResourceName: DomeName } }) g.Visible = show(o);
+    }
+
     public delegate void PartFn(Mesh mesh, Vector3 at, StandardMaterial3D m = null, Vector3? rot = null, bool editorOnly = false);
     public delegate CylinderMesh CylFn(float r, float h, float top = -1);
 
@@ -36,7 +45,7 @@ public partial class ObjectLayer
                     Part(Box(L, 0.05f, fw), new Vector3(0, bottom + 0.025f, s * (W / 2 - fw / 2)), steelBar);
                 }
                 float r = Mathf.Min(L, W) / 2 + 0.15f;   // SceneExporter.StormDirt: half the short side + half a voxel
-                var dome = new SphereMesh { Radius = r, Height = r, IsHemisphere = true, RadialSegments = 24, Rings = 8 };
+                var dome = new SphereMesh { ResourceName = DomeName, Radius = r, Height = r, IsHemisphere = true, RadialSegments = 24, Rings = 8 };
                 Part(dome, new Vector3(0, bottom, 0), Mat(new Color(0.42f, 0.31f, 0.20f)));
                 return true;
             }

@@ -23,7 +23,7 @@ public static partial class WaterFill
     public static Dictionary<Vector2I, List<BlockerBox>> BuildIndex(IEnumerable<PlacedObject> objects)
     {
         var index = new Dictionary<Vector2I, List<BlockerBox>>();
-        foreach (var o in objects)
+        foreach (var o in Slabs.Plain(objects))
         {
             if (!(o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater || o.PrefabId == "water_blocker")) continue;
             var (ax, ay, az) = o.UnrealAxes();
@@ -44,8 +44,54 @@ public static partial class WaterFill
 
     /// <summary>A fill search's answer: the rectangles, the wet columns (or, when it leaked, the columns it saw), where it
     /// ran out of the build area, and the way there (only when asked for).</summary>
-    public sealed record Result(List<WaterLayer.Body> Rects, int Cells, bool Leaks, HashSet<Vector2I> Wet, HashSet<Vector2I> Seen,
-                             Vector2I? LeakEdge, double Level, Way Out = null);
+    public sealed record Result(List<WaterLayer.Body> Rects, int Cells, bool Leaks, CellSet Wet, CellSet Seen,
+                             Vector2I? LeakEdge, double Level, Way Out = null)
+    {
+        /// <summary>The level that was asked for, when the answer is for a lower one (the depth set is over the walls).</summary>
+        public double? Wanted { get; init; }
+        /// <summary>A leak's second search near the floor: does the basin hold shallow water?</summary>
+        public Result Low { get; init; }
+    }
+
+    public const double LowUu = 30;
+    /// <summary>Run for a Pool. When it leaks without a gap (the water goes over the walls), also near the floor.</summary>
+    public static Result RunPool(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I start, double floor, double level, int maxCells, System.Threading.CancellationToken cancel = default)
+    {
+        var r = Run(index, ground, start, level, maxCells, 1, null, true, cancel, wayOut: true);
+        return !r.Leaks || r.Out is { GapM: > 0 } || level <= floor + LowUu || cancel.IsCancellationRequested ? r
+            : r with { Low = Run(index, ground, start, floor + LowUu, maxCells, 1, null, true, cancel, wayOut: true) };
+    }
+
+    /// <summary>A cell that water can stand in at this level: not under the ground, no wall over its middle.</summary>
+    public static bool Free(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I c, double level) =>
+        WaterLayer.Inside(c) && ground(c.X, c.Y) < level && BlockedRays(index, c, level, 1) == 0;
+
+    /// <summary>The cell a fill starts from: the aimed one, or when a wall that is off the grid stands over its middle the
+    /// free one nearest to the aimed spot (playtest 3: beside such a wall the search filled nothing, which looked fine).</summary>
+    public static Vector2I FreeCell(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I c, Vector2 at, double level)
+    {
+        if (Free(index, ground, c, level) || BlockedRays(index, c, level, 1) == 0) return c;
+        var best = c; float far = float.MaxValue; float u = (float)WaterLayer.CellUu;
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dy = -2; dy <= 2; dy++)
+        {
+            var n = c + new Vector2I(dx, dy); float d = at.DistanceTo(new Vector2((n.X + 0.5f) * u, (n.Y + 0.5f) * u));
+            if (d < far && Free(index, ground, n, level)) { far = d; best = n; }
+        }
+        return best;
+    }
+
+    /// <summary>At once, without a search: the water runs straight to the edge of the build area from here.</summary>
+    public static bool RunsOff(Dictionary<Vector2I, List<BlockerBox>> index, Func<int, int, double> ground, Vector2I c, double level)
+    {
+        foreach (var d in Neighbours)
+        {
+            var p = c;
+            while (Free(index, ground, p, level)) p += d;
+            if (!WaterLayer.Inside(p)) return true;
+        }
+        return false;
+    }
 
     /// <summary>The fill search on its own (no editor state: the blocker boxes and the ground come in), so the Pool preview
     /// runs it on a worker thread with a dirt snapshot. See ComputeFill.</summary>
@@ -53,7 +99,7 @@ public static partial class WaterFill
                               int maxCells, int rays, WaterLayer.Body? clip, bool edgeLeaks, System.Threading.CancellationToken cancel = default, bool wayOut = false)
     {
         var rects = new List<WaterLayer.Body>();
-        var seen = new HashSet<Vector2I> { start };
+        var seen = new CellSet { start };
         var queue = new Queue<Vector2I>();
         queue.Enqueue(start);
         var wet = new List<Vector2I>(); var dry = wayOut ? new List<Vector2I>() : null;
@@ -75,7 +121,7 @@ public static partial class WaterFill
             foreach (var step in Neighbours)
                 if (seen.Add(c + step)) queue.Enqueue(c + step);
         }
-        var wetSet = new HashSet<Vector2I>(wet);
+        var wetSet = new CellSet(wet);
         if (wet.Count == 0) return new Result(rects, 0, false, wetSet, null, null, level);
         // runs of columns per row, merged with the same run of the row before into rectangles
         var open = new Dictionary<(int Y0, int Y1), (int X0, int LastX)>();

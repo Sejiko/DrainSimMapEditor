@@ -13,10 +13,10 @@ public partial class FlyCamera : Camera3D
 {
     /// <summary>Fly speed (m/s) when a move key is first pressed, and the most it ramps up to.</summary>
     public float MinSpeed = 5f, MaxSpeed = 40f;
-    public const float RampSeconds = 3.5f;   // a bit longer: the top speed is not reached by accident
+    public float RampSeconds = 3.5f;   // a bit longer: the top speed is not reached by accident
     float _moveTime;
     /// <summary>The current fly speed (m/s), for tests and the HUD.</summary>
-    public float Speed => MinSpeed + (MaxSpeed - MinSpeed) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp(_moveTime / RampSeconds, 0f, 1f));
+    public float Speed => MinSpeed + (MaxSpeed - MinSpeed) * Mathf.SmoothStep(0f, 1f, RampSeconds <= 0 ? 1f : Mathf.Clamp(_moveTime / RampSeconds, 0f, 1f));
     [Export] public float Sensitivity = 0.003f; // radians per pixel
 
     public bool InvertY;
@@ -198,12 +198,15 @@ public partial class FlyCamera : Camera3D
         return true;
     }
 
+    /// <summary>A self-test: flies although another window has the keyboard.</summary>
+    public bool AnyFocus;
+
     public override void _Process(double delta)
     {
         var mode = Input.MouseMode;
         if (mode != _lastMode && mode == Input.MouseModeEnum.Captured) _ignoreMotionUntil = Time.GetTicksMsec() + 120;
         _lastMode = mode;
-        if (!InputEnabled || Walking || !DisplayServer.WindowIsFocused()) { _moveTime = 0; return; }
+        if (!InputEnabled || Walking || !(AnyFocus || DisplayServer.WindowIsFocused())) { _moveTime = 0; return; }
         // typing in a text field (hint text, goal name): the letters must not fly the camera
         if (Typing()) { _moveTime = 0; return; }
         // Ctrl held: shortcuts (Ctrl+S/Z/Y/D), never movement

@@ -119,10 +119,14 @@ public partial class EditorScreen
             float sank2 = camBefore.Y - _camera.GlobalPosition.Y;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = false });
             Check("E open, no field focused: Shift does not fly the camera down", _propsDialog.Visible && Mathf.Abs(sank2) < 0.01f, $"sank {sank2:0.000} m");
-            _propsDialog.Hide(); await Frames();
+            _propsDialog.Hide(); await Frames(); _camera.AnyFocus = true;
             camBefore = _camera.GlobalPosition;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = true });
-            for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            for (int i = 0; i < 30 || i < 400 && camBefore.Y - _camera.GlobalPosition.Y <= 0.05f; i++)
+            {   // (30 frames can be over in no time; another test's window that takes the focus lets go of all keys)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (!Input.IsPhysicalKeyPressed(Key.Shift)) Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = true });
+            }
             float sank3 = camBefore.Y - _camera.GlobalPosition.Y;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = false });
             Check("E closed: Shift flies down again", sank3 > 0.05f, $"sank {sank3:0.000} m");

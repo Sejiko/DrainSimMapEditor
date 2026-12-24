@@ -25,28 +25,42 @@ public partial class EditorScreen
         // the point under the crosshair is the handle: it follows the aimed surface, so the object keeps where it was
         // grabbed (no jump to its centre) and sinks into the ground when grabbed above its bottom
         var grab = SurfaceAt(screen) ?? _movePrimary.Position;
-        _moveGrab = grab - _movePrimary.Position;
+        _moveGrab = grab - _movePrimary.Position; _moveGrabAt = grab;
+        _moveDirs = MoveDirs(_movePrimary, _objects.Selected.Any(x => x is TerrainProxy));
         {   // the object's lowest point relative to its position (for resting on what is below)
             var (bx, by, bz) = _movePrimary.UnrealAxes(); var hs = _movePrimary.Size / 2;
             _moveBottom = _movePrimary.TurnedOffset().Z - (Mathf.Abs(bx.Z) * hs.X + Mathf.Abs(by.Z) * hs.Y + Mathf.Abs(bz.Z) * hs.Z);
         }
-        var cam = CameraUu();
-        _moveHold = Mathf.Max(100, new Vector2(grab.X - cam.X, grab.Y - cam.Y).Length());
-        var body = _objects.BodiesOf(_objects.Selected);
-        if (SurfaceHitAt(screen, body) is var (hp, hn) && hp.DistanceTo(cam) < MoveReach) OnSurface(hp, hn, body);   // where it starts from
+        float low = _movePrimary.Position.Z + _moveBottom; var mid = Centre(_movePrimary);
+        _moveFree = _movePrimary is not TerrainProxy && low - SupportZ(mid.X, mid.Y, low, _objects.BodiesOf(_objects.Selected)) > 30;
+        float far = Mathf.Max(100, ArmFar(grab));
+        _moveArm = _moveFree ? far : Mathf.Max(far * 1.6f, far + 150);
+        _moveGlide = Vector3.Zero;
+        BeginStops();
+        if (_movePrimary is not TerrainProxy) Carried(screen, _objects.BodiesOf(_objects.Selected), out _);   // where it starts from
         UpdateProps();
     }
 
     ulong _pendingGrabMs;   // Move tool: when the left button went down on an object (the grab starts GrabDelayMs later)
     Vector2 _pendingGrabAt;
-    const ulong GrabDelayMs = 600;   // PO: the hold ring should take longer (was 250 ms)
+    const ulong CopyDelayMs = 250;
+    ulong GrabDelayMs => (ulong)(Settings.CarryHoldSeconds * 1000);   // 600:   // PO: the hold ring should take longer (was 250 ms)
 
+    /// <summary>Per frame while a piece is grabbed. Alt turns Snap the other way round, like placing.</summary>
     void UpdateMove()
+    {
+        bool snap = _snap;
+        if (_moving && FreeHeld()) _snap = !_snap;
+        try { UpdateMoveNow(); } finally { _snap = snap; }
+    }
+
+    void UpdateMoveNow()
     {
         if (_pendingGrabMs != 0 && !_moving)
         {
             bool held = LeftHeld();
-            if (!held || _tool != Tool.Move) _pendingGrabMs = 0;
+            if (!held || _tool is not (Tool.Move or Tool.Duplicate)) _pendingGrabMs = 0;
+            else if (_tool == Tool.Duplicate) { if (Time.GetTicksMsec() - _pendingGrabMs >= CopyDelayMs) { _pendingGrabMs = 0; StartDuplicate(_pendingGrabAt); } }
             else if (GizmoDragging) _pendingGrabMs = 0;
             else if (Time.GetTicksMsec() - _pendingGrabMs >= GrabDelayMs) { _pendingGrabMs = 0; StartMove(_pendingGrabAt); }
         }
@@ -81,8 +95,34 @@ public partial class EditorScreen
             return;
         }
         bool terrain = _moveStart.Keys.Any(k => k is TerrainProxy);
-        target = terrain ? OnPlane(at) : !locked && !_moveWheel && SurfaceHitAt(at, body) is var (hp, hn) && hp.DistanceTo(CameraUu()) < MoveReach
-            ? OnSurface(hp, hn, body) : InHand(at);
+        if (locked)
+        {   // one axis held: along the piece's own arrow, to the spot nearest the crosshair
+            int k = ax ? 0 : ay ? 1 : 2; var dir = _moveDirs[k];
+            if (AlongAxis(at, _moveGrabAt, dir) is not float t || terrain && k == 2) return;
+            if (k == 2)
+            {   // down only until it stands on something
+                float low = _movePrimary.TurnedOffset().Z + start.Z - _movePrimary.HalfHeightUu();
+                float under = SupportZ(start.X + _movePrimary.TurnedOffset().X, start.Y + _movePrimary.TurnedOffset().Y, low, body);
+                t = Mathf.Max(t, Mathf.Min(0, under - low));
+            }
+            if (terrain) t = Mathf.Snapped(t, (float)V);
+            else if (_snap)
+            {
+                t = Mathf.Snapped(t, WaterGrid);
+                if (k < 2 && OnWaterGridShape(_movePrimary))
+                {
+                    var probe = _movePrimary.Clone(); probe.Position = start + dir * t;
+                    AlignToWaterGrid(probe, size: false);
+                    t = (probe.Position - start).Dot(dir);
+                }
+            }
+            if (!terrain) t = StopAlong(dir, (_movePrimary.Position - start).Dot(dir), t);
+            foreach (var (o, p) in _moveStart) { o.Position = p + dir * t; _objects.UpdateTransform(o); }
+            return;
+        }
+        _snapEdge = null;
+        Vector3? on = null;
+        target = terrain ? OnPlane(at) : Carried(at, body, out on);
         var delta = target - start;
         if (terrain) delta = new Vector3(Mathf.Snapped(delta.X, (float)V), Mathf.Snapped(delta.Y, (float)V), 0);   // whole dirt columns
         else if (_snap && OnWaterGridShape(_movePrimary))
@@ -92,78 +132,126 @@ public partial class EditorScreen
             AlignToWaterGrid(probe, size: false);
             delta = probe.Position - start;
         }
-        // one axis held: only that part of the move (after the grid, which shifted the other axes too)
-        if (ax) delta = new Vector3(delta.X, 0, 0);
-        else if (ay) delta = new Vector3(0, delta.Y, 0);
-        else if (az) delta = new Vector3(0, 0, delta.Z);   // Z: up / down only (look up / down); it froze the object before
+        var was = _movePrimary.Position - start; bool aimedThere = _moveMode == 1;
+        if (!terrain) _moveRaw = delta = HeldBack(_moveRaw, delta, aimedThere);   // (first the way there, then the snap: at a wall that holds it back it lines up)
+        if (!terrain && delta.Length() > 1)
+        {
+            var snapped = SnapMoved(start + delta, on) - start;
+            if (snapped != delta && (_onSlabEdge || Fits(snapped))) delta = snapped;
+        }
+        // a step of more than a hand's breadth (onto a wall, a snap) is seen as a quick glide; the piece itself is there at once
+        var step = _movePrimary.Position - (start + delta); float dt = (float)GetProcessDeltaTime();
+        _moveGlide = _moveGlide * Mathf.Exp(-18 * dt) + (step.Length() > 30 ? step : Vector3.Zero);
+        if (_moveGlide.Length() < 1 || terrain || step.Length() > 30 && WayBlocked(was, delta)) _moveGlide = Vector3.Zero;   // (behind a wall: there at once, not drawn through it)
         foreach (var (o, p) in _moveStart)
         {
             o.Position = p + delta;
-            _objects.UpdateTransform(o);
+            _objects.UpdateTransform(o, _moveGlide);
         }
     }
+    Vector3 _moveGlide;   // how far the piece is still drawn from where it is
 
-    // ---- where the moved piece goes (round 3, 7): it stands where the crosshair points; X / Y / Z, the wheel or the open
-    // sky hold it in the air at a distance instead
-    int _moveMode;             // 0 just grabbed, 1 on the surface under the crosshair, 2 held in the air
+    // ---- where the moved piece goes (playtest 4: "it jumps around everywhere"; 134 jumps of up to 6 m in six slow sweeps).
+    // One rule: it hangs on an arm of fixed length along the view, and a floor nearer than that takes it. So it never runs
+    // off to a far spot, and the ways to hold it meet without a step. Farther away: fly there, or the wheel.
+    int _moveMode;             // 0 just grabbed, 1 on the surface under the crosshair, 2 in the air at the arm's end
     bool _moveWheel;           // the wheel took over: held at its distance until let go
-    Vector3 _moveHit0, _moveShift0;   // surface: where it was aimed at first, and how far the piece was from standing there
-    const float MoveReach = 8000;     // uu: farther away the ground is no place to send it
+    bool _moveFree;            // grabbed up in the air, or by the wheel: the grabbed point stays under the crosshair (else its middle comes there)
+    float _moveArm;            // the arm (uu): to the grabbed point; a piece on the ground can go 1.6 times as far
+    Vector3? _moveWall;        // the spot on a wall it is aimed at
+    Vector3 _moveHit0, _moveShift0;   // where it was aimed at first, and how far the piece was from standing there
+    const float MoveReach = 8000;     // uu: the most a locked axis moves it
+    Vector3 _moveGrabAt;              // the point it was grabbed at
+    Vector3[] _moveDirs;              // its arrows (X, Y, Z) when it was grabbed
 
-    /// <summary>Standing at the aimed spot: on a floor its middle there, at a wall beside it, touching. The piece does not
-    /// jump there when it is grabbed: its distance to that spot closes while the crosshair moves on.</summary>
-    Vector3 OnSurface(Vector3 hit, Vector3 normal, Rid[] body)
+    /// <summary>The directions X, Y and Z stand for: the Move arrows as drawn (along the piece's own length and across it;
+    /// dirt and water: the map's axes).</summary>
+    Vector3[] MoveDirs(PlacedObject o, bool terrain) => _moveWorldAxes ? ViewFrame(new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1) }) : MoveFrame(terrain ? 0 : o.Yaw);
+
+    /// <summary>How far along a line (uu from a point on it) the crosshair is nearest to it; null when it looks along the line.</summary>
+    float? AlongAxis(Vector2 at, Vector3 from, Vector3 dir)
     {
-        var o = _movePrimary; var now = o.Position; var off = o.TurnedOffset();
-        float low = now.Z - o.HalfHeightUu();
-        bool floor = normal.Z >= 0.5f, wall = Mathf.Abs(normal.Z) < 0.5f;
-        var spot = hit - off;
-        if (wall) { var n = new Vector3(normal.X, normal.Y, 0).Normalized(); spot += n * (HalfExtentAlong(o, n) + 0.5f); }
-        float under = floor ? hit.Z : hit.Z - 25;   // look for the floor from here down
-        float Stand(Vector3 p, float from) => SupportZ(p.X + off.X, p.Y + off.Y, from, body) + o.HalfHeightUu();
-        if (_moveMode != 1)
+        var o = _camera.ProjectRayOrigin(at) * 100; var r = _camera.ProjectRayNormal(at);
+        var ro = new Vector3(o.X, o.Z, o.Y); var rd = new Vector3(r.X, r.Z, r.Y); var w = from - ro;
+        float b = dir.Dot(rd), den = 1 - b * b;
+        if (den < 0.003f) return null;
+        float t = (b * w.Dot(rd) - w.Dot(dir)) / den;
+        return (from + dir * t - ro).Dot(rd) <= 0 ? null : Mathf.Clamp(t, -MoveReach, MoveReach);
+    }
+
+    /// <summary>Where the piece goes for a screen point. On a floor nearer than the arm: its middle there, standing; at a wall:
+    /// beside it, touching (a piece held in the air goes on past walls). Else at the arm's end, never under the ground. It does
+    /// not jump there when it is grabbed: its distance to that spot closes while the crosshair moves on.</summary>
+    Vector3 Carried(Vector2 at, Rid[] body, out Vector3? on)
+    {
+        on = null;
+        var o = _movePrimary; var off = o.TurnedOffset(); float half = o.HalfHeightUu();
+        var fr = _camera.ProjectRayOrigin(at) * 100; var rd = _camera.ProjectRayNormal(at);
+        var from = new Vector3(fr.X, fr.Z, fr.Y); var ray = new Vector3(rd.X, rd.Z, rd.Y);
+        if (AlongRay(ray, _moveArm) is not float arm) return o.Position;   // straight up
+        var p = from + ray * arm; bool wall = false; Vector3 n = default;
+        if (!_moveWheel && SurfaceHitAt(at, body) is var (h, hn) && h.DistanceTo(from) <= arm && (hn.Z >= 0.5f || !_moveFree && Mathf.Abs(hn.Z) < 0.5f) && !(_moveFree && OnThinTop(h)))
         {
-            _moveMode = 1; _moveHit0 = hit;
-            _moveShift0 = new Vector3(now.X - spot.X, now.Y - spot.Y, now.Z - Stand(now, low));
+            p = h; wall = hn.Z < 0.5f; if (!wall) on = h;
+            n = new Vector3(hn.X, hn.Y, 0).Normalized();
         }
-        float gone = hit.DistanceTo(_moveHit0), way = Mathf.Min(_moveShift0.Length() * 1.5f, 400);
-        if (gone < 1) return now;
+        bool first = _moveMode == 0; _moveMode = on != null || wall ? 1 : 2; _moveWall = wall ? p : null;
+        float Rest(Vector3 q) => (float)GroundAt(q.X + off.X, q.Y + off.Y) + half;
+        Vector3 Grid(Vector3 q) => _snap ? new Vector3(Mathf.Snapped(q.X, WaterGrid), Mathf.Snapped(q.Y, WaterGrid), q.Z) : q;
+        if (_moveFree)
+        {
+            var t = Grid(p - _moveGrab);
+            return t with { Z = Mathf.Max(t.Z, Mathf.Max(Rest(t), on is Vector3 f ? f.Z + half : float.MinValue)) };
+        }
+        var spot = p - off + (wall ? n * (HalfExtentAlong(o, n) + 0.5f) : Vector3.Zero);
+        if (on != null) spot.Z = p.Z + half;
+        else if (wall) spot.Z = SupportZ(spot.X + off.X, spot.Y + off.Y, p.Z - 25, body) + half;
+        else
+        {   // over the ground at the arm's end: it stays standing until the view is clearly above that
+            float rest = Rest(spot), up = p.Z + half - rest;
+            spot.Z = rest + (up < 40 ? 0 : up < 80 ? 2 * (up - 40) : up);
+        }
+        if (first) { _moveHit0 = p; _moveShift0 = o.Position - spot; }
+        float gone = p.DistanceTo(_moveHit0), way = Mathf.Min(_moveShift0.Length() * 1.5f, 400);
+        if (gone < 1) return o.Position;
         float left = way < 1 ? 0 : Mathf.Clamp(1 - gone / way, 0, 1);
-        var p = new Vector3(spot.X + _moveShift0.X * left, spot.Y + _moveShift0.Y * left, 0);
-        if (_snap && (floor || OnWaterGridShape(o))) p = new Vector3(Mathf.Snapped(p.X, WaterGrid), Mathf.Snapped(p.Y, WaterGrid), 0);
-        return p with { Z = Stand(p, Mathf.Lerp(under, low, left)) + _moveShift0.Z * left };
+        var to = spot + _moveShift0 * left;
+        if (on != null || OnWaterGridShape(o)) to = Grid(to);
+        return to with { Z = Mathf.Max(to.Z, Rest(to)) };
     }
 
-    /// <summary>Held in the air at a distance: looking up lifts it, looking down lowers it until it rests on something.</summary>
-    Vector3 InHand(Vector2 at)
-    {
-        TakeInHand(at);
-        if (HeldPoint(at, _moveHold) is not Vector3 p) return _movePrimary.Position;
-        var t = p - _moveGrab;
-        return _snap ? new Vector3(Mathf.Snapped(t.X, WaterGrid), Mathf.Snapped(t.Y, WaterGrid), t.Z) : t;
-    }
+    /// <summary>On a wall's top: too narrow a floor to pull in a piece that is held in the air (passing over a wall it hopped
+    /// towards you and back); it settles on the walls it comes down on instead (SettleOn).</summary>
+    bool OnThinTop(Vector3 h) => _objects.Objects.Any(t => IsPiece(t) && Mathf.Min(t.Size.X, t.Size.Y) <= 61 && !_moveStart.ContainsKey(t) && ToBox(t, h).Dist < 2);
 
-    /// <summary>From standing on a surface to held in the air, without a jump: its distance now is the one it is held at.</summary>
-    void TakeInHand(Vector2 at)
+    /// <summary>A piece held in the air with its foot close to the top of a piece under it: it lies on that top (a roof on its walls).</summary>
+    PlacedObject SettleOn(PlacedObject g)
     {
-        if (_moveMode == 1)
+        float foot = g.Position.Z - g.HalfHeightUu(), best = 31; PlacedObject on = null; var (gx, gy, _) = g.UnrealAxes();
+        foreach (var t in _objects.Objects)
         {
-            var o = _camera.ProjectRayOrigin(at) * 100; var r = _camera.ProjectRayNormal(at);
-            var cam = CameraUu(); var c = Centre(_movePrimary);
-            float flat = new Vector2(r.X, r.Z).Length();
-            _moveHold = Mathf.Max(100, new Vector2(c.X - cam.X, c.Y - cam.Y).Length());
-            if (flat > 1e-4f) _moveGrab = new Vector3(o.X, o.Z, o.Y) + new Vector3(r.X, r.Z, r.Y) * (_moveHold / flat) - _movePrimary.Position;
+            if (_moveStart.ContainsKey(t) || t.Hidden || !IsPiece(t) || !IsUpright(t)) continue;
+            float off = Mathf.Abs(Centre(t).Z + t.Size.Z / 2 - foot); if (off >= best) continue;
+            var d = Centre(g) - Centre(t); var (tx, ty, _) = t.UnrealAxes();
+            if (new[] { gx, gy, tx, ty }.All(n => Mathf.Abs(d.Dot(n)) < HalfExtentAlong(g, n) + HalfExtentAlong(t, n) - 1)) { best = off; on = t; }
         }
-        _moveMode = 2;
+        if (on != null) g.Position = g.Position with { Z = Centre(on).Z + on.Size.Z / 2 + g.HalfHeightUu() };
+        return on;
     }
 
     /// <summary>The wheel while moving: push away or pull closer (held in the air from then on).</summary>
     void HoldByWheel(int dir)
     {
         if (_moveStart.Keys.Any(k => k is TerrainProxy)) { ShowStatus("Dirt and water stay on the ground."); return; }
-        TakeInHand(AimPoint());
-        _moveWheel = true;
-        _moveHold = Mathf.Clamp(_moveHold * (dir > 0 ? 1.1f : 1 / 1.1f), 100, 15000);
+        if (!_moveWheel)
+        {   // from where it is now, without a jump
+            var at = AimPoint(); var o = _camera.ProjectRayOrigin(at) * 100; var r = _camera.ProjectRayNormal(at);
+            var ray = new Vector3(r.X, r.Z, r.Y);
+            _moveArm = Mathf.Max(100, ArmFar(Centre(_movePrimary)));
+            if (AlongRay(ray, _moveArm) is float t) _moveGrab = new Vector3(o.X, o.Z, o.Y) + ray * t - _movePrimary.Position;
+            _moveWheel = _moveFree = true;
+        }
+        _moveArm = Mathf.Clamp(_moveArm * (dir > 0 ? 1.1f : 1 / 1.1f), 100, 15000);
     }
 
     /// <summary>Dirt or water in the selection: the grabbed point slides on its own height (the ground under the crosshair is
@@ -177,32 +265,45 @@ public partial class EditorScreen
         return t <= 0 || t > MoveReach * 2 ? _movePrimary.Position : new Vector3(o.X + r.X * t, o.Z + r.Z * t, z) - _moveGrab;
     }
 
-    Vector3 CameraUu() { var g = _camera.GlobalPosition; return new Vector3(g.X * 100, g.Z * 100, g.Y * 100); }
+    /// <summary>How far a point is from the camera (uu), as the hand measures it: over the eye's height level (looking up
+    /// lifts the piece), below it straight there (playtest 3: measured level, a piece held 5 m away was pushed to the very
+    /// bottom when looking down steeply).</summary>
+    float ArmFar(Vector3 p) { var d = p - CameraUu(); return d.Z < 0 ? d.Length() : new Vector2(d.X, d.Y).Length(); }
 
-    /// <summary>Where the grabbed point is held for a screen point: on the view ray at the horizontal holding distance,
-    /// unless the object would sink into what is below it there; then where the ray meets the height at which the object
-    /// rests on that (closer). The two meet without a jump.</summary>
-    Vector3? HeldPoint(Vector2 screen, float hold)
+    /// <summary>How far along a view ray (unit, Unreal) the hand is; null straight up.</summary>
+    static float? AlongRay(Vector3 ray, float hold)
     {
-        var o = _camera.ProjectRayOrigin(screen); var r = _camera.ProjectRayNormal(screen);
-        var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100);
-        var dir = new Vector3(r.X, r.Z, r.Y);
-        float flat = new Vector2(dir.X, dir.Y).Length();
-        if (flat < 1e-4f) return null;   // straight up or down
-        var p = from + dir * (hold / flat);
-        var exclude = _objects.BodiesOf(_objects.Selected);
-        for (int i = 0; i < 4; i++)
-        {   // the resting height depends on what is under the object there: settle in a few steps
-            var objAt = p - _moveGrab + _movePrimary.TurnedOffset();
-            float rest = SupportZ(objAt.X, objAt.Y, p.Z - _moveGrab.Z + _moveBottom, exclude) - _moveBottom + _moveGrab.Z;   // grab height when resting
-            if (p.Z >= rest - 0.5f) return p;
-            if (dir.Z >= -1e-4f) return p with { Z = rest };
-            float t = (rest - from.Z) / dir.Z;
-            if (t <= 0) return p with { Z = rest };
-            p = from + dir * t;
-        }
-        return p;
+        float flat = new Vector2(ray.X, ray.Y).Length();
+        return ray.Z < 0 ? hold : flat < 1e-4f ? null : hold / flat;
     }
+
+    /// <summary>Playtest 2: a moved building piece snaps to the others like one being placed: flush against a side, its ends
+    /// lined up, on a slab's or wall's top at its edges. Its turn stays; Snap off (G, or Alt held) leaves it free.</summary>
+    Vector3 SnapMoved(Vector3 at, Vector3? floorHit)
+    {
+        var o = _movePrimary;
+        if (!_snap || !IsPiece(o)) return at;
+        var probe = o.Clone(); probe.Position = at;
+        _snapSkip = _moveStart.Keys; _keepTurn = true; _onSlabEdge = false;
+        try
+        {
+            if (floorHit is Vector3 h && _objects.Objects.FirstOrDefault(t => !_moveStart.ContainsKey(t) && IsPiece(t) && IsUpright(t) && ToBox(t, h).Dist < 2) is { } under
+                && (_moveFree ? LineUpOn(probe, under) : LieOnWall(probe, under, h) || StandOnTop(probe, under, h))) return probe.Position;
+            if (_moveFree && IsUpright(probe) && SettleOn(probe) is { } roofed) { LineUpOn(probe, roofed); return probe.Position; }
+            if (SnapBesidePiece(probe) && !_moveFree)
+            {
+                if (floorHit == null && !IsSlab(probe) && _moveWall is Vector3 w && _objects.Objects.FirstOrDefault(t => !_moveStart.ContainsKey(t) && IsPiece(t) && IsUpright(t) && ToBox(t, w).Dist < 2) is { } side
+                    && OnFaceMiddle(probe, side, w)) probe.Position = probe.Position with { Z = Centre(side).Z - probe.TurnedOffset().Z };
+                PushOut(probe);
+            }
+            return probe.Position;
+        }
+        finally { _snapSkip = null; _keepTurn = false; }
+    }
+    ICollection<PlacedObject> _snapSkip;   // pieces the snap leaves out: the ones being moved
+    bool _keepTurn;                        // the held piece is not turned to fit
+
+    Vector3 CameraUu() { var g = _camera.GlobalPosition; return new Vector3(g.X * 100, g.Z * 100, g.Y * 100); }
 
     /// <summary>Height (uu) of the first surface below a point (objects in `exclude` ignored), else the ground.</summary>
     float SupportZ(float x, float y, float fromZ, Rid[] exclude)
@@ -219,7 +320,7 @@ public partial class EditorScreen
         // the gizmo stays where the object went (it is anchored where the object was clicked)
         if (_gizmoAnchor is Vector3 ga && _movePrimary != null && _moveStart != null && _moveStart.TryGetValue(_movePrimary, out var ms))
             _gizmoAnchor = ga + (_movePrimary.Position - ms);
-        _moving = false;
+        _moving = false; _snapEdge = null; _moveGlide = Vector3.Zero;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _objects.Rebuild();   // colliders follow
         Prof("release: objects rebuild", sw); sw.Restart();

@@ -47,6 +47,7 @@ public partial class EditorScreen : Node3D
     readonly System.Collections.Generic.Dictionary<(int Rects, int Shapes, int Dirt), double> _poolFloors = new();
     /// <summary>The window lost focus (Alt+Tab): the camera stays still until a click into the view.</summary>
     bool _focusLost;
+    bool _selfTest;   // one of many test windows: the focus means nothing
     Label _resume;
     ModeIcon _modeIcon;
     Label _modeLabel;
@@ -104,11 +105,11 @@ public partial class EditorScreen : Node3D
             MinSpeed = Settings.FlySpeedMin, MaxSpeed = Math.Max(Settings.FlySpeedMin, Settings.FlySpeedMax),
             Sensitivity = 0.003f * Settings.MouseSensitivity,
             InvertY = Settings.InvertY,
-            FlyAlongView = Settings.FlyAlongView,
+            FlyAlongView = Settings.FlyAlongView, RampSeconds = Settings.FlyRampSeconds,
         };
         FlyCamera.ApplyGameFov(_camera, float.TryParse(App.Arg(_args, "--fov"), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out float fovArg) ? fovArg : Settings.Fov);
         AddChild(_camera);
-        bool selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
+        bool selfTest = _selfTest = _args.Any(App.IsSelfTest);   // tests start from today's behaviour, whatever settings.json says
         if (int.TryParse(App.Arg(_args, "--grab-hand"), out int gh)) _grabPreview = gh;
         // round 2, finding 7 (like Blender, Fusion, Unreal): the gizmo starts where the object was clicked and travels with
         // it; the camera following it is an experiment (Settings > Experimental)
@@ -120,6 +121,9 @@ public partial class EditorScreen : Node3D
         BuildFinish();
         BuildMapSettings();
         UpdateModeBadge();
+        _snap = Settings.SnapAtStart; _spikesToggled = Settings.DotsAtStart;
+        ApplyLook();
+        if (Settings.ExpertAtStart) { _expert = true; ApplyExpertView(); ShowStatus(""); }
 
         // the level
         var args = _args;
@@ -195,13 +199,13 @@ public partial class EditorScreen : Node3D
         { _objects.SetSelection(new[] { _objects.Objects[selIndex] }); SetTool(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--move-tool") ? Tool.Move : Tool.Rotate); }
         if (args.Contains("--select-terrain")) SelectTerrainForShot(args.Contains("--scale-tool") ? Tool.Scale : args.Contains("--rotate-tool") ? Tool.Rotate : Tool.Move);   // pictures of a selected pool / dirt
         if (args.Contains("--object-settings")) Callable.From(OpenObjectSettings).CallDeferred();   // screenshots of the E dialog (with --select)
-        // the first time: offer the tutorial (not in command-line runs: tests and screenshots)
-        if (!Settings.TourSeen && !args.Any(a => a.StartsWith("--"))) Callable.From(OfferOnboarding).CallDeferred();
+        if (!_project.IsTemporary) OpeningNotices(quiet: args.Length > 0);
         if (App.Arg(args, "--hold") is string holdId && Objects.Prefabs.Get(holdId) is Objects.Prefab hp) Hold(hp);
     }
 
     public override void _ExitTree()
     {
+        _project.MarkClosed();
         if (_windows != null) { GetTree().NodeAdded -= WindowAdded; GetTree().NodeRemoved -= WindowRemoved; _windows = null; }
         // a Pool preview search still running: wait for it (it reads the dirt copy), then free that copy
         if (_previewJob != null) { _previewCancel?.Cancel(); try { _previewJob.Wait(); } catch (AggregateException) { } _previewJob = null; }
@@ -224,7 +228,8 @@ public partial class EditorScreen : Node3D
         _project.Weather = preset;
         Weathers.Apply(this, preset);
         _fall?.QueueFree();
-        _fall = Weathers.Particles(preset);
+        _fall = Settings.ShowWeatherFall ? Weathers.Particles(preset) : null;
+        if (GetNodeOrNull<WorldEnvironment>("Env")?.Environment is { } env) env.FogEnabled = Settings.ShowFog;
         if (_fall != null) AddChild(_fall);
     }
 
@@ -358,7 +363,9 @@ public partial class EditorScreen : Node3D
         _status.AddThemeColorOverride("font_color", UiTheme.Muted);   // an error's red is for that message only
         _status.Text = text;
         _status.Visible = text.Length > 0;
+        _statusSince = Time.GetTicksMsec();
     }
+    ulong _statusSince;
 
     string SceneName => _project.IsTemporary ? "editor_map" : _project.Name;
 
@@ -384,7 +391,7 @@ public partial class EditorScreen : Node3D
         if (_saved == null) return;
         if (_project.IsTemporary) { _saved.Text = "Not saved (temporary level)"; return; }
         string when = _lastSave.HasValue ? $"Saved {LevelProject.Ago(_lastSave.Value)}" : $"Saved {LevelProject.Ago(_project.Modified)}";
-        _saved.Text = _dirty ? "Unsaved changes" : when;
+        _saved.Text = !_dirty ? when : _lastAutosave.HasValue ? $"Unsaved changes (autosaved {LevelProject.Ago(_lastAutosave.Value)})" : "Unsaved changes";
         _saved.AddThemeColorOverride("font_color", _dirty ? UiTheme.Warning : UiTheme.Muted);
     }
 
@@ -413,8 +420,12 @@ public partial class EditorScreen : Node3D
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
         box.AddChild(save);
-        var quick = Btn("Send to DrainSim's level editor", () => { ToggleEscMenu(false); ExportScene(SceneName, quit: false); });
-        quick.TooltipText = "Copies the level into DrainSim's own level editor so you can open it there. No truck when played there.";
+        var vers = Btn("Earlier versions ...", OpenVersions);
+        vers.Disabled = _project.IsTemporary;
+        vers.TooltipText = "Load an autosave or an earlier save of this level";
+        box.AddChild(vers);
+        var quick = Btn("Preview in DrainSim's level editor", () => { ToggleEscMenu(false); ExportPreview(); });
+        quick.TooltipText = $"Copies the level as \"{PreviewScene}\" so you can look at it in DrainSim's own level editor, without the checks. The scene you publish stays as it is. No truck when played there.";
         box.AddChild(quick);
         var fin = Btn(PublishLabel, OpenFinish);
         fin.Disabled = _project.IsTemporary;
@@ -452,7 +463,7 @@ public partial class EditorScreen : Node3D
         if (!_project.IsTemporary)
         {
             var discard = Btn("Exit without saving", () => Confirm(_ui, "Exit without saving",
-                "Leave the level and throw away the changes since the last save?" + (Settings.AutosaveMinutes > 0 ? $"\n(Autosave runs every {Settings.AutosaveMinutes} min; what it saved stays.)" : ""),
+                "Leave the level and throw away the changes since the last save?" + (Settings.AutosaveMinutes > 0 ? "\n(The autosaves stay under Earlier versions.)" : ""),
                 "Exit without saving", () => _app.CloseEditor()), "FlatButton");
             discard.AddThemeColorOverride("font_color", UiTheme.Error);
             box.AddChild(discard);
@@ -479,13 +490,29 @@ public partial class EditorScreen : Node3D
     {
         _camera.MinSpeed = Settings.FlySpeedMin; _camera.MaxSpeed = Math.Max(Settings.FlySpeedMin, Settings.FlySpeedMax);
         _camera.Sensitivity = 0.003f * Settings.MouseSensitivity;
-        _camera.InvertY = Settings.InvertY; _camera.FlyAlongView = Settings.FlyAlongView;
+        _camera.InvertY = Settings.InvertY; _camera.FlyAlongView = Settings.FlyAlongView; _camera.RampSeconds = Settings.FlyRampSeconds;
         FlyCamera.ApplyGameFov(_camera, Settings.Fov);
         GizmoViewFollows = Settings.CameraFollowsGizmo;
         _autosaveIn = Settings.AutosaveMinutes * 60;
         _showKeyHints?.Invoke();
         RefreshChips();
+        ApplyLook();
+        SetWeather(_project.Weather);
+        _hotbar.Refresh();
         ShowStatus("Settings saved.");
+    }
+
+    /// <summary>The settings page's choices for the screen and the graphics.</summary>
+    void ApplyLook()
+    {
+        _crosshair.Tint = AppSettings.CrosshairColors[Settings.CrosshairColor].Color; _crosshair.Big = Settings.CrosshairScale;
+        _crosshair.QueueRedraw();
+        if (_beacons != null) _beacons.Visible = Settings.ShowBeams;
+        UpdateFpsLabel();
+        if (GetNodeOrNull<DirectionalLight3D>("Sun") is not { } sun) return;
+        sun.ShadowEnabled = Settings.Shadows > 0;
+        sun.DirectionalShadowMaxDistance = Settings.Shadows == 1 ? 60 : 200;
+        sun.DirectionalShadowMode = Settings.Shadows == 1 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
     }
 
     void UpdateModeBadge()
@@ -506,7 +533,7 @@ public partial class EditorScreen : Node3D
 
     async Task ExitToMenu()
     {
-        if (!_project.IsTemporary) await SaveProject();
+        if (!_project.IsTemporary && !await SaveProject()) { SaveFailed(_saveError, () => _app.CloseEditor()); return; }   // it left without a word and the work was lost
         _app.CloseEditor();
     }
 
@@ -520,8 +547,9 @@ public partial class EditorScreen : Node3D
         }
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
+            if (PageOpen) return;
             if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
-            if (k.Keycode == Key.Escape && SettingsPageOpen) { CloseSettingsPage(); GetViewport().SetInputAsHandled(); return; }
+            if (k.Keycode == Key.Escape && SettingsPageOpen) { _settingsPage.Leave(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
@@ -530,13 +558,14 @@ public partial class EditorScreen : Node3D
             {
                 bool redo = k.Keycode == Key.Y || k.ShiftPressed;
                 _dragStart = null; _dirt.ShowPreview(null);
-                if (!UndoRedo(redo)) ShowStatus(redo ? "Nothing to redo." : "Nothing to undo.");
+                if (!redo && SelectionBack()) { }
+                else if (!UndoRedo(redo)) ShowStatus(redo ? "Nothing to redo." : "Nothing to undo.");
                 else ShowStatus("");
                 GetViewport().SetInputAsHandled();
                 return;
             }
         }
-        if (_escMenu.Visible || FinishOpen || MapSettingsOpen) return;
+        if (_escMenu.Visible || FinishOpen || MapSettingsOpen || PageOpen) return;
         if (HandleToolInput(e)) { GetViewport().SetInputAsHandled(); return; }
         if (!DirtMode) return;
         if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
@@ -546,6 +575,7 @@ public partial class EditorScreen : Node3D
             {
                 if (v is Vector2I start && DirtAreas.Inside(start))
                 {
+                    if (GaugePiece != null) { _objects.SetSelection(Array.Empty<Objects.PlacedObject>()); UpdateProps(); }
                     _dirtCornerZ = double.NaN; _dirtWheelRaise = _dirtSetRaise; _dragStart = start;   // a height set before the sweep holds
                     _dragStartCorner = _snap && GroundPoint(PointerPosition(mb.Position)) is Vector3 gp ? CornerOf(gp) : null;   // snap: on the nearest spike
                     _dirt.ShowPreview(_sweptDirt = MakeDirt(start, start));
@@ -558,6 +588,7 @@ public partial class EditorScreen : Node3D
                 _dirt.ShowPreview(null);
                 _dirt.Add(swept);   // the far corner may lie outside: it stops at the frame
                 _dragStart = null;
+                SelectDirt(swept);   // its gauge shows at once (playtest 1)
                 ShowStatus("");
             }
             GetViewport().SetInputAsHandled();
@@ -575,7 +606,9 @@ public partial class EditorScreen : Node3D
     {
         if (_resume != null) _resume.Visible = _focusLost && !_escMenu.Visible && !FinishOpen;
         if (!DisplayServer.WindowIsFocused()) return;
-        bool free = _focusLost || MapSettingsOpen || _escMenu.Visible || _finish.Visible || _menu.Visible || DialogOpen();
+        bool free = _focusLost || MapSettingsOpen || _escMenu.Visible || _finish.Visible || _menu.Visible || PageOpen || DialogOpen();
+        // a number field dragged up or down catches the mouse itself while the button is held (it got the mouse back each frame and stopped at the screen edge)
+        if (free && Input.MouseMode == Input.MouseModeEnum.Captured && LeftHeld() && _propsDialog?.Visible == true) return;
         var want = free ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (Input.MouseMode != want) Input.MouseMode = want;
     }
@@ -585,15 +618,15 @@ public partial class EditorScreen : Node3D
     int GrabState(Vector2 at)
     {
         if (GizmoDragging) return 2;
-        bool onHandle = GizmoTool && _hotHandle >= 0 && GizmoPrimary != null
-                        && (_tool == Tool.Rotate || Behind(GizmoCentre()) || Screen(GizmoCentre()).DistanceTo(at) >= 24);
+        bool onHandle = (GizmoTool || GaugePiece != null) && _hotHandle >= 0 && GizmoPrimary != null
+                        && (GaugePiece != null || _tool == Tool.Rotate || Behind(GizmoCentre()) || Screen(GizmoCentre()).DistanceTo(at) >= 24);
         return onHandle ? 1 : 0;
     }
     int? _grabPreview;
 
     /// <summary>Move tool: how far the hold on an object is towards starting the free grab (0..1), -1 when no hold runs.</summary>
-    float HoldProgress() => _pendingGrabMs != 0 && !_moving && _tool == Tool.Move
-        ? Mathf.Clamp((Time.GetTicksMsec() - _pendingGrabMs) / (float)GrabDelayMs, 0, 1) : -1;   // --grab-hand N: pictures of the hand
+    float HoldProgress() => _pendingGrabMs != 0 && !_moving && _tool is Tool.Move or Tool.Duplicate && _pendingGrabMs != 0
+        ? Mathf.Clamp((Time.GetTicksMsec() - _pendingGrabMs) / (float)(_tool == Tool.Move ? GrabDelayMs : CopyDelayMs), 0, 1) : -1;   // --grab-hand N: pictures of the hand
 
     /// <summary>A dialog (any Window under the UI) is showing. The windows are tracked as they enter and leave the tree;
     /// the whole UI tree was searched every frame.</summary>
@@ -616,7 +649,8 @@ public partial class EditorScreen : Node3D
     void UpdateCrosshair()
     {
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
-        _crosshair.Visible = captured && _hud.Visible;
+        // (a test window without the focus never catches the mouse: there the crosshair shows whenever it would be caught)
+        _crosshair.Visible = (captured || _selfTest && !DisplayServer.WindowIsFocused() && !(_escMenu.Visible || _finish.Visible || _menu.Visible || PageOpen || MapSettingsOpen || DialogOpen())) && _hud.Visible;
         if (!captured) return;
         var center = GetViewport().GetVisibleRect().Size / 2;
         var v = GroundVoxel(center);
@@ -688,7 +722,7 @@ public partial class EditorScreen : Node3D
 
     public override void _Notification(int what)
     {
-        if (what == NotificationApplicationFocusOut && _camera != null)
+        if (what == NotificationApplicationFocusOut && _camera != null && !_selfTest)   // (tests: each new test window takes the focus from the others)
         {   // Alt+Tab: stop looking and moving; a click into the view resumes
             _focusLost = true;
             _camera.StopLooking();
@@ -701,17 +735,94 @@ public partial class EditorScreen : Node3D
             {   // keep the window open: quitting now would lose the work
                 GD.PrintErr("Save on close failed: " + err.Message);
                 Fail("Saving failed: " + err.Message, false);
-                _closeAsking = true;   // one dialog, however often the window's close button is clicked
-                var d = new ConfirmationDialog { Title = "Saving failed", DialogText = $"The level could not be saved:\n{err.Message}\n\nClose anyway and lose the changes since the last save?",
-                                                 OkButtonText = "Close without saving", DialogAutowrap = true, MinSize = new Vector2I(460, 0) };
-                d.Confirmed += () => GetTree().Quit();
-                d.Canceled += () => { _closeAsking = false; d.QueueFree(); };
-                _ui.AddChild(d);
-                d.PopupCentered();
+                SaveFailed(err.Message, () => GetTree().Quit());
                 return;
             }
             GetTree().Quit();
         }
+    }
+
+    /// <summary>The level could not be saved on the way out: stay, or leave without the changes. One dialog, however often the
+    /// window's close button is clicked.</summary>
+    void SaveFailed(string why, Action leave)
+    {
+        if (_closeAsking) return;
+        _closeAsking = true;
+        var d = new ConfirmationDialog { Title = "Saving failed", DialogText = $"The level could not be saved:\n{why}\n\nLeave anyway and lose the changes since the last save?",
+                                         OkButtonText = "Leave without saving", CancelButtonText = "Stay here", DialogAutowrap = true, MinSize = new Vector2I(520, 0), Theme = UiTheme.Shared };
+        d.Confirmed += () => { d.QueueFree(); leave(); };
+        d.Canceled += () => { _closeAsking = false; d.QueueFree(); };
+        _ui.AddChild(d);
+        d.PopupCentered();
+    }
+
+    // ---------------------------------------------------------------- earlier versions
+    VersionsPanel _versions; bool _versionLoaded; static string _paksAskedFor;
+    void OpenVersions() => _ui.AddChild(_versions = new VersionsPanel(_project.Folder, _project.Title, LoadVersion));
+    /// <summary>A page of its own lies over the level (paks, earlier versions): keys and clicks belong to it.</summary>
+    bool PageOpen => IsInstanceValid(_paksPanel) || IsInstanceValid(_versions);
+
+    /// <summary>Go on from an autosave or an earlier save. What is not saved yet is autosaved first, so it can be loaded back.</summary>
+    void LoadVersion(LevelProject.Version v)
+    {
+        try
+        {
+            if (_dirty) { CopyToProject(); _project.Autosave(Settings.BackupsToKeep); }
+            _app.ReopenEditor(LevelProject.Load(_project.Folder, v.Current ? null : v.Path), v);
+        }
+        catch (Exception e) { Info(_ui, "Load a version", $"It could not be loaded:\n{e.Message}"); }
+    }
+
+    /// <summary>Set by the app after LoadVersion: this is not the saved level.</summary>
+    public void ShowsVersion(LevelProject.Version v)
+    {
+        _versionLoaded = true;
+        if (v.Current) { ShowStatus("Loaded the level as you last saved it."); return; }
+        _dirty = true; UpdateSavedLabel();
+        ShowStatus($"Loaded the {(v.Auto ? "autosave" : "save")} from {LevelProject.Ago(v.When)}. Save keeps it as your level; Esc > Earlier versions has the others.");
+    }
+
+    /// <summary>What the player should know when a level opens: it is open in another window, the editor did not close properly
+    /// and there is a newer autosave, or paks are missing. One after the other. `quiet`: command-line runs only mark it open.</summary>
+    async void OpeningNotices(bool quiet)
+    {
+        if (_args.Contains("--background")) return;   // only takes pictures
+        var (elsewhere, crashed) = _project.MarkOpen();
+        if (quiet) return;
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!_versionLoaded) _paksAskedFor = null;
+        if (elsewhere && !_versionLoaded)
+            await Ask("Open twice", $"\"{_project.Title}\" is already open in another editor window.\n\nIf you save in both, the last one wins. The other one's level stays under Esc > Earlier versions.", "OK", null);
+        if (crashed && !_versionLoaded && _project.NewerAutosave() is { } auto
+            && await Ask("Newer autosave", $"The editor did not close properly last time. There is an autosave from {LevelProject.Ago(auto.When)} that is newer than your saved level.\n\nLoad the autosave?", "Load the autosave", "Open the saved level"))
+        { LoadVersion(auto); return; }
+        if (!IsInsideTree()) return;
+        var lost = MissingPaks();
+        if (lost.Count == 0 || _paksAskedFor == _project.Folder) return;
+        _paksAskedFor = _project.Folder;   // once per opening, not again for each earlier version looked at
+        if (await Ask("Models are missing", "This level uses models from paks the editor does not have:\n\n" + string.Join("\n", lost.Select(l => $"•  {l.Plugin}   ({l.Count} {(l.Count == 1 ? "model" : "models")})"))
+                         + "\n\nThey show as boxes and are left out when you export. Do you have the .pak file?", "Find the pak...", "Open without them"))
+            OpenPaks();
+    }
+
+    static bool NoPak(Objects.PlacedObject o) => Paks.PakLibrary.IsPakId(o.PrefabId) && Paks.PakLibrary.Usable(o.PrefabId) == null;
+
+    /// <summary>The paks this level's models come from that are not in the library (or whose file is gone), with how many models.</summary>
+    System.Collections.Generic.List<(string Plugin, int Count)> MissingPaks() =>
+        _objects.Objects.Where(NoPak)
+            .GroupBy(o => Paks.PakLibrary.PluginOf(o.PrefabId)).Select(g => (g.Key, g.Count())).ToList();
+
+    Task<bool> Ask(string title, string text, string ok, string cancel)
+    {
+        var done = new TaskCompletionSource<bool>(); bool yes = false;
+        AcceptDialog d = cancel == null ? new AcceptDialog() : new ConfirmationDialog { CancelButtonText = cancel };
+        d.Title = title; d.DialogText = text; d.OkButtonText = ok; d.DialogAutowrap = true; d.MinSize = new Vector2I(600, 0); d.Theme = UiTheme.Shared;
+        d.TreeExited += () => done.TrySetResult(yes);   // the next question only once this one is gone
+        d.Confirmed += () => { yes = true; d.QueueFree(); };
+        d.Canceled += d.QueueFree;
+        _ui.AddChild(d);
+        d.PopupCentered();
+        return done.Task;
     }
 
     // ---------------------------------------------------------------- saving
@@ -726,27 +837,40 @@ public partial class EditorScreen : Node3D
     }
 
     /// <summary>Save level.json (previous version to backups/) and a fresh thumbnail from the current view.</summary>
-    async Task SaveProject(bool autosave = false, bool keepStatus = false)
+    async Task<bool> SaveProject(bool autosave = false, bool keepStatus = false)
     {
-        if (_project.IsTemporary || _busy) return;
-        _busy = true;
+        if (_project.IsTemporary) return true;
+        if (_busy) { _saveError = "the editor is still busy with the last save or export"; return false; }
+        if (autosave)
+        {
+            try { CopyToProject(); if (_project.Autosave(Settings.BackupsToKeep)) _lastAutosave = DateTime.Now; }
+            catch (Exception err) { ShowStatus("Autosave failed: " + err.Message); GD.PrintErr(err.ToString()); }
+            UpdateSavedLabel();
+            return true;
+        }
+        _busy = true; bool ok = false;
         try
         {
             CopyToProject();
             _project.Save(Settings.BackupsToKeep);
-            _dirty = false;
-            _lastSave = DateTime.Now;
+            _dirty = false; ok = true;
+            _lastSave = DateTime.Now; _lastAutosave = null;
             var thumb = await Capture(new Vector2I(640, 360));
             thumb.SaveJpg(_project.ThumbnailPath, 0.85f);
-            if (!autosave && !keepStatus) ShowStatus("");
+            if (_project.ReplacedOther) ShowStatus("Another window had saved this level meanwhile. Its version is under Esc > Earlier versions.");
+            else if (!keepStatus) ShowStatus("");
         }
         catch (Exception err)
         {
-            ShowStatus("Saving failed: " + err.Message);
+            _saveError = err.Message;
+            Fail("Saving failed: " + err.Message, false);
             GD.PrintErr(err.ToString());
         }
         finally { _busy = false; UpdateSavedLabel(); }
+        return ok;
     }
+    string _saveError = "";
+    DateTime? _lastAutosave;
 
     /// <summary>
     /// The game's minimap picture: straight down, 1024 x 1024 px over 30000 uu around the map centre, +X to the left and +Y
@@ -819,7 +943,7 @@ public partial class EditorScreen : Node3D
     }
 
     /// <summary>Write the map into the level editor's SaveScenes folder (open it in DrainSim's editor).</summary>
-    void ExportScene(string name, bool quit, Action<bool> done = null)
+    void ExportScene(string name, bool quit, Action<bool> done = null, bool preview = false)
     {
         string dir = Settings.ScenesDir;
         if (string.IsNullOrEmpty(dir))
@@ -834,13 +958,17 @@ public partial class EditorScreen : Node3D
             done?.Invoke(false);
             return;
         }
-        string hint = $"In DrainSim: Level editor > Load > \"{name}\".";
+        string hint = $"In DrainSim's level editor: File > Open Scene, type \"{name}\" into Level Name and open it.";
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
         if (!quit && done == null && exists && !_project.WroteScene(dir, name))   // "Finish level" lists this in its checks instead
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
-                () => _ = Export(dir, name, hint, quit, markExported: true, done));
-        else _ = Export(dir, name, hint, quit, markExported: true, done);
+                () => _ = Export(dir, name, hint, quit, markExported: true, done, preview));
+        else _ = Export(dir, name, hint, quit, markExported: true, done, preview);
     }
+
+    /// <summary>Playtest 2, B: the quick copy goes into a scene of its own, so it never replaces the one that is published.</summary>
+    string PreviewScene => SceneName + "_preview";
+    void ExportPreview() => ExportScene(PreviewScene, quit: false, preview: true);
 
     /// <summary>Overwrite the local copy of the shared test slot workshop map with this level (see GamePaths.TestSlotItem).</summary>
     void ExportTestSlot(bool quit, bool checkedNeeds = false)
@@ -917,7 +1045,7 @@ public partial class EditorScreen : Node3D
         if (quit) { GD.PrintErr(msg); GetTree().Quit(1); }
     }
 
-    async Task Export(string dir, string name, string hint, bool quit, bool markExported, Action<bool> done = null)
+    async Task Export(string dir, string name, string hint, bool quit, bool markExported, Action<bool> done = null, bool preview = false)
     {
         if (_busy) { done?.Invoke(false); return; }
         bool ok = false;
@@ -941,7 +1069,7 @@ public partial class EditorScreen : Node3D
             ShowStatus($"Exported {msg}.\n{hint}");
             _status.AddThemeColorOverride("font_color", UiTheme.Ok);
             GD.Print(_status.Text);
-            if (markExported && !_project.IsTemporary)
+            if (markExported && !preview && !_project.IsTemporary)
             {
                 _project.LastExported = DateTime.Now;
                 _project.ExportedScene = name;
@@ -964,11 +1092,16 @@ public partial class EditorScreen : Node3D
 /// <summary>Centre-screen crosshair; a red X with a hint where dirt cannot be placed.</summary>
 public partial class Crosshair : Control
 {
+    /// <summary>Settings > Screen.</summary>
+    public Color Tint = Colors.White; public float Big = 1;
     bool _blocked;
     string _hint = "";
     FontVariation _thin;
     /// <summary>Short line under the crosshair: what the current tool would do here.</summary>
     public string Hint { get => _hint; set { if (value != _hint) { _hint = value ?? ""; QueueRedraw(); } } }
+    bool _warn;
+    /// <summary>The hint says why a click does nothing here: a red plate right under the crosshair (playtest 2).</summary>
+    public bool Warn { get => _warn; set { if (value != _warn) { _warn = value; QueueRedraw(); } } }
 
     (string Key, string What)[] _chips = System.Array.Empty<(string, string)>();
     /// <summary>B1: two or three key chips above the hotbar, the current tool's main keys ([LMB] place · [Wheel] turn ·
@@ -1039,10 +1172,11 @@ public partial class Crosshair : Control
         else if (_grab > 0) DrawHand(c, _grab == 2);
         else
         {
-            foreach (var (w, col) in new[] { (4f, shadow), (2f, new Color(1, 1, 1, 0.9f)) })
+            float l = 9 * Big;
+            foreach (var (w, col) in new[] { (4f, shadow), (2f, Tint with { A = 0.9f }) })
             {
-                DrawLine(c + new Vector2(-9, 0), c + new Vector2(9, 0), col, w);
-                DrawLine(c + new Vector2(0, -9), c + new Vector2(0, 9), col, w);
+                DrawLine(c + new Vector2(-l, 0), c + new Vector2(l, 0), col, w * Mathf.Max(1, Big * 0.8f));
+                DrawLine(c + new Vector2(0, -l), c + new Vector2(0, l), col, w * Mathf.Max(1, Big * 0.8f));
             }
         }
         if (_progress >= 0)
@@ -1177,7 +1311,7 @@ public partial class Crosshair : Control
         float w = 10 + lw + 12 + kw + 4 + pw + 4 + tw + 4 + MouseW + 9;
         var hb = new Rect2(HotbarRect.Position - GlobalPosition, HotbarRect.Size);
         var pill = new Rect2(hb.End.X - w - 4, hb.Position.Y - Row - 6, w, Row);
-        if (ChipsRect.HasArea() && new Rect2(pill.Position + GlobalPosition, pill.Size).Intersects(ChipsRect)) return;
+        if (ChipsRect.HasArea() && new Rect2(pill.Position + GlobalPosition, pill.Size).Intersects(ChipsRect)) { HotbarHintRect = default; return; }
         DrawStyleBox(Rounded(PillBg with { A = 0.72f }, Row / 2), pill);
         float mid = pill.Position.Y + Row / 2;
         float Base(Font f, int fs) => mid - f.GetHeight(fs) / 2 + f.GetAscent(fs);
@@ -1191,17 +1325,29 @@ public partial class Crosshair : Control
     }
     public Rect2 HotbarHintRect;
 
+    /// <summary>Where a plate drawn by `c` (its own coordinates) has to start so that all of it is on the screen.</summary>
+    public static Vector2 OnScreen(Control c, Rect2 plate)
+    {
+        var view = c.GetViewportRect().Size; var at = c.GlobalPosition;
+        return (plate.Position + at).Clamp(new Vector2(6, 6), (view - plate.Size - new Vector2(6, 6)).Max(new Vector2(6, 6))) - at;
+    }
+
+    /// <summary>Where the hint was drawn last (global).</summary>
+    public Rect2 HintRect { get; private set; }
     /// <summary>The live values (sizes, depths, what a snap does) in one small line: under the key list, else under the
     /// crosshair.</summary>
     void DrawHint(Vector2 c)
     {
         _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
-        const int Fs = 16;
+        int Fs = _warn ? 19 : 16;
         var hs = _thin.GetStringSize(_hint, HorizontalAlignment.Left, -1, Fs);
         var local = ChipsRect.HasArea() && ChipsWhere == AppSettings.KeyHintsBeside ? new Rect2(ChipsRect.Position - GlobalPosition, ChipsRect.Size) : default;
+        if (_warn) local = default;
         var pos = local.HasArea() ? new Vector2(local.Position.X + 3, local.End.Y + 6) : c + new Vector2(-hs.X / 2 - 10, 26);
         var plate = new Rect2(pos, new Vector2(hs.X + 20, _thin.GetHeight(Fs) + 8));
-        DrawStyleBox(Rounded(PillBg with { A = 0.72f }, plate.Size.Y / 2), plate);
+        plate.Position = pos = OnScreen(this, plate);
+        HintRect = new Rect2(plate.Position + GlobalPosition, plate.Size);
+        DrawStyleBox(Rounded(_warn ? new Color(0.72f, 0.12f, 0.1f, 0.94f) : PillBg with { A = 0.72f }, plate.Size.Y / 2), plate);
         DrawString(_thin, pos + new Vector2(10, 4 + _thin.GetAscent(Fs)), _hint, HorizontalAlignment.Left, -1, Fs, Colors.White);
         if (local.HasArea()) ChipsRect = ChipsRect.Merge(new Rect2(plate.Position + GlobalPosition, plate.Size));   // tags keep out of it too
     }

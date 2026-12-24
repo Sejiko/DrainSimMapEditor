@@ -16,15 +16,17 @@ public partial class PrefabIcon : Control
     public override void _EnterTree() => Paks.PakIcons.Rendered += QueueRedraw;
     public override void _ExitTree() => Paks.PakIcons.Rendered -= QueueRedraw;
 
-    public override void _Draw() => DrawPrefab(this, new Rect2(Vector2.Zero, Size), Prefab);
+    /// <summary>A material of its own ("": the piece's normal one); null: the one chosen for new pieces.</summary>
+    public string Material_;
+    public override void _Draw() => DrawPrefab(this, new Rect2(Vector2.Zero, Size), Prefab, Material_);
 
     /// <summary>Material for new building pieces (prefab menu / paint tool): building-piece icons show its colour.</summary>
     public static string PlaceMaterial;
 
     /// <summary>Draw a prefab picture into a rectangle of any control.</summary>
-    public static void DrawPrefab(CanvasItem ci, Rect2 r, Prefab p)
+    public static void DrawPrefab(CanvasItem ci, Rect2 r, Prefab p, string material = null)
     {
-        DrawPicture(ci, r, p);
+        DrawPicture(ci, r, p, material == null ? PlaceMaterial : material == "" ? null : material);
         if (p?.NotInGame != null)
         {   // not supported by the game: a red X over the picture
             float k = Mathf.Min(r.Size.X, r.Size.Y) * 0.22f, w = Mathf.Max(2f, k * 0.28f);
@@ -46,7 +48,7 @@ public partial class PrefabIcon : Control
         return _icons[p.Id] = t;
     }
 
-    static void DrawPicture(CanvasItem ci, Rect2 r, Prefab p)
+    static void DrawPicture(CanvasItem ci, Rect2 r, Prefab p, string mat)
     {
         var bg = UiTheme.Box(new Color("#16364A"), UiTheme.Border, 7);
         ci.DrawStyleBox(bg, r);
@@ -55,16 +57,16 @@ public partial class PrefabIcon : Control
         {   // a render of the editor's look (EditorScreen.Icons, assets/icons)
             var inner = r.Grow(-Mathf.Min(r.Size.X, r.Size.Y) * 0.06f);
             ci.DrawTextureRect(tex, inner, false);
-            if (p.Kind == PrefabKind.Mesh && PlaceMaterial != null)
+            if (p.Kind == PrefabKind.Mesh && mat != null)
             {   // round 3, 22: the same picture in every material, the chosen one as a dot in the corner
                 float d = Mathf.Max(5, Mathf.Min(r.Size.X, r.Size.Y) * 0.1f);
                 var at = r.End - new Vector2(d + 4, d + 4);
                 ci.DrawCircle(at, d + 1.5f, new Color(1, 1, 1, 0.9f), true, -1, true);
-                ci.DrawCircle(at, d, Prefabs.Material(PlaceMaterial).Color, true, -1, true);
+                ci.DrawCircle(at, d, Prefabs.Material(mat).Color, true, -1, true);
             }
             return;
         }
-        var c = p.Kind == PrefabKind.Mesh && PlaceMaterial != null ? Prefabs.Material(PlaceMaterial).Color : Prefabs.ColorOf(p);
+        var c = p.Kind == PrefabKind.Mesh && mat != null ? Prefabs.Material(mat).Color : Prefabs.ColorOf(p);
         var light = c.Lightened(0.25f);
         var dark = c.Darkened(0.35f);
         var line = new Color(0, 0, 0, 0.35f);
@@ -110,6 +112,9 @@ public partial class PrefabIcon : Control
             {
                 float l = p.Size.X, h = p.Size.Z, k = u * 1.5f / Mathf.Max(l, h);
                 Cube(m, Mathf.Max(l * k, 4), Mathf.Max(h * k, 4), u * 0.6f);
+                if (Slabs.IsOpening(p.Id))   // the hole
+                    foreach (bool win in new[] { p.Id == "wall_window" })
+                        ci.DrawRect(new Rect2(m.X - u * 0.15f - (win ? 37 : 52) * k, m.Y + u * 0.15f + h * k / 2 - (win ? 275 : 210) * k, (win ? 75 : 105) * k, (win ? 185 : 210) * k), new Color("#16364A"));
                 break;
             }
             case PrefabShape.Cylinder:
@@ -345,13 +350,14 @@ public partial class ToolIcon : Control
 {
     string _tool;
     Prefab _prefab;
+    public string Mat;   // see PrefabIcon.Material_
     public ToolIcon() { MouseFilter = MouseFilterEnum.Ignore; }
     public void Set(string tool, Prefab prefab) { _tool = tool; _prefab = prefab; QueueRedraw(); }
 
     public override void _Draw()
     {
         var r = new Rect2(Vector2.Zero, Size);
-        if (_prefab != null) { PrefabIcon.DrawPrefab(this, r, _prefab); return; }
+        if (_prefab != null) { PrefabIcon.DrawPrefab(this, r, _prefab, Mat); return; }
         DrawStyleBox(UiTheme.Box(UiTheme.Accent, UiTheme.Accent, 8), r);
         if (_tool != null) ToolWheel.ToolGlyph(this, _tool, r.GetCenter(), Size.X * 0.3f, UiTheme.Background);
     }
@@ -388,6 +394,8 @@ public partial class Hotbar : HBoxContainer
 {
     readonly HotbarSlot[] _slots = new HotbarSlot[9];
     public string[] Ids = new string[9];
+    /// <summary>Each slot's own material ("": the piece's normal one); choosing another in Tab does not change it (playtest 1).</summary>
+    public string[] Mats = System.Linq.Enumerable.Repeat("", 9).ToArray();
     public int Active = -1;
 
     public Hotbar()
@@ -401,7 +409,7 @@ public partial class Hotbar : HBoxContainer
     {
         for (int i = 0; i < 9; i++)
         {
-            _slots[i].Prefab = Prefabs.Get(Ids[i] ?? "");
+            _slots[i].Prefab = Prefabs.Get(Ids[i] ?? ""); _slots[i].Mat = Mats[i] ?? "";
             _slots[i].Active = i == Active;
             _slots[i].QueueRedraw();
         }
@@ -412,6 +420,7 @@ public partial class HotbarSlot : Control
 {
     public int Number;
     public Prefab Prefab;
+    public string Mat = "";
     public bool Active;
     public HotbarSlot() { CustomMinimumSize = new Vector2(76, 88); MouseFilter = MouseFilterEnum.Ignore; }
 
@@ -419,7 +428,7 @@ public partial class HotbarSlot : Control
     {
         var r = new Rect2(Vector2.Zero, Size);
         DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.85f }, Active ? UiTheme.Accent : UiTheme.Border, 9, Active ? 3 : 1), r);
-        PrefabIcon.DrawPrefab(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab);
+        PrefabIcon.DrawPrefab(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab, Mat);
         var font = ThemeDB.FallbackFont;
         DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 14, Active ? UiTheme.Hover : UiTheme.Muted);
         string name = ShortName(font, Prefab, Size.X - 8);
@@ -452,12 +461,14 @@ public partial class HotbarSlot : Control
 public partial class PrefabMenu : Control
 {
     public Action<Prefab> Picked;
+    /// <summary>A hotbar slot was clicked: take it, with its material.</summary>
+    public Action<int> SlotPicked;
     /// <summary>A click outside the panel: close the menu.</summary>
     public Action CloseRequested;
     /// <summary>A hotbar slot gets a prefab (null: emptied).</summary>
-    public Action<int, Prefab> Assigned;
+    public Action<int, Prefab, string> Assigned;
     /// <summary>What the hotbar's slots hold now.</summary>
-    public Func<string[]> HotbarIds;
+    public Func<string[]> HotbarIds, HotbarMats;
     readonly MenuSlot[] _slots = new MenuSlot[9];
     public Action<string> MaterialChosen;
     /// <summary>The Advanced switch changed (the editor saves it in the settings).</summary>
@@ -490,12 +501,16 @@ public partial class PrefabMenu : Control
         var head = HBox(12);
         head.AddChild(Lbl("Prefabs", "HeaderMedium"));
         head.AddChild(Spacer());
-        _search = new LineEdit { PlaceholderText = "Search all prefabs...", CustomMinimumSize = new Vector2(340, 0) };
+        _search = new LineEdit { PlaceholderText = "Search... (Enter: first one)", CustomMinimumSize = new Vector2(340, 0) };
         // rebuilt 150 ms after the last key (every key rebuilt the whole grid)
         var searchDelay = new Timer { OneShot = true, WaitTime = 0.15 };
         AddChild(searchDelay);
         searchDelay.Timeout += Build;
         _search.TextChanged += _ => searchDelay.Start();
+        _search.TextSubmitted += q =>
+        {   // Enter takes the first one found (it did nothing)
+            if (q.Trim().Length > 0 && PrefabSearch.Find(Prefabs.Menu(_advanced.ButtonPressed).ToList(), q.Trim()).FirstOrDefault() is Prefab first) Picked?.Invoke(first);
+        };
         head.AddChild(_search);
         // material for new building pieces
         _material = new OptionButton { TooltipText = "Material for new building pieces", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 0) };
@@ -585,35 +600,34 @@ public partial class PrefabMenu : Control
         {
             int n = i;
             var s = _slots[i] = new MenuSlot { Number = i + 1 };
-            s.Dropped = (from, p) =>
+            s.Dropped = (from, p, mat) =>
             {
                 if (from == n) return;
-                if (from >= 0) Assign(from, _slots[n].Prefab);
-                Assign(n, p);
+                if (from >= 0) Assign(from, _slots[n].Prefab, _slots[n].Mat);
+                Assign(n, p, mat);
             };
-            s.Emptied = () => { Assign(n, null); ShowDetail(null); };
-            s.Clicked = p => Picked?.Invoke(p);
+            s.Emptied = () => { Assign(n, null, ""); ShowDetail(null); };
+            s.Clicked = _ => SlotPicked?.Invoke(n);
             s.MouseEntered += () => { if (s.Prefab != null) ShowDetail(s.Prefab); };
             bar.AddChild(s);
         }
-        var help = Lbl("Drag a prefab onto a slot, or point at it and press 1-9. Right click empties a slot.", "Muted", wrap: true);
+        var help = Lbl("Drag a prefab onto a slot, or point at it and press 1-9. Right click empties a slot. A slot keeps the material the piece had.", "Muted", wrap: true);
         help.AddThemeFontSizeOverride("font_size", 15);
-        help.CustomMinimumSize = new Vector2(150, 0);
-        help.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        help.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        bar.AddChild(HGap(6));
-        bar.AddChild(help);
-        col.AddChild(bar);
+        help.HorizontalAlignment = HorizontalAlignment.Center;
+        bar.Alignment = BoxContainer.AlignmentMode.Center;   // under the hotbar's own place (playtest 1)
+        var barBox = VBox(4);
+        barBox.AddChild(bar); barBox.AddChild(help);
+        col.AddChild(barBox);
         Build();
         ShowDetail(null);
     }
 
-    void Assign(int slot, Prefab p) { Assigned?.Invoke(slot, p); ShowSlots(); }
+    void Assign(int slot, Prefab p, string mat) { Assigned?.Invoke(slot, p, p?.Kind == PrefabKind.Mesh ? mat ?? "" : ""); ShowSlots(); }
 
     void ShowSlots()
     {
-        var ids = HotbarIds?.Invoke();
-        for (int i = 0; i < 9; i++) { _slots[i].Prefab = ids == null ? null : Prefabs.Get(ids[i] ?? ""); _slots[i].QueueRedraw(); }
+        var ids = HotbarIds?.Invoke(); var mats = HotbarMats?.Invoke();
+        for (int i = 0; i < 9; i++) { _slots[i].Prefab = ids == null ? null : Prefabs.Get(ids[i] ?? ""); _slots[i].Mat = mats?[i] ?? ""; _slots[i].QueueRedraw(); }
     }
 
     void FitColumns() => _items.Columns = Math.Max(2, (int)((_scroll.Size.X - 16) / (Tile + 12)));
@@ -704,7 +718,7 @@ public partial class PrefabMenu : Control
             // round 3, 18: "pump 2" is a search: a digit that still finds something is typed, any other goes to the slot
             int n = (int)(k.Keycode - Key.Key1);
             if (_search.HasFocus() && _search.Text.Trim().Length > 0 && Prefabs.Menu(_advanced.ButtonPressed).Any(p => PrefabSearch.Rank(p, _search.Text + (n + 1)) is >= 0 and < 4)) return;
-            Assign(n, HoveredPrefab);
+            Assign(n, HoveredPrefab, PrefabIcon.PlaceMaterial);
             GetViewport().SetInputAsHandled();
         }
     }
@@ -717,14 +731,14 @@ public partial class PrefabTile : PanelContainer
     public override Variant _GetDragData(Vector2 at)
     {
         SetDragPreview(new PrefabIcon(Prefab, 64));
-        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = -1 };
+        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = -1, ["mat"] = PrefabIcon.PlaceMaterial ?? "" };
     }
 }
 
 /// <summary>A hotbar slot inside the prefab menu: takes a dropped tile or another slot, right click empties it.</summary>
 public partial class MenuSlot : HotbarSlot
 {
-    public Action<int, Prefab> Dropped;   // from which slot (-1: a tile), what
+    public Action<int, Prefab, string> Dropped;   // from which slot (-1: a tile), what
     public Action Emptied;
     public Action<Prefab> Clicked;
 
@@ -739,15 +753,15 @@ public partial class MenuSlot : HotbarSlot
     public override Variant _GetDragData(Vector2 at)
     {
         if (Prefab == null) return default;
-        SetDragPreview(new PrefabIcon(Prefab, 64));
-        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = Number - 1 };
+        SetDragPreview(new PrefabIcon(Prefab, 64) { Material_ = Mat });
+        return new Godot.Collections.Dictionary { ["prefab"] = Prefab.Id, ["slot"] = Number - 1, ["mat"] = Mat };
     }
 
     public override bool _CanDropData(Vector2 at, Variant data) => data.VariantType == Variant.Type.Dictionary && data.AsGodotDictionary().ContainsKey("prefab");
     public override void _DropData(Vector2 at, Variant data)
     {
         var d = data.AsGodotDictionary();
-        if (Prefabs.Get(d["prefab"].AsString()) is Prefab p) Dropped?.Invoke(d["slot"].AsInt32(), p);
+        if (Prefabs.Get(d["prefab"].AsString()) is Prefab p) Dropped?.Invoke(d["slot"].AsInt32(), p, d.TryGetValue("mat", out var m) ? m.AsString() : "");
     }
 
     public override void _GuiInput(InputEvent e)
@@ -770,19 +784,25 @@ public partial class KeymapPanel : PanelContainer
         AddChild(_box);
     }
 
-    public void Show(string title, IEnumerable<(string Key, string What)> keys, string footer = "H hides this")
+    /// <summary>`small`: the full list, 25 lines and more: closer together, it has to end above the hotbar.</summary>
+    public void Show(string title, IEnumerable<(string Key, string What)> keys, string footer = "H hides this", bool small = false)
     {
-        foreach (var c in _box.GetChildren()) c.QueueFree();
+        foreach (var c in _box.GetChildren()) { _box.RemoveChild(c); c.QueueFree(); }
+        _box.AddThemeConstantOverride("separation", small ? 0 : 3);
         _box.AddChild(Lbl(title.ToUpperInvariant(), "HeaderSmall"));
         foreach (var (key, what) in keys)
         {
             var row = HBox(10);
             var k = Lbl(key);
             k.CustomMinimumSize = new Vector2(140, 0);
-            k.AddThemeFontSizeOverride("font_size", 16);
+            k.AddThemeFontSizeOverride("font_size", small ? 13 : 16);
             k.AddThemeColorOverride("font_color", UiTheme.Hover);
             row.AddChild(k);
-            row.AddChild(Lbl(what, "Muted"));
+            var w = Lbl(what, "Muted");
+            if (small) w.AddThemeFontSizeOverride("font_size", 13);
+            if (small && key.Length == 0) k.AddThemeFontSizeOverride("font_size", 6);   // the gap between the tool's keys and the rest
+            if (small && key.Length == 0) w.AddThemeFontSizeOverride("font_size", 6);
+            row.AddChild(w);
             _box.AddChild(row);
         }
         if (!string.IsNullOrEmpty(footer)) _box.AddChild(Lbl(footer, "Muted"));

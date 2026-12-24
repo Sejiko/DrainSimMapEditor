@@ -129,6 +129,8 @@ public static class Prefabs
         // ---- Build: the level editor's basic shapes
         // 60 cm: in game 30 cm walls let deep water through (a 2.5 m deep house drained empty)
         new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "4.05 m long (27 water pixels), 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
+        new("wall_door", "Wall with door", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "a wall with a door opening, 1.05 m wide and 2.10 m high; the opening keeps its size when you resize the wall. Water flows through it"),
+        new("wall_window", "Wall with window", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "a wall with a window opening to swim through, 0.75 x 1.85 m (the smallest the player fits through), 90 cm above its foot; the opening keeps its size when you resize the wall. Holds water up to the sill"),
         new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 405, 20), Hint: "4.05 x 4.05 m slab (on the water grid)"),
         new("block", "Block", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(100, 100, 100), Hint: "1 m cube"),
         new("ladder", "Ladder", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(180, 60, 850), "rock",
@@ -147,7 +149,7 @@ public static class Prefabs
         new("dirt_column", "Dirt block", "Dirt", PrefabKind.DirtColumn, PrefabShape.Dirt, Vector3.Zero, Hint: "a block of dirt with straight sides that digs away quickly; sweep it like an area, fly up to raise it"),
         // ---- Water
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
-        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time (Duration); push it sideways for a spout", lift: 300) with { Settings = WaterSettings(2, 0) },
+        G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time", lift: 300) with { Settings = WaterSettings(2, 0) },
         G("flood_inflow", "Flood inflow", "Water", PrefabShape.Glow, 400, 400, 100, new Color(0.20f, 0.45f, 0.85f),
             "holds a round area at a water level (Level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
             with { Template = "water_source", Settings = InflowSettings(150) },
@@ -347,17 +349,25 @@ public static class Prefabs
         ["Edge"] = 10, ["Volume"] = 1, ["Mode"] = 1,
     };
 
+    /// <summary>A setting's name for the properties panel (the game's own names are keys).</summary>
+    public static string SettingName(string key) => key switch
+    {
+        "VelocityX" => "Push forward", "VelocityY" => "Push sideways", "Duration" => "Runs for (s)", "DelayAtStart" => "Starts after (s)",
+        "BreachTime" => "Breaks after (s)", "TargetHeight" => "Target (cm)", "FluxMultiplier" => "Strength", "TraceRadius" => "Radius (cm)", "GrowTime" => "Grow time (s)", "MudCount" => "Mud amount",
+        _ => key,
+    };
+
     /// <summary>Short explanation of a setting for the properties panel.</summary>
     public static string SettingHint(string key) => key switch
     {
-        "Intensity" => "Mode 0: water per second (below 0 removes water); Mode 1: the water level it holds",
-        "VelocityX" => "push forward (the object's X): spout / waterfall",
-        "VelocityY" => "push sideways (the object's Y)",
-        "Duration" => "seconds it runs; -1 = forever",
-        "DelayAtStart" => "seconds before it starts",
+        "Intensity" => "how much water (2 = steady, below 0 takes water away); in mode 1 the level it holds",
+        "VelocityX" => "makes water spikes in the game; 0 takes it out",
+        "VelocityY" => "makes water spikes in the game; 0 takes it out",
+        "Duration" => "-1 = forever",
+        "DelayAtStart" => "0 = from the start",
         "Edge" => "softness of the edge",
         "Volume" => "game value (1 or 2 seen; effect unknown)",
-        "Mode" => "0 = add water, 1 = hold a level (flood inflow), 2 = adjust (untested)",
+        "Mode" => "0 add water, 1 hold a level, 2 adjust (untested)",
         "BreachTime" => "seconds until the dam breaks",
         "TargetHeight" => "goal: water depth in cm to get down to",
         "Raise" => "cm between the ground and the goal box (a thin film pumps badly)",

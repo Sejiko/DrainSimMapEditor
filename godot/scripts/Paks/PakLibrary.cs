@@ -20,7 +20,9 @@ public sealed class PakModel
     public Vector3 Min, Max;
     public Color Color = PakColors.Grey;
     public bool Readable;
-    public string Name => Object.Length > 0 ? Object : Asset[(Asset.LastIndexOf('/') + 1)..];
+    string Leaf => Asset[(Asset.LastIndexOf('/') + 1)..];
+    /// <summary>(Libraries of earlier versions hold "SM_Grass" for the model SM_Grass_2: its number was not read.)</summary>
+    public string Name => Object.Length == 0 || Leaf.Length > Object.Length + 1 && Leaf.StartsWith(Object + "_", StringComparison.OrdinalIgnoreCase) && Leaf[(Object.Length + 1)..].All(char.IsAsciiDigit) ? Leaf : Object;
     public string GamePath => $"/Script/Engine.StaticMesh'{Asset}.{Name}'";
     /// <summary>For the menu: without the SM_ prefix, underscores as spaces.</summary>
     public string Display
@@ -41,6 +43,8 @@ public sealed class PakInfo
     public string Path = "", Plugin = "", Reason = "", Note = "";
     public long Size, Modified;
     public bool Ok;
+    /// <summary>Added only to look at and try out (playtest 4): a level that uses it says so before it is published.</summary>
+    public bool TestOnly;
     public int Unusable;   // blueprints and levels (the game doesn't place them)
     public List<PakModel> Models = new();
     public string FileName => System.IO.Path.GetFileName(Path);
@@ -96,6 +100,7 @@ public static class PakLibrary
                     Path = (string)n["path"] ?? "", Plugin = (string)n["plugin"] ?? "", Reason = (string)n["reason"] ?? "",
                     Note = (string)n["note"] ?? "", Size = (long?)n["size"] ?? 0, Modified = (long?)n["modified"] ?? 0,
                     Ok = (bool?)n["ok"] ?? false, Unusable = (int?)n["unusable"] ?? 0,
+                    TestOnly = (bool?)n["test_only"] ?? false,
                 };
                 foreach (var m in n["models"]?.AsArray() ?? new JsonArray())
                 {
@@ -121,7 +126,7 @@ public static class PakLibrary
             arr.Add(new JsonObject
             {
                 ["path"] = p.Path, ["plugin"] = p.Plugin, ["ok"] = p.Ok, ["reason"] = p.Reason, ["note"] = p.Note,
-                ["size"] = p.Size, ["modified"] = p.Modified, ["unusable"] = p.Unusable,
+                ["size"] = p.Size, ["modified"] = p.Modified, ["unusable"] = p.Unusable, ["test_only"] = p.TestOnly,
                 ["models"] = new JsonArray(p.Models.Select(m => (JsonNode)new JsonObject
                 {
                     ["asset"] = m.Asset, ["object"] = m.Object, ["readable"] = m.Readable,
@@ -152,6 +157,9 @@ public static class PakLibrary
         _prefabs = null;   // its models are offered at once (Prefabs() indexed a list built before it was added)
         Save();
     }
+
+    /// <summary>A pak that failed "Check again": it stays in the list, marked, and counts as missing on export.</summary>
+    public static void MarkBad(PakInfo info, string reason) { info.Ok = false; info.Reason = reason; Edits++; _prefabs = null; Save(); }
 
     public static void Remove(PakInfo info) { Load(); _paks.Remove(info); Edits++; _prefabs = null; Save(); }
 

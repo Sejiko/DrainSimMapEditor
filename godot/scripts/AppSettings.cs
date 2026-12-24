@@ -62,17 +62,95 @@ public class AppSettings
     public bool ShowExportTutorial = true;
     /// <summary>Show the "Play in DrainSim" steps before putting the level into the test slot.</summary>
     public bool ShowTestTutorial = true;
+    /// <summary>How the level list is sorted (BrowserScreen.Sorts).</summary>
+    public int LevelSort;
+    /// <summary>The note about other people's work was shown (first opening of Import scene).</summary>
+    public bool ImportNoticeSeen;
     /// <summary>Workshop id of the test slot (GamePaths.TestSlotItem unless set in settings.json as "test_slot").</summary>
     public string TestSlot = GamePaths.TestSlotItem;
     /// <summary>Prefab ids on the hotbar (keys 1-9).</summary>
-    public string[] Hotbar = System.Array.Empty<string>();
+    public string[] Hotbar = System.Array.Empty<string>(), HotbarMats = System.Array.Empty<string>();
     /// <summary>The prefab menu's Advanced switch: show the extra groups.</summary>
     public bool AdvancedPrefabs;
     /// <summary>Extra folders the Import scene list searches (added with "Add a folder"), besides SaveScenes and the Workshop.</summary>
     public string[] ImportDirs = System.Array.Empty<string>();
 
+    // ---- the settings page's further choices (2026-12-24). Every default is what the editor did before there was a choice.
+    /// <summary>How far undo goes back.</summary>
+    public int UndoSteps = 200;
+    /// <summary>Seconds a held key needs to reach the top fly speed.</summary>
+    public float FlyRampSeconds = 3.5f;
+    /// <summary>Degrees of one wheel step while snapping is on.</summary>
+    public float TurnStep = 15f;
+    public static readonly float[] TurnSteps = { 5, 10, 15, 22.5f, 30, 45, 90 };
+    /// <summary>How a level opens: snapping (G), the grid dots in every tool (F3), the expert view (F2).</summary>
+    public bool SnapAtStart = true, DotsAtStart, ExpertAtStart;
+    /// <summary>Seconds the button is held until a row starts, and until Move picks a piece up.</summary>
+    public float RowHoldSeconds = 0.3f, CarryHoldSeconds = 0.6f;
+    /// <summary>After placing one piece the Select tool comes back (off: the piece stays in hand).</summary>
+    public bool SelectAfterPlacing;
+    /// <summary>Seconds until a message under the level's name goes away; 0 = it stays until the next one.</summary>
+    public int MessageSeconds;
+    public static readonly int[] MessageChoices = { 0, 5, 10, 20, 30 };
+    public int CrosshairColor;
+    public static readonly (string Name, Color Color)[] CrosshairColors = { ("White", Colors.White), ("Yellow", new("#FFE14D")), ("Green", new("#5CFF7A")), ("Cyan", new("#4DE8FF")), ("Orange", new("#FF9A3D")), ("Pink", new("#FF6BD6")) };
+    public float CrosshairScale = 1f;
+    /// <summary>The beams over start, truck and goal; the frame rate at the top; falling rain, snow and dust; haze.</summary>
+    public bool ShowBeams = true, ShowFps, ShowWeatherFall = true, ShowFog = true;
+    /// <summary>Frames a second: 0 = as many as the screen shows, -1 = no limit.</summary>
+    public int FpsLimit;
+    public static readonly int[] FpsChoices = { 0, 30, 60, 90, 120, 144, 240, -1 };
+    public int BackgroundFps = 20;
+    public static readonly int[] BackgroundFpsChoices = { 5, 10, 20, 30, 60 };
+    public bool VSync = true;
+    /// <summary>Edge smoothing: 0 off, 1 = 2x, 2 = 4x, 3 = 8x (Viewport.Msaa).</summary>
+    public int Msaa = 2;
+    /// <summary>0 off, 1 near the camera only, 2 the whole build area.</summary>
+    public int Shadows = 2;
+    /// <summary>The 3D view's resolution, 0.5 to 1.5 of the window's.</summary>
+    public float RenderScale = 1f;
+
+    static readonly System.Reflection.FieldInfo[] Fields = typeof(AppSettings).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+    public bool SameAs(AppSettings o) => Fields.All(f => Equals(f.GetValue(this), f.GetValue(o)));
+    /// <summary>Takes over what differs between `before` and `after`: what a settings page changed, nothing else (the window's
+    /// state or the hotbar may have changed meanwhile).</summary>
+    public void TakeChanges(AppSettings before, AppSettings after)
+    { foreach (var f in Fields) if (!Equals(f.GetValue(before), f.GetValue(after))) f.SetValue(this, f.GetValue(after)); }
+
+    /// <summary>The self-tests check the editor as it comes, whatever the player chose here.</summary>
+    public void DefaultsForTests()
+    {
+        var d = new AppSettings();
+        UndoSteps = d.UndoSteps; FlyRampSeconds = d.FlyRampSeconds; ResetBuilding(d); ResetScreen(d); ResetGraphics(d);
+    }
+    public void ResetFlying(AppSettings d)
+    {
+        MouseSensitivity = d.MouseSensitivity; InvertY = d.InvertY; FlyAlongView = d.FlyAlongView; FlySpeedMin = d.FlySpeedMin; FlySpeedMax = d.FlySpeedMax;
+        FlyRampSeconds = d.FlyRampSeconds; Fov = Game.GameFov() ?? d.Fov;
+    }
+    public void ResetBuilding(AppSettings d)
+    {
+        TurnStep = d.TurnStep; SnapAtStart = d.SnapAtStart; DotsAtStart = d.DotsAtStart; RowHoldSeconds = d.RowHoldSeconds; CarryHoldSeconds = d.CarryHoldSeconds;
+        SelectAfterPlacing = d.SelectAfterPlacing; DirtReachM = d.DirtReachM; CameraFollowsGizmo = d.CameraFollowsGizmo; AdvancedPrefabs = d.AdvancedPrefabs;
+    }
+    /// <summary>(Not the interface size and the screen: they fit this computer.)</summary>
+    public void ResetScreen(AppSettings d)
+    {
+        KeyHints = d.KeyHints; MessageSeconds = d.MessageSeconds; CrosshairColor = d.CrosshairColor; CrosshairScale = d.CrosshairScale;
+        ShowBeams = d.ShowBeams; ShowFps = d.ShowFps; ExpertAtStart = d.ExpertAtStart;
+    }
+    public void ResetGraphics(AppSettings d)
+    {
+        FpsLimit = d.FpsLimit; BackgroundFps = d.BackgroundFps; VSync = d.VSync; Msaa = d.Msaa; Shadows = d.Shadows; RenderScale = d.RenderScale;
+        ShowWeatherFall = d.ShowWeatherFall; ShowFog = d.ShowFog;
+    }
+
     /// <summary>Not saved: a different projects folder for this run only (command line --projects).</summary>
     public string ProjectsDirRunOverride;
+
+    /// <summary>Where paks may lie besides the Workshop folder: DrainSim's scenes and the folders added to Import scene.</summary>
+    public string[] PakDirs() => (ImportDirs ?? System.Array.Empty<string>()).Append(ScenesDir).ToArray();
 
     public GamePaths Game => new(GameDir ?? "");
     public bool GameValid => !string.IsNullOrWhiteSpace(GameDir) && Game.IsValid;
@@ -94,12 +172,12 @@ public class AppSettings
             GD.Print($"settings moved to {ProjectSettings.GlobalizePath(to)}");
     }
 
-    public static AppSettings Load()
+    public static AppSettings Load(string file = Path_)
     {
         var s = new AppSettings();
-        if (FileAccess.FileExists(Path_))
+        if (FileAccess.FileExists(file))
         {
-            var d = Json.ParseString(FileAccess.GetFileAsString(Path_)).AsGodotDictionary();
+            var d = Json.ParseString(FileAccess.GetFileAsString(file)).AsGodotDictionary();
             if (d != null)
             {
                 string Str(string k, string def) => d.ContainsKey(k) ? d[k].AsString() : def;
@@ -124,22 +202,39 @@ public class AppSettings
                 s.UiScaleSaved = d.ContainsKey("ui_scale");
                 s.UiScale = (float)Num("ui_scale", s.UiScale);
                 if (d.ContainsKey("hotbar")) s.Hotbar = d["hotbar"].AsStringArray();
+                if (d.ContainsKey("hotbar_materials")) s.HotbarMats = d["hotbar_materials"].AsStringArray();
                 s.HotbarVersion = (int)Num("hotbar_version", 1);
                 s.CameraFollowsGizmo = d.ContainsKey("camera_follows_gizmo") && d["camera_follows_gizmo"].AsBool();
                 s.KeyHints = System.Math.Clamp((int)Num("key_hints", KeyHintsBottomLeft), 0, KeyHintNames.Length - 1);
+                if (d.ContainsKey("import_notice_seen")) s.ImportNoticeSeen = d["import_notice_seen"].AsBool();
                 if (d.ContainsKey("import_dirs")) s.ImportDirs = d["import_dirs"].AsStringArray();
                 s.AdvancedPrefabs = d.ContainsKey("advanced_prefabs") && d["advanced_prefabs"].AsBool();
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
                 s.ShowTestTutorial = !d.ContainsKey("show_test_tutorial") || d["show_test_tutorial"].AsBool();
+                s.LevelSort = (int)Num("level_sort", 0);
+                bool Flag(string k, bool def) => d.ContainsKey(k) ? d[k].AsBool() : def;
+                float Between(string k, float def, float lo, float hi) => Mathf.Clamp((float)Num(k, def), lo, hi);
+                s.UndoSteps = (int)Between("undo_steps", s.UndoSteps, 20, 1000);
+                s.FlyRampSeconds = Between("fly_ramp", s.FlyRampSeconds, 0, 10);
+                s.TurnStep = Between("turn_step", s.TurnStep, 1, 90);
+                s.SnapAtStart = Flag("snap_at_start", s.SnapAtStart); s.DotsAtStart = Flag("dots_at_start", s.DotsAtStart); s.ExpertAtStart = Flag("expert_at_start", s.ExpertAtStart);
+                s.RowHoldSeconds = Between("row_hold", s.RowHoldSeconds, 0.1f, 1.5f); s.CarryHoldSeconds = Between("carry_hold", s.CarryHoldSeconds, 0.1f, 1.5f);
+                s.SelectAfterPlacing = Flag("select_after_placing", s.SelectAfterPlacing);
+                s.MessageSeconds = (int)Between("message_seconds", s.MessageSeconds, 0, 60);
+                s.CrosshairColor = (int)Between("crosshair_color", 0, 0, CrosshairColors.Length - 1); s.CrosshairScale = Between("crosshair_scale", 1, 0.5f, 3);
+                s.ShowBeams = Flag("show_beams", true); s.ShowFps = Flag("show_fps", false); s.ShowWeatherFall = Flag("show_weather_fall", true); s.ShowFog = Flag("show_fog", true);
+                s.FpsLimit = (int)Num("fps_limit", 0); if (s.FpsLimit is not (0 or -1)) s.FpsLimit = System.Math.Clamp(s.FpsLimit, 15, 1000);
+                s.BackgroundFps = (int)Between("background_fps", s.BackgroundFps, 5, 240);
+                s.VSync = Flag("vsync", true); s.Msaa = (int)Between("msaa", s.Msaa, 0, 3); s.Shadows = (int)Between("shadows", s.Shadows, 0, 2); s.RenderScale = Between("render_scale", 1, 0.5f, 1.5f);
                 if (d.ContainsKey("test_slot") && d["test_slot"].AsString() is { Length: > 0 } slot) s.TestSlot = slot;
             }
         }
         if (string.IsNullOrWhiteSpace(s.GameDir)) s.GameDir = GamePaths.Detect() ?? "";
-        if (!FileAccess.FileExists(Path_) && s.Game.GameFov() is float gameFov) s.Fov = gameFov;
+        if (!FileAccess.FileExists(file) && s.Game.GameFov() is float gameFov) s.Fov = gameFov;
         return s;
     }
 
-    public void Save()
+    public void Save(string file = Path_)
     {
         var d = new Godot.Collections.Dictionary
         {
@@ -166,12 +261,21 @@ public class AppSettings
             ["key_hints"] = KeyHints,
             ["show_export_tutorial"] = ShowExportTutorial,
             ["show_test_tutorial"] = ShowTestTutorial,
+            ["level_sort"] = LevelSort,
             ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
+            ["hotbar_materials"] = HotbarMats ?? System.Array.Empty<string>(),
             ["advanced_prefabs"] = AdvancedPrefabs,
+            ["import_notice_seen"] = ImportNoticeSeen,
+            ["undo_steps"] = UndoSteps, ["fly_ramp"] = FlyRampSeconds, ["turn_step"] = TurnStep,
+            ["snap_at_start"] = SnapAtStart, ["dots_at_start"] = DotsAtStart, ["expert_at_start"] = ExpertAtStart,
+            ["row_hold"] = RowHoldSeconds, ["carry_hold"] = CarryHoldSeconds, ["select_after_placing"] = SelectAfterPlacing,
+            ["message_seconds"] = MessageSeconds, ["crosshair_color"] = CrosshairColor, ["crosshair_scale"] = CrosshairScale,
+            ["show_beams"] = ShowBeams, ["show_fps"] = ShowFps, ["show_weather_fall"] = ShowWeatherFall, ["show_fog"] = ShowFog,
+            ["fps_limit"] = FpsLimit, ["background_fps"] = BackgroundFps, ["vsync"] = VSync, ["msaa"] = Msaa, ["shadows"] = Shadows, ["render_scale"] = RenderScale,
             ["import_dirs"] = ImportDirs ?? System.Array.Empty<string>(),
         };
-        using var f = FileAccess.Open(Path_, FileAccess.ModeFlags.Write);
+        using var f = FileAccess.Open(file, FileAccess.ModeFlags.Write);
         f?.StoreString(Json.Stringify(d, "  "));
     }
 

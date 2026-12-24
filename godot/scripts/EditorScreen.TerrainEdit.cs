@@ -24,6 +24,7 @@ public sealed class TerrainProxy : PlacedObject
     public DirtAreas.Area AreaValue;          // Area
     public List<DirtAreas.Area> AreaParts, StartAreas;      // Area: all areas of a fill (one piece); one for a drawn area
     public double StartRaise;
+    public double Below;   // uu: dirt under this piece (its height counts from there; Raise counts from the ground)
     // the state the box was made from (edits are applied from it, so nothing drifts)
     public List<DirtAreas.Sphere> StartSpheres;
     public (Vector3 Pos, Vector3 Size, float Yaw, float Pitch, float Roll) Start;
@@ -161,7 +162,20 @@ public partial class EditorScreen
                     foreach (var part in tp.AreaParts)
                     {
                         double s = _dirt.SurfaceUu((part.X0 + part.X1) / 2, (part.Y0 + part.Y1) / 2);
+                        if (part.Solid && _dirt.Areas.IndexOf(part) is int pi and >= 0) s = part.Flat ? _dirt.FlatTopUu(pi) : _dirt.OwnTopUu(part, (part.X0 + part.X1) / 2, (part.Y0 + part.Y1) / 2);
                         t1 = Math.Max(t1, s); b1 = Math.Min(b1, s - _dirt.RaiseOf(part));
+                    }
+                    tp.Below = 0;
+                    if (tp.AreaParts.All(q => q.Solid && q.Flat))
+                    {   // a fill on dirt: its height counts from the highest dirt under it
+                        double u1 = double.MinValue; bool on = false;
+                        foreach (var part in tp.AreaParts)
+                        {
+                            int pi = _dirt.Areas.IndexOf(part);
+                            var u = _dirt.HighestUnderUu(part, pi < 0 ? _dirt.Areas.Count : pi);
+                            u1 = Math.Max(u1, u.Top); on |= u.OnDirt;
+                        }
+                        if (on && t1 - u1 >= 10) { tp.Below = tp.StartRaise - (t1 - u1); b1 = u1; }
                     }
                     lo = new Vector3((float)(tp.AreaParts.Min(q => q.X0) * V), (float)(tp.AreaParts.Min(q => q.Y0) * V), (float)b1);
                     hi = new Vector3((float)((tp.AreaParts.Max(q => q.X1) + 1) * V), (float)((tp.AreaParts.Max(q => q.Y1) + 1) * V), (float)t1);
@@ -171,9 +185,15 @@ public partial class EditorScreen
                 int cx = (a.X0 + a.X1) / 2, cy = (a.Y0 + a.Y1) / 2;
                 double top = idx >= 0 ? _dirt.TopUu(idx, cx, cy) : _dirt.SurfaceUu(cx, cy);
                 if (double.IsNaN(top)) top = _dirt.SurfaceUu(cx, cy);
+                if (a.Map != null && idx >= 0) top = _dirt.HighestTopUu(idx);
+                else if (a.Solid) top = _dirt.OwnTopUu(a, cx, cy);   // its own height, not that of higher dirt over it
                 tp.StartRaise = _dirt.RaiseOf(a);
+                tp.Below = 0;
                 double bottom = top - tp.StartRaise;
+                if (idx >= 0 && _dirt.LowestUndersideUu(idx) is var lowest && !double.IsNaN(lowest)) { tp.Below = tp.StartRaise - (top - lowest); bottom = lowest; }   // a heap in the air: its own height
                 if (a.Flat && idx >= 0) { top = _dirt.FlatTopUu(idx); bottom = Math.Min(top - tp.StartRaise, _dirt.LowestUnderUu(idx)); }   // reaches down to the lowest ground
+                if (a.Flat && a.Solid && idx >= 0 && _dirt.HighestUnderUu(a, idx) is { OnDirt: true } on1 && top - on1.Top >= 10)
+                { tp.Below = tp.StartRaise - (top - on1.Top); bottom = on1.Top; }   // playtest 3: the box is the piece's own height, from the dirt below up
                 lo = new Vector3((float)(a.X0 * V), (float)(a.Y0 * V), (float)bottom);
                 hi = new Vector3((float)((a.X1 + 1) * V), (float)((a.Y1 + 1) * V), (float)top);
                 break;
@@ -271,7 +291,7 @@ public partial class EditorScreen
                         _water.Bodies.AddRange(moved);
                         tp.WaterBodies = moved; tp.WaterValue = moved[0]; water = true;
                         // the box keeps its shape and turn, moved by whole cells
-                        tp.Size = tp.Start.Size;
+                        tp.Size = tp.Start.Size with { Z = tp.Size.Z };   // (the height reset itself: E's depth jumped back and the box stayed)
                         tp.Position = new Vector3(tp.Start.Pos.X + (float)(dx * U), tp.Start.Pos.Y + (float)(dy * U), tp.Position.Z);
                         tp.Applied = (tp.Position, tp.Size, tp.Yaw, tp.Pitch, tp.Roll);
                         break;
@@ -291,7 +311,9 @@ public partial class EditorScreen
                         if (i < 0) break;
                         // moved: the same height above the ground of its new place (up / down stretched it from the
                         // ground, PO); resized: the box's top is the area's top
-                        var na = move ? tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 }
+                        var na = move && tp.AreaValue.Solid && (tp.Below > 0 || !tp.AreaValue.Flat)
+                                      ? _dirt.OnTop(tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Flat = false }, tp.StartRaise - tp.Below, i)   // on other dirt it lies on that
+                                      : move ? tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 }
                                       : tp.AreaValue with { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Raise = Math.Max(10, tp.StartRaise + dTop) };
                         _dirt.Areas[i] = na; tp.AreaValue = na; tp.AreaParts = new() { na }; dirt = true;
                         if (move) movedAreas.Add(tp);
@@ -334,6 +356,7 @@ public partial class EditorScreen
 
     /// <summary>Orange outline (colour given as sRGB, else it showed yellow) of the selected (and hovered) dirt and water boxes: their edges, drawn on top.</summary>
     int _outlineKey; bool _outlineKeySet;
+    StandardMaterial3D _outlineOver, _outlineSeen;   // drawn over everything; only where nothing is in front
 
     void UpdateTerrainOutline()
     {
@@ -343,7 +366,8 @@ public partial class EditorScreen
             var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, NoDepthTest = true,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 RenderPriority = 127 };   // after the see-through water, which drew over the box edges on its sides
-            _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, MaterialOverride = mat, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _outlineOver = mat; _outlineSeen = (StandardMaterial3D)mat.Duplicate(); _outlineSeen.NoDepthTest = false;
+            _terrainOutline = new MeshInstance3D { Name = "TerrainOutline", Mesh = _terrainOutlineMesh, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_terrainOutline);
         }
         var boxes = _objects.Selected.OfType<TerrainProxy>().Select(t => (t, 1f)).ToList();
@@ -352,40 +376,67 @@ public partial class EditorScreen
         // unchanged boxes and view: the outline stays (it was built again every frame)
         var key = new HashCode();
         key.Add(_camera.GlobalTransform); key.Add(GetViewport().GetVisibleRect().Size);
-        foreach (var (tp, a) in boxes) { key.Add(tp.Position); key.Add(tp.Size); key.Add(tp.Yaw); key.Add(tp.Pitch); key.Add(tp.Roll); key.Add(a); key.Add(IsPool(tp)); }
+        foreach (var (tp, a) in boxes) { key.Add(tp.Position); key.Add(tp.Size); key.Add(tp.Yaw); key.Add(tp.Pitch); key.Add(tp.Roll); key.Add(a); key.Add(IsPool(tp)); if (tp.Kind == TerrainProxy.Kinds.Area) { key.Add(tp.AreaValue); key.Add(_dirt.Version); } }
         int k = key.ToHashCode();
         if (k == _outlineKey && _outlineKeySet) return;
         _outlineKey = k; _outlineKeySet = true;
         _terrainOutlineMesh.ClearSurfaces();
         if (boxes.Count == 0) return;
-        _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         var cam = _camera.GlobalPosition;
+        void Edge(Vector3 p, Vector3 q, float a, float bold)
+        {   // PO: low contrast next to water: a dark rim (7 px) under a 4 px orange core, like the object outline
+            float px = WorldPerPixel((p + q) / 2) * bold;
+            var dir = (q - p).Cross(cam - p).Normalized();
+            var along = (q - p).Normalized();
+            foreach (var (w, cc) in new[] { (7 * px, new Color(0.08f, 0.05f, 0.02f, a * 0.85f)), (4 * px, TerrainOutlineColor with { A = a }) })
+            {
+                var side = dir * (w / 2); var ext = along * ((w - 4 * px) / 2);   // the rim also caps the line ends
+                void V3(Vector3 v) { _terrainOutlineMesh.SurfaceSetColor(cc); _terrainOutlineMesh.SurfaceAddVertex(v); }
+                Vector3 p0 = p - ext, q0 = q + ext;
+                V3(p0 - side); V3(p0 + side); V3(q0 + side); V3(p0 - side); V3(q0 + side); V3(q0 - side);
+            }
+        }
+        _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _outlineOver);
+        bool seen = false;
         foreach (var (tp, a) in boxes)
         {
+            float bold = a < 1 ? 0.75f : 1;
+            if (tp.Kind == TerrainProxy.Kinds.Area && DirtLines(tp) is { } dirt)
+            {   // dirt: along the dirt itself, not the box around it; what lies behind something is faint
+                foreach (var (p, q) in dirt) Edge(p, q, a * 0.22f, bold);
+                seen = true; continue;
+            }
             var (ax, ay, az) = tp.UnrealAxes();
             var h = tp.Size / 2; var c = tp.Position;
             Vector3 P(int sx, int sy, int sz) => G(c + ax * h.X * sx + ay * h.Y * sy + az * h.Z * sz);
-            var col = TerrainOutlineColor with { A = a };
             bool pool = IsPool(tp);   // a Pool: only the rim (its level is all that changes; the box down to the ground was clutter)
             foreach (var (p, q) in (pool ? new[] { (P(-1,-1,1),P(1,-1,1)),(P(-1,1,1),P(1,1,1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)) } : new[] {
                 (P(-1,-1,-1),P(1,-1,-1)),(P(-1,1,-1),P(1,1,-1)),(P(-1,-1,1),P(1,-1,1)),(P(-1,1,1),P(1,1,1)),
                 (P(-1,-1,-1),P(-1,1,-1)),(P(1,-1,-1),P(1,1,-1)),(P(-1,-1,1),P(-1,1,1)),(P(1,-1,1),P(1,1,1)),
                 (P(-1,-1,-1),P(-1,-1,1)),(P(1,-1,-1),P(1,-1,1)),(P(-1,1,-1),P(-1,1,1)),(P(1,1,-1),P(1,1,1)) }))
-            {
-                // PO: low contrast next to water: a dark rim (7 px) under a 4 px orange core, like the object outline
-                float px = WorldPerPixel((p + q) / 2) * (a < 1 ? 0.75f : 1f);
-                var dir = (q - p).Cross(cam - p).Normalized();
-                var along = (q - p).Normalized();
-                foreach (var (w, cc) in new[] { (7 * px, new Color(0.08f, 0.05f, 0.02f, a * 0.85f)), (4 * px, col) })
-                {
-                    var side = dir * (w / 2); var ext = along * ((w - 4 * px) / 2);   // the rim also caps the line ends
-                    void V3(Vector3 v) { _terrainOutlineMesh.SurfaceSetColor(cc); _terrainOutlineMesh.SurfaceAddVertex(v); }
-                    Vector3 p0 = p - ext, q0 = q + ext;
-                    V3(p0 - side); V3(p0 + side); V3(q0 + side); V3(p0 - side); V3(q0 + side); V3(q0 - side);
-                }
-            }
+                Edge(p, q, a, bold);
         }
         _terrainOutlineMesh.SurfaceEnd();
+        if (!seen) return;
+        _terrainOutlineMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _outlineSeen);
+        foreach (var (tp, a) in boxes)
+            if (tp.Kind == TerrainProxy.Kinds.Area && DirtLines(tp) is { } dirt)
+                foreach (var (p, q) in dirt)
+                {   // a few cm towards the camera: the lines lie in the dirt's own faces
+                    Vector3 Near(Vector3 v) => v + (cam - v).Normalized() * Mathf.Min(0.08f, v.DistanceTo(cam) * 0.1f);
+                    Edge(Near(p), Near(q), a, a < 1 ? 0.75f : 1);
+                }
+        _terrainOutlineMesh.SurfaceEnd();
+    }
+
+    readonly Dictionary<DirtAreas.Area, (Vector3, Vector3)[]> _dirtLines = new(); int _dirtLinesFor = -1;
+    /// <summary>The edges of a dirt piece (Godot), worked out once per change of the dirt; null when it is no longer there.</summary>
+    (Vector3, Vector3)[] DirtLines(TerrainProxy tp)
+    {
+        if (_dirtLinesFor != _dirt.Version) { _dirtLines.Clear(); _dirtLinesFor = _dirt.Version; }
+        if (_dirtLines.TryGetValue(tp.AreaValue, out var got)) return got;
+        var nums = (tp.AreaParts ?? new() { tp.AreaValue }).Select(a => _dirt.Areas.IndexOf(a)).ToList();
+        return _dirtLines[tp.AreaValue] = nums.Contains(-1) ? null : _dirt.OutlineOf(nums).Select(l => (G(l.A), G(l.B))).ToArray();
     }
 
     TerrainProxy _hoverTerrain;
@@ -478,7 +529,7 @@ public partial class EditorScreen
 
     /// <summary>Dirt: its height over what it lies on; water: its depth over the lowest ground (uu).</summary>
     double TerrainHeight(TerrainProxy tp) => tp.Kind == TerrainProxy.Kinds.Area
-        ? tp.StartRaise + (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2) : tp.Size.Z;
+        ? tp.StartRaise - tp.Below + (tp.Position.Z + tp.Size.Z / 2) - (tp.Start.Pos.Z + tp.Start.Size.Z / 2) : tp.Size.Z;
 
     /// <summary>Move the top so that the piece is `height` (uu) high; the bottom stays.</summary>
     void SetTerrainHeight(TerrainProxy tp, double height)

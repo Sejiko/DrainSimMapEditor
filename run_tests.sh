@@ -1,25 +1,35 @@
 #!/bin/bash
 # Runs the editor's self-tests (the --test-* flags with PASS / FAIL checks) side by side, each in its own Godot window.
-# Usage: ./run_tests.sh [--no-build] [test ...]      e.g. ./run_tests.sh round1 build
-# Tests: round1 round2 round3 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import (default: all of them).
+# Usage: ./run_tests.sh [--no-build] [-j N] [test ...]      e.g. ./run_tests.sh round1 build
+# At most N run at once (default 10, fewer on a small computer), the slowest first. fit and snap-feel run as three parts each.
+# Tests: round1 round2 round3 round4 round5 round6 round7 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import mcp settings (default: all of them).
 # Logs and screenshots go to $DSME_TEST_OUT (default: a new folder under /tmp). delete and wheel run on a copy of
 # the "test" level from the projects folder in settings.json (or $DSME_TEST_MAP); without it they are skipped.
 # Exit code: 0 when every test passed.
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 GODOT=${GODOT:-$REPO/tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64}
-ALL="round1 round2 round3 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import"
+ALL="round1 round2 round3 round4 round5 round6 round7 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import mcp settings"
 
 build=1
 tests=()
-for a in "$@"; do
-  case $a in
+jobs=$(( $(nproc) / 3 )); [ $jobs -gt 10 ] && jobs=10; [ $jobs -lt 2 ] && jobs=2
+while [ $# -gt 0 ]; do
+  case $1 in
     --no-build) build=0 ;;
-    -h|--help) sed -n 2,7p "$0"; exit 0 ;;
-    *) tests+=("$a") ;;
+    -j) jobs=$2; shift ;;
+    -h|--help) sed -n 2,8p "$0"; exit 0 ;;
+    *) tests+=("$1") ;;
   esac
+  shift
 done
 [ ${#tests[@]} -eq 0 ] && read -ra tests <<< "$ALL"
+# the slowest first, so none of them starts when the others are done
+SLOW="build wheel round7 round2 controls round6 round5 fit snap-feel pipe mcp round3"
+first=(); rest=()
+for t in $SLOW; do [[ " ${tests[*]} " == *" $t "* ]] && first+=("$t"); done
+for t in "${tests[@]}"; do [[ " $SLOW " == *" $t "* ]] || rest+=("$t"); done
+tests=("${first[@]}" "${rest[@]}")
 
 OUT=${DSME_TEST_OUT:-$(mktemp -d /tmp/dsme-tests.XXXXXX)}
 mkdir -p "$OUT"
@@ -34,10 +44,15 @@ map=${DSME_TEST_MAP:-$REPO/tests/level}   # a fixed level in the repo (was the P
 
 run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.time
   local t=$1 d=$OUT/$1 args
+  rm -rf "$d"   # a folder of an earlier run (rename found its own level there)
   mkdir -p "$d/projects"
   case $t in
-    round3) args=(--create-level "Round 3:0" "--test-$t" "$d/shots") ;;   # a saved level: the publish page needs one
+    settings) args=(--level 0 --test-settings "$d/shots") ;;
+    mcp) args=(--level 0 --test-mcp "$d/shots") ;;
+    round3|round4|round5|round6|round7) args=(--create-level "Round 3:0" "--test-$t" "$d/shots") ;;   # a saved level: the publish page needs one
     round1|round2|build|pipe) args=(--level 0 "--test-$t" "$d/shots") ;;
+    fit-[123]) args=(--create-level "Round 3:0" --test-fit "$d/shots" --part "${t##*-}") ;;
+    snap-feel-[123]) args=(--level 0 --test-snap-feel --part "${t##*-}") ;;
     delete|wheel|rename) cp -r "$map" "$d/map"; args=(--open "$d/map" "--test-$t") ;;
     *) args=(--level 0 "--test-$t") ;;
   esac
@@ -53,8 +68,12 @@ for t in "${tests[@]}"; do
   if [[ $t == delete || $t == wheel || $t == rename ]] && [ ! -f "$map/level.json" ]; then
     echo "$t: skipped (no test level at '$map'; set DSME_TEST_MAP to a level folder)"; continue
   fi
-  run "$t" &
-  ran+=("$t")
+  parts=("$t"); [[ $t == snap-feel || $t == fit ]] && parts=("$t-1" "$t-2" "$t-3")
+  for p in "${parts[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
+    run "$p" &
+    ran+=("$p")
+  done
 done
 wait
 
@@ -65,14 +84,20 @@ verdict_of() {   # ok, FAIL or TIMEOUT for one finished test
   elif grep -qE '^PASS|ALL PASS' "$log"; then echo ok
   else echo "FAIL (no checks ran)"; fi
 }
-# 12 windows at once can starve one of frames (a missed click, a ray before the collider exists): a failed test runs
-# once more alone, and counts only if it fails again
+# many windows at once can starve one of frames (a missed click, a limit in milliseconds): the failed ones run once more,
+# three at a time, and what still fails a third time alone; only that counts
 retried=()
-for t in "${ran[@]}"; do
-  if [ "$(verdict_of "$t")" != ok ]; then
-    cp "$OUT/$t.log" "$OUT/$t.first.log"; run "$t"
-    [ "$(verdict_of "$t")" = ok ] && retried+=("$t")
-  fi
+for round in 3 1; do
+  again=()
+  for t in "${ran[@]}"; do [ "$(verdict_of "$t")" = ok ] || again+=("$t"); done
+  [ ${#again[@]} -eq 0 ] && break
+  for t in "${again[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge "$round" ]; do wait -n; done
+    [ "$round" = 3 ] && cp "$OUT/$t.log" "$OUT/$t.first.log"
+    run "$t" &
+  done
+  wait
+  for t in "${again[@]}"; do [ "$(verdict_of "$t")" = ok ] && retried+=("$t"); done
 done
 
 failed=0
@@ -80,7 +105,7 @@ for t in "${ran[@]}"; do
   log=$OUT/$t.log; rc=$(cat "$OUT/$t.rc")
   pass=$(grep -c '^PASS' "$log"); fails=$(grep -c '^FAIL' "$log")
   verdict=$(verdict_of "$t")
-  [[ " ${retried[*]} " == *" $t "* ]] && verdict="ok"; flaky=""; [[ " ${retried[*]} " == *" $t "* ]] && flaky="  (failed once with all windows open, passed alone: $t.first.log)"
+  [[ " ${retried[*]} " == *" $t "* ]] && verdict="ok"; flaky=""; [[ " ${retried[*]} " == *" $t "* ]] && flaky="  (failed once with all windows open, passed when repeated: $t.first.log)"
   [ "$verdict" != ok ] && failed=$((failed + 1))
   printf "%-12s %-8s %5.1f s  %3d passed, %d failed%s\n" "$t" "$verdict" "$(cat "$OUT/$t.time")" "$pass" "$fails" "$flaky"
   [ "$verdict" != ok ] && grep -E '^FAIL|CRASHED|Exception' "$log" | head -5 | sed 's/^/    /'

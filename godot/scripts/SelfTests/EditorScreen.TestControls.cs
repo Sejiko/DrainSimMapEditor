@@ -14,6 +14,7 @@ public partial class EditorScreen
         int fails = 0;
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 3) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        async Task Drawn() { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }   // what a control notes while it draws
         await Frames(10);
         // three blocks in a row 2 m apart, the camera 4 m above the middle one looking straight down
         _objects.Objects.Clear();
@@ -93,7 +94,7 @@ public partial class EditorScreen
         int Rows() => _keymap.GetChild(0).GetChildren().Count(c => c is HBoxContainer);
         var shots = System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("DSME_SHOTS") ?? OS.GetUserDataDir(), "controls");
         System.IO.Directory.CreateDirectory(shots);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(shots, name + ".png")); }
+        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(shots, name + ".png")); }
 
         {   // Tab: the material picker only with the building pieces, every hand tool in one group, each prefab in a group that exists
             OpenMenu(); await Frames();
@@ -140,6 +141,23 @@ public partial class EditorScreen
             Check("tutorial: the goal comes after the clicks on walls (its box covers them)", StepOf("Middle") < StepOf("What a level") && StepOf("Many") < StepOf("What a level") && StepOf("Walk") < StepOf("What a level"), "");
             SetTool(Tool.Dirt); GoToStep(StepOf("The wheel")); OnWheel(1); ToolKey(new InputEventKey { Keycode = Key.R, Pressed = true }); UpdateOnboarding(); bool wheel = _onbDoneAt >= 0; SetTool(Tool.Select);
             Check("tutorial: Alt while placing, many selected and the wheel's modes are noticed", free && !before && many && wheel, $"alt {free}, many {many}, wheel {wheel}, aimed at something {_ghost != null}");
+            {   // the hidden helpers (playtest 6): each is noticed when it is really used
+                void Press(Key k, bool alt = false) => HandleToolInput(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true, AltPressed = alt });
+                bool Done(string step, System.Action use) { GoToStep(StepOf(step)); UpdateOnboarding(); if (_onbDoneAt >= 0) return false; use(); UpdateOnboarding(); return _onbDoneAt >= 0; }
+                var missed = new System.Collections.Generic.List<string>();
+                void Step(string step, System.Action use) { if (!Done(step, use)) missed.Add(step); }
+                Hold(Prefabs.Get("ramp")); Step("+ and -", () => ToolKey(new InputEventKey { Keycode = Key.Plus, Pressed = true })); SetTool(Tool.Select);
+                Step("F1", () => { Press(Key.F1); Press(Key.F1); Press(Key.F1); });
+                Step("Up on the side", () => { var b = Put(2900); b.PrefabId = "block"; b.Size = b.Prefab.Size; b.Position += new Vector3(0, 0, 150); _objects.Rebuild(); });
+                Step("Hide", () => { _objects.Objects[^1].Hidden = true; _objects.Rebuild(); Press(Key.H, alt: true); });
+                Step("B:", () => { _dirt.Add(new DirtAreas.Area(300, 300, 310, 310, 100)); SelectDirt(_dirt.Areas[^1]); Press(Key.B); });
+                _objects.SetSelection(System.Array.Empty<PlacedObject>()); _dirt.RemoveArea(_dirt.Areas.Count - 1);
+                Check("tutorial: tilting, F1, a block up a wall, hiding and the level top are noticed", missed.Count == 0, "not noticed: " + string.Join(", ", missed));
+                var chapters = _onbSteps.Select(x => x.Chapter).Distinct().ToList(); var seenAt = new System.Collections.Generic.List<string>();
+                GoToStep(0); for (int i = 0; i < chapters.Count; i++) { seenAt.Add(_onbSteps[_onbStep].Chapter); if (i < chapters.Count - 1) Press(Key.Pagedown); }
+                Press(Key.Pageup); bool back = _onbSteps[_onbStep].Chapter == chapters[^2];
+                Check("tutorial: Page Down goes through its chapters, Page Up back", chapters.Count == 6 && chapters.All(c => !string.IsNullOrEmpty(c)) && seenAt.SequenceEqual(chapters) && back, string.Join(" > ", seenAt) + $", back {back}");
+            }
             Check("tutorial: every group it names is in Tab", new[] { "Start & goal", "Build", "Hand tools" }.All(Prefabs.Groups.Contains) && !_onbSteps.Any(x => x.Body.Contains("Gameplay")), "");
             foreach (var (t, f) in new[] { ("Build a basin", "walls_text"), ("Many", "many"), ("Your own", "hotbar") }) { GoToStep(StepOf(t)); await Frames(); await Shot("tutorial_" + f); }
             int keysStep = StepOf("More keys"); GoToStep(keysStep); await Frames(); await Shot("tutorial_keys");
@@ -184,7 +202,7 @@ public partial class EditorScreen
             foreach (var (where, name) in new[] { (AppSettings.KeyHintsBottomLeft, "bottom left"), (AppSettings.KeyHintsBottomRight, "bottom right"),
                                                   (AppSettings.KeyHintsTopLeft, "top left"), (AppSettings.KeyHintsTopRight, "top right") })
             {
-                Settings.KeyHints = where; await Frames();
+                Settings.KeyHints = where; await Frames(); await Drawn();
                 var cr = _crosshair.ChipsRect;
                 bool leftSide = cr.Position.X < 40, rightSide = vs.X - cr.End.X < 40;
                 bool ok = cr.HasArea() && !cr.Intersects(hb) && where switch
@@ -202,7 +220,7 @@ public partial class EditorScreen
                 var hh = _crosshair.HotbarHintRect;
                 Check("hotbar: Ctrl + scroll shown just above it (PO)", hh.HasArea() && hh.End.Y <= hb.Position.Y && hh.End.Y > hb.Position.Y - 20 && hh.End.X <= hb.End.X + 1, $"{hh} over {hb}");
             }
-            Settings.KeyHints = AppSettings.KeyHintsOff; await Frames();
+            Settings.KeyHints = AppSettings.KeyHintsOff; await Frames(); await Drawn();
             Check("key hints: Off hides them", _crosshair.Chips.Length == 0 && !_crosshair.ChipsRect.HasArea(), $"{_crosshair.Chips.Length} {_crosshair.ChipsRect}");
             Settings.KeyHints = AppSettings.KeyHintsBottomLeft;
             SetTool(Tool.Move); await Frames();
@@ -397,11 +415,12 @@ public partial class EditorScreen
             // keeps the selection in Rotate / Scale, copies all of them, deletes all of them
             {
                 var gc = Box(-2400, 3600); _objects.Rebuild(); await Frames();
-                async Task ClickOn(PlacedObject o)
+                async Task ClickOn(PlacedObject o, bool hold = false)
                 {
                     _camera.LookTowards(G(o.Position)); await Frames(2);
                     var mid = GetViewport().GetVisibleRect().Size / 2; _aimOverride = mid;
                     _test.LeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid }); await Frames(2);
+                    if (hold) { ulong end = Time.GetTicksMsec() + CopyDelayMs + 60; while (Time.GetTicksMsec() < end) await Frames(1); }
                     _test.LeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid }); await Frames(2);
                     _test.LeftHeld = null; if (_moving) EndMove(); _aimOverride = null;
                 }
@@ -413,9 +432,10 @@ public partial class EditorScreen
                 Check("Rotate / Scale: a click on a selected object keeps the whole selection (another object is picked alone)",
                       rotKeeps && scaleKeeps && otherTakes, $"rotate {rotKeeps}, scale {scaleKeeps}, other {otherTakes}: {_objects.Selected.Count}");
                 SetTool(Tool.Duplicate); _objects.SetSelection(pair); int dupN0 = _objects.Objects.Count;
-                await ClickOn(ga);
+                await ClickOn(ga); bool clickOnly = _objects.Objects.Count == dupN0;   // a click copies nothing (question 17)
+                await ClickOn(ga, hold: true);
                 var copies = _objects.Objects.Skip(dupN0).ToList();
-                Check("Duplicate: a click on a selected object copies the whole selection", copies.Count == 2 && _objects.Selected.Count == 2
+                Check("Duplicate: a hold on a selected object copies the whole selection, a click nothing", clickOnly && copies.Count == 2 && _objects.Selected.Count == 2
                       && copies.All(_objects.Selected.Contains) && System.Math.Min((copies[1].Position - copies[0].Position - (gb.Position - ga.Position)).Length(),
                                                                        (copies[0].Position - copies[1].Position - (gb.Position - ga.Position)).Length()) < 1,
                       $"{copies.Count} copies, selected {_objects.Selected.Count}");
@@ -460,8 +480,8 @@ public partial class EditorScreen
         Check("finding 7: F6 no longer changes the gizmo", GizmoFollows == f0 && GizmoFollows);
         // finding 5: the Esc menu wording
         var escTexts = _escMenu.FindChildren("*", "Button", true, false).Cast<Button>().Select(b => b.Text).ToArray();
-        Check("finding 5: Esc menu says Play in DrainSim, Send to the level editor, Publish",
-              escTexts.Any(t => t.StartsWith("Play in DrainSim")) && escTexts.Contains("Send to DrainSim's level editor") && escTexts.Any(t => t.StartsWith("Publish"))
+        Check("finding 5: Esc menu says Play in DrainSim, Preview in the level editor, Publish",
+              escTexts.Any(t => t.StartsWith("Play in DrainSim")) && escTexts.Contains("Preview in DrainSim's level editor") && escTexts.Any(t => t.StartsWith("Publish"))
               && !escTexts.Any(t => t.Contains("Test in game") || t == "Finish level"), string.Join(" | ", escTexts));
         ToggleEscMenu(true); await Frames(); await Shot("esc_menu"); ToggleEscMenu(false);
 

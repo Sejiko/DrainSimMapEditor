@@ -85,9 +85,15 @@ public static class PakWriter
     /// (whose data, `serialSize` bytes, follows in the .uexp).</summary>
     public static byte[] Package(string name, int legacy, List<Imp> imports, int exportClass, string exportName, long serialSize)
     {
-        var names = new List<string> { name, exportName, "None" };
-        foreach (var i in imports) foreach (var n in new[] { i.ClassPackage, i.Class, i.Name }) if (!names.Contains(n)) names.Add(n);
-        int N(string n) => names.IndexOf(n);
+        // like Unreal: "SM_Grass_2" is kept as "SM_Grass" and the number 3
+        static (string Text, int Number) Split(string n)
+        {
+            int u = n.LastIndexOf('_'); string tail = n[(u + 1)..];
+            return u > 0 && tail.Length is > 0 and < 9 && tail.All(char.IsAsciiDigit) && (tail == "0" || tail[0] != '0') ? (n[..u], int.Parse(tail) + 1) : (n, 0);
+        }
+        var names = new List<string> { name, "None" };
+        foreach (var n in imports.SelectMany(i => new[] { i.ClassPackage, i.Class, i.Name }).Prepend(exportName)) if (!names.Contains(Split(n).Text)) names.Add(Split(n).Text);
+        byte[] N(string n) { var (text, number) = Split(n); return BitConverter.GetBytes(names.IndexOf(text)).Concat(BitConverter.GetBytes(number)).ToArray(); }
 
         byte[] Build(int nameOffset, int importOffset, int exportOffset, int headerSize)
         {
@@ -106,10 +112,10 @@ public static class PakWriter
             while (ms.Length < nameOffset) w.Write((byte)0);
             foreach (var n in names) { Str(w, n); w.Write(0); }
             while (ms.Length < importOffset) w.Write((byte)0);
-            foreach (var i in imports) { w.Write(N(i.ClassPackage)); w.Write(0); w.Write(N(i.Class)); w.Write(0); w.Write(i.Outer); w.Write(N(i.Name)); w.Write(0); w.Write(0); }
+            foreach (var i in imports) { w.Write(N(i.ClassPackage)); w.Write(N(i.Class)); w.Write(i.Outer); w.Write(N(i.Name)); w.Write(0); }
             while (ms.Length < exportOffset) w.Write((byte)0);
             var ex = new byte[96];
-            BitConverter.GetBytes(exportClass).CopyTo(ex, 0); BitConverter.GetBytes(N(exportName)).CopyTo(ex, 16);
+            BitConverter.GetBytes(exportClass).CopyTo(ex, 0); N(exportName).CopyTo(ex, 16);
             BitConverter.GetBytes(serialSize).CopyTo(ex, 28); BitConverter.GetBytes((long)headerSize).CopyTo(ex, 36);
             w.Write(ex);
             return ms.ToArray();

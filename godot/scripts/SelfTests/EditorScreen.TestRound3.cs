@@ -19,7 +19,7 @@ public partial class EditorScreen
         void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
         System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, name + ".png")); }
+        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
         void Look(double x, double y, double z, double yaw, double pitch) => _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         void RightClick() => HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = _aimOverride ?? Vector2.Zero });
         void Tap(Key k) => HandleToolInput(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
@@ -62,7 +62,7 @@ public partial class EditorScreen
             float Dist(PlacedObject p, PlacedObject q) => Centre(p).DistanceTo(Centre(q));
             var before = (Dist(w1, w2), Dist(w1, w3)); var dir12 = Centre(w2) - Centre(w1);
             _objects.SetSelection(all); SetTool(Tool.Rotate);
-            for (int i = 0; i < 9; i++) OnWheel(1);
+            for (int i = 0; i < 6; i++) OnWheel(1);   // a quarter turn in 15° steps
             var after12 = Centre(w2) - Centre(w1);
             Check("turn: the group keeps its shape and turns about its middle", Mathf.Abs(Dist(w1, w2) - before.Item1) < 1 && Mathf.Abs(Dist(w1, w3) - before.Item2) < 1 && Mathf.Abs(after12.Dot(dir12)) < 0.02f * dir12.LengthSquared(),
                   $"{before} -> {Dist(w1, w2):0}, {Dist(w1, w3):0}; {dir12} -> {after12}");
@@ -90,7 +90,7 @@ public partial class EditorScreen
             _objects.Rebuild(); _objects.Refresh(last); await Frames(4);
             string open = DirtFillHint(); await Frames(); await Shot("fill_gap");
             ToolClick(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid });
-            Check("dirt fill: a gap is named, shown and nothing is filled", open.Contains("gap") && _dirt.Areas.Count == 0 && _dirtFill?.Out is { GapM: > 0.5 and < 2 }, $"{open}; gap {_dirtFill?.Out?.GapM:0.00} m");
+            Check("dirt fill: an open room is not filled, and no leak is drawn", !open.Contains("gap") && _dirt.Areas.Count == 0 && _dirtFill is { Leaks: true, Out: null }, open);
             SetTool(Tool.Water); _waterPool = true; for (int i = 0; i < 300 && _poolPreview == null; i++) await Frames(1); await Frames(); await Shot("pool_gap");
             Check("pool: the same gap, in a second", _poolPreview is { Leaks: true, Out: { GapM: > 0.5 and < 2 } } && _previewStarted.ElapsedMilliseconds < 1500, $"{_previewStarted?.ElapsedMilliseconds} ms, gap {_poolPreview?.Out?.GapM:0.00} m");
             _waterPool = false;
@@ -111,6 +111,7 @@ public partial class EditorScreen
                 .Select(l => l.GetParent().GetChildren().OfType<SpinBox>().FirstOrDefault()).FirstOrDefault(s => s != null);
             void ClosePropsWindow() { _propsDialog.Hide(); _objects.SetSelection(Array.Empty<PlacedObject>()); }
             Look(150, 150, g0 + 700, 0, -89); await Frames(4);
+            _objects.SetSelection(Array.Empty<PlacedObject>());   // (the undo selected the dirt and the water again)
             OpenObjectSettings(); await Frames(); await Shot("settings_dirt");
             var h = Field("Height (m)");
             if (h != null) h.Value = 1.5; await Frames();
@@ -136,7 +137,7 @@ public partial class EditorScreen
             var c1 = Put("wall", 0, 0); var c2 = Put("wall", 0, 600, 30); _objects.Rebuild(); _objects.SetSelection(new[] { c1, c2 }); await Frames();
             Look(0, 300, g0 + 900, 0, 60); await Frames();
             OpenObjectSettings(); await Frames(); await Shot("settings_two_walls");
-            var mixed = _propsDialog.FindChildren("*", "Button", true, false).OfType<Button>().Count(x => x.Text == "mixed" && x.IsVisibleInTree());
+            var mixed = _propsDialog.FindChildren("*", "Button", true, false).OfType<Button>().Count(x => x.Text.StartsWith("mixed") && x.IsVisibleInTree());
             var sizeRow = _propsDialog.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().Where(x => x.IsVisibleInTree()).ToList();
             float bottom = c2.Position.Z - c2.HalfHeightUu(), hz = c1.Size.Z;
             var tall = sizeRow.FirstOrDefault(x => Math.Abs(x.Value - hz / 100) < 0.006);

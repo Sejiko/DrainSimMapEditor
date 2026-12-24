@@ -58,6 +58,8 @@ public partial class EditorScreen
                 ("block", new[] { P("block", 0, 0, 0) }),
                 ("L of walls", new[] { P("wall", 0, 0, 0), P("wall", 232.5f, 172.5f, 0, 90) }),
             };
+            // `--part 1..3`: a third of the scenes (run_tests.sh runs the three side by side: 45,000 aimed spots took 12 s in a row)
+            if (int.TryParse(App.Arg(OS.GetCmdlineUserArgs(), "--part"), out int part)) scenes = scenes.Skip((part - 1) * 2).Take(2).ToArray();
             var total = new Dictionary<string, int>(); int all = 0;
             double worstMs = 0, sumMs = 0; var clock = new System.Diagnostics.Stopwatch();
             GD.Print($"{"scene",-14}{"held",-9}{"n",6}{"gap",7}{"overlap",9}{"buried",8}{"ran off",9}{"flicker",9}   (% of the aimed spots)");

@@ -67,7 +67,7 @@ public partial class EditorScreen
         if (_tool == Tool.Water) _spikesWater = true;
         else if (DirtTool) _spikesWater = false;
         bool poolAim = _tool == Tool.Water && _waterPool && _waterStart == null;   // Pool: the circle only
-        bool show = (_tool == Tool.Water && !poolAim || DirtTool || _spikesToggled) && !ToolMenusOpen && _camera != null;
+        bool show = (_tool == Tool.Water && !poolAim || DirtTool || _spikesToggled) && (_spikesToggled || !GizmoDragging && !(_hotHandle >= 0 && GaugePiece != null) /* at a gauge's tab nothing is drawn on the grid */) && !ToolMenusOpen && _camera != null;
         Vector3? aim = show ? SurfaceAt(AimPoint()) : null;
         if (aim is not Vector3 at) { if (_spikes != null) _spikes.Visible = false; _spikeCell = null; return; }
         float g = _spikesWater ? (float)GameUnits.CapturePixel : (float)GameUnits.Voxel;

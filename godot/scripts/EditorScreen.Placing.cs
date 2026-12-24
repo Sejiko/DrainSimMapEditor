@@ -13,7 +13,7 @@ public partial class EditorScreen
 {
     // ---------------------------------------------------------------- placing
     string _placeHint;
-    const string SnappedHint = "Snapped (yellow: where they meet)   ·   hold Alt to place freely";
+    const string SnappedHint = "";   // (playtest 4: "bombarded with hints": the dot's name and the yellow line say it, Alt is in the key list)
 
     void UpdateGhost()
     {
@@ -75,7 +75,7 @@ public partial class EditorScreen
             if (fn.Z > -0.5f && IsLaidPipe(_ghost))
             {   // a lying pipe goes through the wall: centred on the aimed spot (the wall holds it)
                 _ghost.Position = fp - _ghost.TurnedOffset();
-                _placeHint = "Through it: centred on the aimed spot   ·   pipes go through walls";
+                _placeHint = "Through the wall";
             }
             else _placeHint = PlaceAgainst(_ghost, fp, fn);
             _objects.ShowGhost(_ghost, true);
@@ -110,12 +110,12 @@ public partial class EditorScreen
         {
             g.Position = hit - g.TurnedOffset();
             DropToSupport(g, hit.Z - 10);
-            return "Under it: standing on the floor below";
+            return "";
         }
         var n = new Vector3(normal.X, normal.Y, 0).Normalized();
         g.Position = hit + n * (HalfExtentAlong(g, n) + 0.5f) - g.TurnedOffset();
         DropToSupport(g, hit.Z);
-        return "Beside it: touching its side, standing on the floor below";
+        return "";
     }
 
     /// <summary>Half the object's size along a direction (Unreal), from its turned box.</summary>
@@ -172,8 +172,10 @@ public partial class EditorScreen
         if (o.Prefab.Unique) _objects.Objects.RemoveAll(x => x.PrefabId == o.PrefabId);
         _objects.Objects.Add(o);
         _objects.Rebuild();
+        if (o.Prefab.Kind == PrefabKind.Goal) { _objects.SetSelection(new[] { o }); _lookSelected = null; UpdateProps(); }   // its gauge shows at once (playtest 1)
         ShowStatus(o.Prefab.Unique ? $"{o.Prefab.Name} placed (there is only one)." : "");
         ObjectsChanged();
+        if (Settings.SelectAfterPlacing) SetTool(Tool.Select);
     }
 
     /// <summary>Dirt brush at the crosshair: centre a little below the surface, so it sits half buried like the game's brush.
@@ -212,30 +214,22 @@ public partial class EditorScreen
         var v = DirtAreas.VoxelAt(p);
         if (!DirtAreas.Inside(v)) return null;
         double surface = best < float.MaxValue ? p.Y * 100 : _dirt.SurfaceUu(v.X, v.Y);
-        double lift = _sphereRadius * BrushLifts[_brushLift];   // the B height: the centre this part of the radius above the surface (voxels)
-        double z = Formats.GameUnits.WorldZToVoxel(surface) + lift;
+        double z = Formats.GameUnits.WorldZToVoxel(surface) + BallHigh / V - _sphereRadius;   // so that it sticks out as high as the wheel says
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }
 
 
-    /// <summary>2.3 brush height: B toggles three states, the centre 0, 0.333 or 0.5 of the radius above the
-    /// aimed surface (half sunk, a third of the radius up, halfway between bottom and middle on the surface). Session only.</summary>
-    int _brushLift;
-    static readonly double[] BrushLifts = { 0, 0.4, 0.65 };
-    string LiftText => _brushLift == 0 ? "0 (centre on the surface)" : $"{BrushLifts[_brushLift]:0.0#} (centre {BrushLifts[_brushLift]:0.0#} of the radius up)";
-
-    bool _blobSunk;   // Blob: sunk into the ground halfway instead of sitting on top
     double _blobSurface;   // voxel z of the surface under the blob (for the preview's ground ring)
 
     /// <summary>Blob (the old single-ball mode): one ball of dirt on top of the aimed surface (its bottom touching it, a
-    /// tenth of a radius sunk so it joins), or with B sunk in halfway (centre on the surface).</summary>
+    /// tenth of a radius sunk so it joins), or deeper: the wheel says how far it sticks out.</summary>
     Vector3? BlobAt()
     {
         if (GroundVoxel(AimPoint()) is not Vector2I v || !DirtAreas.Inside(v)) return null;
         var hit = SurfaceAt(AimPoint());
         double surface = hit.HasValue ? hit.Value.Z : _dirt.SurfaceUu(v.X, v.Y);
         _blobSurface = Formats.GameUnits.WorldZToVoxel(surface);
-        double z = _blobSurface + (_blobSunk ? 0 : _sphereRadius * 0.9);
+        double z = _blobSurface + BallHigh / V - _sphereRadius;
         return new Vector3(v.X + 0.5f, v.Y + 0.5f, (float)z);
     }
 
@@ -255,19 +249,17 @@ public partial class EditorScreen
         _sphereStroke = true;
         _strokePath.Clear();
         _strokePath.Add(c);
-        _strokeStartMs = Time.GetTicksMsec();
         _dirt.ShowStrokePreview(new[] { new DirtAreas.Sphere(c.X, c.Y, c.Z, _sphereRadius) });
-        ShowStatus("Paint the path; let go to place it as one smooth stroke (hold still to make it taller).");
+        ShowStatus("Paint the path; let go to place it as one smooth stroke. The wheel changes its height.");
     }
 
     // the stroke being recorded (voxel coordinates of the sphere centres along the aim)
     bool _sphereStroke;
     readonly List<Vector3> _strokePath = new();
-    ulong _strokeStartMs;
 
     /// <summary>While the button is held: record the path where the crosshair hits (a point each quarter radius sideways)
     /// and show it as a see-through tube. Let go: the path becomes a smooth spline, placed evenly as one stroke (one undo
-    /// step, drawn as one tube). A press without moving makes one sphere; holding it longer makes it taller.</summary>
+    /// step, drawn as one tube). A press without moving makes one sphere.</summary>
     void UpdateSphereStroke()
     {
         if (!_sphereStroke) return;
@@ -292,11 +284,7 @@ public partial class EditorScreen
         float length = 0;
         for (int i = 1; i < _strokePath.Count; i++) length += new Vector2(_strokePath[i].X - _strokePath[i - 1].X, _strokePath[i].Y - _strokePath[i - 1].Y).Length();
         if (length < r * 0.5f)
-        {   // a press in place: one sphere, taller the longer it was held (0.12 radii per 0.1 s, at most 4 radii)
-            var c = _strokePath[0];
-            int extra = (int)Math.Min(33, (Time.GetTicksMsec() - _strokeStartMs) / 100);
-            for (int k = 0; k <= extra; k++) spheres.Add(new DirtAreas.Sphere(c.X, c.Y, c.Z + k * r * 0.12f, r, extra > 0 ? id : 0));
-        }
+            spheres.Add(new DirtAreas.Sphere(_strokePath[0].X, _strokePath[0].Y, _strokePath[0].Z, r));   // a press in place: one ball
         else
             spheres.AddRange(SmoothStroke(_strokePath, r).Select(q => new DirtAreas.Sphere(q.X, q.Y, q.Z, r, id)));
         _dirt.AddStroke(DirtAreas.SimplifyStroke(spheres));   // only the points the shape needs (straight parts: one segment)

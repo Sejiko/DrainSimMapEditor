@@ -30,7 +30,7 @@ public partial class EditorScreen
     {
         _goalHandleScreen = null;
         var g = GoalSelected;
-        if (g == null || _tool is Tool.Place or Tool.Water || ToolMenusOpen || Behind(g.Position)) { _goalHot = false; return; }
+        if (g == null || _tool == Tool.Water || DirtTool || _tool == Tool.Place && _template?.Prefab?.Kind != PrefabKind.Goal || ToolMenusOpen || Behind(g.Position)) { _goalHot = false; return; }
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         // inside the goal box (the plane showed below the box): measured from the box's bottom
         var basePos = BoxBottom(g);
@@ -38,8 +38,6 @@ public partial class EditorScreen
         var level = basePos + new Vector3(0, 0, (float)Math.Min(TargetOf(g), g.Size.Z));
         float wpp = WorldPerPixel(G(basePos));
         var cam = _camera.GlobalPosition;
-        // the pillar, from the ground to the top of the goal box
-        Line(G(basePos), G(basePos + new Vector3(0, 0, top)), 4 * wpp, new Color(1, 1, 1, 0.9f), cam);
         // the target plane over the goal's footprint
         var (ax, ay, _) = g.UnrealAxes();
         float hx = g.Size.X / 2, hy = g.Size.Y / 2;
@@ -48,8 +46,8 @@ public partial class EditorScreen
         Tri(c0, c1, c2, plane); Tri(c0, c2, c3, plane);
         var rim = new Color(1f, 0.85f, 0.25f, 0.95f);
         Line(c0, c1, 3 * wpp, rim, cam); Line(c1, c2, 3 * wpp, rim, cam); Line(c2, c3, 3 * wpp, rim, cam); Line(c3, c0, 3 * wpp, rim, cam);
-        // the handle where the plane meets the pillar
-        Cube(G(level), 9 * wpp * (_goalHot || _goalDrag ? 1.4f : 1f), _goalHot || _goalDrag ? HotColor : new Color(1f, 0.85f, 0.25f));
+        // the same gauge as a pool's (playtest 1): a pole with marks and a tab to drag, the depth beside it
+        Gauge(basePos, basePos.Z, level.Z, basePos.Z + top, $"Goal: {TargetOf(g):0} cm left", _goalHot || _goalDrag, new Color(1f, 0.85f, 0.25f));
         _gizmoMesh.SurfaceEnd();
         _goalHandleScreen = Screen(level);
         if (!_goalDrag) _goalHot = AimPoint().DistanceTo(_goalHandleScreen.Value) < 18;
@@ -62,8 +60,7 @@ public partial class EditorScreen
         _goalDrag = true;
         _goalAcc = Vector2.Zero;
         _goalStartTarget = TargetOf(g);
-        var level = BoxBottom(g) + new Vector3(0, 0, (float)_goalStartTarget);
-        _goalDragDir = (Screen(level + new Vector3(0, 0, 100)) - Screen(level)) / 100;   // pixels per cm upwards
+        _goalDragDir = GaugeDragDir(BoxBottom(g), BoxBottom(g).Z + _goalStartTarget);   // pixels per cm upwards
         _camera.InputEnabled = false;
         return true;
     }
@@ -80,13 +77,12 @@ public partial class EditorScreen
         t = Math.Clamp(t, 0, g.Size.Z);   // the plane stays inside the box
         g.Settings ??= new();
         g.Settings["TargetHeight"] = t;
-        _crosshair.Hint = $"Goal: drain the water down to {t:0} cm";
         SyncGoalField(t);
     }
 
     void EndGoalDrag()
     {
-        _goalDrag = false;
+        _goalDrag = false; Saw("goaltab");
         _camera.InputEnabled = !ToolMenusOpen;
         UpdateProps();
         ObjectsChanged();

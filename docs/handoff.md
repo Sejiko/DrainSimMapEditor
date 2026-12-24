@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-23 (27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-24 (tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -57,15 +57,15 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 19 without names), each in its own
-  window and `--projects` folder: `round1 round2 round3 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import`. One line per
-  test, failing checks under it, exit 1 on failure, about 7 s in all. `delete` and `wheel` run on a copy of the `test`
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 30 windows without names, 25 to 29 s), each in its own
+  window and `--projects` folder: `round1 round2 round3 round4 round5 round6 round7 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import mcp settings fit`. One line per
+  test, failing checks under it, exit 1 on failure. `-j N` = how many at once (default a third of the processors). `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - **Run only the tests for the area you changed** (product owner's rule), e.g. `./run_tests.sh gizmo build`. Which test covers what:
   gizmo drags / handles: `gizmo round1 build`; placing, snapping, zoop, toolbelt: `build block-snap snap-feel wheel`; selection,
   E ring, keys: `controls`; aim / picking: `aim`; delete: `delete dirt-delete`; water tool and water drawing:
   `water-sweep round1`; dirt brush / blobs: `brush`; dirt / water boxes: `terrain`; pipes: `pipe`; map rename / save:
-  `rename`; paks: `paks`; general tools: `round2`; groups, dirt Fill, settings windows, Tab menu, tutorial, publish checks: `round3`. A change with no test of its own (a model's look, an outline shader):
+  `rename`; paks: `paks`; general tools: `round2`; groups, dirt Fill, settings windows, Tab menu, tutorial, publish checks: `round3`; playtest 1 (solid dirt, held nudges, hotbar materials, autosave and versions): `round4`; playtest 2 (level dirt tops, room scaling, moved pieces snap, pools to the rim, level list, preview scene, walls with openings): `round5`; playtest 3: `round6`; playtest 4 (moving without jumps, floor levels, misclicks, gauge tab): `round7`. A change with no test of its own (a model's look, an outline shader):
   check it with `--shot` pictures instead.
 - Self-test runs use 600 physics ticks a second and no vsync (`App.IsSelfTest`, `App.SpeedUpSelfTest`): most checks wait for
   physics frames. Before: 111 s for all 16 flags in a row (round2 9 s alone, now ~4 s).
@@ -130,8 +130,9 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   depth (so the Flood inflow's "level" is absolute too). Negative Intensity drains, and in Add mode it removes the whole water
   column at its spot whatever its Z (a drain high on a wall empties the lake). Duration -1 = forever; `DelayAtStart`; Velocity
   pushes. Untested: Set/Adjust with a positive level at drain height.
-- **DrainSim only loads a level that has water** (standing water, a source or a flood inflow); a level without a goal over
-  water hangs on "Loading Meshes...". The exporter adds a hidden never-met goal pit in the far corner when no goal is placed.
+- **DrainSim only loads a level that has water** (standing water, a source or a flood inflow); an earlier note
+  here said that a level without a goal over water hangs on "Loading Meshes..."; the PO (2026-12-23): only the map needs water, the
+  goal does not. The editor follows the PO (no water: red, blocks; dry goals: yellow); checked by the PO in the game (playtest 2, 9b): the level loads, but with a dry goal it cannot be finished; the hint says so. The exporter adds a hidden never-met goal pit in the far corner when no goal is placed.
 - **Goal** `BP_MeasureVolume`: AreaSize = half size, `MaxHeight` = start level, `TargetHeight` = goal, `ScanSize` = AreaSize /
   151.7, tags `CheckWaterHeight`, `FluxHide`, `Objective`. It reads the water height at measure points over its footprint;
   the box height probably does not matter. Reward: $50 per goal.
@@ -228,7 +229,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   read-only); Esc menu: Map settings, Test in game, Finish, Show all hidden, Unlock all, Clear dirt, tour; F1 full key list,
   H hides it; Ctrl+Z / Ctrl+Y (undo keeps the selection); Del; F11 fullscreen; box select in the Select tool.
 - **Placing:** snap to the 15 cm water grid, held Alt = the other way round; near misses count for the piece; edge, corner, stack and face snapping for building pieces; aimed at a wall's side it
-  stands on the floor beside it; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 10° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
+  stands on the floor beside it; **zoop** rows only after holding 0.3 s (any axis, follows the cursor); rotation 15° with Snap, 1° without; a freshly picked piece keeps its broad side to the player (90° steps) until the wheel turns it (3.1).
   Sticking objects (leak, spot/point light, plates, rungs), standing ones (cones), wall-mounted ones (switch box; town square
   lamp with its +Y face on the wall).
 - **Move / Rotate / Scale:** a press on an object selects it, holding 600 ms grabs it (the grabbed point stays under the
@@ -283,6 +284,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   `9999999901` can be deleted.
 
 ## Open points
+- **Legal, to talk about with the PO before a wider release (PO 2026-12-23):** loading other people's levels and paks (scene importer, pak
+  library, copying paks next to an export, uploading them again). Today: a licence hint in the paks page, nothing else.
 - `--test-dirt-drag` adds no area (see Tests).
 - Flakes under the parallel runner (pass alone): `brush` (timing checks I/J), `block-snap` ("Shift flies down again"), and
   since 2026-12-19 `wheel` three times in eight full runs (Q-ring checks that wait on real timers; not seen in two runs of the
@@ -302,6 +305,40 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+
+### Settings page (2026-12-24)
+`Ui/SetupScreen.cs` (also the first start's setup): six pages on the left (files and saving, mouse and flying, building, screen, graphics, DrainSim and help), one row a setting
+(`Switch`, `Number`, `Choice`). A new setting needs: a field with its default in `AppSettings` (+ `Load`, `Save`, one of the `Reset...`), a row, and its effect in `EditorScreen.ApplySettings` /
+`ApplyLook` or `App.ApplyDisplaySettings`. Works on a copy; Save takes over only what changed (`TakeChanges`), leaving with changes asks. Self-tests run on the defaults
+(`DefaultsForTests`). Suite `settings` (also checks that settings.json keeps every field), pictures in `fit`. New choices: undo steps, wheel step, hold times, put away after placing,
+snap / dots / expert view at the start, message time, crosshair, beams, frame rate, frame limits, V-Sync, edges, shadows, sharpness, falling weather, haze. **Not there: own keys** (the keys are
+checked in many places; a larger job).
+
+### Tutorial, texts that fit, faster tests, MCP server (2026-12-24)
+Not committed when this was written. Not checked: Windows, and the levels made here in the real game.
+- **Tutorial:** 36 steps in 6 chapters (`EditorScreen.Onboarding.cs`): first steps, four "Hidden" chapters (placing; moving and changing; dirt and water; keys and
+  menus), finish. Page Down / Page Up = next / last chapter. A step ticks itself off through `Saw("name")`, called where the thing really happens. A new hidden helper needs a step here.
+- **Texts that fit:** suite `fit` (`TestFit.cs`, 330 checks) opens every page, window, tutorial card and tool at three window sizes and finds text that is cut off, runs out of
+  the view or covers something. Fixed with it: hints at the edges, the full key list, name tags and scale labels, world names on the new-level page.
+- **Tests:** 40.8 s -> 25 to 29 s, although `fit` and `mcp` came on top. Pictures are packed in the background (`App.SavePicture`), slowest suites start first, `fit` and `snap-feel` run in three parts,
+  a suite that fails is repeated with fewer beside it. A test window without the focus now draws like one with it (`_selfTest`): that was the cause of most of the flakes.
+- **MCP server** (`godot/scripts/Mcp/`, `mcp.sh`, README "Let an AI build levels"): the editor itself, headless, `--mcp`. 17 tools; `LevelTools.Schema.cs` holds the texts the AI reads. It works on
+  `LevelProject` without `EditorScreen`; pictures come from a second editor with a minimized window (`--background --shot-list`, `--no-markers`). Speaks protocol 2026-07-28 (`server/discover`) and
+  the older ones (`initialize`). stdout carries only the protocol: the server keeps its own copy of it and sends everything else to stderr. Units for the AI are metres and degrees.
+  Refuses to change a level that is open in an editor. Suite `mcp`. Tried by hand with both handshakes and connected to Claude Code; **no AI has built a level with it yet** (the sign-in for a
+  test run had expired).
+- **Crash on exit (found on the way):** the released program crashed or hung while closing when a level with a 3D model had been open, every time. `AssetModels._prepared` holds nodes outside
+  the scene tree that nobody freed; `AssetModels.Release()` in `App._ExitTree` does. The self-tests do not see this kind of thing: **try a real export before a release.**
+- White blobs at the top of the start / van / goal light beams: `pow` of a negative number in `BeamShader`.
+
+### UX round 4 (2026-12-23, evening)
+Sonnet testers checked the round 3 changes in a frozen copy (`../DrainSimMapEditor-dev/ux-round-4`: `BRIEF.md`, `play.sh`,
+one folder and `findings.json` per area). Result, merged with the open questions of round 3 and sorted by weight: [ux-test-plan.md](ux-test-plan.md): 9 problems caused by round 3 (worst: floors
+no longer lie on walls edited with E; lifting a piece throws it far away), 12 older ones (worst: "Save and exit" leaves although
+saving failed), all 17 open questions still open. **Not covered: dirt and water** (that tester was stopped; the user tries it first in the plan). Nothing fixed yet.
+The plan's three levels: `../DrainSimMapEditor-dev/ux-test-levels` (`make.py`, `levels/`), copied to `~/ux-test` for `./play.sh test`.
+The wrong gap number (`WaterFill.FindWay`): the ring is in the right place, the width is not; cause not found yet, and
+`--test-round3` lets it pass (it only asks for 0.5 to 2 m).
 ### UX round 3: 27 picks built (2026-12-23)
 The PO picked on the decision page (`docs/proposal-round-3/index.html`; picks in `../DrainSimMapEditor-dev/ux-round-3/doc/`): 27 to
 build, 15 stay as they are (1 6 9 15 20 23 28 29 31 38 42 46 47 48 49), 17 without an answer. **Next: the PO goes through
@@ -326,6 +363,140 @@ yet by hand.
   a step list, bigger key hints, X/Y/Z on the arrows, red checks first with the reason beside the button.
 - **Python out of the repo:** the three scripts lie in the dev folder; the old versions stay in the git history.
 - Known: on a view under about 700 px high the Esc menu's last button is cut off (was so before).
+
+### Playtest 6 built (2026-12-23)
+The user's answers to playtest 6. Not committed when this was written. Tests: additions in `round7`.
+- **Walls stop a dragged piece (1a):** `EditorScreen.MoveStops.cs`. A piece held in the air or pushed with the wheel went through walls. Now it slides along other building
+  pieces, over them or round their end, and through openings it fits (`SlideTo`, `HeldBack`; with X / Y / Z held `StopAlong`). A spot the crosshair is on is reached at once
+  when there is room. Freed again it catches up at 15 m/s, no drop of 3 m in one step. `_moveRaw` is the place before the snap: going on from the snapped place it never got
+  off a snap. Snap off (G, or Alt held) goes through on purpose; so do the arrows of the Move tool. Only building pieces stop it, not game objects or pak models.
+- **Placing a block at a wall (1b, "sticks to floor"):** it left the floor only within 30 cm of the middle dot, which does not show while placing. A block at most 60 % as high as the
+  wall now takes the nearest of bottom, middle and top, like floors do (`LevelAt`). Other pieces still stand on what is below, except at the middle dot.
+- **Goal centre (0b):** a yellow dot with an orange ring, up to 50 m away, in every tool. The orange ring and line at an object's origin are gone for all objects.
+- **Window:** 0.75 x 1.85 m. Tried in the game by the user: 0.90 and 0.75 m wide fit at 1.85 m high; 0.60 m wide does not, nor do 1.65, 1.50 and 1.35 m high (1.05 wide).
+  Existing window walls get the smaller opening too.
+
+### Playtest 5 built (2026-12-23)
+The user's answers to playtest 5. Not committed when this was written. Tests: additions in `round7` and `import`.
+- **Dirt of imported scenes was wrong:** the user asked to check Brookvale Park against its file. Its 23 heaps are 1.5 to 3 m thick and lie in the air of the dirt file (on the
+  pak's ground), with air below. The importer read only the top of each column and made pillars of 33 to 49 m; exporting wrote them too. Now `VoxelReader.Runs` reads every
+  solid stretch (top and underside), `HillMap` has an underside per column (`UnderAt`, `Floats`, `hill_under` in level.json), used by `AreaDistance`, `BuildHill`, `OutlineOf`
+  and the box. -32768 is far from any surface: solid only below voxel z -4, air everywhere else. A heap in the air is written without `DirtLift`.
+  Checked by export and comparison with the original: same 3,066 columns (33 more are 7 cm thin), 448 m³ against 438, tops 0.4 cm off in the median, 95 % within 6 cm.
+  Levels imported before keep the pillars: import again. **Not tested in the game.**
+- **Storm drain with dirt:** its ball is neither shown nor exported where dirt lies over it already (`SceneExporter.DirtOver`): it stuck out of imported heaps.
+- **Gauge tab:** has its own mesh over the ruler (`_tabMesh`, priority 102); two surfaces of one mesh have no fixed order. The old test measured a spot beside the tab
+  (pictures are larger than the canvas); now 18 views, and it fails with the old order.
+- **Fewer hints at a gauge:** no second label at the crosshair (goals too), no dots; "overflows at" while dragging only within 40 cm.
+- **Orange ring and line:** an object's origin and its middle, nothing to do with goals. No longer at pak models, whose origin can lie anywhere.
+- **Middle of a wall (1b):** `Detent` has the middle beside the ends; aimed within 30 cm of the middle of a side a lower piece hangs there (`OnFaceMiddle`), held in the air
+  also half way up. Elsewhere it stands, as decided in round 2.
+- **Window:** 1.05 x 1.85 m is fine in the game (user). Level 3 of round 6 has six smaller ones; set the size in `Slabs.Opening` by the answer.
+- **Open:** pak models are picked by their outer box, so big ones lie "in front of" the heaps in Brookvale Park (V goes on to the next piece).
+- Playtest 6: three levels (`make6.py`, `~/ux-test-6`, `./play.sh test`); the answer page saves into `answers/playtest-6`.
+
+### Playtest 4 built (2026-12-23)
+The user's answers to playtest 4. Not committed when this was written. Tests: `round7`, additions in `import` and `paks` (23 suites in all).
+- **Moving (4a, 4b "jumps around everywhere"):** one rule: the piece hangs on an arm of fixed length (`_moveArm`, `Carried`), a nearer floor takes it, a roof settles
+  on walls within 31 cm (`SettleOn`). Steps over 30 cm are drawn as a quick glide (`_moveGlide`). This replaces `OnSurface` / `InHand` / `_moveHigh` of the
+  sections below. Measured over six slow sweeps: 134 jumps before, 0 for a slab after.
+- **Floors:** aimed at a side, a floor takes the bottom, middle or top of that piece (`LevelAt`; every 3 m on high walls), and the middle of a side. `IsSlab` = at most
+  60 cm thick: a 3 x 3 x 1 m block counted as a floor and gave no levels.
+- **Fewer hints:** only the taken snap point is drawn, with its name; no sentences while placing or dragging.
+- **Misclick (5a):** `Misclick` keeps a selection of several; Ctrl+Z right after brings a lost selection back (`SelectionBack`).
+- **Imported dirt:** one piece per connected hill, `Area.Map` (`HillMap`: a height per column; `hill`, `hill_w`, `hill_h` in level.json), drawn as one skin (`BuildHill`), exported
+  with its real heights (`RimOf` gives the rounded rim). Brookvale Park: 23 pieces instead of 2,927 (their heights were wrong, see playtest 5). `Raise` is the highest column, changing it lifts the whole
+  hill. Levels imported earlier keep their boxes: import again. Older editors read a hill as a plain box.
+- **Missing pak at import:** the importer left the models out and only said so in its report, so the level never asked for the pak. Now `NeededPaks` and a window before the
+  import (`ImportPanel.AskForPaks`), which finds the pak beside the scene.
+- **Numbered models:** Unreal keeps "SM_Grass_2" as text + number; `UPackage` dropped the number. Those models were left out of pak maps (11,151 copies in Brookvale Park) and
+  exported under a wrong name when placed. Libraries of older versions are corrected on reading (`PakModel.Name`). **Not tested in the game.**
+- **Paks for testing (6a, 0b):** `PakInfo.TestOnly`; the question for every pak names the maker's rights and has "Only for testing"; Publish warns.
+- **Folder dialog (0a):** says what the ticks do; the button counts the levels it will move.
+- **Window (7b):** 1.05 x 1.85 m. Not lower: the player is 1.80 m. **Not tested in the game.**
+- Playtest 5: five levels (`make5.py`, `~/ux-test-5`, `./play.sh test`); the answer page saves into `answers/playtest-5`.
+
+### Playtest 3 built (2026-12-23)
+The user's answers to the eight levels of playtest 3. Not committed when this was written. Tests: `round6` (22 suites in all).
+- **Dirt preview and box (1a):** start on the dirt below, beside it on the ground (`DirtAreas.ShowPreview` bottom, `FitProxy`).
+- **Gauge (1c, 2c):** decided by the user over four pictures: every gauge (dirt, pool, water box, goal) stands on the middle of the box's bottom and runs
+  along the world's Z axis, from every view (`OnGauge`, `PieceFloor`). Do not turn it towards the screen again: upright on the screen looked
+  as if it leaned out of the box. Seen from straight above it is nearly a point; the drag then goes up and down the screen (`GaugeDragDir`).
+  Dirt partly on older dirt: the foot is on the ground, the label says both heights ("3.50 m high, 2.00 m on the dirt"; the second is the
+  one that is set). Drawn over its own dirt, faint behind other things (`GaugeHidden`).
+- **Dirt outline (same picture):** the orange lines follow the dirt itself, not a box: down to the ground beside old dirt, stepping up where they meet it,
+  one line around a Fill of several areas (`DirtAreas.OutlineOf`, kept per dirt version in `DirtLines`). Hidden edges are faint. The orange
+  volume while sweeping does the same. Brush strokes, blobs and water keep their box.
+- **Pool check (2a):** `WaterFill.RunsOff` looks along straight lines to the map's edge first: open ground is red in a few ms (was about 1 s).
+  The start cell inside a wall off the water grid gave 0 cells = "valid": `FreeCell` takes the nearest free one. `CellSet` replaces hash sets.
+- **Water sources (3a, 7a):** Spout is gone, **Torrent** = Intensity 18 (9 x steady; **strength not tested in the game**). The push fields only show on
+  sources that have one; picking a strength takes the push out.
+- **Holding (4b):** the hand's distance is straight, not level (`ArmFar`, `AlongRay`). A piece grabbed high up with nothing under its middle
+  (`_moveHigh`, a slab on two walls) stays in the hand unless the aimed spot is nearer than the hand or about as high as the piece was.
+- **Landscape seam:** a ray exactly along a line of the landscape's 1 m grid slips through the height map onto the slab 46 cm below; `AimHits` casts
+  again 0.5 mm beside it. Rare by hand, common in scripts that look due north from whole metres. The self-tests run on the flat world: load
+  `_landscape.Load(1)` where the grass matters.
+- **Degrees (4c):** "Turned 45 degrees" at the crosshair (`AngleText`). **Ctrl stretch (5a):** no per-piece snapping after a group stretch.
+- **Paks (6a):** `Paks/PakFinder.cs` lists the paks in Workshop items, SaveScenes, Downloads, import folders and known pak folders, one click to
+  add; a level's missing pak is matched by its plugin name. This replaces the PO's decision of 2026-12-18 not to list them. The question about
+  the licence stays for every pak. Import scene: search, Downloads as a source.
+- **Folders (0b):** "+" in the level list; `folders.json` beside the levels keeps empty ones.
+- **Window (8b; since playtest 4 1.05 x 1.85 m):** opening 1.35 x 1.95 m (was 1.20 high; the player is 1.80 m). **Swimming through is not tested in the game.**
+- **Other people's work (L, decided):** loading stays easy; a line on Import scene, a note at its first opening (`ImportNoticeSeen`), a question per pak.
+  **D, decided:** dirt of older levels stays as it is.
+- Playtest 4: seven levels (`make4.py`, `~/ux-test-4`, `./play.sh test`); the answer page saves into `answers/playtest-4`.
+
+### Playtest 2 built (2026-12-23)
+The user's answers to the ten levels of playtest 2 and the ten decisions. Not committed when this was written.
+- **Dirt on dirt (1a):** a new area that touches earlier dirt gets one level top, its height counted from the highest dirt under it
+  (`DirtAreas.OnTop`), down to the ground beside it. Its number in the E window counts from that dirt too (`TerrainProxy.Below`).
+- **Gauges (1a, 2a-2c):** smaller on small pieces, upright, not through dirt (`_gaugeMesh`). Pool has the box's pole: arrow at the screen edge
+  when the depth is off screen. **A depth over the walls fills to the rim** (`CapAtRim`, second search 30 cm over the floor in `RunPool`);
+  it said "No basin here" inside closed rooms, and kept saying so when the aim came in from open ground.
+- **Water source (3c, 10a):** one setting per row, picture buttons (`Ui/StreamPreset.cs`), every source shows its stream and strength in the
+  editor. Spout pushes with 100 (300 made spikes in a 4 m basin); **100 is not tested in the game**.
+- **Moving (4c, 10):** in the hand only a surface nearer than the hand takes the piece back. Moved building pieces snap like placed ones
+  (`SnapMoved`), their turn stays; G or Alt = free. Wheel step 15°.
+- **Room scaling (5b):** `JoinGroup`: walls keep their thickness, the lengths take the change, corners stay closed, turned rooms too.
+- **Walls with a door / window (W):** `wall_door`, `wall_window`: one piece in the editor (`Slabs.Opening`, the opening keeps its size), plain walls
+  in the export and for the water (`Slabs.Plain`; the part above the opening gets FluxHide, or it would fill the opening).
+- **Level list (58):** search, sorting (`AppSettings.LevelSort`), folders = `"list_folder"` in level.json, nothing moves on disk.
+- **Preview (B):** writes `<scene>_preview`, no checks, does not count as an export. **53:** only DrainSim's editor can update a Workshop level; the card
+  says "saved since" with the steps in its tooltip.
+- **Key 6** = the dirt type used last (while the bar has one dirt slot). **Missing pak (6a):** "Find the pak ..." in the E window.
+- Steam and other people's content, looked up 2026-12-23 (no legal advice): the Subscriber Agreement makes the uploader confirm the rights; Valve can
+  remove items and restrict accounts. Decision L is open again on the answer page.
+- **Later (PO):** a prefab creator whose prefabs are always present, in every level (instead of copy between levels).
+- `brush` J measures without .NET's memory clean-up: one pause of ~12 ms fell into the loop, the brush itself needs under 3 ms.
+- Playtest 3: eight levels (`../DrainSimMapEditor-dev/ux-test-levels/make3.py OUT`, in `~/ux-test-3`, `./play.sh test`). The answer page
+  `docs/ux-answers/index.html` saves into its artifact's database (`answers/playtest-3`), read with `db_get`.
+- **Not verified:** nothing was run in the game. Open: decision D (dirt of older levels) had no answer, they stay as they are.
+
+### Playtest 1 built (2026-12-23)
+The user's own notes on the first plan, plus the known bugs of UX round 4. Not committed when this was written.
+- **Dirt:** new areas are `Solid`: Raise counts from the ground and overlaps are one block, the higher top wins. Areas of older levels
+  (no `solid` in level.json) still stack. Brush: wheel = height, + / - = size. A height pole shows the height before placing.
+- **Water:** gap search closes the narrowest places and takes the shortest run (doorway: 0.9 m, was 3.18). A placed pool, water box, dirt
+  area and goal keep a gauge. Dirt Fill shows no leak. Water source: presets (`SourcePresets`; **numbers untested in game**) and Advanced.
+- **Numbers in the E window:** `InNumber` holds back the rebuild of the window while a number changes. The rebuild took the field away
+  under the mouse: one step, and Godot's "Unable to start the timer" error.
+- **Moving:** X / Y / Z + wheel stay on their piece until the view turns 2.5° or moves 0.3 m (`HoldTargets`), along the arrows drawn
+  (yaw only, as before). Reach 4x the grab distance (15 m at least). Duplicate copies after a 250 ms hold.
+  Double click takes connected pieces of one kind (`Touches`).
+- **NEEDS / Publish:** Water is red without any water (blocks), yellow when no goal touches water (exports, hint on the last page).
+- **Saving:** autosaves are files of their own (`backups/auto_*.json`), level.json only changes on Save; no backup without a change;
+  `VersionsPanel` (Esc and the level list) loads any of them; `.open` holds the pid of the window that has the level: left behind =
+  offer the newer autosave, alive = "open twice". A failed save on leaving asks. Unreadable levels have a card with the reason.
+- **Paks:** opening a level names the missing paks and leads to "Find it..."; a pak failing "Check again" is marked and counts as missing.
+- **Tab / tutorial:** each hotbar slot has its own material (`hotbar_materials`), the bar is centred, Enter takes the first hit; the tutorial
+  runs with `DefaultHotbar` and gives the player's back. It is only offered on the start screen now.
+- The interface size is capped so that menus fit the window (`App.ApplyScale`).
+- **Pool's gap belonged to the wrong room** (found with the round 2 levels): a leak result was used again for every cell the leaking water
+  had reached, so a closed room showed its neighbour's gap and an open room "No basin here". `WaterFill.Way.Same` now names the cells it holds for.
+- New suite `round4`. Playtest 2: ten levels (`../DrainSimMapEditor-dev/ux-test-levels/make2.py OUT`, in `~/ux-test-2`, `./play.sh test`) and
+  the answer page `docs/ux-answers/index.html` with the ten open decisions. `--play` scripts: `click left double`.
+- **Not verified:** in the game nothing was run. Holding a number field's arrow could only be checked up to the rebuild (the virtual
+  mouse has no real position).
 
 ### Paks, Tab groups, game models, snapping, tutorial (2026-12-22)
 PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked in the real game.
@@ -600,7 +771,7 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
   Drains placed before get the prefab's missing settings when their E menu opens (`EditorScreen.Props.cs`). Not checked
   in game: whether a different count changes how long clearing takes. Test: `controls`.
 ### Round 2 findings 4, 5, 7 (2026-12-21)
-- Water strip hint "Sources & drains: Tab › Water". Esc menu: Play in DrainSim (F5) / Save / Send to DrainSim's level
+- Water strip hint "Sources & drains: Tab › Water". Esc menu: Play in DrainSim (F5) / Save / Preview in DrainSim's level (was: Send to)
   editor / Publish (map name) (`PublishLabel`); Finish screen says PUBLISH / Export for publishing / READY TO PUBLISH.
 - Gizmo always follows the object (`GizmoFollows` true at start); F6 removed; camera follow is
   `AppSettings.CameraFollowsGizmo` under Settings › Experimental. Tests: `controls gizmo round1 round2`.

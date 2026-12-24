@@ -33,12 +33,12 @@ public partial class StartScreen : Control
         // round 3, 2: the tutorial has its own button; while there is no level yet it is the first and highlighted one
         bool first = recent.Count == 0;
         var tutorial = Btn("Tutorial", app.OpenTutorial, first ? "AccentButton" : null, 340);
-        tutorial.TooltipText = "Build a small level step by step, in a new level \"My first level\". About 10 minutes.";
+        tutorial.TooltipText = "Build a small level step by step, in a new level \"My first level\". The first steps take about 10 minutes; chapters with every hidden helper follow.";
         if (first) col.AddChild(tutorial);
         col.AddChild(Btn("Create level", app.ShowCreate, first ? null : "AccentButton", 340));
         col.AddChild(Btn("Edit level", app.ShowBrowser, null, 340));
         col.AddChild(Btn("Import scene", () => { var d = new ImportPanel(app); AddChild(d); d.PopupCentered(); }, null, 340));
-        col.AddChild(Btn("Paks", () => AddChild(new PaksPanel(app.Settings.GameValid ? app.Settings.Game.WorkshopDir : null)), null, 340));
+        col.AddChild(Btn("Paks", () => AddChild(new PaksPanel(app.Settings.GameValid ? app.Settings.Game.WorkshopDir : null, null, app.Settings.PakDirs())), null, 340));
         if (!first) col.AddChild(tutorial);
         col.AddChild(Btn("Settings", () => app.ShowSetup(), null, 340));
         col.AddChild(Btn("Quit", app.QuitApp, null, 340));

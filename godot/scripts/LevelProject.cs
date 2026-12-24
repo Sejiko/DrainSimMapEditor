@@ -23,6 +23,8 @@ public class LevelProject
     public string Name => System.IO.Path.GetFileName(Folder);
     public string Title = "";
     public string Description = "";
+    /// <summary>The folder of the level list it is sorted into ("" = none). Only a label in level.json: nothing moves on disk.</summary>
+    public string ListFolder = "";
     public int BaseWorld;
     /// <summary>The game's weather preset (Weathers.All; BP_WeatherProxy.WeatherPreset).</summary>
     public int Weather;
@@ -101,22 +103,120 @@ public class LevelProject
     public static LevelProject Temporary(int baseWorld) => new() { Title = "Untitled", BaseWorld = baseWorld };
     public bool IsTemporary => Folder == null;
 
-    /// <summary>All projects in a folder, newest first. Folders without a readable level.json are skipped.</summary>
-    public static List<LevelProject> List(string projectsDir)
+    /// <summary>All projects in a folder, newest first. Folders whose level.json cannot be read go into
+    /// `unreadable` with the reason.</summary>
+    public static List<LevelProject> List(string projectsDir, List<(string Folder, string Reason)> unreadable = null)
     {
         var list = new List<LevelProject>();
         if (string.IsNullOrWhiteSpace(projectsDir) || !Directory.Exists(projectsDir)) return list;
         foreach (var dir in Directory.GetDirectories(projectsDir))
         {
             try { if (File.Exists(System.IO.Path.Combine(dir, LevelFile))) list.Add(Load(dir)); }
-            catch (Exception e) { Godot.GD.PrintErr($"Skipping {dir}: {e.Message}"); }
+            catch (Exception e) { Godot.GD.PrintErr($"Skipping {dir}: {e.Message}"); unreadable?.Add((dir, e.Message)); }
         }
         return list.OrderByDescending(p => p.Modified).ToList();
     }
 
-    public static LevelProject Load(string folder)
+    /// <summary>One file of a level: the saved level itself, an autosave or an earlier save.</summary>
+    public sealed record Version(string Path, DateTime When, bool Current, bool Auto, int Objects, int Dirt, int Water, string Problem);
+
+    const string AutoPrefix = "auto_", SavePrefix = "level_", StampFormat = "yyyyMMdd_HHmmss_fff";
+
+    /// <summary>What can be loaded of a level, newest first; the saved level leads the list.</summary>
+    public static List<Version> Versions(string folder)
     {
-        var root = JsonNode.Parse(File.ReadAllText(System.IO.Path.Combine(folder, LevelFile))).AsObject();
+        var list = new List<Version>();
+        void Add(string file, bool current)
+        {
+            string name = System.IO.Path.GetFileNameWithoutExtension(file); bool auto = name.StartsWith(AutoPrefix);
+            var when = File.GetLastWriteTime(file);
+            int cut = name.IndexOf('_');
+            if (!current && cut > 0 && DateTime.TryParseExact(name[(cut + 1)..], StampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp)) when = stamp;
+            try
+            {
+                var root = JsonNode.Parse(File.ReadAllText(file)).AsObject();
+                // an earlier save's file is named after the moment it was replaced; what it holds is from its own date
+                when = ParseDate((string)root["modified"]) ?? when;
+                static int Count(JsonNode n) => n is JsonArray a ? a.Count : 0;
+                list.Add(new Version(file, when, current, auto && !current, Count(root["objects"]), Count(root["dirt"]?["areas"]) + Count(root["dirt"]?["spheres"]), Count(root["water"]), null));
+            }
+            catch (Exception e) { list.Add(new Version(file, when, current, auto && !current, 0, 0, 0, e.Message)); }
+        }
+        string main = System.IO.Path.Combine(folder, LevelFile), backups = System.IO.Path.Combine(folder, BackupDir);
+        if (File.Exists(main)) Add(main, true);
+        if (Directory.Exists(backups))
+            foreach (var f in Directory.GetFiles(backups, "*.json").Where(f => System.IO.Path.GetFileName(f) is var n && (n.StartsWith(AutoPrefix) || n.StartsWith(SavePrefix)))) Add(f, false);
+        return list.OrderByDescending(v => v.Current).ThenByDescending(v => v.When).ToList();
+    }
+
+    /// <summary>The newest autosave with changes the saved level does not have, or null.</summary>
+    public Version NewerAutosave() => IsTemporary ? null : Versions(Folder).FirstOrDefault(v => v.Auto && v.Problem == null && v.When > Modified);
+
+    // ---- which window has the level open
+    string OpenMark => System.IO.Path.Combine(Folder, ".open");
+
+    /// <summary>Another editor window has the level open now (nothing is marked).</summary>
+    public bool OpenElsewhere()
+    {
+        try
+        {
+            if (IsTemporary || !File.Exists(OpenMark) || !int.TryParse(File.ReadAllText(OpenMark), out int pid) || pid == System.Environment.ProcessId) return false;
+            return System.Diagnostics.Process.GetProcessById(pid).ProcessName == System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>Mark the level as open here. Says whether it is open in another editor window, or was left open by one that did
+    /// not close properly.</summary>
+    public (bool Elsewhere, bool Crashed) MarkOpen()
+    {
+        if (IsTemporary) return (false, false);
+        bool elsewhere = false, crashed = false;
+        try
+        {
+            if (File.Exists(OpenMark))
+            {
+                var me = System.Diagnostics.Process.GetCurrentProcess();
+                if (int.TryParse(File.ReadAllText(OpenMark), out int pid) && pid != me.Id)
+                {
+                    try { elsewhere = System.Diagnostics.Process.GetProcessById(pid).ProcessName == me.ProcessName; } catch (ArgumentException) { }
+                    crashed = !elsewhere;
+                }
+            }
+            if (!elsewhere) File.WriteAllText(OpenMark, System.Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // a read-only folder: the save says so
+        return (elsewhere, crashed);
+    }
+
+    public void MarkClosed()
+    {
+        if (IsTemporary) return;
+        try { if (File.Exists(OpenMark) && File.ReadAllText(OpenMark) == System.Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) File.Delete(OpenMark); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A level file's content without what changes on every save (its date, the camera, the last export).</summary>
+    static string ContentKey(JsonObject root)
+    {
+        var c = root.DeepClone().AsObject();
+        foreach (var k in new[] { "modified", "camera", "last_exported", "exported_scene" }) c.Remove(k);
+        return c.ToJsonString();
+    }
+    static string ContentKeyOf(string file) { try { return ContentKey(JsonNode.Parse(File.ReadAllText(file)).AsObject()); } catch { return null; } }
+
+    string _diskStamp;   // level.json's date as this window last read or wrote it
+    static string StampOf(string file) { try { return File.Exists(file) ? (string)JsonNode.Parse(File.ReadAllText(file))["modified"] : null; } catch { return null; } }
+    /// <summary>The last Save replaced a level.json another window had written meanwhile (it is kept in backups).</summary>
+    public bool ReplacedOther { get; private set; }
+
+    /// <summary>Another program has written level.json since this one read or wrote it.</summary>
+    public bool ChangedOnDisk => !IsTemporary && StampOf(LevelPath) != _diskStamp;
+
+    /// <summary>`version`: load this file of the level (an autosave, an earlier save) instead of level.json.</summary>
+    public static LevelProject Load(string folder, string version = null)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(version ?? System.IO.Path.Combine(folder, LevelFile))).AsObject();
         // a newer editor's file: opening and saving it here would drop what this version does not know
         if ((int?)root["format"] is int fmt && fmt > FormatVersion)
             throw new InvalidDataException($"made with a newer version of the editor (format {fmt}); update the editor to open it");
@@ -125,6 +225,7 @@ public class LevelProject
             Folder = System.IO.Path.GetFullPath(folder),
             Title = (string)root["title"] ?? System.IO.Path.GetFileName(folder),
             Description = (string)root["description"] ?? "",
+            ListFolder = (string)root["list_folder"] ?? "",
             BaseWorld = (int?)root["base_world"] ?? 0,
             Weather = (int?)root["weather"] ?? 0,
             Superflat = (bool?)root["superflat"] ?? false,
@@ -135,12 +236,14 @@ public class LevelProject
             Id = (string)root["id"] ?? Guid.NewGuid().ToString("N"),
             Badge = (bool?)root["badge"] ?? true,
         };
+        p._diskStamp = version == null ? (string)root["modified"] : StampOf(p.LevelPath);
         if (root["camera"] is JsonArray cam && cam.Count == 5) p.Camera = cam.Select(v => (float)v).ToArray();
         if (root["dirt"] is JsonObject dirt)
         {
             if (dirt["areas"] is JsonArray areas)
                 foreach (var a in areas)
-                    Read(a, p._unreadAreas, () => p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false, (bool?)a["flat"] ?? false, (int?)a["group"] ?? 0)));
+                    Read(a, p._unreadAreas, () => p.Areas.Add(new DirtAreas.Area((int)a["x0"], (int)a["y0"], (int)a["x1"], (int)a["y1"], (double?)a["raise"] ?? double.NaN, (bool?)a["column"] ?? false, (bool?)a["flat"] ?? false, (int?)a["group"] ?? 0, (bool?)a["solid"] ?? false,
+                        a["hill"] is JsonNode hill ? HillMap.Unpack((int)a["hill_w"], (int)a["hill_h"], (string)hill, (string)a["hill_under"]) : null)));
             if (dirt["spheres"] is JsonArray spheres)
                 foreach (var s in spheres)
                     Read(s, p._unreadSpheres, () => p.Spheres.Add(new DirtAreas.Sphere((double)s["x"], (double)s["y"], (double)s["z"], (double)s["r"], s["s"] is JsonNode sn ? (int)sn : 0)));
@@ -167,11 +270,61 @@ public class LevelProject
         return p;
     }
 
-    /// <summary>Write level.json. The previous version moves to backups/ first; only the newest `keepBackups` are kept.</summary>
+    /// <summary>Write level.json. The version before it goes to backups/ (when it differs: saving six times without a change
+    /// pushed every real backup out); only the newest `keepBackups` are kept.</summary>
     public void Save(int keepBackups)
     {
         if (IsTemporary) throw new InvalidOperationException("This level has no project folder.");
         Modified = DateTime.Now;
+        var root = ToJson(Modified);
+        Directory.CreateDirectory(Folder);
+        ReplacedOther = false;
+        if (keepBackups > 0 && File.Exists(LevelPath) && ContentKeyOf(LevelPath) != ContentKey(root))
+        {
+            ReplacedOther = _diskStamp != null && StampOf(LevelPath) is string now && now != _diskStamp;
+            File.Copy(LevelPath, NewBackup(SavePrefix), overwrite: true);
+            Trim(SavePrefix, keepBackups);
+        }
+        Write(LevelPath, root);
+        _diskStamp = (string)root["modified"];
+    }
+
+    /// <summary>An autosave: a file of its own in backups/, level.json stays as you saved it (playtest 1: "Exit without saving"
+    /// kept what autosave wrote). False: nothing new since the last one.</summary>
+    public bool Autosave(int keep)
+    {
+        if (IsTemporary) return false;
+        var root = ToJson(DateTime.Now);
+        string key = ContentKey(root);
+        string backups = System.IO.Path.Combine(Folder, BackupDir);
+        string last = Directory.Exists(backups) ? Directory.GetFiles(backups, AutoPrefix + "*.json").OrderByDescending(f => f).FirstOrDefault() : null;
+        if (last != null && ContentKeyOf(last) == key || ContentKeyOf(LevelPath) == key) return false;
+        Write(NewBackup(AutoPrefix), root);
+        Trim(AutoPrefix, Math.Max(1, keep));
+        return true;
+    }
+
+    string NewBackup(string prefix)
+    {
+        string backups = System.IO.Path.Combine(Folder, BackupDir);
+        Directory.CreateDirectory(backups);
+        return System.IO.Path.Combine(backups, prefix + DateTime.Now.ToString(StampFormat, CultureInfo.InvariantCulture) + ".json");
+    }
+
+    void Trim(string prefix, int keep)
+    {
+        foreach (var old in Directory.GetFiles(System.IO.Path.Combine(Folder, BackupDir), prefix + "*.json").OrderByDescending(f => f).Skip(keep)) File.Delete(old);
+    }
+
+    static void Write(string path, JsonObject root)
+    {
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    JsonObject ToJson(DateTime modified)
+    {
         var areas = new JsonArray();
         foreach (var a in Areas)
         {
@@ -179,6 +332,8 @@ public class LevelProject
             if (!double.IsNaN(a.Raise)) o["raise"] = a.Raise;
             if (a.Column) o["column"] = true;
             if (a.Flat) o["flat"] = true;
+            if (a.Solid) o["solid"] = true;
+            if (a.Map != null) { o["hill_w"] = a.Map.W; o["hill_h"] = a.Map.H; o["hill"] = a.Map.Pack(); if (a.Map.PackUnder() is string under) o["hill_under"] = under; }
             if (a.Group > 0) o["group"] = a.Group;
             areas.Add(o);
         }
@@ -202,28 +357,18 @@ public class LevelProject
             ["superflat"] = Superflat,
             ["badge"] = Badge,
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
-            ["modified"] = Modified.ToString("o", CultureInfo.InvariantCulture),
+            ["modified"] = modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },
             ["objects"] = new JsonArray(Objects.Select(o => (JsonNode)o.ToJson()).Concat(_unreadObjects.Select(u => u.DeepClone())).ToArray()),
             ["water"] = new JsonArray(Water.Select(w => (JsonNode)new JsonObject { ["x0"] = w.X0, ["y0"] = w.Y0, ["x1"] = w.X1, ["y1"] = w.Y1, ["level"] = w.Level, ["pool"] = w.Pool, ["group"] = w.Group })
                 .Concat(_unreadWater.Select(u => u.DeepClone())).ToArray()),
         };
+        if (ListFolder is { Length: > 0 }) root["list_folder"] = ListFolder;
         if (ExportedScene != null) root["exported_scene"] = ExportedScene;
         if (LastExported.HasValue) root["last_exported"] = LastExported.Value.ToString("o", CultureInfo.InvariantCulture);
         if (Camera != null) root["camera"] = new JsonArray(Camera.Select(v => (JsonNode)v).ToArray());
 
-        Directory.CreateDirectory(Folder);
-        if (keepBackups > 0 && File.Exists(LevelPath))
-        {
-            string backups = System.IO.Path.Combine(Folder, BackupDir);
-            Directory.CreateDirectory(backups);
-            File.Copy(LevelPath, System.IO.Path.Combine(backups, $"level_{DateTime.Now:yyyyMMdd_HHmmss_fff}.json"), overwrite: true);
-            foreach (var old in Directory.GetFiles(backups, "level_*.json").OrderByDescending(f => f).Skip(keepBackups))
-                File.Delete(old);
-        }
-        string tmp = LevelPath + ".tmp";
-        File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-        File.Move(tmp, LevelPath, overwrite: true);
+        return root;
     }
 
     /// <summary>Copy this project (without backups) into a new folder named after the title.</summary>
@@ -255,6 +400,33 @@ public class LevelProject
             Folder = target;
         }
         Save(0);
+    }
+
+    /// <summary>Folders of the level list made with "+", also while no level is in them (folders.json beside the levels).</summary>
+    public static List<string> ListFolders(string projectsDir)
+    {
+        try
+        {
+            string f = System.IO.Path.Combine(projectsDir, "folders.json");
+            return File.Exists(f) ? JsonNode.Parse(File.ReadAllText(f)).AsArray().Select(n => (string)n).Where(n => !string.IsNullOrWhiteSpace(n)).ToList() : new();
+        }
+        catch (Exception) { return new(); }
+    }
+    public static void SaveListFolders(string projectsDir, IEnumerable<string> names)
+    {
+        Directory.CreateDirectory(projectsDir);
+        File.WriteAllText(System.IO.Path.Combine(projectsDir, "folders.json"), new JsonArray(names.Distinct().Select(n => (JsonNode)n).ToArray()).ToJsonString());
+    }
+
+    /// <summary>Sort the level into a folder of the level list; its "edited" date stays.</summary>
+    public void MoveToListFolder(string name)
+    {
+        string file = System.IO.Path.Combine(Folder, LevelFile);
+        var root = JsonNode.Parse(File.ReadAllText(file)).AsObject();
+        name = (name ?? "").Trim();
+        if (name.Length > 0) root["list_folder"] = name; else root.Remove("list_folder");
+        Write(file, root);
+        ListFolder = name;
     }
 
     static DateTime? ParseDate(string s) =>

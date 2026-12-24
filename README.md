@@ -19,7 +19,8 @@ pre-filled water, puzzle gates and batch placement.
   and publish them to the Steam Workshop from there.
 - The editor ships **no game files**. Models and textures are read at runtime from your own DrainSim install. The only
   game-derived data in this repository are the height grids of the seven base worlds (see below); the editor draws them with its own textures.
-  Workshop maps by other players are never read or copied; they only taught us how the scene format works.
+  No Workshop map of another player is in this repository. The editor can open the ones on your own computer; to publish
+  something with their work in it you need the maker's permission.
 
 ## Repository contents
 - `docs/handoff.md`: the reverse-engineered scene format, what has been proven in game, and the roadmap.
@@ -47,20 +48,44 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 2. Build the C# project (the hammer icon, or *Project > Tools > C# > Build*), then press *Run*.
 3. On first start, check the folders on the setup page (DrainSim is found automatically when possible) and press *Continue*.
 4. *Create level*: enter a title, pick a base world, press *Create and open*. Your levels are kept in the project folder
-   (`Documents/DrainSimMapEditor/projects` by default); *Edit level* lists them.
+   (`Documents/DrainSimMapEditor/projects` by default); *Edit level* lists them, with search, sorting and
+   folders (*••• > Move to folder*).
 5. The mouse looks around (hold Alt to use it on the panels), W/A/S/D move, Space/Shift go up/down, Ctrl goes faster.
    Turn on *Place dirt*, then hold the left mouse button and sweep the crosshair over the ground to mark diggable dirt
-   (only inside the blue map border; dirt placed on dirt stacks up). Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves; the
-   editor also saves automatically. Prefer the old "hold right mouse to
+   (only inside the blue map border; dirt placed over dirt gets one level top). Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves; the
+   editor also autosaves; *Esc > Earlier versions* loads an autosave or an older save. Prefer the old "hold right mouse to
    look"? It is under *Settings > Controls*.
    Building: *Tab* opens the prefabs (or keys 1-9 for the hotbar); the piece follows the crosshair, left click places it.
    Right click goes one step back (cancel, put the tool away, clear the selection), *Q* and a click for the toolbelt (move,
    rotate, scale, duplicate, delete, snap), the mouse wheel turns or resizes, *R* changes the type of the dirt and water
    tools, *E* opens the settings of what you aim at. Double-tap *Space* to walk with gravity. The keys for the current tool are listed at the top right (*H* hides them).
-6. Press *Finish level* (top right): add a description and a preview picture, check the list, and export. In DrainSim,
+6. Press *Esc > Publish*: add a description and a preview picture, check the list, and export. In DrainSim,
    open the level editor, load the scene with your level's name and publish it from there.
-   (*Esc > Quick export* writes the level without the finishing steps, for quick tests in game.)
+   (*Esc > Preview in DrainSim's level editor* writes a copy named `<level>_preview` without the finishing steps; *Esc > Play in
+   DrainSim* lets you play it with the truck.)
 
+
+## Let an AI build levels
+The editor is also an [MCP](https://modelcontextprotocol.io) server: Claude Code, Claude Desktop or another AI program that
+speaks MCP can make a level, place walls and objects, shape dirt, fill in water, check what is missing and look at pictures of the result.
+
+From source (Linux, after a build; `./play.sh` makes one):
+```bash
+claude mcp add drainsim -- /path/to/DrainSimMapEditor/mcp.sh
+```
+With a downloaded release (on Windows `DrainSimMapEditor.exe`):
+```bash
+claude mcp add drainsim -- /path/to/DrainSimMapEditor.x86_64 --headless --quiet --no-header -- --mcp
+```
+Other programs ask for a command and its arguments: use the part after the first `--`. Add `--projects DIR` at the end for another level folder.
+
+Then ask for what you want: *"Build a flooded farmhouse with two rooms under water."*
+- It works on your saved levels, in the folder the editor uses. Every change is saved at once; *undo* takes changes back, and
+  the level as it was before is under *Esc > Earlier versions*.
+- **Close the level in the editor first.** While it is open there, the AI can look at it but not change it.
+- Pictures need a desktop session with a graphics card. Everything else works without a window.
+- It cannot delete levels, export, publish or play. Open the level in the editor, look it over, and press *F5*.
+- Tried on Linux. Not tried on Windows yet.
 
 ## Releases
 Ready-to-run builds for **Linux** and **Windows** are on the

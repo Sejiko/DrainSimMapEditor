@@ -22,8 +22,15 @@ public partial class PaksPanel : Control
 
     readonly string _workshop;   // Steam's Workshop folder for DrainSim (to name a pak's map), or null
 
-    public PaksPanel(string workshopDir = null)
+    readonly System.Collections.Generic.List<(string Plugin, int Count)> _needed;   // paks the open level uses and the editor does not have
+
+    /// <summary>Paks found on the computer (null: still looking) and where to look besides the Workshop folder.</summary>
+    System.Collections.Generic.List<PakFinder.Found> _found;
+    readonly string[] _alsoIn;
+
+    public PaksPanel(string workshopDir = null, System.Collections.Generic.List<(string Plugin, int Count)> needed = null, params string[] alsoIn)
     {
+        _needed = needed ?? new(); _alsoIn = alsoIn;
         _workshop = workshopDir != null && System.IO.Directory.Exists(workshopDir) ? System.IO.Path.GetFullPath(workshopDir) : null;
         Fill(this);
         Theme = UiTheme.Shared;
@@ -80,6 +87,41 @@ public partial class PaksPanel : Control
             foot.AddChild(Lbl(line, "Muted", wrap: true));
         col.AddChild(foot);
         Refresh();
+        Look();
+    }
+
+    /// <summary>Looks for paks in the background, so that they are one click away (playtest 3).</summary>
+    async void Look()
+    {
+        var dirs = new[] { _workshop }.Concat(_alsoIn ?? Array.Empty<string>()).Append(OS.GetSystemDir(OS.SystemDir.Downloads)).Append(PakLibrary.LastDir)
+            .Concat(PakLibrary.Paks.Select(p => System.IO.Path.GetDirectoryName(p.Path))).ToList();
+        var found = await Task.Run(() => PakFinder.Find(dirs));
+        if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        _found = found; Refresh();
+    }
+
+    PakFinder.Found FoundOf(string plugin) => _found?.FirstOrDefault(f => string.Equals(f.Plugin, plugin, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The paks lying on the computer that are not in the library yet.</summary>
+    void AddFound()
+    {
+        var head = HBox(10); head.AddChild(Lbl("Found on your computer", "HeaderSmall"));
+        _list.AddChild(Gap(6)); _list.AddChild(head);
+        if (_found == null) { _list.AddChild(Lbl("Looking in your Workshop maps, Downloads and DrainSim's scenes ...", "Muted")); return; }
+        var rest = _found.Where(f => PakLibrary.ByPlugin(f.Plugin) == null && !_needed.Any(n => string.Equals(n.Plugin, f.Plugin, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (rest.Count == 0) _list.AddChild(Lbl("No other paks in your Workshop maps, Downloads and DrainSim's scenes. \"Add pak...\" takes one from anywhere.", "Muted", wrap: true));
+        foreach (var f in rest)
+        {
+            var card = new PanelContainer { ThemeTypeVariation = "Card", TooltipText = f.Path };
+            var row = HBox(14); card.AddChild(row);
+            var text = VBox(2); text.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(text);
+            text.AddChild(Lbl($"{System.IO.Path.GetFileNameWithoutExtension(f.Path)}   ({PakLibrary.Gb(f.Size)})"));
+            text.AddChild(Lbl(Where(f.Path), "Muted", wrap: true));
+            var path = f.Path;
+            var add = Btn("Add", () => AddPakFile(path), null, 130); add.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            row.AddChild(add);
+            _list.AddChild(card);
+        }
     }
 
     /// <summary>Where a pak's file is, short ("From your Workshop map X" / "In /full/folder" read oddly):
@@ -117,7 +159,23 @@ public partial class PaksPanel : Control
         foreach (var c in _list.GetChildren()) c.QueueFree();
         int n = PakLibrary.Paks.Count;
         _count.Text = n > 0 ? $"({n})" : "";
-        if (n == 0)
+        foreach (var (plugin, count) in _needed.Where(x => PakLibrary.ByPlugin(x.Plugin) == null))
+        {   // not in the library at all (one whose file moved has its own card with "Locate...")
+            var card = new PanelContainer { ThemeTypeVariation = "Card" };
+            var row = HBox(14); card.AddChild(row);
+            var text = VBox(4); text.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(text);
+            text.AddChild(Lbl(plugin, "HeaderSmall"));
+            var why = Lbl(count > 0 ? $"This level uses {Plural(count, "model", "models")} from this pak, but it is not in your paks." : "This map is built in this pak, but it is not in your paks.", wrap: true); why.AddThemeColorOverride("font_color", UiTheme.Error);
+            text.AddChild(why);
+            var here = FoundOf(plugin);
+            if (here != null) text.AddChild(Lbl($"Found it.  {Where(here.Path)}", wrap: true));
+            else if (_found == null) text.AddChild(Lbl("Looking for it on your computer ...", "Muted"));
+            var ways = VBox(6); ways.SizeFlagsVertical = SizeFlags.ShrinkCenter; row.AddChild(ways);
+            if (here != null) ways.AddChild(Btn("Add it", () => AddPakFile(here.Path), "AccentButton", 130));
+            ways.AddChild(Btn(here != null ? "Another file..." : "Find it...", () => { if (!_working) PickPak($"Where is the pak \"{plugin}\"?", AddPakFile); }, here != null ? "FlatButton" : "AccentButton", 130));
+            _list.AddChild(card);
+        }
+        if (n == 0 && _needed.Count == 0)
         {
             var empty = new PanelContainer { ThemeTypeVariation = "Card" };
             var ev = VBox(6);
@@ -125,10 +183,12 @@ public partial class PaksPanel : Control
             ev.AddChild(Lbl("No paks yet", "HeaderSmall"));
             ev.AddChild(Lbl("Click \"Add pak...\" and pick a .pak file.", "Muted", wrap: true));
             _list.AddChild(empty);
+            AddFound();
             return;
         }
         foreach (var p in PakLibrary.Paks.OrderBy(p => p.FileName, StringComparer.OrdinalIgnoreCase).ToList())
             _list.AddChild(Card(p));
+        AddFound();
     }
 
     Control Card(PakInfo p)
@@ -161,6 +221,8 @@ public partial class PaksPanel : Control
                               (boxes > 0 ? $"  ·  {boxes} shown as plain boxes (the editor can't read their shape; in game they look right)" : ""), wrap: true));
             text.AddChild(Lbl(Where(p.Path), "Muted", wrap: true));
         }
+        if (!p.Ok && !p.Missing) { var bad = Lbl($"The game would not load it any more: {p.Reason} Its models are left out of exports.", wrap: true); bad.AddThemeColorOverride("font_color", UiTheme.Error); text.AddChild(bad); }
+        if (p.TestOnly) { var tl = Lbl("Only for testing. Ask its maker before you publish a map with it.", wrap: true); tl.AddThemeColorOverride("font_color", UiTheme.Warning); text.AddChild(tl); }
         if (p.Note.Length > 0) { var nl = Lbl(p.Note, wrap: true); nl.AddThemeColorOverride("font_color", UiTheme.Warning); text.AddChild(nl); }
         card.TooltipText = $"{p.Path}\nPlugin: {p.Plugin}" + (p.Unusable > 0 ? $"\n{Plural(p.Unusable, "blueprint or level", "blueprints or levels")} left out (the game can't place them)" : "");
         row.AddChild(text);
@@ -168,13 +230,21 @@ public partial class PaksPanel : Control
         var buttons = VBox(6);
         buttons.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var pak = p;
-        if (p.Missing) buttons.AddChild(Btn("Locate...", () => PickPak($"Where is {pak.FileName} now?", path => RunCheck(path, pak)), "AccentButton", 130));
+        if (p.Missing && FoundOf(p.Plugin) is { } moved)
+        {
+            text.AddChild(Lbl($"Found it.  {Where(moved.Path)}", wrap: true));
+            buttons.AddChild(Btn("Use this one", () => { if (!_working) RunCheck(moved.Path, pak); }, "AccentButton", 130));
+        }
+        if (p.Missing) buttons.AddChild(Btn("Locate...", () => PickPak($"Where is {pak.FileName} now?", path => RunCheck(path, pak)), FoundOf(p.Plugin) != null ? "FlatButton" : "AccentButton", 130));
         else
         {
             var again = Btn("Check again", () => RunCheck(pak.Path, pak), null, 130);
             again.TooltipText = "Read the file again, after you changed it";
             buttons.AddChild(again);
         }
+        if (p.TestOnly)
+            buttons.AddChild(Btn("I may publish it", () => Confirm(this, "Allowed to publish", $"Did you make {pak.FileName}, or did its maker allow you to publish it?", "Yes",
+                                                                   () => { pak.TestOnly = false; PakLibrary.Save(); Refresh(); }), null, 130));
         buttons.AddChild(Btn("Remove", () => Confirm(this, "Remove pak", $"Remove {pak.FileName} from your paks?\n\nThe file itself is not deleted. " +
                                                      "Its models in your maps show as missing until you add it again.",
                                                      "Remove", () => { PakLibrary.Remove(pak); Refresh(); }), null, 130));
@@ -193,13 +263,26 @@ public partial class PaksPanel : Control
     public void AddPakFile(string path)
     {
         if (_working) return;
-        Confirm(this, "Can you use these models?",
-                $"{System.IO.Path.GetFileName(path)}\n\n" +
-                "The models in a pak belong to the person who made them. When you publish a map, its paks are uploaded with it, " +
-                "and you are responsible for what you upload.\n\n" +
+        var d = new ConfirmationDialog
+        {
+            Title = "Whose models are these?", OkButtonText = "Yes, add it", DialogAutowrap = true, MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared,
+            DialogText = $"{System.IO.Path.GetFileName(path)}\n\n" +
+                "The models in a pak belong to the person who made them.\n\n" +
+                "Trying them out here stays on your computer: choose \"Only for testing\".\n\n" +
+                "Publishing a map uploads its paks too, and you confirm to Steam that you made them or are allowed to use them. If you are not, " +
+                "Steam can remove your map and limit or close your account, and the maker can take legal steps.\n\n" +
                 "Did you make this pak, or did its maker allow you to use it?",
-                "Yes, add it", () => { PakLibrary.HintSeen = true; RunCheck(path, null); });
+        };
+        d.GetLabel().AddThemeConstantOverride("line_spacing", 8); d.GetLabel().CustomMinimumSize = new Vector2(580, 0);
+        d.AddButton(TestOnlyText, true, "test");
+        void Go(bool test) { d.Hide(); d.QueueFree(); PakLibrary.HintSeen = true; RunCheck(path, null, test); }
+        d.Confirmed += () => Go(false); d.CustomAction += _ => Go(true); d.Canceled += () => d.QueueFree();
+        AddChild(d); d.PopupCentered();
     }
+    public const string TestOnlyText = "Only for testing";
+
+    /// <summary>Opened to add the paks a scene needs: closes by itself once they are all there.</summary>
+    public bool CloseWhenComplete;
 
     void PickPak(string title, Action<string> picked)
     {
@@ -224,7 +307,7 @@ public partial class PaksPanel : Control
     }
 
     /// <summary>Check a pak in the background; `replaces` is the entry it updates (Locate / Check again).</summary>
-    async void RunCheck(string path, PakInfo replaces)
+    async void RunCheck(string path, PakInfo replaces, bool testOnly = false)
     {
         _working = true;
         _busy.Text = $"Reading {System.IO.Path.GetFileName(path)} ...";
@@ -238,15 +321,18 @@ public partial class PaksPanel : Control
         _busy.Visible = false;
         if (!IsInsideTree()) return;
         string name = System.IO.Path.GetFileName(path);
+        if (!info.Ok && replaces != null) { PakLibrary.MarkBad(replaces, info.Reason); Refresh(); }
         if (!info.Ok) { Info(this, "This pak can't be used", $"The game would not load {name}.\n\nWhy: {info.Reason}"); return; }
         if (replaces != null && !string.Equals(replaces.Plugin, info.Plugin, StringComparison.OrdinalIgnoreCase))
         {
             Info(this, "That's a different pak", $"{name} is not {replaces.FileName} (it holds other models).\n\nTo add it as a new pak, use \"Add pak...\".");
             return;
         }
+        info.TestOnly = replaces?.TestOnly ?? testOnly;
         if (replaces != null) PakLibrary.Remove(replaces);
         PakLibrary.Put(info);
         Refresh();
+        if (CloseWhenComplete && _needed.All(n => PakLibrary.ByPlugin(n.Plugin) is { Ok: true, Missing: false })) { Close(); return; }
         if (info.Note.Length > 0) Info(this, "Pak added", info.Note);
     }
 }

@@ -29,6 +29,11 @@ public class SceneImporter
     public readonly List<string> Notes = new();
     /// <summary>Paks the scene mounts (file names, beside its .json).</summary>
     public readonly List<string> MountedPaks = new();
+    /// <summary>Paks the scene needs that are not in the library (plugin, how many models; 0: its whole world is in it). Their
+    /// models are left out until they are added (playtest 4: an imported map never said that its pak was missing).</summary>
+    public readonly Dictionary<string, int> NeededPaks = new(StringComparer.OrdinalIgnoreCase);
+    static string PluginOf(string asset) => asset.TrimStart('/').Split('/')[0];
+    static bool HavePak(string plugin) => Paks.PakLibrary.ByPlugin(plugin) is { Ok: true, Missing: false };
     /// <summary>The editor project that exported this scene (its .dsme owner mark), if any.</summary>
     public string OwnerId;
 
@@ -223,7 +228,11 @@ public class SceneImporter
             if (IsPakAsset(asset))
             {
                 if (PakModelFor(asset) is { Model: not null } pak) AddPak(a, pak);
-                else Skip($"{ShortName(asset)} (pak model: add its pak under Paks first)");
+                else
+                {
+                    Skip($"{ShortName(asset)} (pak model: add its pak under Paks first)");
+                    if (PluginOf(asset) is var need && !HavePak(need)) NeededPaks[need] = NeededPaks.GetValueOrDefault(need) + 1;
+                }
                 return;
             }
             if (!_byMesh.TryGetValue(asset, out var p)) { Skip(asset.Length > 0 && asset != "None" ? ShortName(asset) : "an empty mesh actor"); return; }
@@ -395,6 +404,7 @@ public class SceneImporter
         if (pak == null || !pak.Ok || pak.Missing)
         {
             string file = MountedPaks.FirstOrDefault() ?? plugin + ".pak";
+            NeededPaks[plugin] = 0;
             Notes.Add($"The scene is built in the level {CustomLevel} from {file}. Add {file} under Paks and import again to get its models.");
             return;
         }
@@ -404,6 +414,8 @@ public class SceneImporter
         if (level == null) { Notes.Add($"{pak.FileName} has no level {CustomLevel}: its models are not imported."); return; }
         var own = level.Placements.Where(x => !x.Foliage).ToList();
         var foliage = level.Placements.Where(x => x.Foliage).ToList();
+        foreach (var x in foliage.Where(x => PakModelFor(x.Mesh).Model == null)) Skip($"{ShortName(x.Mesh)} (not among the pak's models)");
+        foliage.RemoveAll(x => PakModelFor(x.Mesh).Model == null);   // (they take no room from the others)
         int room = Math.Max(0, LevelBudget - own.Count), placed = 0, missing = 0, foliageLeft = 0;
         if (foliage.Count > room)
         {   // the biggest copies first: trees and bushes stay, grass goes
@@ -431,7 +443,8 @@ public class SceneImporter
     {
         string path = File("_voxel.sav");
         if (!System.IO.File.Exists(path)) { Notes.Add("No dirt file (_voxel.sav) beside the scene."); return; }
-        var tops = new VoxelReader(path).TopCrossings();
+        var runs = new VoxelReader(path).Runs();
+        var tops = runs.Select(r => r == null ? double.NaN : r[0].Top).ToArray();
         const int H = GameUnits.HalfVoxels, S = 2 * H;
         // superflat: the columns far from the build area (no dirt there) lie at the base floor, not at the default surface
         int deep = 0, flat = 0;
@@ -449,69 +462,63 @@ public class SceneImporter
             if (landscape?.Invoke(x, y) is double h) g = Superflat ? h : Math.Max(g, h);
             return g;
         }
-        // raise over the ground per column (NaN = no dirt)
-        var raise = new float[S * S];
-        Array.Fill(raise, float.NaN);
+        // every solid stretch over the ground: its top and underside over it (NaN: down to the ground)
+        var dirt = new List<(float Raise, float Under)>[S * S];
         int holes = 0;
         for (int vy = -H; vy < H; vy++)
         for (int vx = -H; vx < H; vx++)
         {
             if (vx < DirtAreas.WaterMinVoxel || vx > DirtAreas.WaterMaxVoxel || vy < DirtAreas.WaterMinVoxel || vy > DirtAreas.WaterMaxVoxel) continue;
             int i = (vy + H) * S + vx + H;
-            if (double.IsNaN(tops[i])) continue;
-            double r = GameUnits.VoxelToWorldZ(tops[i] - Lift) - Ground(vx, vy);
-            if (r < -DirtStepUu && !Superflat) holes++;
-            raise[i] = (float)r;
-        }
-        _tops = tops;
-        // hills come out as one area per step and spot: round in bigger steps until it fits the budget (each area is a
-        // mesh and a collider in the editor; 25,000 of them filled the memory)
-        foreach (double stepUu in new[] { DirtStepUu, 30, 60, 120 })   // the tolerance within one area
-        {
-            var areas = DirtRectangles(raise, S, H, stepUu);
-            if (areas.Count <= DirtBudget || stepUu >= 120)
+            if (runs[i] == null) continue;
+            double ground = Ground(vx, vy); float Over(double voxel, bool air = false) => (float)(GameUnits.VoxelToWorldZ(voxel - (air ? 0 : Lift)) - ground);   // (a heap in the air is written without the lift)
+            if (Over(runs[i][^1].Top) < -DirtStepUu && !Superflat && double.IsNaN(runs[i][^1].Bottom)) holes++;
+            foreach (var (top, bottom) in runs[i])
             {
-                Areas.AddRange(Biggest(areas, DirtBudget, d => (long)(d.X1 - d.X0 + 1) * (d.Y1 - d.Y0 + 1)));
-                if (stepUu > DirtStepUu) Notes.Add($"The dirt has many slopes: its height follows them in {stepUu / 100:0.##} m steps.");
-                if (areas.Count > DirtBudget) Notes.Add($"The dirt is too uneven for the editor: only its {DirtBudget} biggest of {areas.Count} areas are imported.");
-                break;
+                bool air = !double.IsNaN(bottom); float r = Over(top, air), u = air ? Over(bottom, true) : float.NaN;
+                if (r >= DirtStepUu / 2) (dirt[i] ??= new()).Add((r, u > 5 ? u : float.NaN));
             }
         }
+        _tops = tops;
+        // one piece per hill, with the height of each of its columns (it was thousands of boxes with rounded heights)
+        var hills = Hills(dirt, S, H);
+        Areas.AddRange(Biggest(hills, DirtBudget, d => (long)(d.X1 - d.X0 + 1) * (d.Y1 - d.Y0 + 1)));
+        if (hills.Count > DirtBudget) Notes.Add($"The dirt is in very many pieces: only the {DirtBudget} biggest of {hills.Count} are imported.");
         if (holes > 0) Notes.Add($"{holes} dirt columns were dug below the ground: the editor cannot lower the ground, they are flat.");
     }
 
-    /// <summary>Block areas, greedy: rows first, then grown down while the next row fits. An area takes columns whose raise
-    /// stays within `tolUu` of each other (its raise: the middle of them); columns under half of it have no dirt.</summary>
-    static List<DirtAreas.Area> DirtRectangles(float[] raise, int S, int H, double tolUu)
+    /// <summary>The dirt as connected pieces: stretches side by side that touch. One piece has one stretch per column (another one over
+    /// or under it is a piece of its own).</summary>
+    static List<DirtAreas.Area> Hills(List<(float Raise, float Under)>[] dirt, int S, int H)
     {
-        var used = new bool[S * S];
-        var areas = new List<DirtAreas.Area>();
-        bool Dirt(int i) => !used[i] && !float.IsNaN(raise[i]) && raise[i] >= tolUu / 2;
-        for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++)
+        var areas = new List<DirtAreas.Area>(); var used = new HashSet<(int, int)>(); var todo = new Stack<(int I, int K)>();
+        for (int i0 = 0; i0 < S * S; i0++)
+        for (int k0 = 0; k0 < (dirt[i0]?.Count ?? 0); k0++)
         {
-            int i = y * S + x;
-            if (!Dirt(i)) continue;
-            float lo = raise[i], hi = raise[i];
-            int x1 = x;
-            while (x1 + 1 < S && Dirt(y * S + x1 + 1) && Math.Max(hi, raise[y * S + x1 + 1]) - Math.Min(lo, raise[y * S + x1 + 1]) <= tolUu)
-            { x1++; lo = Math.Min(lo, raise[y * S + x1]); hi = Math.Max(hi, raise[y * S + x1]); }
-            int y1 = y;
-            while (y1 + 1 < S)
+            if (!used.Add((i0, k0))) continue;
+            var cells = new Dictionary<int, (float Raise, float Under)> { [i0] = dirt[i0][k0] }; int x0 = S, x1 = 0, y0 = S, y1 = 0;
+            todo.Push((i0, k0));
+            while (todo.Count > 0)
             {
-                float rl = lo, rh = hi; bool ok = true;
-                for (int q = x; q <= x1 && ok; q++)
+                var (i, k) = todo.Pop(); int x = i % S, y = i / S; var me = dirt[i][k];
+                x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+                void Next(int j)
                 {
-                    int j = (y1 + 1) * S + q;
-                    ok = Dirt(j); if (!ok) break;
-                    rl = Math.Min(rl, raise[j]); rh = Math.Max(rh, raise[j]); ok = rh - rl <= tolUu;
+                    if (dirt[j] == null || cells.ContainsKey(j)) return;
+                    for (int q = 0; q < dirt[j].Count; q++)
+                    {
+                        var it = dirt[j][q];
+                        if (it.Raise < me.Under || me.Raise < it.Under || !used.Add((j, q))) continue;   // (NaN: never above or below)
+                        cells[j] = it; todo.Push((j, q)); return;
+                    }
                 }
-                if (!ok) break;
-                y1++; lo = rl; hi = rh;
+                if (x > 0) Next(i - 1); if (x < S - 1) Next(i + 1); if (y > 0) Next(i - S); if (y < S - 1) Next(i + S);
             }
-            for (int yy = y; yy <= y1; yy++)
-            for (int xx = x; xx <= x1; xx++) used[yy * S + xx] = true;
-            areas.Add(new DirtAreas.Area(x - H, y - H, x1 - H, y1 - H, Math.Round((lo + hi) / 2.0)));
+            int w = x1 - x0 + 1, h = y1 - y0 + 1; var map = new float[w * h]; var under = new float[w * h]; Array.Fill(map, float.NaN); Array.Fill(under, float.NaN);
+            foreach (var (i, c) in cells) { int at = (i / S - y0) * w + i % S - x0; map[at] = Mathf.Round(c.Raise); under[at] = Mathf.Round(c.Under); }
+            var hill = new HillMap(w, h, map, under); float low = cells.Values.Min(c => c.Raise);
+            // a level block stays a plain area; one in the air counts from the ground, not from other dirt under it
+            areas.Add(new DirtAreas.Area(x0 - H, y0 - H, x1 - H, y1 - H, hill.Max, Solid: hill.Floats, Map: !hill.Floats && cells.Count == w * h && hill.Max - low < 1.5f ? null : hill));
         }
         return areas;
     }

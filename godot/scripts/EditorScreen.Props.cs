@@ -14,15 +14,23 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- properties panel
     readonly Dictionary<string, SpinBox> _fields = new();
 
+    /// <summary>A number of the window is being changed: the window is built again once the button is let go (rebuilding it
+    /// took the field away under the mouse: the number stopped after one step, playtest 1).</summary>
+    bool _inNumber, _propsStale;
+    void InNumber(Action change) { _inNumber = true; try { change(); } finally { _inNumber = false; } }
+    void RebuildStaleProps() { if (_propsStale && !LeftHeld() && !TypingInField()) UpdateProps(); }
+
     void UpdateProps()
     {
         if (_props == null) return;
+        if (_inNumber && _propsDialog?.Visible == true) { _propsStale = true; return; }   // a held arrow or a drag goes on: its field must stay
+        _propsStale = false;
         foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
         _fields.Clear(); _live.Clear();
         var sel = PropsObjects();
         _props.Visible = sel.Count > 0;
         if (!_props.Visible) { _propsDialog?.Hide(); return; }
-        var box = VBox(6);
+        var box = VBox(8);
         _props.AddChild(box);
         var o = sel[0];
         if (o is TerrainProxy && sel.All(x => x is TerrainProxy)) { TerrainProps(box, sel.Cast<TerrainProxy>().ToList()); return; }
@@ -76,6 +84,12 @@ public partial class EditorScreen
             var w = Lbl(o.Prefab.NotInGame, "Muted"); w.AddThemeColorOverride("font_color", UiTheme.Warning); w.AutowrapMode = TextServer.AutowrapMode.WordSmart; w.CustomMinimumSize = new Vector2(400, 0);
             box.AddChild(w);
         }
+        if (sel.Any(NoPak))
+        {   // playtest 2, 6a: the pak can be loaded again from here
+            var find = Btn("Find the pak ...", () => { _propsDialog?.Hide(); OpenPaks(); }, "AccentButton");
+            find.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            box.AddChild(find);
+        }
         if (sel.Count == 1 && o.Prefab?.Kind == PrefabKind.Game && o.Prefab.Hint.Length > 60)
         {   // helpers: the full description, since they are invisible in game
             var d = Lbl(o.Prefab.Hint, "Muted"); d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(400, 0);
@@ -91,37 +105,58 @@ public partial class EditorScreen
         if ((sel.Count == 1 || kind) && o.Settings != null && o.Settings.Keys.Any(k => k != "MudLift"))
         {
             box.AddChild(Gap(4));
-            box.AddChild(Section("GAME SETTINGS"));
-            // two columns: one setting per cell (name, field, hint under it); one long column was taller than the screen
-            var grid = new GridContainer { Columns = 2 };
-            grid.AddThemeConstantOverride("h_separation", 18);
-            grid.AddThemeConstantOverride("v_separation", 10);
-            box.AddChild(grid);
-            foreach (var key in o.Settings.Keys.Where(k => k != "MudLift").OrderBy(k => k == "GrowTime" ? 1 : 0).ToList())   // MudLift: fixed at 10 cm (PO round 2)
+            bool pours = o.Settings.ContainsKey("Mode");   // water sources, sinks and inflows: the rare settings wait behind "Advanced"
+            box.AddChild(Section(pours ? "WATER" : "GAME SETTINGS"));
+            if (o.PrefabId == "water_source")
+            {   // playtest 1: ready-made strengths
+                var pr = HBox(8);
+                foreach (var ps0 in SourcePresets)
+                {
+                    bool on = ps0.Values.All(kv => sel.All(x => Math.Abs(x.Settings.GetValueOrDefault(kv.Key) - kv.Value) < 1e-6));
+                    var b = new Ui.StreamPreset(ps0.Name, ps0.Amount, ps0.Values["Intensity"], on) { TooltipText = ps0.Hint };
+                    b.Pressed += () =>
+                    {
+                        Remember(); Saw("strength");
+                        foreach (var x in sel) { foreach (var (sk, sv) in ps0.Values) x.Settings[sk] = sv; _objects.Refresh(x); }
+                        ObjectsEdited(); UpdateProps(); FitPropsDialog();
+                    };
+                    pr.AddChild(b);
+                }
+                box.AddChild(pr);
+            }
+            // one setting per row, its field under the ones above it and what it means beside it (playtest 2: two columns
+            // with a line under each looked crooked)
+            foreach (var key in o.Settings.Keys.Where(k => k != "MudLift").Where(k => !pours || _propsAdvanced || PourBasics.Contains(k) || k == "Intensity" && o.Settings["Mode"] == 1 || k is "VelocityX" or "VelocityY")
+                         .Where(k => k is not ("VelocityX" or "VelocityY") || !pours || sel.Any(x => x.Settings?.GetValueOrDefault(k) is not (null or 0)))   // the push: only where an older level has one, to take it out
+                         .OrderBy(k => k == "GrowTime" ? 1 : 0).ToList())   // MudLift: fixed at 10 cm (PO round 2)
             {
-                var cell = VBox(2);
-                cell.CustomMinimumSize = new Vector2(230, 0);
-                grid.AddChild(cell);
-                var row = HBox(6);
-                var l = Lbl(key); l.CustomMinimumSize = new Vector2(100, 0); l.TooltipText = Prefabs.SettingHint(key);
+                var row = HBox(4);
+                var l = Lbl(Prefabs.SettingName(key)); l.CustomMinimumSize = new Vector2(FieldAt, 0); l.TooltipText = Prefabs.SettingHint(key);
                 row.AddChild(l);
                 var spin = new SpinBox { MinValue = key == "MudCount" ? 1 : -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" or "MudCount" ? 1 : 0.5, Value = o.Settings[key],
-                                         CustomMinimumSize = new Vector2(110, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
-                CommaIsDot(spin);
+                                         CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
+                CommaIsDot(spin); spin.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
                 string k = key;
                 void SetAll(double v) { Remember($"set:{k}"); foreach (var x in sel) { (x.Settings ??= new())[k] = v; _objects.Refresh(x); } ObjectsEdited(); }
-                spin.ValueChanged += SetAll;
+                spin.ValueChanged += v => InNumber(() => SetAll(v));
                 row.AddChild(spin);
                 if (sel.Any(x => x.Settings == null || !x.Settings.TryGetValue(k, out double xv) || Math.Abs(xv - o.Settings[k]) > 1e-6))
                     MixedButton(row, () => SetAll(spin.Value));
                 DragToChange(l, spin);
-                cell.AddChild(row);
                 if (Prefabs.SettingHint(key) is { Length: > 0 } h)
-                {   // under the field, wrapped
+                {
+                    row.AddChild(Gap(6));
                     var hint = Lbl(h, "Muted"); hint.AddThemeFontSizeOverride("font_size", 13);
-                    hint.AutowrapMode = TextServer.AutowrapMode.WordSmart; hint.CustomMinimumSize = new Vector2(230, 0);
-                    cell.AddChild(hint);
+                    hint.AutowrapMode = TextServer.AutowrapMode.WordSmart; hint.CustomMinimumSize = new Vector2(290, 0); hint.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                    row.AddChild(hint);
                 }
+                box.AddChild(row);
+            }
+            if (pours)
+            {
+                var adv = Btn(_propsAdvanced ? "Hide advanced" : "Advanced ...", () => { _propsAdvanced = !_propsAdvanced; UpdateProps(); FitPropsDialog(); }, "FlatButton");
+                adv.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+                box.AddChild(adv);
             }
         }
         if (sel.All(x => x.Prefab?.Kind == PrefabKind.Mesh))
@@ -146,6 +181,18 @@ public partial class EditorScreen
             box.AddChild(l); box.MoveChild(l, 0);
         }
     }
+
+    static readonly string[] PourBasics = { "Duration", "DelayAtStart" };
+    bool _propsAdvanced;
+    /// <summary>A water source's ready-made strengths (Steady is what a new one has).</summary>
+    static readonly (string Name, string Amount, string Hint, System.Collections.Generic.Dictionary<string, double> Values)[] SourcePresets =
+    {
+        ("Trickle", "¼ of steady", "a quarter of the usual water", new() { ["Intensity"] = 0.5, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),
+        ("Steady", "the usual", "the usual water source", new() { ["Intensity"] = 2, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),
+        ("Strong", "3 × steady", "three times the usual water", new() { ["Intensity"] = 6, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),
+        // (playtest 3: Spout, the pushed one, made water spikes in the game even with a small push: gone)
+        ("Torrent", "9 × steady", "three times Strong: fills a room fast, give it room to run off", new() { ["Intensity"] = 18, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),
+    };
 
     /// <summary>uu from the ground (the dirt on it included) to the object's underside; what hangs counts from where it hangs.</summary>
     float AboveGround(PlacedObject o)
@@ -184,29 +231,32 @@ public partial class EditorScreen
 
     static void MixedButton(HBoxContainer row, Action same)
     {
-        var b = Btn("mixed", () => { }, "FlatButton");
+        var b = Btn("mixed: set all", () => { }, "FlatButton");
         b.Pressed += () => { same(); b.QueueFree(); };
-        b.TooltipText = "They differ: the field shows the first one's. Click: all get the shown value.";
+        b.TooltipText = "They differ. The field shows the first one's value; click to give it to all of them.";
         row.AddChild(b);
     }
 
     readonly List<(SpinBox Field, Func<double> Get)> _live = new();   // fields kept in step while a tool changes the piece
 
+    /// <summary>The window's columns: every first field starts here (after Row3's label and its x), all fields as wide.</summary>
+    const float FieldAt = 190, FieldWide = 72;
+
     /// <summary>A row with one number.</summary>
     SpinBox NumRow(VBoxContainer box, string label, Func<double> get, Action<double> set, double step, string tip, double min = -100000, double grid = 0.01)
     {
         var row = HBox(4);
-        var l = Lbl(label); l.CustomMinimumSize = new Vector2(176, 0); l.TooltipText = tip;
-        var s = new SpinBox { MinValue = min, MaxValue = 100000, Step = grid, CustomArrowStep = step, Value = get(), CustomMinimumSize = new Vector2(100, 0), TooltipText = tip, SelectAllOnFocus = true };
+        var l = Lbl(label); l.CustomMinimumSize = new Vector2(FieldAt, 0); l.TooltipText = tip;
+        var s = new SpinBox { MinValue = min, MaxValue = 100000, Step = grid, CustomArrowStep = step, Value = get(), CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = tip, SelectAllOnFocus = true };
         CommaIsDot(s); DragToChange(l, s);
         s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
-        s.ValueChanged += v =>
+        s.ValueChanged += v => InNumber(() =>
         {
             Remember($"prop:{label}");
             set(v);
             foreach (var x in _objects.Selected.ToList()) _objects.Refresh(x);
             ObjectsEdited();
-        };
+        });
         _live.Add((s, get));
         row.AddChild(l); row.AddChild(s);
         box.AddChild(row);
@@ -289,10 +339,10 @@ public partial class EditorScreen
             spins[i] = s;
             _fields[$"{key}{i}"] = s;
             bool full = key == "s";   // sizes show their whole name (Width / Depth / Height) in the gizmo's axis colours
-            var axis = Lbl(full || names[i].Length <= 1 ? names[i] : names[i][..1], "Muted");   // drag it left / right to change the value
-            axis.CustomMinimumSize = new Vector2(52, 0);   // one label column for every row, so the fields line up
+            var axis = Lbl(names[i], "Muted");   // drag it left / right to change the value
+            axis.CustomMinimumSize = new Vector2(66, 0);   // (room for the drag arrows) one label column for every row, so the fields line up
             axis.HorizontalAlignment = HorizontalAlignment.Right;
-            s.CustomMinimumSize = new Vector2(72, 0);
+            s.CustomMinimumSize = new Vector2(FieldWide, 0);
             if (full) axis.AddThemeColorOverride("font_color", SizeAxisColors[i]);
             DragToChange(axis, s);
             row.AddChild(axis);
@@ -301,14 +351,14 @@ public partial class EditorScreen
         for (int i = 0; i < only; i++)
         {
             int axisNo = i;
-            spins[i].ValueChanged += to =>
+            spins[i].ValueChanged += to => InNumber(() =>
             {
                 Remember($"prop:{key}");
                 var now = get(); now[axisNo] = (float)to;   // only this axis: the fields are rounded, the others keep their exact value
                 set(now);
                 foreach (var x in _objects.Selected.ToList()) _objects.Refresh(x);
                 ObjectsEdited();   // the drawn water follows a typed wall position too
-            };
+            });
         }
         box.AddChild(row);
         return row;
@@ -317,6 +367,7 @@ public partial class EditorScreen
     /// <summary>Keep the panel's numbers in step while a tool changes the object (no change events).</summary>
     void SyncPropsNumbers()
     {
+        RebuildStaleProps();
         foreach (var (field, get) in _live) if (IsInstanceValid(field) && !field.GetLineEdit().HasFocus() && _propsDialog?.Visible == true) field.SetValueNoSignal(get());
         if (_fields.Count == 0 || _objects.Selected.Count != 1) return;
         var o = _objects.Selected.First();

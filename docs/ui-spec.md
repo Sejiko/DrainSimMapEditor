@@ -17,7 +17,7 @@ projects/
   waterslide/
     level.json      editor data: base world, dirt areas and spheres, prefabs, goals, settings, camera
     thumbnail.jpg   preview for the level browser
-    backups/        the previous versions of level.json (rolling, the last N)
+    backups/        autosaves (auto_*) and the previous saves (level_*), the last N of each
 ```
 Export writes `<name>.json`, `<name>_voxel.sav`, the three EXRs and `<name>_Thumbnail.jpg` into SaveScenes.
 Importing scenes made in the game's editor is a later addition (phase 4): known objects become prefabs, dirt
@@ -32,7 +32,7 @@ becomes one baked layer.
   autosave interval (off / 1 / 2 / 5 / 10 min) and number of backups, mouse sensitivity, invert Y, fly speed,
   field of view (same rule as the game, default read from DrainSim's settings), UI scale, which screen to open on
   ("where it was last" or a chosen screen). Later: warning when the game version changed since the format was last confirmed.
-- **Level browser** ("Edit level"): cards with thumbnail, title, base world, last edited. Open, duplicate,
+- **Level browser** ("Edit level"): cards with thumbnail, title, base world, last edited; search, sorting, folders ("+" makes one). Open, duplicate,
   rename, delete (to the trash), open the projects folder.
 - **Create level:** title, optional description, base world chosen from cards: a render from inside the play area, a
   small relief map with the play area outlined, "+ trees in game" where the game adds trees, and a "3D view" popup
@@ -48,8 +48,8 @@ becomes one baked layer.
 | Left click | use tool / place held prefab |
 | Right click | one step back: cancel the drag, put the tool away, clear the selection |
 | Middle click | pick the prefab under the crosshair |
-| Double click / Ctrl+click | select all of the same kind / add or take out one |
-| Wheel | change the tool's value (dirt height, water depth, brush size, turn, scale); Ctrl + wheel: hotbar |
+| Double click / Ctrl+click | select the connected pieces of the same kind / add or take out one |
+| Wheel | change the tool's value (dirt height, water depth, brush height, turn, scale); + / -: brush size; Ctrl + wheel: hotbar |
 | R | type of the dirt tool (area, fill, brush, block, blob) or water tool (box, pool) |
 | E | settings of the aimed object, dirt or water |
 | Q | toolbelt wheel: point at a tool and click it (Q held and let go without a click, right click or Esc: nothing) |
@@ -68,7 +68,7 @@ Shortcuts follow the key labels (Ctrl+Z is the key printed "Z" on any layout); m
 All keys can be rebound. The old "hold right mouse to look" mode stays as an option.
 
 - **Toolbelt wheel:** select / multi-select, move (follows the crosshair on surfaces, wheel pushes/pulls,
-  X/Y/Z lock), rotate (wheel in 5° steps with Snap, 1° without, Alt free), scale (wheel uniform, X/Y/Z per axis), duplicate, delete,
+  X/Y/Z lock), rotate (wheel in 15° steps with Snap, 1° without, Alt free), scale (wheel uniform, X/Y/Z per axis), duplicate, delete,
   snap (grid, angle, surface), align to ground, dirt (brush/box add/remove, area, dirt wall),
   water (sources, fill a basin to a level), goal area (measure volume with a target level), measure tape.
 - **Prefab menu (Tab):** groups in a sidebar on the left, the group's prefabs on the right, search over all; point + 1-9 puts one
@@ -93,7 +93,8 @@ All keys can be rebound. The old "hold right mouse to look" mode stays as an opt
   Badge (product owner, 2026-12-09): a small "Made with DrainSimMapEditor / Map editor by Sejiko" badge with a drain-grate logo
   in the bottom-right corner of the exported picture; a checkbox per level, on by default. Editor-only helpers (map border,
   drag preview) never show in pictures.
-- **Esc menu:** resume, save, test in game (test slot, Workshop item 3853867804), quick export to the level editor,
+- **Tutorial:** cards under the key chip, 36 steps in chapters. Enter: skip / next, Backspace: back, Page Down / Page Up: next / last chapter, Esc › Tutorial: list of all steps.
+- **Esc menu:** resume, save, test in game (test slot, Workshop item 3853867804), preview in the level editor (`<scene>_preview`),
   finish level, map settings, save and exit, exit without saving. Finish level and Test in game exist only here. Layout to follow Plasma's editor menu (screenshot from the product owner pending).
   Every action has one place: no button appears both in the HUD and in the Esc menu.
 - **Level settings:** title, description, weather and time of day (if the format allows), goals, thumbnail from the camera.

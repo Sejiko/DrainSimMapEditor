@@ -163,6 +163,69 @@ public partial class EditorScreen
             back.Free();
         }
 
+        {   // playtest 4: an uneven hill comes back as one piece with its own height in every column, not as many boxes
+            var keep = _dirt.Areas.ToList(); _dirt.Areas.Clear();
+            float Raise(int x, int y) { double r = Math.Sqrt((x - 12) * (x - 12) + (y - 9) * (y - 9)); return r > 9 ? float.NaN : (float)Math.Round(300 * Math.Cos(r / 9 * 1.2) + 12 * Math.Sin(x)); }
+            var raise = new float[24 * 18]; for (int y = 0; y < 18; y++) for (int x = 0; x < 24; x++) raise[y * 24 + x] = Raise(x, y);
+            var hill = new DirtAreas.Area(50, 40, 73, 57, new HillMap(24, 18, raise).Max, Map: new HillMap(24, 18, raise));
+            _dirt.Add(hill); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            string d2 = Path.Combine(dir, "hill"); Directory.CreateDirectory(d2);
+            new SceneExporter { Level = 0, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.Export(d2, "hill");
+            var again = new SceneImporter(Path.Combine(d2, "hill.json")); again.Read();
+            var got = new DirtAreas { Superflat = again.Superflat }; got.Areas.AddRange(again.Areas);
+            double worst = 0; int off = 0;
+            for (int y = 42; y < 56; y++) for (int x = 52; x < 72; x++)
+                if (!float.IsNaN(Raise(x - 50, y - 40)) && Raise(x - 50, y - 40) > 60) { double q = Math.Abs(got.SurfaceUu(x, y) - _dirt.SurfaceUu(x, y)); worst = Math.Max(worst, q); if (q > 20) off++; }
+            Check("a hill: exported and imported, one piece with its heights", again.Areas.Count == 1 && again.Areas[0].Map != null && off == 0, $"{again.Areas.Count} pieces, {off} columns off by more than 20 cm, worst {worst:0} cm");
+            got.Free();
+
+            string home = Path.Combine(dir, "levels"); var saved = LevelProject.Create(home, "Hill", "", 0, 0); saved.Areas.Add(hill); saved.Save(0);
+            var read = LevelProject.Load(saved.Folder).Areas; bool alike = read.Count == 1 && read[0].Map != null;
+            for (int y = 40; alike && y <= 57; y++) for (int x = 50; x <= 73; x++)
+                if (read[0].Covers(x, y) != hill.Covers(x, y) || hill.Covers(x, y) && Math.Abs(read[0].Map.At(x - 50, y - 40, 24, 18) - Raise(x - 50, y - 40)) > 0.6) alike = false;
+            Check("a hill: saved in the level and read back", alike);
+
+            _dirt.Rebuild(); SetTool(Tool.Select); SelectDirt(hill); var tp = GizmoPrimary as TerrainProxy;
+            double top0 = _dirt.HighestTopUu(0), side0 = _dirt.SurfaceUu(56, 49);
+            Check("a hill: its box reaches its highest point", tp != null && Math.Abs(tp.Position.Z + tp.Size.Z / 2 - top0) < 1, $"{tp?.Position.Z + tp?.Size.Z / 2:0} of {top0:0}");
+            _dirt.Areas[0] = hill with { X0 = 60, X1 = 83, Raise = hill.Raise + 100 }; _dirt.Rebuild();
+            Check("a hill: moved and made higher as a whole", Math.Abs(_dirt.HighestTopUu(0) - top0 - 100) < 1 && Math.Abs(_dirt.SurfaceUu(66, 49) - side0 - 100) < 1 && Math.Abs(_dirt.SurfaceUu(53, 49) - GroundAt(53 * 30, 49 * 30)) < 1,
+                  $"top {_dirt.HighestTopUu(0) - top0:0}, side {_dirt.SurfaceUu(66, 49) - side0:0}");
+            _objects.SetSelection(Array.Empty<PlacedObject>()); _dirt.Areas.Clear(); _dirt.Areas.AddRange(keep); _dirt.Rebuild();
+        }
+
+        {   // playtest 5: a heap that lies in the air (on a pak's ground) keeps its underside, it is no pillar down to the ground
+            var keep = _dirt.Areas.ToList(); _dirt.Areas.Clear();
+            const int W = 16, H = 12; var up = new float[W * H]; var low = new float[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            {
+                double r = Math.Sqrt((x - 7.5) * (x - 7.5) / 56 + (y - 5.5) * (y - 5.5) / 30); bool none = r > 1;
+                up[y * W + x] = none ? float.NaN : (float)Math.Round(900 + 40 + 110 * Math.Sqrt(1 - r * r)); low[y * W + x] = none ? float.NaN : (float)Math.Round(900 - 40 * (1 - r));
+            }
+            var map = new HillMap(W, H, up, low); _dirt.Add(new DirtAreas.Area(50, 40, 50 + W - 1, 40 + H - 1, map.Max, Solid: true, Map: map)); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            string d3 = Path.Combine(dir, "heap"); Directory.CreateDirectory(d3);
+            new SceneExporter { Level = 0, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.Export(d3, "heap");
+            var again = new SceneImporter(Path.Combine(d3, "heap.json")); again.Read(); var got = again.Areas.Count == 1 ? again.Areas[0] : default; double worst = 0, thick = 0;
+            if (again.Areas.Count == 1) for (int y = 2; y < H - 2; y++) for (int x = 3; x < W - 3; x++)
+            {
+                if (float.IsNaN(up[y * W + x])) continue; int gx = 50 + x - got.X0, gy = 40 + y - got.Y0, gw = got.X1 - got.X0 + 1, gh = got.Y1 - got.Y0 + 1;
+                double t = got.Map.At(gx, gy, gw, gh), u = got.Map.UnderAt(gx, gy, gw, gh); thick = Math.Max(thick, t - u);
+                worst = Math.Max(worst, double.IsNaN(u) || double.IsNaN(t) ? 9999 : Math.Max(Math.Abs(t - up[y * W + x]), Math.Abs(u - low[y * W + x])));
+            }
+            Check("a heap in the air: exported and imported with its top and underside", again.Areas.Count == 1 && worst < 20, $"{again.Areas.Count} pieces, worst {worst:0} cm, {thick:0} cm thick");
+            string home = Path.Combine(dir, "levels"); var saved = LevelProject.Create(home, "Heap", "", 0, 0); saved.Areas.Add(_dirt.Areas[0]); saved.Save(0); var read = LevelProject.Load(saved.Folder).Areas;
+            Check("a heap in the air: saved in the level and read back", read.Count == 1 && read[0].Map?.Floats == true && Math.Abs(read[0].Map.UnderAt(7, 5, W, H) - low[5 * W + 7]) < 0.6);
+            _dirt.Rebuild(); SetTool(Tool.Select); SelectDirt(_dirt.Areas[0]); var tp = GizmoPrimary as TerrainProxy;
+            Check("a heap in the air: its height is its own, not down to the ground", tp != null && tp.Size.Z is > 150 and < 200 && Math.Abs(TerrainHeight(tp) - tp.Size.Z) < 1, $"box {tp?.Size.Z:0} cm, gauge {(tp == null ? 0 : TerrainHeight(tp)):0} cm");
+            Remember(); SetTerrainHeight(tp, TerrainHeight(tp) + 100); SyncTerrainProxies();
+            Check("a heap in the air: made higher at its top only", Math.Abs(_dirt.LowestUndersideUu(0) - (GroundAt(1500, 1200) + 862)) < 6 && Math.Abs(_dirt.Areas[0].Raise - map.Max - 100) < 2, $"underside {_dirt.LowestUndersideUu(0) - GroundAt(1500, 1200):0}, raise {_dirt.Areas[0].Raise - map.Max:0}");
+            // a storm drain under it: its own ball of dirt neither shows nor is written; on bare ground it does
+            var sd = PlacedObject.Create(Prefabs.Get("storm_drain_dirt"), Vector3.Zero); float zb = (float)_dirt.LowestUndersideUu(0) + 60; sd.Position = new Vector3(1740, 1380, zb + sd.HalfHeightUu());
+            var bare = PlacedObject.Create(Prefabs.Get("storm_drain_dirt"), Vector3.Zero); bare.Position = new Vector3(3000, 1380, (float)GroundAt(3000, 1380) + bare.HalfHeightUu());
+            Check("a storm drain's ball of dirt only where no dirt lies over it", SceneExporter.DirtOver(_dirt, sd) && !SceneExporter.DirtOver(_dirt, bare));
+            _objects.SetSelection(Array.Empty<PlacedObject>()); _dirt.Areas.Clear(); _dirt.Areas.AddRange(keep); _dirt.Rebuild();
+        }
+
         {   // water: exported again, the same depth per pixel
             var a = new SceneExporter { Level = 0, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels().Depth;
             var kept = _water.Bodies.ToList();

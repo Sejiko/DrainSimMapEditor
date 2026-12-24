@@ -64,15 +64,21 @@ public sealed class UPackage
             else { p.Names.Add(Encoding.Latin1.GetString(b, q, Math.Max(0, n - 1))); q += n; }
             q += 4;                               // hashes
         }
-        string N(int i) => i >= 0 && i < p.Names.Count ? p.Names[i] : "";
+        // a name is its text and a number: "SM_Grass_2" is "SM_Grass" with number 3 (playtest 4: without it, numbered models of
+        // a pak map were left out)
+        string N(int at)
+        {
+            int i = BitConverter.ToInt32(b, at), number = BitConverter.ToInt32(b, at + 4);
+            return i < 0 || i >= p.Names.Count ? "" : number > 0 ? $"{p.Names[i]}_{number - 1}" : p.Names[i];
+        }
         // FObjectImport (UE 5.6, cooked): ClassPackage, ClassName (FName = index + number), Outer, ObjectName, PackageName
         // (editor only, skipped when cooked? it is written: 8 bytes), bImportOptional (4)
         int importSize = importCount > 0 && exportOffset > importOffset ? (exportOffset - importOffset) / importCount : 32;
         for (int i = 0; i < importCount; i++)
         {
             int at = importOffset + importSize * i;
-            int cls = BitConverter.ToInt32(b, at + 8), outer = BitConverter.ToInt32(b, at + 16), name = BitConverter.ToInt32(b, at + 20);
-            p.Imports.Add(new UImport(N(cls), N(name), outer));
+            int outer = BitConverter.ToInt32(b, at + 16);
+            p.Imports.Add(new UImport(N(at + 8), N(at + 20), outer));
         }
         foreach (var im in p.Imports)
         {   // the package an import lives in: follow Outer up to the package import
@@ -86,9 +92,9 @@ public sealed class UPackage
         {
             int at = exportOffset + exportSize * i;
             if (at + 40 > b.Length) break;
-            int cls = BitConverter.ToInt32(b, at), name = BitConverter.ToInt32(b, at + 16);
+            int cls = BitConverter.ToInt32(b, at);
             long size = BitConverter.ToInt64(b, at + 28), off = BitConverter.ToInt64(b, at + 36);
-            p.Exports.Add(new UExport(p.ClassOf(cls), N(name), size, off));
+            p.Exports.Add(new UExport(p.ClassOf(cls), N(at + 16), size, off));
         }
         return p;
     }

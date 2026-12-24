@@ -19,12 +19,13 @@ public partial class EditorScreen
         if (op != null && op == _lastOp && now - _lastOpMs < 900) { _lastOpMs = now; return; }
         _lastOp = op; _lastOpMs = now;
         _undo.Add(Capture());
-        if (_undo.Count > 200) _undo.RemoveAt(0);
+        while (_undo.Count > Settings.UndoSteps) _undo.RemoveAt(0);
         _redo.Clear();
     }
 
     Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray(),
-        _objects.Objects.Select((o, i) => (o, i)).Where(t => _objects.Selected.Contains(t.o)).Select(t => t.i).ToArray());
+        _objects.Objects.Select((o, i) => (o, i)).Where(t => _objects.Selected.Contains(t.o)).Select(t => t.i).ToArray(),
+        _objects.Selected.OfType<TerrainProxy>().Select(t => new TerrainProxy { PrefabId = "", Material = "", Kind = t.Kind, StrokeId = t.StrokeId, BlobValue = t.BlobValue, WaterValue = t.WaterValue, AreaValue = t.AreaValue }).ToArray());
 
     bool UndoRedo(bool redo)
     {
@@ -39,9 +40,19 @@ public partial class EditorScreen
         _objects.Objects.Clear();
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
         _objects.Rebuild();
-        _objects.SetSelection(s.Selected.Where(i => i < _objects.Objects.Count).Select(i => _objects.Objects[i]));   // the selection comes back too
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         _dirt.SetState(s.Areas, s.Spheres);
+        // the selection comes back too, dirt and water included (as far as they are there again)
+        var terrain = s.SelectedTerrain.Where(t => t.Kind switch
+        {
+            TerrainProxy.Kinds.Stroke => _dirt.Spheres.Any(b => b.Stroke == t.StrokeId),
+            TerrainProxy.Kinds.Blob => _dirt.Spheres.Contains(t.BlobValue),
+            TerrainProxy.Kinds.Water => _water.Bodies.Contains(t.WaterValue),
+            _ => _dirt.Areas.Contains(t.AreaValue),
+        }).Select(t => new TerrainProxy { PrefabId = "", Material = "", Kind = t.Kind, StrokeId = t.StrokeId, BlobValue = t.BlobValue, WaterValue = t.WaterValue, AreaValue = t.AreaValue,
+                                          AreaParts = t.Kind == TerrainProxy.Kinds.Area ? _dirt.GroupOf(t.AreaValue) : null }).ToList();
+        foreach (var t in terrain) FitProxy(t);
+        _objects.SetSelection(s.Selected.Where(i => i < _objects.Objects.Count).Select(i => _objects.Objects[i]).Concat(terrain));
         _waterStale = true;   // one redraw (the dirt's Changed asks for it too)
         ObjectsChanged();
         return true;

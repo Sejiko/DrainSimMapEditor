@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map editor playtest 6</title>
+<meta name="claude:search" content="Answer sheet for the sixth playtest of a level editor: three small test levels, each with a picture, the steps to try and OK / not right buttons. The reader clicks answers and adds notes; the page saves them.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0B1A24);--panel:light-dark(#eaf3f7,#12293A);--line:light-dark(#b9d0dc,#25506A);--ink:light-dark(#0B1A24,#DCEBF2);--muted:light-dark(#3d5a6b,#9CBDCE);--acc:light-dark(#0f6f92,#3BB3DB);--ok:light-dark(#1d7a45,#6fd39a);--bad:light-dark(#b2332a,#F08A81)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Noto Sans",system-ui,sans-serif;padding-bottom:110px;overflow-x:clip}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(3vw,16px)}
+.hero{background:#0B1A24;color:#DCEBF2;padding-block:40px 30px}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:center}
+.hero a{color:#3BB3DB}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08;margin:0 0 14px}
+h2{font-size:30px;line-height:1.15;margin:52px 0 8px}
+h3{font-size:20px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:70ch}ul{margin:0 0 12px;padding-left:20px}li{margin:5px 0;max-width:74ch}
+img{display:block;width:100%;border-radius:8px;border:1px solid var(--line)}
+code{font-size:15px;background:#12293A;color:#DCEBF2;padding:3px 9px;border-radius:5px;overflow-wrap:anywhere}
+.lv{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;padding:24px 0;border-top:1px solid var(--line)}
+.t{padding:10px 0;border-top:1px dashed var(--line)}.t:first-of-type{border:0;padding-top:0}
+.t p{margin:0 0 8px}.look{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label.b{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600;font-size:15px}
+input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+label:has(:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+label.b:has(:checked){background:var(--c);border-color:var(--c);color:var(--bg)}
+input[type=text]{flex:1 1 200px;min-height:44px;font:inherit;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.d{padding:24px 0;border-top:1px solid var(--line)}
+.o{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin:12px 0 10px}
+.o label{position:relative;background:var(--panel);border:2px solid transparent;border-radius:10px;padding:12px 14px;cursor:pointer;font-size:15.5px;line-height:1.45}
+.o label:has(:checked){border-color:var(--acc)}.o label:has(:checked) b::before{content:"✓ ";color:var(--acc)}
+.o b{display:block}.o i{font-style:normal;color:var(--ok);font-weight:600;font-size:14px}
+.bar{position:fixed;inset:auto 0 0;background:#0B1A24;color:#DCEBF2;border-top:1px solid #25506A;padding:12px 0;z-index:2}
+.bar button{font:inherit;font-weight:600;min-height:44px;border-radius:8px;border:1px solid #3BB3DB;background:#3BB3DB;color:#04131b;padding:0 18px;cursor:pointer}.bar button.s{background:none;color:#DCEBF2}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+textarea{width:100%;height:180px;margin-top:10px;font:15px/1.4 monospace}
+@media(max-width:820px){.hero .in,.lv{grid-template-columns:minmax(0,1fr)}}
+.save{font-size:15px}.save.no{color:#F08A81}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in"><div>
+<h1>Playtest 6: three small levels</h1>
+<p>Only the points that were not right last time. Start the levels in the repo folder with <code>./play.sh test</code></p>
+<p>Levels 1 and 2 need only the editor. Level 3 is for DrainSim (F5).</p>
+<p>Your answers are saved as you click, and I can read them. When you are done, just tell me “done”. The bar below says if saving does not work; then use “Copy my answers”.</p>
+</div><img src="img/r6-windows.jpg" alt="Level 3: a basin with six windows of different sizes under water"></div></header>
+<main class="in">
+<h2 id="levels">Try the changes</h2>
+<p>The numbers in brackets are the points of your last answers.</p>
+<div id="L"></div>
+<div id="D" hidden></div>
+<h2>Known, no need to report</h2>
+<ul>
+<li>In a map with big pak models a click on a heap can take a model whose outer box lies in front of it. V goes to the next piece at that spot.</li>
+<li>Two windows on one level: the second one warns. If both save, the last one wins, and the other is under Earlier versions.</li>
+<li>Imported levels you already have keep their old dirt: import the scene again to get the right heaps.</li>
+<li>The prefab creator you want for later is noted, not started.</li>
+</ul>
+</main>
+<div class="bar"><div class="in row"><span id="n" role="status"></span><button id="copy">Copy my answers</button><span id="save" class="save" role="status">Connecting ...</span><div id="out" hidden style="flex-basis:100%"><textarea id="ta" readonly aria-label="Your answers as text"></textarea></div></div></div>
+<script>
+{
+// level: number, title, picture, picture text, tests [id, what to do, what to look for]
+const levels=[
+[1,'Middle of a wall','wall','A carried block hanging at the middle of a wall, on a yellow line',[
+ ['1a','Move: carry the small block to a wall, along its side and up to its yellow middle dot.','Along the wall it takes the middle and both ends. At the dot it hangs there; anywhere else it stands on the ground. (1b)'],
+ ['1b','Press 5 and aim a new block at the same dot.','It takes the middle as well.'],
+ ['1c','Hold a block in the air and set it on the wall’s top.','It takes the middle of the top. (1b)']]],
+[2,'Pool and gauge','pool','A pool while its depth is dragged: the yellow tab over the white ruler, one label',[
+ ['2a','Click the pool and drag the tab, also from steeply above.','The tab is always over the white ruler. (4a)'],
+ ['2b','Watch the labels while you drag.','Only the depth. “Overflows at” comes when the water gets near the rim. Few enough? (less hints)']]],
+[0,'Brookvale Park','',null,[
+ ['0a','Import the scene again, then look at the dirt.','Heaps of about 2 m on the park’s ground, as in the scene. They were pillars of up to 49 m before. (0c)'],
+ ['0b','Hover and select models in the park.','No orange lines across the map any more.']]],
+[3,'How small can a window be, for DrainSim','windows','A basin cut in two by a wall with six openings; one to six small blocks lie over them',[
+ ['3a','F5. Dive through the windows 1, 2 and 3. As many small blocks lie over a window as its number says; 1 is on the left.','All 1.05 m wide. Heights: 1 = 1.65 m, 2 = 1.50 m, 3 = 1.35 m. Note the last one you fit through. (5a)'],
+ ['3b','Then the windows 4, 5 and 6.','All 1.85 m high. Widths: 4 = 0.90 m, 5 = 0.75 m, 6 = 0.60 m. Note the last one you fit through. (5a)']]]];
+const decisions=[];
+const K='dsme-playtest-6',$=i=>document.getElementById(i);let S={};try{S=JSON.parse(localStorage.getItem(K)||'{}')||{}}catch{}
+const note=(id,h)=>`<input type="text" id="n-${id}" data-k="n-${id}" placeholder="${h}" aria-label="Note for ${id}">`;
+$('L').innerHTML=levels.map(([n,t,p,alt,ts])=>`<section class="lv">${p?`<img src="img/r6-${p}.jpg" alt="${alt}">`:`<p class="look">No picture here: the park is another maker’s work.</p>`}<div><h3>${n||''} ${t}</h3>${ts.map(([id,a,b])=>`<div class="t"><p><b>${id}</b> ${a}</p><p class="look">${b}</p><div class="row"><label class="b" style="--c:var(--ok)"><input type="radio" id="t-${id}-ok" name="t-${id}" data-k="t-${id}" value="ok">OK</label><label class="b" style="--c:var(--bad)"><input type="radio" id="t-${id}-bad" name="t-${id}" data-k="t-${id}" value="bad">Not right</label>${note(id,'Note')}</div></div>`).join('')}</div></section>`).join('');
+$('D').innerHTML=decisions.map(([id,t,now,os])=>`<section class="d"><h3>${id}. ${t}</h3><p>${now}</p><div class="o">${os.map(([o,x],i)=>`<label><input type="radio" id="d-${id}-${'ABCD'[i]}" name="d-${id}" data-k="d-${id}" value="${'ABCD'[i]}"><b>${'ABCD'[i]}. ${o}</b>${i?'':'<i>Recommended</i> '}${x}</label>`).join('')}</div>${note('d'+id,'Or in your own words')}</section>`).join('');
+const all=[...document.querySelectorAll('[data-k]')],total=levels.flatMap(l=>l[4]).length+decisions.length;
+function text(){const o=['Playtest 6'];
+ for(const l of levels)for(const [id] of l[4]){const a=S['t-'+id],m=S['n-'+id];if(a||m)o.push(`${id}: ${a==='ok'?'ok':a==='bad'?'NOT RIGHT':'note'}${m?' - '+m:''}`)}
+ for(const [id,t,,os] of decisions){const a=S['d-'+id],m=S['n-d'+id];if(a||m)o.push(`${id} (${t}): ${a?a+' '+os['ABCD'.indexOf(a)][0]:''}${m?' - '+m:''}`)}
+ return o.join('\n')}
+function draw(){let n=0;for(const k in S)if(/^[td]-/.test(k)&&S[k])n++;$('n').textContent=`${n} of ${total} answered`}
+function fill(){for(const e of all)if(e.type==='radio'){e.checked=S[e.dataset.k]===e.value;e.dataset.was=e.checked?'1':''}else if(e!==document.activeElement)e.value=S[e.dataset.k]||''}
+// saving: this browser at once, the page's database a moment later (one write at a time, never before the first read)
+let ref=null,ready=false,busy=false,again=false,timer=0;
+const say=(t,bad)=>{$('save').textContent=t;$('save').classList.toggle('no',!!bad)};
+async function push(){if(!ready)return;if(busy){again=true;return}busy=true;say('Saving ...');
+ try{await ref.set({answers:{...S},text:text(),saved:new Date().toISOString()});say('Saved')}catch{say('Not saved online: use “Copy my answers”',true)}
+ busy=false;if(again){again=false;push()}}
+function changed(){S.at=Date.now();draw();try{localStorage.setItem(K,JSON.stringify(S))}catch{}clearTimeout(timer);timer=setTimeout(push,700)}
+document.addEventListener('input',ev=>{const k=ev.target.dataset?.k;if(k){S[k]=ev.target.value;changed()}});
+document.addEventListener('click',ev=>{const r=ev.target;if(r.type!=='radio')return;if(r.dataset.was==='1'){r.checked=false;delete S[r.dataset.k];r.dataset.was='';changed();return}
+ for(const e of all)if(e.name===r.name&&e.type==='radio')e.dataset.was=e===r?'1':''});
+$('copy').onclick=async()=>{const x=text();try{await navigator.clipboard.writeText(x);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy my answers',1600)}catch{$('out').hidden=false;$('ta').value=x;$('ta').select()}};
+fill();draw();
+const late=setTimeout(()=>{if(!ready)say('Not connected: use “Copy my answers”',true)},10000);
+(async()=>{try{const db=await window.claude?.use?.('db');if(!db)throw 0;ref=db.doc('answers/playtest-6');const snap=await ref.get();
+ if(!snap.exists&&snap.metadata?.fromCache)throw 0;
+ const old=snap.exists?snap.data().answers||{}:{};ready=true;clearTimeout(late);
+ if((old.at||0)>(S.at||0)){S={...old};fill();draw();say('Saved')}else if((S.at||0)>(old.at||0))push();else say('Saving is on')}
+ catch{clearTimeout(late);say('Not saved online: use “Copy my answers”',true)}})();
+}
+</script>
+</body></html>

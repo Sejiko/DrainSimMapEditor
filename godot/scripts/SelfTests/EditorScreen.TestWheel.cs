@@ -124,7 +124,7 @@ public partial class EditorScreen
         var dw = _objects.Objects.Where(o => o.PrefabId == "wall" && o.Position.X > camUu.X + 300).OrderBy(o => new Vector2(o.Position.X - camUu.X, o.Position.Y - camUu.Y).Length()).FirstOrDefault() ?? _objects.Objects[0];
         var dw0 = dw.Position;
         _aimOverride = Screen(dw.Position + dw.TurnedOffset()); _test.LeftHeld = true;
-        Mouse(MouseButton.Left, true); await Frames(2);
+        Mouse(MouseButton.Left, true); { ulong end = Time.GetTicksMsec() + CopyDelayMs + 60; while (Time.GetTicksMsec() < end) await Frames(1); }
         var copyObj = _objects.Objects.Count > nd ? _objects.Objects[^1] : null;
         var startCopy = copyObj?.Position;
         _aimOverride = Screen(dw.Position + dw.TurnedOffset() + new Vector3(250, 180, 0)); for (int i = 0; i < 3; i++) await Frames(1);

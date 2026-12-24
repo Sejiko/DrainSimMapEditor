@@ -43,7 +43,7 @@ public static class PrefabSearch
 
     static readonly Dictionary<string, string> Words = new()
     {
-        ["wall"] = "wand mauer", ["floor"] = "boden decke platte slab ceiling roof dach", ["block"] = "cube box würfel quader klotz", ["ladder"] = "leiter climb",
+        ["wall"] = "wand mauer", ["wall_door"] = "wand mauer tür türe doorway entrance eingang opening", ["wall_window"] = "wand mauer fenster opening", ["floor"] = "boden decke platte slab ceiling roof dach", ["block"] = "cube box würfel quader klotz", ["ladder"] = "leiter climb",
         ["ramp"] = "rampe slope schräge", ["pillar"] = "säule column post pfeiler", ["pipe"] = "rohr tube", ["ball"] = "kugel sphere", ["basic_cone"] = "kegel",
         ["plane"] = "ebene fläche", ["stairs"] = "treppe stufen steps", ["dirt"] = "erde dreck soil mud matsch", ["dirt_sphere"] = "erde dreck soil mud pinsel",
         ["dirt_column"] = "erde dreck soil mud", ["standing_water"] = "wasser pool pfütze puddle", ["dam_wall"] = "damm staumauer", ["dam_breach"] = "damm bruch",

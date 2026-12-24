@@ -14,7 +14,9 @@ public static class Slabs
 {
     public record struct Slab(Vector3 Centre, Vector3 X, Vector3 Y, Vector3 Z, Vector3 Size);
 
-    public static bool IsSlabbed(string id) => id is "wall_pipe" or "spillway";
+    public static bool IsSlabbed(string id) => id is "wall_pipe" or "spillway" || IsOpening(id);
+    /// <summary>A wall with a door or window opening (playtest 2, W).</summary>
+    public static bool IsOpening(string id) => id is "wall_door" or "wall_window";
 
     const int N = 16;
 
@@ -22,8 +24,49 @@ public static class Slabs
     {
         "wall_pipe" => Pipe(size),
         "spillway" => Funnel(size),
+        "wall_door" or "wall_window" => Opening(id == "wall_window", size),
         _ => new List<Slab>(),
     };
+
+    /// <summary>The parts of a wall around its opening: left, right, above (index 2) and, with a window, the sill. The opening
+    /// keeps its size when the wall is resized (door 1.05 x 2.10 m; window 0.75 x 1.85 m, 90 cm up: the smallest the user swam through in the game, not 0.60 wide and not 1.65 high) and its sides lie on
+    /// the game's 15 cm water grid; a small wall gets a smaller opening.</summary>
+    static List<Slab> Opening(bool window, Vector3 s)
+    {
+        const float G = 15;
+        float w = Mathf.Max(G, Mathf.Min(window ? 75 : 105, Mathf.Floor((s.X - 60) / G) * G));
+        float left = Mathf.Max(G, Mathf.Floor((s.X - w) / 2 / G) * G), right = Mathf.Max(1, s.X - w - left);
+        float sill = window ? Mathf.Min(90, s.Z * 0.3f) : 0, top = window ? Mathf.Min(sill + 185, s.Z - 15) : Mathf.Min(210, s.Z * 0.8f);
+        var list = new List<Slab>();
+        void Add(float x0, float x1, float z0, float z1) =>
+            list.Add(new Slab(new Vector3((x0 + x1 - s.X) / 2, 0, (z0 + z1 - s.Z) / 2), new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(x1 - x0, s.Y, z1 - z0)));
+        Add(0, left, 0, s.Z);
+        Add(s.X - right, s.X, 0, s.Z);
+        Add(left, s.X - right, top, s.Z);
+        if (window) Add(left, s.X - right, 0, sill);
+        return list;
+    }
+
+    /// <summary>The objects with every door and window wall as the plain walls it is made of, for the export and the water:
+    /// the part above the opening lets water pass (the game's water sees one height per spot, so it would fill the opening).
+    /// The same list when there are none.</summary>
+    public static IEnumerable<PlacedObject> Plain(IEnumerable<PlacedObject> objects)
+    {
+        foreach (var o in objects)
+        {
+            if (!IsOpening(o.PrefabId)) { yield return o; continue; }
+            var (ax, ay, az) = o.UnrealAxes();
+            int k = 0;
+            foreach (var sl in Of(o.PrefabId, o.Size))
+            {
+                var part = o.Clone();
+                part.PrefabId = "wall"; part.Size = sl.Size;
+                part.Position = o.Position + ax * sl.Centre.X + ay * sl.Centre.Y + az * sl.Centre.Z;
+                if (k++ == 2) part.BlocksWater = false;
+                yield return part;
+            }
+        }
+    }
 
     /// <summary>A ring along X (centred pivot); an ellipse when width and height differ. Neighbours overlap: no gaps.</summary>
     static List<Slab> Pipe(Vector3 s)

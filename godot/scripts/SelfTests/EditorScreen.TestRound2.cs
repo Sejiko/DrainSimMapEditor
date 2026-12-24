@@ -18,7 +18,7 @@ public partial class EditorScreen
         async Task Shot(string name)
         {
             for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, name + ".png"));
+            App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png"));
         }
         void Look(double x, double y, double z, double yaw, double pitch) =>
             _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
@@ -448,16 +448,17 @@ public partial class EditorScreen
         _dirt.SetState(Array.Empty<DirtAreas.Area>(), Array.Empty<DirtAreas.Sphere>());
         SetTool(Tool.Select);
 
-        // double click: every object of the same kind
+        // double click: the connected objects of the same kind (playtest 1; it took every one on the map)
         _objects.Objects.Clear();
-        for (int k = 0; k < 4; k++) PutAt("cone", 7000 + k * 200, -7000);
-        var odd = PutAt("cone", 7000, -6600); odd.Size *= 2;
-        PutAt("block", 7400, -6600);
+        float bw = Prefabs.Get("block").Size.X;
+        for (int k = 0; k < 4; k++) PutAt("block", 7000 + k * bw, -7000);
+        var odd = PutAt("block", 7000, -7000 - bw * 1.5f); odd.Size *= 2;   // touches, another size
+        PutAt("block", 7000 + 6 * bw, -7000);                              // the same, apart
         _objects.Rebuild(); await Frames();
         await AimDown(7000, -7000);
         var cAim = Screen(new Vector3(7000, -7000, (float)(G0 + 20)));
         SelectAt(cAim, false, same: true);
-        Check("double click: the 4 cones of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
+        Check("double click: the 4 connected blocks of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
         // water sweep: a flat rectangle between aimed ground points, like the select box; the
         // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner

@@ -107,6 +107,7 @@ public partial class EditorScreen
         if (parts.Count == 0) { ShowStatus("Several pieces of dirt or water don't scale together: scale them one by one."); return; }
         factor = _groupFactor = Mathf.Clamp(factor, 0.05f, 20f);
         foreach (var (o, s) in start) SetPose(o, s);
+        var before = parts.ToDictionary(kv => kv.Key, kv => (C: Centre(kv.Key), S: kv.Key.Size));
         var lead = parts[0].Key;
         var (lx, ly, lz) = lead.UnrealAxes();
         var dir = axis == 0 ? lx : axis == 1 ? ly : axis == 2 ? lz : new Vector3(0, 0, 1);
@@ -125,32 +126,111 @@ public partial class EditorScreen
             if (Scales(o))
             {
                 var sz = o.Size;
-                if (axis == 3) sz *= factor;
+                int thin = ThinSide(o);   // a wall's or a slab's thickness stays (playtest 2)
+                if (axis == 3) { float keep = thin >= 0 ? sz[thin] : 0; sz *= factor; if (thin >= 0) sz[thin] = keep; }
                 else
                 {   // the side that points most along the drag
                     var (ax, ay, az) = o.UnrealAxes();
                     var near = new[] { Mathf.Abs(ax.Dot(dir)), Mathf.Abs(ay.Dot(dir)), Mathf.Abs(az.Dot(dir)) };
                     int k = near[0] >= near[1] && near[0] >= near[2] ? 0 : near[1] >= near[2] ? 1 : 2;
-                    sz[k] *= factor;
+                    if (k != thin || parts.Count == 1) sz[k] *= factor;
                 }
                 o.Size = sz.Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
             }
             o.Position = c - o.TurnedOffset();
-            SnapEdges(o);
         }
+        if (parts.Count > 1) JoinGroup(before, dir, axis == 3, factor);
         foreach (var (o, _) in parts) _objects.Refresh(o);
     }
 
-    /// <summary>With Snap: both edges of a water-grid piece onto the grid, each on its own, so pieces that touched still
-    /// touch (rounding size and place separately opened gaps).</summary>
-    void SnapEdges(PlacedObject o)
+    /// <summary>The side (0 X, 1 Y, 2 Z) that is a building piece's thickness: a wall's or a slab's; -1 when it has none
+    /// (a block, a stair, furniture).</summary>
+    static int ThinSide(PlacedObject o)
     {
-        if (!_snap || !OnWaterGridShape(o)) return;
-        float g = WaterGrid;
-        var (sx, sy, swap) = WorldFootprint(o);
-        float x0 = Mathf.Round((o.Position.X - sx / 2) / g) * g, x1 = Mathf.Max(x0 + g, Mathf.Round((o.Position.X + sx / 2) / g) * g);
-        float y0 = Mathf.Round((o.Position.Y - sy / 2) / g) * g, y1 = Mathf.Max(y0 + g, Mathf.Round((o.Position.Y + sy / 2) / g) * g);
-        o.Size = swap ? new Vector3(y1 - y0, x1 - x0, o.Size.Z) : new Vector3(x1 - x0, y1 - y0, o.Size.Z);
-        o.Position = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, o.Position.Z);
+        if (!IsPiece(o)) return -1;
+        var z = o.Size; int k = z.X <= z.Y && z.X <= z.Z ? 0 : z.Y <= z.Z ? 1 : 2;
+        float next = Mathf.Min(z[(k + 1) % 3], z[(k + 2) % 3]);
+        return z[k] <= 105 && z[k] <= next * 0.5f ? k : -1;
+    }
+
+    /// <summary>After a scale: the pieces' sides that met still meet, and what is a wall's thickness stays that (playtest 2:
+    /// a bigger room had thicker walls); the room between takes up all of the change. Worked out along the first building
+    /// piece's own axes, so a turned room holds together too; with Snap the sides land on the game's 15 cm water grid.</summary>
+    void JoinGroup(Dictionary<PlacedObject, (Vector3 C, Vector3 S)> before, Vector3 dir, bool all, float factor)
+    {
+        var lead = before.Keys.FirstOrDefault(o => IsPiece(o) && IsUpright(o));
+        if (lead == null) return;
+        var (ux, uy, _) = lead.UnrealAxes();
+        if (OnWaterGridShape(lead)) (ux, uy) = (new Vector3(1, 0, 0), new Vector3(0, 1, 0));
+        var axes = new[] { ux, uy, new Vector3(0, 0, 1) };
+        float yaw = Mathf.RadToDeg(Mathf.Atan2(ux.Y, ux.X));
+        // a piece's own side along each of the three axes; null when it stands askew to them
+        int[] SidesOf(PlacedObject o)
+        {
+            if (!IsPiece(o) || !IsUpright(o)) return null;
+            float d = Wrap(o.Yaw - yaw), q = Mathf.Round(d / 90);
+            return Mathf.Abs(d - q * 90) > 0.05f ? null : Mathf.PosMod(q, 2) > 0.5f ? new[] { 1, 0, 2 } : new[] { 0, 1, 2 };
+        }
+        var sides = before.Keys.ToDictionary(o => o, SidesOf);
+        var fit = before.Keys.Where(o => sides[o] != null).ToList();
+        var maps = new List<(float Was, float Is)>[3]; var fs = new float[3];
+        for (int k = 0; k < 3; k++)
+        {
+            float f = fs[k] = all || Mathf.Abs(dir.Dot(axes[k])) > 0.99f ? factor : 1;
+            bool grid = _snap && k < 2 && OnWaterGridShape(lead);
+            if (f == 1 && !grid) continue;
+            var at = new List<float>(); var solid = new List<(float A, float B)>();
+            foreach (var o in fit)
+            {
+                float c = before[o].C.Dot(axes[k]), h = before[o].S[sides[o][k]] / 2;
+                foreach (float e in new[] { c - h, c + h }) if (!at.Any(a => Mathf.Abs(a - e) < 1)) at.Add(e);
+                if (ThinSideOf(o) == sides[o][k]) solid.Add((c - h, c + h));
+            }
+            at.Sort();
+            bool Solid(int i) { float m = (at[i - 1] + at[i]) / 2; return solid.Any(x => m > x.A && m < x.B); }
+            float thick = 0, whole = at[^1] - at[0];
+            for (int i = 1; i < at.Count; i++) if (Solid(i)) thick += at[i] - at[i - 1];
+            float free = whole - thick, g = grid ? WaterGrid : 0;
+            float ff = f == 1 ? 1 : free < 1 ? 1 : Mathf.Max(0, (whole * f - thick) / free);
+            // where the first side went (all centres moved about the same point)
+            float first = Centre(fit[0]).Dot(axes[k]) + (at[0] - before[fit[0]].C.Dot(axes[k])) * f;
+            float Round(float v) => g > 0 ? Mathf.Round(v / g) * g : v;
+            var map = new List<(float Was, float Is)> { (at[0], Round(first)) };
+            for (int i = 1; i < at.Count; i++)
+            {
+                float was = at[i] - at[i - 1];
+                map.Add((at[i], map[^1].Is + (Solid(i) ? Mathf.Max(g, Round(was)) : Mathf.Max(g > 0 ? g : 1, Round(was * ff)))));
+            }
+            // the roundings add up: the middle stays where it belongs
+            float shift = Round(first + whole * f / 2 - (map[0].Is + map[^1].Is) / 2);
+            maps[k] = map.Select(m => (m.Was, m.Is + shift)).ToList();
+        }
+        int ThinSideOf(PlacedObject o) { var now = o.Size; o.Size = before[o].S; int t = ThinSide(o); o.Size = now; return t; }
+        static float At(List<(float Was, float Is)> m, float v, float f)
+        {
+            if (v <= m[0].Was) return m[0].Is + (v - m[0].Was) * f;
+            for (int i = 1; i < m.Count; i++)
+                if (v <= m[i].Was + 0.01f) return Mathf.Lerp(m[i - 1].Is, m[i].Is, Mathf.Clamp((v - m[i - 1].Was) / (m[i].Was - m[i - 1].Was), 0, 1));
+            return m[^1].Is + (v - m[^1].Was) * f;
+        }
+        static float Side(List<(float Was, float Is)> m, float v) => m.MinBy(e => Mathf.Abs(e.Was - v)).Is;
+        foreach (var (o, b) in before)
+        {
+            var c = Centre(o); var size = o.Size; var to = Vector3.Zero;
+            for (int k = 0; k < 3; k++)
+            {
+                float was = b.C.Dot(axes[k]), now = c.Dot(axes[k]);
+                if (maps[k] is not { } m) { }
+                else if (sides[o] is { } sd)
+                {
+                    float h = b.S[sd[k]] / 2, lo = Side(m, was - h), hi = Side(m, was + h);
+                    size[sd[k]] = hi - lo; now = (lo + hi) / 2;
+                }
+                else if (fs[k] != 1 || k < 2) now = At(m, was, fs[k]);   // what stands between goes along
+                to += axes[k] * now;
+            }
+            o.Size = size;
+            o.Position = to - o.TurnedOffset();
+        }
     }
 }

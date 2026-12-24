@@ -203,14 +203,23 @@ public partial class EditorScreen
         SetTool(Tool.Select);
         _gizmo.Visible = false;   // no handles or midpoint dots in the pictures
         _noMidpoints = true;
+        if (_args.Contains("--no-markers"))
+        {   // only what the player sees in game: no goal box, helpers and light beams
+            foreach (var o in _objects.Objects) o.Hidden |= o.Prefab?.Shape == Objects.PrefabShape.Zone;
+            _objects.Rebuild(); _beacons.Visible = false;
+        }
         for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         foreach (var line in System.IO.File.ReadAllLines(file))
         {
-            var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int bar = line.LastIndexOf('|');   // `path|x y z yaw pitch`: a path with spaces in it
+            var f = (bar < 0 ? line : line[(bar + 1)..]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (bar >= 0) f = f.Prepend(line[..bar]).ToArray();
             if (f.Length < 6) continue;
             double D(int k) => double.Parse(f[k], CultureInfo.InvariantCulture);
             _camera.Set(WorldCoords.FromUnreal(D(1), D(2), D(3)), WorldCoords.YawFromUnreal((float)D(4)), Mathf.DegToRad((float)D(5)));
-            for (int i = 0; i < 8; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            for (int i = 0; i < 8; i++) { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+            _gizmo.Visible = false;
+            RenderingServer.ForceDraw(false);
             GetViewport().GetTexture().GetImage().SavePng(f[0]);
         }
         GD.Print($"saved the pictures of {file}");

@@ -38,7 +38,7 @@ public partial class EditorScreen
         if (_sphereStroke) { _sphereStroke = false; _strokePath.Clear(); _dirt.ShowStrokePreview(null); return true; }
         if (!_moving && !GizmoDragging && !_goalDrag) return false;
         bool lifted = _poolLifted;
-        _moving = false; _goalDrag = false; _poolDrag = false; _poolLifted = false;
+        _moving = false; _goalDrag = false; _poolDrag = false; _gaugeDrag = false; _poolLifted = false;
         _dragHandle = -1; _gizmoStart = null; _stretchDrag = false;
         _objects.ResizeLive = false;
         _camera.InputEnabled = !ToolMenusOpen;
@@ -57,25 +57,38 @@ public partial class EditorScreen
     void DeleteKey()
     {
         var at = AimPoint();
+        if (DirtTool || _tool == Tool.Water)
+        {   // these tools remove dirt and water only (Del took a wall selected earlier with another tool)
+            if (!AimedInSelection(at) && AimedTerrain(at).Kind != Terrain.None) { RemoveAimedTerrain(at); return; }
+            if (_objects.Selected.Count > 0 && _objects.Selected.All(x => x is TerrainProxy && InView(x))) { DeleteSelection(); return; }
+            ShowStatus("Aim at dirt or water to remove it. (Objects: Q > Select or Delete.)");
+            return;
+        }
         if (_objects.Selected.Count == 0) { DeleteSelection(); return; }
         if (!AimedInSelection(at) && (PickObject(at) != null || AimedTerrain(at).Kind != Terrain.None)) { DeleteAt(at); return; }
         if (_objects.Selected.Any(InView)) { DeleteSelection(); return; }
         var o = _objects.Selected.OrderBy(x => Centre(x).DistanceTo(CameraUu())).First();
         int n = _objects.Selected.Count;
         var to = Centre(o) - CameraUu();
-        ShowStatus($"Nothing deleted: the selection ({(n == 1 ? o is TerrainProxy tp ? tp.Name : o.Prefab?.Name ?? o.PrefabId : $"{n} pieces")}) is out of view, {to.Length() / 100:0} m {Direction(to)}. Look at it, or clear it with a right click.");
+        ShowStatus($"Nothing deleted: the selection ({(n == 1 ? o is TerrainProxy tp ? tp.Name : o.Prefab?.Name ?? o.PrefabId : $"{n} pieces")}) is out of view or behind something, {to.Length() / 100:0} m {Direction(to)}. Look at it, or clear it with a right click.");
     }
 
-    /// <summary>Some of the object is on the screen (its middle or a corner of its box).</summary>
+    /// <summary>Some of the object is on the screen (its middle or a corner of its box) and nothing stands before it there.</summary>
     bool InView(PlacedObject o)
     {
         var (ax, ay, az) = o.UnrealAxes();
         var h = o.Size / 2; var c = Centre(o);
+        Godot.Collections.Array<Rid> own = null;
         var view = new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size);
         for (int i = -1; i < 8; i++)
         {
             var p = i < 0 ? c : c + ax * ((i & 1) != 0 ? h.X : -h.X) + ay * ((i & 2) != 0 ? h.Y : -h.Y) + az * ((i & 4) != 0 ? h.Z : -h.Z);
-            if (!Behind(p) && view.HasPoint(Screen(p))) return true;
+            if (Behind(p) || !view.HasPoint(Screen(p))) continue;
+            own ??= WithZones(_objects.BodiesOf(new[] { o }));
+            var q = i < 0 ? p : p.Lerp(c, 0.04f);   // a little inside, so a neighbour's face or the ground does not hide the corner
+            using var see = PhysicsRayQueryParameters3D.Create(_camera.GlobalPosition, G(q), 1u | ObjectLayer.PickLayer, own);
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(see);
+            if (hit.Count == 0 || hit["position"].AsVector3().DistanceTo(_camera.GlobalPosition) >= G(q).DistanceTo(_camera.GlobalPosition) - (o is TerrainProxy ? Mathf.Max(0.6f, h.Length() / 100 * 1.2f) : 0.1f)) return true;
         }
         // so near or big that every corner is off the screen: standing in it, or the crosshair on it
         var inv = CameraUu() - c;

@@ -16,20 +16,22 @@ public partial class EditorScreen
     /// column reachable from it whose ground lies below the water level and that no water-blocking piece (building pieces
     /// with "Water flows around it", water blockers) stands in. Stored as rectangles of one level. Refuses when the water
     /// would run out of the map or spread too far (no walls around).</summary>
-    void FillWater(Vector2I start, WaterFill.Result pre = null)
+    void FillWater(Vector2I start, WaterFill.Result pre = null, double? from = null)
     {
         if (!WaterLayer.Inside(start)) { ShowStatus("Water only fits inside the red border (the 153.6 m build area)."); return; }
         // Pool: one sample per cell, its centre: a cell is water when its centre is clear of walls (as close to turned walls
         // as the grid allows); the bodies are marked so the export keeps exactly these cells
         // capped: an open area froze the editor; the preview's search when it covers this click (no second search)
-        var (rects, cells, leaks) = pre != null ? (pre.Rects, pre.Cells, pre.Leaks) : ComputeFill(start, PoolCap, rays: 1, edgeLeaks: true);
-        if (pre != null) { _fillLeakEdge = pre.LeakEdge; _fillWay = pre.Out; }
+        double floor = from ?? WaterStartGround(start);
+        pre ??= CapAtRim(WaterFill.RunPool(Blockers, _water.Ground, start, floor, floor + _waterDepth, PoolCap), start);
+        var (rects, cells, leaks) = (pre.Rects, pre.Cells, pre.Leaks);
+        _fillLeakEdge = pre.LeakEdge; _fillWay = pre.Out;
         if (leaks)
         {   // say which: the way out (to close it), or the size ("can't add a pool into the dam")
             ShowStatus(_fillWay is { GapM: > 0 } way
-                ? $"No pool here: the water gets out through a gap of {way.GapM:0.0#} m at x {way.Gap.X * WaterLayer.CellUu / 100:0.0}, y {way.Gap.Y * WaterLayer.CellUu / 100:0.0} m (red ring). Close it, or use Box (R)."
-                : _fillLeakEdge is Vector2I edge
-                ? $"No pool here: the water is not enclosed, it runs out of the build area at x {edge.X * WaterLayer.CellUu / 100:0.0}, y {edge.Y * WaterLayer.CellUu / 100:0.0} m (the map edge is no wall). Close the basin there with a wall or higher ground."
+                ? $"No pool here: the water gets out through {(way.Gaps.Count > 1 ? $"{way.Gaps.Count} gaps" : $"a gap of {way.GapM:0.0#} m")} (red). Close {(way.Gaps.Count > 1 ? "them" : "it")}, or use Box (R)."
+                : _fillLeakEdge != null
+                ? "No pool here: a Pool needs walls or higher ground all round (the map edge is no wall). Use Box (R) on open ground."
                 : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (R).");
             return;
         }
@@ -38,7 +40,7 @@ public partial class EditorScreen
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
         _water.RebuildSoon();   // the drawn water in the background (the whole map's pass: ~0.45 s on the dam)
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {_waterDepth:0} cm of water. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {pre.Level - floor:0} cm of water{(pre.Wanted != null ? $", to the rim ({_waterDepth:0} cm would run over)" : "")}. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
     }
 
     /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>
@@ -105,7 +107,7 @@ public partial class EditorScreen
     Vector2I? _fillLeakEdge;
     /// <summary>The way out of the last fill that did not hold.</summary>
     WaterFill.Way _fillWay;
-    HashSet<Vector2I> _lastFillSeen, _lastFillWet;
+    CellSet _lastFillSeen, _lastFillWet;
 
     // live preview of a click (the text alone did not explain the tool)
     Vector2I? _fillPreviewAt;
@@ -121,14 +123,48 @@ public partial class EditorScreen
     System.Threading.CancellationTokenSource _previewCancel;
     System.Diagnostics.Stopwatch _previewStarted;
     int _previewWorld, _previewJobWorld;
+    Vector2I _previewFrom;
+    bool _previewOpen;   // the running search started where the water runs off
 
+    /// <summary>Whether a search answers for this spot too. A leak's way out only does where the same holes let the water out
+    /// (playtest 2: aimed at a closed room, the open room beside it still showed its gap).</summary>
     bool PreviewCovers(WaterFill.Result r, Vector2I v, double level) =>
-        r != null && Math.Abs(r.Level - level) < 1 && (r.Leaks ? r.Seen?.Contains(v) == true : r.Wet?.Contains(v) == true);
+        r != null && Math.Abs((r.Wanted ?? r.Level) - level) < 1 && (!r.Leaks ? r.Wet?.Contains(v) == true
+            : (r.Out?.Same ?? r.Seen)?.Contains(v) == true
+              && (r.Low is not { } low || (low.Out?.Same ?? low.Seen ?? low.Wet)?.Contains(v) == true));   // (over the walls everything is one water: near the floor the rooms are apart)
+
+    /// <summary>Playtest 2: a depth over the walls said "no basin here" inside a closed room. The pool then goes up to the rim;
+    /// a room with a door shows its gap.</summary>
+    WaterFill.Result CapAtRim(WaterFill.Result r, Vector2I start)
+    {
+        if (r is not { Leaks: true, Low: { } low }) return r;
+        if (low.Leaks) return low.Out is { GapM: > 0 } ? low with { Wanted = r.Level } : r;
+        if (low.Cells == 0) return r;
+        var (spill, found, _) = FindSpill(low.Rects, low.Level);
+        if (!found || spill - 4 >= r.Level) return r;
+        var full = WaterFill.Run(Blockers, _water.Ground, start, spill - 4, PoolCap, 1, null, true);
+        return full.Leaks || full.Cells == 0 ? r : full with { Wanted = r.Level };
+    }
 
     void ApplyPreview(WaterFill.Result r)
     {
         _poolPreview = r;
         _fillLeaks = r.Leaks; _fillCells = r.Cells;
+    }
+
+    /// <summary>The Pool's aim shows red: a click here places nothing.</summary>
+    bool PoolSaysOpen() => _poolPreview != null && _fillPreviewAt != null ? _poolPreview.Leaks : _runsOff;
+    /// <summary>Neither the quick look nor the search has an answer for this spot yet.</summary>
+    bool PoolUnsure => !_runsOff && !_aimsPool && (_poolPreview == null || _fillPreviewAt == null);
+    bool _runsOff, _aimsPool;
+    (Vector2I, double, int) _runsOffFor;
+
+    /// <summary>The cell a Pool starts from at the aim, and its level.</summary>
+    (Vector2I Cell, double Level)? PoolStart(Vector2 screen)
+    {
+        if (WaterFoot(screen) is not Vector3 f || WaterLayer.CellAt(f) is var c && !WaterLayer.Inside(c)) return null;
+        double floor = WaterStartGround(c), level = floor + _waterDepth;
+        return (WaterFill.FreeCell(Blockers, _water.Ground, c, new Vector2(f.X * 100, f.Z * 100), floor + Math.Min(_waterDepth, WaterFill.LowUu)), level);
     }
 
     void UpdateFillPreview()
@@ -143,30 +179,40 @@ public partial class EditorScreen
             _previewJob = null; _previewDirt?.Free(); _previewDirt = null;
             if (OS.HasEnvironment("DSME_POOL_DEBUG") && job.IsCompletedSuccessfully)
                 GD.Print($"[pool] preview search {_previewStarted.ElapsedMilliseconds} ms, {job.Result.Cells} cells, leaks {job.Result.Leaks}");
-            if (job.IsCompletedSuccessfully && _previewJobWorld == _previewWorld) ApplyPreview(job.Result);
+            if (job.IsCompletedSuccessfully && !_previewCancel.IsCancellationRequested && _previewJobWorld == _previewWorld) ApplyPreview(CapAtRim(job.Result, _previewFrom));
             else _poolPreview = null;
         }
         if (_tool != Tool.Water || !_waterPool || _waterStart.HasValue || ToolMenusOpen)
-        { _fillPreviewAt = null; _poolPreview = null; _fillLeaks = false; return; }
-        if (GroundCell(AimPoint()) is not Vector2I v || !WaterLayer.Inside(v)) { _fillPreviewAt = null; _poolPreview = null; return; }
-        if (AimedWater(AimPoint()) is { Body.Pool: true })
-        {   // aiming at a pool: a click selects it (its gauge), no new basin to show
-            _fillPreviewAt = null;
+        { _fillPreviewAt = null; _poolPreview = null; _fillLeaks = _runsOff = false; return; }
+        if (PoolStart(AimPoint()) is not var (v, level)) { _fillPreviewAt = null; _poolPreview = null; _runsOff = false; return; }
+        _aimsPool = AimedWater(AimPoint()) is { Body.Pool: true };
+        if (_aimsPool)
+        {   // a click selects it (its gauge), no new basin to show
+            _fillPreviewAt = null; _runsOff = false;
             return;
         }
-        double level = WaterStartGround(v) + _waterDepth;
+        if (_runsOffFor != (v, level, _previewWorld))
+        {   // over open ground the answer is there at once; the search then looks for a gap to show
+            _runsOffFor = (v, level, _previewWorld);
+            // near the floor: over the walls everything runs off, but the pool then goes up to the rim
+            _runsOff = WaterFill.RunsOff(Blockers, _water.Ground, v, level - _waterDepth + Math.Min(_waterDepth, WaterFill.LowUu));
+        }
         if (PreviewCovers(_poolPreview, v, level)) { if (_fillPreviewAt == null) ApplyPreview(_poolPreview); _fillPreviewAt = v; return; }
         _fillPreviewAt = null;   // another basin
-        if (_previewJob != null) return;   // the aim of the frame it ends in is searched next
+        if (_previewJob != null)
+        {   // the aim of the frame it ends in is searched next; a search over open ground (up to half a second) gives way to a room
+            if (_previewOpen && !_runsOff) _previewCancel?.Cancel();
+            return;
+        }
         var index = Blockers;
-        if (_test.PreviewSync) { ApplyPreview(WaterFill.Run(index, _water.Ground, v, level, PoolCap, 1, null, true, wayOut: true)); _fillPreviewAt = v; return; }
+        if (_test.PreviewSync) { ApplyPreview(CapAtRim(WaterFill.RunPool(index, _water.Ground, v, level - _waterDepth, level, PoolCap), v)); _fillPreviewAt = v; return; }
         var d = _dirt.Snapshot(); _previewDirt = d;
         _previewJobWorld = _previewWorld;
         _previewStarted = System.Diagnostics.Stopwatch.StartNew();
         _previewCancel = new System.Threading.CancellationTokenSource();
         var cancel = _previewCancel.Token;
-        var ground = WaterLayer.GroundOf(d);
-        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.Run(index, ground, v, level, PoolCap, 1, null, true, cancel, wayOut: true));
+        var ground = WaterLayer.GroundOf(d); double floor = level - _waterDepth; _previewFrom = v; _previewOpen = _runsOff;
+        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.RunPool(index, ground, v, floor, level, PoolCap, cancel));
     }
 
     /// <summary>The ground a fill started at this column measures its depth from: the surface under the crosshair when it
@@ -174,9 +220,25 @@ public partial class EditorScreen
     double WaterStartGround(Vector2I c)
     {
         double dirt = _water.Ground(c.X, c.Y);
-        if (_aimOverride == null && GroundCell(AimPoint()) == c && SurfaceAt(AimPoint()) is Vector3 hit && hit.Z > dirt) return hit.Z;
+        if (WaterFoot(AimPoint()) is Vector3 f && WaterLayer.CellAt(f) == c && f.Y * 100 > dirt) return f.Y * 100;
         return dirt;
     }
+
+    /// <summary>The floor or ground water would stand on at the aim (Godot): the aimed surface when it is one to stand on, else
+    /// the foot of the wall that is aimed at, just in front of it. (The height followed the crosshair up the wall.)</summary>
+    Vector3? WaterFoot(Vector2 screen) => AimMemo("waterfoot", screen, () =>
+    {
+        if (SurfaceHitAt(screen) is not var (p, n)) return GroundPoint(screen);
+        if (n.Z > 0.5f) return G(p);
+        var flat = (n with { Z = 0 }).LengthSquared() > 1e-4f ? (n with { Z = 0 }).Normalized() : Vector3.Zero;
+        var from = G(p + flat * 8);
+        using var q = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 400, 1u | ObjectLayer.PickLayer);
+        q.Exclude = WithZones(null);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count > 0 ? hit["position"].AsVector3() : GroundPoint(screen);
+    });
+    /// <summary>The 15 cm water cell at the aim (in front of a wall that is aimed at).</summary>
+    Vector2I? WaterCell(Vector2 screen) => WaterFoot(screen) is Vector3 p ? WaterLayer.CellAt(p) : null;
 
     /// <summary>How many of the column's sample points (centre, then corners) lie in a water-blocking piece just under the
     /// water level: only a piece that reaches up through the surface (a wall) blocks; one whose top lies below it (a
@@ -239,7 +301,7 @@ public partial class EditorScreen
     /// reach there. While sweeping: the start and the far corner each get a circle.</summary>
     void DrawWaterAim()
     {
-        if (_tool != Tool.Water || ToolMenusOpen || GroundCell(AimPoint()) is not Vector2I v) return;
+        if (_tool != Tool.Water || ToolMenusOpen || GizmoDragging || GaugePiece != null && _hotHandle >= 0 || WaterCell(AimPoint()) is not Vector2I v) return;
         float vox = (float)WaterLayer.CellUu;   // a water cell (15 cm)
         var aimTop = AimedTop(AimPoint());
         Vector3 SnapPoint(Vector3 godot, Vector2I cell)
@@ -286,28 +348,32 @@ public partial class EditorScreen
             if (SweptWater(AimPoint()) is WaterLayer.Body box) Level(sp, box.Level);
             if (_waterEnd is Vector3 r) Circle(SnapPoint(r, WaterLayer.CellAt(r)), red);
         }
-        else if (_waterPool && _poolPreview is { Leaks: false, Cells: > 0 } pv && _fillPreviewAt != null)
-        {   // Pool, the basin found: a blue circle on the planned surface at the crosshair (not the basin's
-            // middle: on the dam that was far off to the side)
-            var m = new Vector3((v.X + 0.5f) * vox, (v.Y + 0.5f) * vox, (float)pv.Level + 2);
-            if (!Behind(m))
+        else if (_waterPool)
+        {   // Pool: the same pole as the box, from the aimed spot up to the planned surface (playtest 2: the blue disc looked
+            // bad, was gone over the camera and while the basin was not closed)
+            bool shown = _poolPreview != null && _fillPreviewAt != null;
+            if (shown && _poolPreview is { Leaks: true, Out: { } way } leak) DrawWayOut(way, leak.Level);
+            if (GroundPoint(AimPoint()) is Vector3 pg && !OnGaugePiece(pg))
             {
-                var gm = G(m); float wpp = WorldPerPixel(gm), r = 22 * wpp;
-                var ring = new Vector3[48];
-                for (int i = 0; i < 48; i++) { float t = i * Mathf.Tau / 48; ring[i] = gm + new Vector3(Mathf.Cos(t), 0, Mathf.Sin(t)) * r; }
-                for (int i = 0; i < 48; i++) Tri(gm, ring[i], ring[(i + 1) % 48], new Color(0.15f, 0.45f, 1f, 0.9f));
-                RingStrip(ring, 6 * wpp, OutlineColor with { A = 0.8f }, cam);
-                RingStrip(ring, 3 * wpp, Colors.White, cam);
-                PoolTag(0, Uu(gm + Vector3.Up * r), $"Pool {pv.Cells * 0.0225:#,0} m²   ·   {_waterDepth / 100:0.00} m deep   ·   click fills", 0);
+                var p = new Vector3((v.X + 0.5f) * vox, (v.Y + 0.5f) * vox, (float)WaterStartGround(v));
+                bool open = PoolSaysOpen(), unsure = PoolUnsure;   // grey until it is known (playtest 3: blue looked like a yes)
+                bool rim = shown && !open && _poolPreview.Wanted != null;   // the depth set is over the walls: filled to the rim
+                double deep = rim ? _poolPreview.Level - p.Z : _waterDepth;
+                string text = $"{deep / 100:0.0} m deep{(rim ? ", up to the rim" : "")}";
+                if (open) text += "   ·   not closed";
+                else if (unsure) text += "   ·   checking ...";
+                else if (shown && _poolPreview.Cells > 0) text += $"   ·   {_poolPreview.Cells * 0.0225:#,0} m²";
+                var grey = new Color(0.72f, 0.76f, 0.8f, 0.95f);
+                Circle(p, open ? red : unsure ? grey : blue);
+                HeightMark(p, deep, 60, open ? new Color(1f, 0.45f, 0.4f) : unsure ? grey : blue, text);
             }
         }
-        else if (_waterPool && _poolPreview is { Leaks: true, Out: { } way } leak && _fillPreviewAt != null) DrawWayOut(way, leak.Level, leak.LeakEdge != null);
-        else if (_waterPool) { }   // Pool, still looking: nothing
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
-            var p = SnapPoint(gp, v);
+            if (WaterFoot(AimPoint()) is Vector3 wf) gp = wf;
+            var p = SnapPoint(gp, v) with { Z = (float)WaterStartGround(v) };
             Circle(p, red);
-            Level(p, WaterStartGround(v) + _waterDepth);
+            if (!OnGaugePiece(gp)) HeightMark(p, _waterDepth, vox, blue, $"{_waterDepth / 100:0.0} m deep");
         }
         _gizmoMesh.SurfaceEnd();
     }
@@ -385,7 +451,7 @@ public partial class EditorScreen
         // at most up to the game's water ceiling: the surface stops at WaterCeilingZ over the
         // ground under the sweep's start (or the aim)
         double ground = _waterStart != null ? _waterStartZ
-            : GroundCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
+            : WaterCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
         double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
         _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
         _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
@@ -404,15 +470,17 @@ public partial class EditorScreen
     /// release.</summary>
     bool WaterToolClick(InputEventMouseButton mb, Vector2 at)
     {
-        var wv = GroundCell(at);
+        if (mb.Pressed && GaugePiece != null && _hotHandle >= 0 && StartGizmoDrag()) return true;
+        var wv = WaterCell(at);
         if (mb.Pressed && _waterPool)
         {   // Pool: one click, no box
             if (PoolToolClick(at)) return true;
             if (wv is Vector2I p0 && WaterLayer.Inside(p0))
             {
                 int before = _water.Bodies.Count;
-                var pre = PreviewCovers(_poolPreview, p0, WaterStartGround(p0) + _waterDepth) && _previewJob == null ? _poolPreview : null;
-                FillWater(p0, pre); _fillPreviewAt = null; _poolPreview = null; _water.RebuildSoon();
+                double floor = WaterStartGround(p0); if (PoolStart(at) is { } ps) p0 = ps.Cell;
+                var pre = PreviewCovers(_poolPreview, p0, floor + _waterDepth) && _previewJob == null ? _poolPreview : null;
+                FillWater(p0, pre, floor); _fillPreviewAt = null; _poolPreview = null; _water.RebuildSoon();
                 if (_water.Bodies.Count > before) SelectPool(_water.Bodies[^1]);   // its level gizmo shows at once
             }
             else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
@@ -422,11 +490,11 @@ public partial class EditorScreen
         {
             if (wv is Vector2I w0 && WaterLayer.Inside(w0))
             {
+                if (GaugePiece != null) { _objects.SetSelection(Array.Empty<PlacedObject>()); UpdateProps(); }
                 _waterStart = w0;
                 _waterEnd = null;
                 _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
-                var sh = Ray(at, uint.MaxValue);
-                _waterStartZ = sh.Count > 0 ? sh["position"].AsVector3().Y * 100 : _water.Ground(w0.X, w0.Y);
+                _waterStartZ = WaterFoot(at) is Vector3 wz ? wz.Y * 100 : _water.Ground(w0.X, w0.Y);
             }
             else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
         }
@@ -446,10 +514,12 @@ public partial class EditorScreen
                 {
                     Remember();
                     int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Group = grp }));
-                    string dots = LogWaterDots(box);
+                    LogWaterDots(box);
+                    string dots = "";
                     if (_waterStartZ > Formats.GameUnits.WaterCeilingZ) dots += $"   ·   WARNING: this floor is above {Formats.GameUnits.WaterCeilingZ / 100:0} m: DrainSim's water does not see it, the water falls through";
-                    ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.   ·   {dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+                    ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.{dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                 }
+                if (filled > 0) SelectPool(_water.Bodies[^1]);   // its gauge shows at once
                 _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
             }
             _waterStart = null;

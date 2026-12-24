@@ -22,7 +22,7 @@ public partial class EditorScreen
         async Task Shot(string name)
         {
             for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, name + ".png"));
+            App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png"));
         }
         void Look(double x, double y, double z, double yaw, double pitch) =>
             _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));

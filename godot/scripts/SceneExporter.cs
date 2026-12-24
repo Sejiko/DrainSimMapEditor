@@ -30,7 +30,12 @@ public class SceneExporter
 	public bool Superflat;
 	public DirtAreas Dirt;
 	/// <summary>Placed objects: meshes become StaticMeshActors; a placed player start / truck spawn replaces the automatic one.</summary>
-	public System.Collections.Generic.List<Objects.PlacedObject> Objects = new();
+	public System.Collections.Generic.List<Objects.PlacedObject> Objects
+	{
+		get => _placed;   // walls with an opening go out as the plain walls they are made of
+		set => _placed = value != null && value.Any(o => DrainSimMapEditor.Objects.Slabs.IsOpening(o.PrefabId)) ? DrainSimMapEditor.Objects.Slabs.Plain(value).ToList() : value;
+	}
+	System.Collections.Generic.List<Objects.PlacedObject> _placed = new();
 	/// <summary>Standing water (may be null).</summary>
 	public WaterLayer Water;
 	/// <summary>Floor of the pit (world uu). On voxel dirt: a hole 4 voxels deep. Where the landscape is the ground (a base
@@ -139,6 +144,7 @@ public class SceneExporter
 			for (int y = a.Y0; y <= a.Y1; y += Math.Max(1, (a.Y1 - a.Y0) / 32))
 				maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.TopUu(i, x, y)));
 			maxTop = Math.Max(maxTop, GameUnits.WorldZToVoxel(Dirt.TopUu(i, a.X1, a.Y1)));
+			if (a.Map != null) maxTop = GameUnits.WorldZToVoxel(Dirt.HighestTopUu(i));   // (a hill's columns differ, and some have no dirt)
 			Touch(a.X0, a.X1, a.Y0, a.Y1, (int)Math.Ceiling(maxTop) + M);
 		}
 		var spheres = AllSpheres();
@@ -158,7 +164,7 @@ public class SceneExporter
 			for (int z = zlo; z <= top; z++)
 			{
 				double d = Superflat ? 1000 : z - GameUnits.DefaultSurface;    // default ground (none on superflat levels)
-				for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z));
+				for (int i = 0; i < Dirt.Areas.Count; i++) if (!Dirt.Areas[i].Column) d = Math.Min(d, Dirt.AreaDistance(i, x, y, z) + (Dirt.Areas[i].Map?.Floats == true ? GameUnits.DirtLift : 0));   // (the lift is for what stands on the ground: a heap in the air would grow on both sides)
 				foreach (var t in near) d = DirtAreas.SmoothMin(d, DirtAreas.StrokeDistance(t.t, x, y, z), 1.0);   // strokes and balls blend smoothly
 				v.SetDistance(x, y, z, d);
 			}
@@ -607,10 +613,14 @@ public class SceneExporter
 		}
 	}
 
+	/// <summary>Dirt lies over this drain already (an imported scene's own): a ball more would stick out of it.</summary>
+	bool Dug(PlacedObject o) => DirtOver(Dirt, o);
+	public static bool DirtOver(DirtAreas dirt, PlacedObject o) => dirt.SurfaceUu((int)Math.Floor(o.Position.X / GameUnits.Voxel), (int)Math.Floor(o.Position.Y / GameUnits.Voxel)) > o.Position.Z - o.HalfHeightUu() + 15;
+
 	/// <summary>Placed dirt balls plus the climb rungs' and ladders' balls.</summary>
 	System.Collections.Generic.List<DirtAreas.Sphere> AllSpheres() =>
 		Dirt.Spheres.Concat(Objects?.Where(o => o.PrefabId == "climb_rungs").SelectMany(RungSpheres) ?? Enumerable.Empty<DirtAreas.Sphere>())
-			.Concat(Objects?.Where(o => o.PrefabId == "storm_drain_dirt").Select(StormDirt) ?? Enumerable.Empty<DirtAreas.Sphere>())
+			.Concat(Objects?.Where(o => o.PrefabId == "storm_drain_dirt" && !Dug(o)).Select(StormDirt) ?? Enumerable.Empty<DirtAreas.Sphere>())
 					.Concat(Objects?.Where(o => o.PrefabId == "ladder").SelectMany(LadderSpheres) ?? Enumerable.Empty<DirtAreas.Sphere>()).ToList();
 
 	JsonNode MeasureArea(JsonNode m)

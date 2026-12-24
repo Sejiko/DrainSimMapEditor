@@ -30,6 +30,7 @@ public partial class EditorScreen
         var dir = _camera.ProjectRayNormal(screen);
         return Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM)?.Position ?? from + dir * WaterReachM;
     }
+    double _sweepUnder;   // uu: how high the dirt under the sweep is (0: bare ground)
     DirtAreas.Area? _sweptDirt;   // the sweep's current area (crosshair hint)
     double _dirtCornerZ = double.NaN;
     double _dirtWheelRaise = double.NaN;   // uu: the height of this sweep when it was set with the wheel or + / - (NaN: the far corner sets it)
@@ -39,13 +40,25 @@ public partial class EditorScreen
     {
         var area = DirtAreas.MakeArea(a, b);
         if (_tool == Tool.DirtColumn) area = area with { Column = true };   // a block: straight sides, digs away quickly
-        // the top rises to the far corner's height when that is higher than the usual 0.5 m (fly up while sweeping)
-        double baseUu = _dirt.SurfaceUu(a.X, a.Y);
+        // the top rises to the far corner's height when that is higher than the usual 0.5 m (fly up while sweeping),
+        // counted from the highest dirt the piece touches (playtest 2: one level top), else from where the sweep starts
+        var (top, ground, onDirt) = Under(area);
+        var s0 = new Vector2I(Math.Clamp(_dragStart?.X ?? a.X, area.X0, area.X1), Math.Clamp(_dragStart?.Y ?? a.Y, area.Y0, area.Y1));
+        double baseUu = onDirt ? top : _dirt.SurfaceUu(s0.X, s0.Y);
+        _sweepUnder = onDirt ? top - ground : 0;
         double limit = Formats.GameUnits.MaxTopZ - baseUu;
         // the height set with the wheel, whatever the aim does (round 3, 24); else the far corner's height
-        double raise = double.IsNaN(_dirtCornerZ) ? double.NaN : _dirtCornerZ - baseUu;
-        if (!double.IsNaN(_dirtWheelRaise)) return area with { Raise = Math.Min(_dirtWheelRaise, limit) };
-        if (double.IsNaN(raise)) return area;
-        return raise > _dirt.RaiseUu ? area with { Raise = Math.Min(raise, limit) } : area;
+        double raise = double.IsNaN(_dirtCornerZ) ? _dirt.RaiseUu : Math.Max(_dirtCornerZ - baseUu, _dirt.RaiseUu);
+        double h = Math.Max(10, Math.Min(double.IsNaN(_dirtWheelRaise) ? raise : _dirtWheelRaise, limit));
+        return area with { Solid = true, Flat = onDirt, Raise = _sweepUnder + h };
+    }
+
+    ((DirtAreas.Area, int, int) Key, (double Top, double Ground, bool OnDirt) Under) _sweepUnderKept;
+    /// <summary>What lies under a swept rectangle, kept while it stays the same (asked every frame).</summary>
+    (double Top, double Ground, bool OnDirt) Under(DirtAreas.Area a)
+    {
+        var key = (a, _dirt.Version, _dirt.Areas.Count);
+        if (_sweepUnderKept.Key != key) _sweepUnderKept = (key, _dirt.HighestUnderUu(a, _dirt.Areas.Count));
+        return _sweepUnderKept.Under;
     }
 }

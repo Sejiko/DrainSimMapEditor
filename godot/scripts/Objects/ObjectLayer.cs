@@ -133,10 +133,11 @@ public partial class ObjectLayer : Node3D
     int _intersectionsVersion = -1;
 
     /// <summary>Move an object's visuals without rebuilding (its colliders are children and follow).</summary>
-    public void UpdateTransform(PlacedObject o)
+    /// <summary>`drawnOff`: drawn that far (Unreal) from where it is, while it glides there.</summary>
+    public void UpdateTransform(PlacedObject o, Vector3 drawnOff = default)
     {
         Version++;
-        if (_nodes.TryGetValue(o, out var e)) { ShapeVersion++; Show(o, e); }
+        if (_nodes.TryGetValue(o, out var e)) { ShapeVersion++; Show(o, e); if (drawnOff != default) e.Node.Position += new Vector3(drawnOff.X, drawnOff.Z, drawnOff.Y) / 100; }
     }
 
     /// <summary>Something about the objects' shapes changed that Refresh / Rebuild did not see (a setting such as
@@ -841,6 +842,7 @@ void fragment() {
                 }
                 else if (p.Id == "flood_inflow")   // acts on a circle in game (tested): a flat disc
                     Part(Cyl(size.X / 2, Mathf.Max(size.Y * 0.2f, 0.1f)), c0, g);
+                else if (p.Id == "water_source") AddStream(target, o, p, size, c0, ghost);
                 else
                     Part(size.X == size.Z ? new SphereMesh { Radius = size.X / 2, Height = size.Y } : new BoxMesh { Size = size }, c0, g);
                 break;
@@ -898,7 +900,7 @@ void fragment() {
             arrow.AddChild(shaft); arrow.AddChild(head);
             target.AddChild(arrow);
         }
-        if (p.Hangs)   // where it hangs above: a thin line down to the aimed surface
+        if (p.Hangs && p.Id != "water_source")   // where it hangs above: a thin line down to the aimed surface
         {
             float drop = p.Lift / 100f;
             Part(Cyl(0.015f, drop), new Vector3(0, -drop / 2, 0), Mat(color with { A = 1 }), null, editorOnly: true);
@@ -907,6 +909,28 @@ void fragment() {
         if (BoxMarkers && !ghost && p.Kind == PrefabKind.Game) AddBoxMarkers(target, p, size, c0);
         if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
+    }
+
+    /// <summary>What a water source does, drawn in the editor (playtest 2): the water falling from it to the ground, as wide
+    /// as it is strong, with arrows the way it runs (up where it takes water away). A changed setting draws it again.</summary>
+    static void AddStream(Node3D target, PlacedObject o, Prefab p, Vector3 size, Vector3 c0, bool ghost)
+    {
+        var set = o.Settings ?? p.Settings;
+        double much = set?.GetValueOrDefault("Intensity") ?? 2;
+        bool holds = set?.GetValueOrDefault("Mode") is 1, takes = much < 0 && !holds;
+        float drop = p.Lift / 100f, r = holds ? 0.3f : Mathf.Clamp(0.05f * Mathf.Pow((float)System.Math.Abs(much) / 0.5f, 0.72f), 0.03f, 0.9f);
+        var tint = takes ? new Color(0.25f, 0.4f, 0.75f) : new Color(0.4f, 0.78f, 1f);
+        StandardMaterial3D See(string id, float a) => Shared($"stream|{id}|{takes}|{ghost}", () => new StandardMaterial3D
+            { AlbedoColor = tint with { A = ghost ? a * 0.6f : a }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded });
+        void Add(Mesh m, Vector3 at, Material mat, Vector3 turn = default) =>
+            target.AddChild(new MeshInstance3D { Mesh = m, Position = at, RotationDegrees = turn, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = DirtAreas.EditorOnlyLayer });
+        static Mesh Cyl(float r, float h, float top = -1) => new CylinderMesh { BottomRadius = r, TopRadius = top < 0 ? r : top, Height = h, RadialSegments = 20 };
+        Add(new BoxMesh { Size = size }, c0, See("box", 0.16f));            // the area it pours over
+        Add(Cyl(r, drop), new Vector3(0, -drop / 2, 0), See("water", 0.6f));
+        Add(Cyl(r * 1.6f + 0.25f, 0.04f), new Vector3(0, -drop + 0.03f, 0), See("foot", 0.5f));   // where it lands
+        var arrow = See("arrow", 0.95f);
+        foreach (float at in new[] { 0.3f, 0.6f })
+            Add(Cyl(r + 0.16f, 0.32f, 0.01f), new Vector3(0, -drop * at, 0), arrow, new Vector3(takes ? 0 : 180, 0, 0));
     }
 
     /// <summary>F2: thin see-through walls on the sides of each game object's box (editor only), coloured by purpose, to check

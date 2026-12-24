@@ -18,6 +18,8 @@ public partial class EditorScreen
         public bool? ZoopNow;
         /// <summary>The Pool preview runs on the main thread and is ready at once (no background job).</summary>
         public bool PreviewSync;
+        /// <summary>This text under the crosshair, whatever the tool says.</summary>
+        public string Hint;
     }
     readonly TestHooks _test = new();
 

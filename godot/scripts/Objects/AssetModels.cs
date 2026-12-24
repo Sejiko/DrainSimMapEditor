@@ -18,6 +18,14 @@ public static class AssetModels
     /// <summary>Prepared models (Strip, Keep, Clip, Cut, Morph, Recolor done), never in the tree; each use duplicates one.</summary>
     static readonly Dictionary<(string, string), Node3D> _prepared = new();
 
+    /// <summary>At the end of the program: the prepared models are in no scene tree, so nothing else frees them. The released
+    /// program crashed or hung while closing when a level with a model had been open ("double free or corruption").</summary>
+    public static void Release()
+    {
+        foreach (var n in _prepared.Values) if (GodotObject.IsInstanceValid(n)) n.Free();
+        _prepared.Clear(); _scenes.Clear(); _morphed.Clear(); _recolored.Clear(); _cut.Clear(); _clipped.Clear();
+    }
+
     /// <summary>How a model fills its region: Uniform (one scale, fits inside), Stretch (fills every axis), Long (fills
     /// the region's longest side, the rest uniform: the rake's handle reaches both ends), Height (one scale from the
     /// height only: a person in T-pose whose arms would shrink it).</summary>

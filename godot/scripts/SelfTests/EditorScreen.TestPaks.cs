@@ -147,7 +147,7 @@ public partial class EditorScreen
         _objects.Objects.Remove(o);
         _objects.Rebuild();
 
-        // the Paks page: no Workshop folder button and no list of other maps' paks; "Add pak..." opens
+        // the Paks page: the paks found in Workshop maps are offered (playtest 3); "Add pak..." opens
         // the file picker first; a picked pak asks for a yes on its licence every time, and Cancel adds nothing
         {
             string ws = Path.Combine(tmp, "workshop"), item = Path.Combine(ws, "3000000001");
@@ -159,8 +159,36 @@ public partial class EditorScreen
             AddChild(page);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             List<Node> All(Node n) { var l = new List<Node> { n }; foreach (var c in n.GetChildren()) l.AddRange(All(c)); return l; }
-            Check("Paks page: no Workshop folder button, other maps' paks are not offered",
-                  !All(page).OfType<Label>().Any(l => l.Text == "Kit Map") && !All(page).OfType<Button>().Any(b => b.Text == "Add" || b.Text.Contains("Workshop")), "");
+            for (int i = 0; i < 600 && !All(page).OfType<Label>().Any(l => l.Text.StartsWith("WsKit   (")); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Check("Paks page: a Workshop map's pak is found and offered with its map's name",
+                  All(page).OfType<Label>().Any(l => l.Text.StartsWith("WsKit   (")) && All(page).OfType<Label>().Any(l => l.Text.Contains("Kit Map")) && All(page).OfType<Button>().Any(b => b.Text == "Add"), "");
+            {
+                var lost = new Ui.PaksPanel(ws, new() { ("WsKit", 2) }); AddChild(lost);
+                for (int i = 0; i < 600 && !All(lost).OfType<Button>().Any(b => b.Text == "Add it"); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                var it = All(lost).OfType<Button>().FirstOrDefault(b => b.Text == "Add it"); it?.EmitSignal(BaseButton.SignalName.Pressed);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                var ask = All(lost).OfType<ConfirmationDialog>().FirstOrDefault(d => d is not FileDialog && d.Visible && d.OkButtonText == "Yes, add it");
+                Check("Paks page: a level's missing pak is found by itself, one click adds it", it != null && ask?.DialogText.Contains("WsKit.pak") == true, "");
+                lost.QueueFree(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            {   // playtest 4: "only for testing" is kept with the pak and said on its card
+                string file = PakLibrary.LibraryFile, own = Path.Combine(tmp, "try.json"); PakLibrary.LibraryFile = own; PakLibrary.Reset();
+                var trying = new Ui.PaksPanel(ws, new() { ("WsKit", 0) }) { CloseWhenComplete = true }; bool closed = false; trying.Closed += () => closed = true; AddChild(trying);
+                trying.AddPakFile(Path.Combine(item, "WsKit.pak")); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                All(trying).OfType<ConfirmationDialog>().First(d => d is not FileDialog).EmitSignal(AcceptDialog.SignalName.CustomAction, "test");   // (its buttons are internal children)
+                for (int i = 0; i < 600 && !closed; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                PakLibrary.Reset(); bool kept = PakLibrary.ByPlugin("WsKit")?.TestOnly == true;
+                var card = new Ui.PaksPanel(ws); AddChild(card); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Check("Paks page: \"Only for testing\" is kept and shown; the page closes when the scene's paks are there",
+                      closed && kept && All(card).OfType<Label>().Any(l => l.Text.StartsWith("Only for testing")) && All(card).OfType<Button>().Any(b => b.Text == "I may publish it"), $"closed {closed}, kept {kept}");
+                card.QueueFree(); PakLibrary.LibraryFile = file; PakLibrary.Reset();
+            }
+            {   // playtest 4: "SM_Grass_2" is stored as a text and a number; without the number the model was lost
+                var head = PakWriter.Package("/K/SM_Grass_2", -9, new() { new("/Script/CoreUObject", "Package", 0, "/K/M_Leaf_0"), new("/Script/CoreUObject", "Class", -1, "StaticMesh"), new("/Script/CoreUObject", "Package", 0, "/K/T_Bark_01") }, -2, "SM_Grass_2", 0);
+                var p = UPackage.Parse(head); var old = new PakModel { Asset = "/K/SM_Grass_2", Object = "SM_Grass" };
+                Check("pak names: with their number, also from an older library", p.Exports[0].Name == "SM_Grass_2" && p.Imports[0].Name == "/K/M_Leaf_0" && p.Imports[2].Name == "/K/T_Bark_01" && old.Name == "SM_Grass_2",
+                      $"{p.Exports[0].Name} {p.Imports[0].Name} {p.Imports[2].Name} {old.Name}");
+            }
             var addPak = All(page).OfType<Button>().First(b => b.Text == "Add pak...");
             addPak.EmitSignal(BaseButton.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

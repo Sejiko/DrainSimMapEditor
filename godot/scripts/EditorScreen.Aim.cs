@@ -65,7 +65,7 @@ public partial class EditorScreen
         var dir = _camera.ProjectRayNormal(screen);
         var skip = new Godot.Collections.Array<Rid>();
         if (exclude != null) foreach (var r in exclude) skip.Add(r);
-        var space = GetWorld3D().DirectSpaceState;
+        var space = GetWorld3D().DirectSpaceState; bool nudged = false;
         for (int i = 0; i < AimMaxHits; i++)
         {
             using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * maxM, uint.MaxValue);
@@ -78,7 +78,13 @@ public partial class EditorScreen
             var kind = obj != null ? (obj.Prefab?.Shape is PrefabShape.Zone or PrefabShape.Glow ? (obj.Locked ? AimKind.None : AimKind.Zone) : obj.Locked ? AimKind.Locked : AimKind.Object) : KindOfCollider(hit["collider"].AsGodotObject());
             if (kind == AimKind.None) { skip.Add(rid); i--; if (skip.Count > 64) break; continue; }   // not really there
             list.Add(new AimHit(kind, pos, hit["normal"].AsVector3(), rid, obj, from.DistanceTo(pos)));
-            if (kind is AimKind.Ground) break;   // nothing behind the ground matters
+            if (kind is AimKind.Ground)
+            {   // a ray exactly along a seam of the landscape's grid (view due north from a whole metre) slips through it onto the
+                // dirt slab 46 cm below: once more, half a millimetre beside it
+                if (!nudged && _landscape.HeightAtUnreal(pos.X * 100, pos.Z * 100) is double land && land > pos.Y * 100 + 1)
+                { nudged = true; from += new Vector3(0.0005f, 0, 0.0005f); list.RemoveAt(list.Count - 1); i--; continue; }
+                break;   // nothing behind the ground matters
+            }
             skip.Add(rid);
         }
         if (cacheable) { _aimCache = list; _aimFrame = frame; _aimAt = screen; }

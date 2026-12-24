@@ -29,8 +29,19 @@ public partial class App : Node
 
 	/// <summary>On quit, let .NET finalise the editor's meshes and materials while the C# layer still runs: with many
 	/// objects on the map, finalisers left for after its shutdown aborted the exit ("script_bindings" FATAL).</summary>
+	static readonly System.Collections.Generic.List<System.Threading.Tasks.Task> _pictures = new();
+	/// <summary>A picture of the window for a self-test: packed as PNG in the background (a tenth of a second each, a third of
+	/// some tests' time); all are written before the program ends.</summary>
+	public static void SavePicture(Viewport of, string path)
+	{
+		var img = of.GetTexture().GetImage();
+		_pictures.Add(System.Threading.Tasks.Task.Run(() => img.SavePng(path)));
+	}
+
 	public override void _ExitTree()
 	{
+		System.Threading.Tasks.Task.WaitAll(_pictures.ToArray());
+		Objects.AssetModels.Release();
 		System.GC.Collect();
 		System.GC.WaitForPendingFinalizers();
 		System.GC.Collect();
@@ -38,13 +49,15 @@ public partial class App : Node
 
 	/// <summary>The editor draws at most 60 frames a second (it drew ~180 with the focus, the GPU ran at full load), 20 in the
 	/// background (another window has the focus); test runs (`--test-*`, often without focus) keep the full rate.</summary>
-	public const int BackgroundMaxFps = 20;
+	static int BackgroundMaxFps => _limits?.BackgroundFps ?? 20;
+	static AppSettings _limits;   // the settings, for the frame caps
 	/// <summary>The frame cap with focus: the monitor's refresh rate (PO: 60 was too low on a fast screen; uncapped ran
 	/// the GPU flat out), 60 if the screen does not say.</summary>
 	public static int FocusMaxFps
 	{
 		get
 		{
+			if (_limits is { FpsLimit: not 0 }) return System.Math.Max(0, _limits.FpsLimit);   // (Godot: 0 = no limit)
 			float hz = DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen());
 			return hz > 30 ? Mathf.RoundToInt(hz) : 60;
 		}
@@ -90,8 +103,14 @@ public partial class App : Node
 	{
 		var args = OS.GetCmdlineUserArgs();
 		if (args.Contains("--clean-start")) AppSettings.MoveAside();   // a first start (the Godot toolbar's run modes, play.sh clean)
-		Settings = AppSettings.Load();
-		if (args.Any(IsSelfTest)) { SpeedUpSelfTest(); StartTestWatchdog(); }
+		Settings = _limits = AppSettings.Load();
+		if (args.Any(IsSelfTest))
+		{
+			Settings.DefaultsForTests();
+			SpeedUpSelfTest(); StartTestWatchdog();
+			// a window behind the other tests' windows is not drawn on Wayland: what a control notes while it draws stayed old
+			GetTree().ProcessFrame += () => { if (!DisplayServer.WindowCanDraw()) RenderingServer.ForceDraw(false); };
+		}
 		else if (!args.Any(a => a.StartsWith("--test"))) Engine.MaxFps = FocusMaxFps;   // from the start, not only after a focus change
 		if (Paks.PakCli.Run(args, GetTree())) return;
 		if (Arg(args, "--projects") is string pd) Settings.ProjectsDirRunOverride = pd;
@@ -112,6 +131,14 @@ public partial class App : Node
 			for (int i = 0; i < DisplayServer.GetScreenCount(); i++)
 				GD.Print($"screen {i}: {DisplayServer.ScreenGetSize(i)} at {DisplayServer.ScreenGetPosition(i)}{(i == DisplayServer.GetPrimaryScreen() ? " primary" : "")}");
 		if (args.Contains("--list-screens")) GetTree().CreateTimer(2).Timeout += () => GD.Print($"window on screen {DisplayServer.WindowGetCurrentScreen()} at {DisplayServer.WindowGetPosition()} (2 s after start)");
+		if (args.Contains("--mcp")) { AddChild(new Mcp.McpServer(this)); return; }   // no window: an AI builds levels (mcp.sh)
+		if (args.Contains("--background"))
+		{   // pictures for the MCP server: the window stays out of the way (minimized, it is not drawn by itself)
+			GetTree().CreateTimer(55, processAlways: true, ignoreTimeScale: true).Timeout += () => GetTree().Quit(1);   // never left behind when the server is gone
+			DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
+			DisplayServer.WindowSetMode(DisplayServer.WindowMode.Minimized);
+			GetTree().ProcessFrame += () => { if (!DisplayServer.WindowCanDraw()) RenderingServer.ForceDraw(false); };
+		}
 		GetTree().Root.Theme = UiTheme.Shared;
 		ApplyDisplaySettings();
 		RenderingServer.SetDefaultClearColor(UiTheme.Background);
@@ -150,7 +177,7 @@ public partial class App : Node
 
 		if (args.Contains("--paks-page"))
 		{   // dev: UI shots of the pak library page (--paks-dialog: with the licence question shown after a pak is picked)
-			var pp = new PaksPanel(Settings.GameValid ? Settings.Game.WorkshopDir : null);
+			var pp = new PaksPanel(Settings.GameValid ? Settings.Game.WorkshopDir : null, null, Settings.PakDirs());
 			_menuLayer.AddChild(pp);
 			if (args.Contains("--paks-dialog")) pp.AddPakFile("/home/me/Downloads/FantasyVillage.pak");
 		}
@@ -217,9 +244,30 @@ public partial class App : Node
 		return AppSettings.DetectUiScale(h, DisplayServer.ScreenGetScale(scr));
 	}
 
+	float _wantScale = 1; bool _scaleFollows;
+	/// <summary>The interface size, but never so big that a menu does not fit the window (150 % in a small window put Settings,
+	/// the way back, out of reach). Follows the window's size.</summary>
+	public void ApplyScale(float want)
+	{
+		_wantScale = want;
+		if (GetTree()?.Root is not Window root) return;
+		if (!_scaleFollows) { _scaleFollows = true; root.SizeChanged += () => ApplyScale(_wantScale); }
+		float fits = Math.Min(root.Size.Y / 790f, root.Size.X / 1180f);
+		float f = Math.Clamp(Math.Min(want, Math.Max(0.85f, fits)), 0.5f, 3f);
+		if (!Mathf.IsEqualApprox(root.ContentScaleFactor, f)) root.ContentScaleFactor = f;
+	}
+
 	public void ApplyDisplaySettings()
 	{
-		GetTree().Root.ContentScaleFactor = Math.Clamp(Settings.UiScale, 0.5f, 3f);
+		ApplyScale(Settings.UiScale);
+		var root = GetTree().Root;
+		root.Msaa3D = (Viewport.Msaa)Settings.Msaa; root.Scaling3DScale = Settings.RenderScale;
+		var args = OS.GetCmdlineUserArgs();
+		if (!args.Any(a => a.StartsWith("--test")))
+		{
+			DisplayServer.WindowSetVsyncMode(Settings.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+			Engine.MaxFps = FocusMaxFps;
+		}
 		DisplayServer.WindowSetTitle("DrainSim Map Editor");
 	}
 
@@ -244,6 +292,17 @@ public partial class App : Node
 		_editor = new EditorScreen(this, project, args ?? Array.Empty<string>()) { Name = "Editor" };
 		AddChild(_editor);
 		DisplayServer.WindowSetTitle($"DrainSim Map Editor - {project.Title}");
+	}
+
+	/// <summary>The open level again from another of its files (Earlier versions).</summary>
+	public void ReopenEditor(LevelProject project, LevelProject.Version version)
+	{
+		Callable.From(() =>
+		{
+			if (_editor is { } old) { RemoveChild(old); old.QueueFree(); _editor = null; }   // out of the tree at once: it lets go of the level before the new one marks it open
+			OpenEditor(project);
+			_editor.ShowsVersion(version);
+		}).CallDeferred();
 	}
 
 	/// <summary>The tutorial (B4): a new flat level "My first level", the tutorial running in it.</summary>

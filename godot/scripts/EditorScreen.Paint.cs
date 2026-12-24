@@ -75,8 +75,8 @@ public partial class EditorScreen
                 panel.AddChild(box);
                 var pic = new DirtModeIcon { Kind = Array.IndexOf(DirtModes, mode), CustomMinimumSize = new Vector2(on ? 58 : 46, on ? 40 : 32), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
                 box.AddChild(pic);
-                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {_sphereRadius * 0.3:0.0} m{(mode == Tool.DirtBlob && _blobSunk ? " sunk" : "")}{(mode == Tool.DirtSphere && _brushLift != 0 ? $" h{BrushLifts[_brushLift]:0.###}" : "")}"
-                    : on && !double.IsNaN(_dirtSetRaise) ? $" {_dirtSetRaise / 100:0.0} m" : "";
+                string extra = mode is Tool.DirtSphere or Tool.DirtBlob && on ? $" {BallHigh / 100:0.0} m"
+                    : on ? $" {(double.IsNaN(_dirtSetRaise) ? _dirt.RaiseUu : _dirtSetRaise) / 100:0.0} m" : "";
                 var l = Widgets.Lbl(DirtModeName(mode) + extra, on ? null : "Muted");
                 l.HorizontalAlignment = HorizontalAlignment.Center;
                 l.AddThemeFontSizeOverride("font_size", 14);
@@ -134,6 +134,7 @@ public partial class EditorScreen
         var targets = _objects.Selected.Contains(o) ? _objects.Selected.ToList() : new List<PlacedObject> { o };
         targets = targets.Where(x => x.Prefab?.Kind == PrefabKind.Mesh).ToList();
         if (targets.Count == 0) { ShowStatus("Only building pieces (Tab › Build) take a material."); return; }
+        Saw("paint");
         var id = Prefabs.Materials[_paintIndex].Id;
         Remember();
         foreach (var x in targets) { x.Material = id; _objects.Refresh(x); }

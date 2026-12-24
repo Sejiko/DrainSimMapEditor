@@ -13,6 +13,13 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- edge snapping and zoop
     static bool IsPiece(PlacedObject o) => o?.Prefab is { Kind: PrefabKind.Mesh, Shape: PrefabShape.Box };
 
+    /// <summary>The same piece for lining up in a row: walls with an opening go with plain walls.</summary>
+    static bool SamePiece(PlacedObject a, PlacedObject b)
+    {
+        static string Kind(string id) => Slabs.IsOpening(id) ? "wall" : id;
+        return Kind(a.PrefabId) == Kind(b.PrefabId);
+    }
+
     /// <summary>The centres of a box piece's four top edges and their outward directions (Unreal).</summary>
     static IEnumerable<(Vector3 At, Vector3 Out, float Half)> TopEdges(PlacedObject o)
     {
@@ -49,7 +56,7 @@ public partial class EditorScreen
         // its turn (PO: blocks at 90° did not connect, the row snapping turned them back)
         // (not ramps: a ramp turned any way continues the ramp it is aimed at)
         bool inLine = ghost.PrefabId == "ramp" || Mathf.Abs(Mathf.PosMod(ghost.Yaw - target.Yaw + 45, 180) - 45) < 1;
-        bool sameShape = target.PrefabId == ghost.PrefabId && (target.Size - ghost.Size).Length() < 1 && inLine;
+        bool sameShape = SamePiece(target, ghost) && (target.Size - ghost.Size).Length() < 1 && inLine;
         if (!sameShape && SurfaceHitAt(AimPoint()) is var (hp, hn) && SnapToFace(ghost, target, hp, hn)) return true;
         if (StandOnTop(ghost, target, aimUu)) return true;   // a taller piece stands on the top, it does not hang from its edge
         // upright pieces: measure across the ground, so aiming anywhere up a wall's end works (only the top edge counted,
@@ -61,7 +68,7 @@ public partial class EditorScreen
         var (tax, _, _) = target.UnrealAxes();
         float across = Mathf.Abs(edge.Out.Dot(tax)) > 0.7f ? target.Size.X : target.Size.Y;
         if (DistToEdge(aimMeasure, edge) > Mathf.Min(80, across * 0.25f)) return false;
-        if (target.PrefabId == ghost.PrefabId && inLine) { ghost.Yaw = target.Yaw; ghost.Pitch = target.Pitch; ghost.Roll = target.Roll; }
+        if (SamePiece(target, ghost) && inLine) { ghost.Yaw = target.Yaw; ghost.Pitch = target.Pitch; ghost.Roll = target.Roll; }
         var mine = TopEdges(ghost).OrderBy(e => e.Out.Dot(edge.Out)).First();
         if (mine.Out.Dot(edge.Out) > -0.8f) return false;   // turned too differently to meet
         MeetEdge(ghost, edge);
@@ -83,6 +90,7 @@ public partial class EditorScreen
         if (tz.Z < 0.995f || gz.Z < 0.995f || Mathf.Abs(gx.Dot(tx)) > 0.2f) return false;   // both upright (a tilted ramp continues instead), turned 90°
         float hxT = target.Size.X / 2, hyT = target.Size.Y / 2, hzT = target.Size.Z / 2;
         float hxG = ghost.Size.X / 2, hyG = ghost.Size.Y / 2, hzG = ghost.Size.Z / 2;
+        if (IsSlab(ghost)) return false;   // a floor takes the wall's levels instead (SnapToFace)
         if (hxT < hyT * 1.5f) return false;   // the target needs a length to have ends (a wall, not a square block)
         var rel = aimUu - target.Position;
         float along = rel.Dot(tx);
@@ -132,17 +140,45 @@ public partial class EditorScreen
                 min = -th[j] + Mathf.Round((min + th[j]) / step) * step;
             }
             centre[j] = min + gh[j];
+            if (_snap && j < 2 && Mathf.Abs(local[j]) < Mathf.Min(45, th[j] * 0.5f)) centre[j] = 0;   // (playtest 4: a floor never came to a block's middle)
         }
         var world = c + tx * centre.X + ty * centre.Y + tz * centre.Z;
         ghost.Position = world - ghost.TurnedOffset();
         // PO round 2: beside the side at the aimed spot along it, but standing on what is under it (not at the aimed height)
         float z0 = ghost.Position.Z;
         DropToSupport(ghost, hit.Z);
+        // playtest 6: a block takes the level nearest the crosshair too (only close to the middle dot it left the floor, and the dot does not show while placing)
+        if (_snap && ghost.PrefabId == "block" && ghost.Size.Z <= target.Size.Z * 0.6f) ghost.Position = ghost.Position with { Z = LevelAt(ghost, target, hit.Z) };
+        else if (_snap && !IsSlab(ghost) && OnFaceMiddle(ghost, target, hit)) ghost.Position = ghost.Position with { Z = c.Z - ghost.TurnedOffset().Z };
+        if (_snap && IsSlab(ghost) && !IsSlab(target)) ghost.Position = ghost.Position with { Z = LevelAt(ghost, target, hit.Z) };
         world.Z += ghost.Position.Z - z0;
         var contact = c + axes[k] * (sg * th[k]) + (world - c - axes[k] * centre[k]);
         int a1 = k == 2 ? 0 : 2;   // a line along the contact face: upright on sides, along X under the target
         _snapEdge = (contact - axes[a1] * gh[a1], contact + axes[a1] * gh[a1]);
         return true;
+    }
+
+    /// <summary>Playtest 5: aimed at the middle of a wall's or block's side (its dot, 30 cm around it) with a lower piece: that one hangs
+    /// there, its middle on the side's middle. Anywhere else on the side it stands on what is below (round 2).</summary>
+    static bool OnFaceMiddle(PlacedObject g, PlacedObject t, Vector3 hit)
+    {
+        var (tx, ty, _) = t.UnrealAxes(); var d = hit - Centre(t);
+        float x = Mathf.Abs(d.Dot(tx)) - t.Size.X / 2, y = Mathf.Abs(d.Dot(ty)) - t.Size.Y / 2;   // the side it is on: about 0
+        float along = Mathf.Abs(d.Dot(x > y ? ty : tx));
+        return g.Size.Z < t.Size.Z - 10 && Mathf.Max(x, y) > -2 && Mathf.Abs(d.Z) < 30 && along < 30;
+    }
+
+    /// <summary>A floor or roof piece: much flatter than wide, and thin (a wide block 1 m high is none: floors take its levels).</summary>
+    static bool IsSlab(PlacedObject o) => o.Size.Z <= 60 && o.Size.Z < 0.4f * Mathf.Min(o.Size.X, o.Size.Y);
+
+    /// <summary>Playtest 4: a floor aimed at a wall's or block's side takes the level nearest the crosshair: where it lies now (on
+    /// the floor below), level with the target's bottom or top, in its middle; on high walls every 3 m as well.</summary>
+    static float LevelAt(PlacedObject g, PlacedObject t, float aimZ)
+    {
+        var c = Centre(t); float low = c.Z - t.Size.Z / 2, high = c.Z + t.Size.Z / 2, half = g.Size.Z / 2;
+        var at = new List<float> { g.Position.Z, low + half, c.Z, high - half };
+        if (t.Size.Z > 450) for (float z = low + 300; z < high - 100; z += 300) at.Add(z + half);
+        return at.OrderBy(z => Mathf.Abs(z - aimZ)).First();
     }
 
     static float DistToEdge(Vector3 p, (Vector3 At, Vector3 Out, float Half) e)
@@ -181,7 +217,7 @@ public partial class EditorScreen
     }
 
     ulong _zoopStartMs;
-    const ulong ZoopDelayMs = 300;   // a row only after holding this long: a quick click places exactly one piece
+    ulong ZoopDelayMs => (ulong)(Settings.RowHoldSeconds * 1000);   // 300:   // a row only after holding this long: a quick click places exactly one piece
 
     /// <summary>
     /// The row from the press point towards the cursor, along the piece's width, depth or height (ramps climb), in pieces:
@@ -309,9 +345,11 @@ public partial class EditorScreen
         _zoopStart = null; _zoopRow = null;
         if (row.Count == 0) return;
         Remember();
+        if (row.Count > 1) Saw("row");
         _objects.Objects.AddRange(row.Select(o => o.Clone()));
         _objects.Rebuild();
         ShowStatus(row.Count > 1 ? $"Placed {row.Count} pieces in a row." : "");
         ObjectsChanged();
+        if (Settings.SelectAfterPlacing) SetTool(Tool.Select);
     }
 }

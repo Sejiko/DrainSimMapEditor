@@ -62,11 +62,18 @@ public partial class EditorScreen
         var sel = PropsObjects();
         _propsDialog.Title = sel.Count > 1 ? sel.All(x => x.PrefabId == sel[0].PrefabId) && sel[0].Prefab != null ? $"{sel.Count} × {sel[0].Prefab.Name}: settings" : $"{sel.Count} pieces: settings"
             : sel[0] is TerrainProxy t1 ? $"{char.ToUpper(t1.Name[0])}{t1.Name[1..]}: settings" : $"{sel[0].Prefab?.Name ?? sel[0].PrefabId}: settings";
+        FitPropsDialog();
+        _propsDialog.PopupCentered();
+    }
+
+    /// <summary>The window as big as its content, at most the screen's height.</summary>
+    void FitPropsDialog()
+    {
         var content = _props.GetCombinedMinimumSize();
         float room = GetViewport().GetVisibleRect().Size.Y - 120;   // title bar and margins
         _propsScroll.CustomMinimumSize = new Vector2(content.X + 14, Mathf.Min(content.Y, room));
         _propsDialog.ResetSize();
-        _propsDialog.PopupCentered();
+        if (_propsDialog.Visible) _propsDialog.MoveToCenter();
     }
 
     /// <summary>Where a ray first enters a box (slab test), as the ray parameter; null when it misses.</summary>
@@ -104,6 +111,7 @@ public partial class EditorScreen
         var hit = _objects.Objects.Where(o => show ? o.Hidden : o.Locked).ToList();
         if (hit.Count == 0) { ShowStatus(show ? "Nothing is hidden." : "Nothing is locked."); return; }
         Remember();
+        if (show) Saw("unhide");
         foreach (var o in hit) { if (show) o.Hidden = false; else o.Locked = false; }
         _objects.Rebuild(); ObjectsChanged();
         ShowStatus($"{(show ? "Showing" : "Unlocked")} {hit.Count} object{(hit.Count == 1 ? "" : "s")} again.");

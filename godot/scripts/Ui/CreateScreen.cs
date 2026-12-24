@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using static DrainSimMapEditor.Ui.Widgets;
 
@@ -90,6 +91,13 @@ public partial class CreateScreen : Control
         grid.AddThemeConstantOverride("v_separation", 12);
         right.AddChild(grid);
         foreach (var w in BaseWorlds.All) grid.AddChild(WorldCard(w));
+        void Columns()
+        {   // as many worlds beside each other as the window has room for (the fourth ran off a small one)
+            form.CustomMinimumSize = new Vector2(Size.X < 1400 ? 380 : 460, 0);
+            float card = System.Linq.Enumerable.OfType<Control>(grid.GetChildren()).Max(c => c.GetCombinedMinimumSize().X), room = Size.X - 112 - form.CustomMinimumSize.X - 32 - 12;
+            grid.Columns = Math.Clamp((int)((room + 12) / (card + 12)), 2, 4);
+        }
+        Resized += Columns; Ready += Columns;
         right.AddChild(Gap(2));
         var wrow = HBox(12);
         wrow.AddChild(Lbl("Weather", "HeaderSmall"));
@@ -136,8 +144,9 @@ public partial class CreateScreen : Control
         var nameRow = HBox(6);
         var name = Lbl(w.Name);
         name.AddThemeFontSizeOverride("font_size", 19);
+        name.AutowrapMode = TextServer.AutowrapMode.WordSmart; name.CustomMinimumSize = new Vector2(112, 0);   // a long name takes two lines, not a wider card
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill; name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         nameRow.AddChild(name);
-        nameRow.AddChild(Spacer());
         var view = Btn("3D view", () => ShowWorld(w));   // a real button: as flat text it read like a label
         view.TooltipText = "Look around this world in 3D";
         view.FocusMode = FocusModeEnum.None;

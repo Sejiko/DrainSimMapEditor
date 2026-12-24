@@ -82,9 +82,54 @@ public partial class EditorScreen
         return TerrainProxyAt(screen) is TerrainProxy tp && _objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp));
     }
 
+    /// <summary>Two pieces' boxes meet (up to 3 cm apart, turned pieces too): no direction separates them.</summary>
+    static bool Touches(PlacedObject a, PlacedObject b)
+    {
+        const float gap = 3;
+        var d = Centre(b) - Centre(a);
+        if (d.Length() > (a.Size.Length() + b.Size.Length()) / 2 + gap) return false;
+        var (ax, ay, az) = a.UnrealAxes(); var (bx, by, bz) = b.UnrealAxes();
+        var A = new[] { ax, ay, az }; var B = new[] { bx, by, bz };
+        foreach (var n in A.Concat(B).Concat(A.SelectMany(u => B.Select(v => u.Cross(v)))))
+            if (n.LengthSquared() > 0.01f && Mathf.Abs(d.Dot(n.Normalized())) > HalfExtentAlong(a, n.Normalized()) + HalfExtentAlong(b, n.Normalized()) + gap) return false;
+        return true;
+    }
+
     /// <summary>A click with a selecting tool. add (Ctrl): the aimed one joins the selection or leaves it; same (double
-    /// click): every object of its kind.</summary>
+    /// click): the pieces of its kind connected to it.</summary>
+    /// <summary>Playtest 4: a misclick lost several selected pieces. In Move, Rotate and Scale a click beside everything, or one that
+    /// just misses a handle, changes nothing (in Scale also with Ctrl held, which there means "one side only": it took the wall
+    /// behind the missed handle out). What a click does let go comes back with Ctrl+Z.</summary>
+    bool Misclick(Vector2 at, bool ctrl)
+    {
+        if (_objects.Selected.Count < 2 || !GizmoTool) return false;
+        if (_tool == Tool.Scale && ctrl) return true;
+        return !ctrl && !AimedInSelection(at) && (_handles.Any(h => h.Screen.Any(p => p.DistanceTo(at) < 24)) || PickObject(at) == null && TerrainProxyAt(at) == null);
+    }
+
+    (List<PlacedObject> Pieces, object Step)? _letGo;   // the selection a click replaced, and the last undo step then
+    object LastStep => _undo.Count > 0 ? _undo[^1] : null;
+
+    /// <summary>Ctrl+Z right after a click that let several pieces go: they are selected again. False when something was changed since.</summary>
+    bool SelectionBack()
+    {
+        if (_letGo is not var (was, step)) return false;
+        _letGo = null;
+        if (step != LastStep || !was.All(p => p is TerrainProxy || _objects.Objects.Contains(p)) || was.All(_objects.Selected.Contains)) return false;
+        _objects.SetSelection(was); _lookSelected = null; _gizmoAnchor = null; _anchorFor = null;
+        UpdateProps(); ShowStatus($"{was.Count} pieces selected again.");
+        return true;
+    }
+
     void SelectAt(Vector2 screen, bool add, bool same = false)
+    {
+        if (Misclick(screen, add)) return;
+        var had = _objects.Selected.ToList();
+        SelectNow(screen, add, same);
+        if (!add && had.Count > 1 && !had.All(_objects.Selected.Contains)) { _letGo = (had, LastStep); ShowStatus($"{had.Count} pieces let go. Ctrl+Z selects them again."); }
+    }
+
+    void SelectNow(Vector2 screen, bool add, bool same)
     {
         bool byLook = _lookSelected != null && _objects.Selected.Count == 1 && _objects.Selected.Contains(_lookSelected);
         _lookSelected = null;   // a click selects on purpose: it holds (also in Move / Rotate / Scale)
@@ -96,10 +141,16 @@ public partial class EditorScreen
             ShowStatus($"Selected the {tp.Name}{(tp.CanTurn ? "" : tp.Kind is TerrainProxy.Kinds.Blob ? " (moves and scales evenly)" : (tp.Kind is TerrainProxy.Kinds.Water ? " (moves and resizes in 15 cm cells, no turning)" : " (moves and resizes in 30 cm columns, no turning)"))}.");
         }
         if (same && o != null)
-        {   // every object of the same kind: same prefab, size and material
-            var all = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
+        {   // same prefab, size and material, and touching: a zooped row, a floor (playtest 1: it reached across the whole map)
+            var kin = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
+            var all = new List<PlacedObject> { o }; kin.Remove(o);
+            for (int i = 0; i < all.Count; i++)
+            {
+                var next = kin.Where(x => Touches(all[i], x)).ToList();
+                all.AddRange(next); kin.RemoveAll(next.Contains);
+            }
             _objects.SetSelection(all);
-            ShowStatus($"Selected {all.Count} × {o.Prefab?.Name ?? o.PrefabId} (same size and material).");
+            ShowStatus(all.Count == 1 ? $"Selected the {o.Prefab?.Name ?? o.PrefabId}: no piece of its kind touches it." : $"Selected {all.Count} connected {o.Prefab?.Name ?? o.PrefabId} pieces.");
             UpdateProps();
             return;
         }

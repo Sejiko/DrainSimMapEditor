@@ -41,6 +41,33 @@ public static class UiTheme
         return sb;
     }
 
+    /// <summary>A switch: a pill with a knob, left (off) or right (on). Godot's own was grey on dark, off could hardly be seen.</summary>
+    static ImageTexture SwitchIcon(Color fill, Color edge, Color knob, bool on)
+    {
+        const int W = 46, H = 26; const float R = H / 2f - 1;
+        var img = Image.CreateEmpty(W, H, false, Image.Format.Rgba8);
+        for (int x = 0; x < W; x++)
+            for (int y = 0; y < H; y++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float cx = Mathf.Clamp(p.X, H / 2f, W - H / 2f), d = p.DistanceTo(new Vector2(cx, H / 2f));
+                var c = fill.Lerp(edge, Mathf.Clamp(d - (R - 2) + 0.5f, 0, 1));
+                float k = Mathf.Clamp(R - 4 - p.DistanceTo(new Vector2(on ? W - H / 2f : H / 2f, H / 2f)) + 0.5f, 0, 1);
+                c = c.Lerp(knob, k); c.A *= Mathf.Clamp(R - d + 0.5f, 0, 1);
+                img.SetPixel(x, y, c);
+            }
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    static ImageTexture BoxIcon(Color edge)
+    {
+        const int N = 16;
+        var img = Image.CreateEmpty(N, N, false, Image.Format.Rgba8);
+        for (int x = 0; x < N; x++) for (int y = 0; y < N; y++)
+            if (x is >= 1 and < N - 1 && y is >= 1 and < N - 1) img.SetPixel(x, y, x is < 3 or >= N - 3 || y is < 3 or >= N - 3 ? edge : new Color(0, 0, 0, 0.25f));
+        return ImageTexture.CreateFromImage(img);
+    }
+
     public static Theme Build()
     {
         var t = new Theme { DefaultFontSize = 18 };
@@ -185,6 +212,11 @@ public static class UiTheme
         t.SetConstant("separation", "HSeparator", 14);
         t.SetConstant("separation", "VBoxContainer", 8);
         t.SetConstant("separation", "HBoxContainer", 8);
+        // an empty check box was a dark square on a dark window: with an edge it reads as a box
+        t.SetIcon("checked", "CheckButton", SwitchIcon(Accent, Accent, Colors.White, true)); t.SetIcon("unchecked", "CheckButton", SwitchIcon(Background, Muted, Muted, false));
+        t.SetIcon("checked_disabled", "CheckButton", SwitchIcon(Border, Border, Muted, true)); t.SetIcon("unchecked_disabled", "CheckButton", SwitchIcon(Background, Border, Border, false));
+        t.SetConstant("h_separation", "CheckButton", 12);
+        t.SetIcon("unchecked", "CheckBox", BoxIcon(Muted)); t.SetIcon("unchecked_disabled", "CheckBox", BoxIcon(Muted with { A = 0.45f }));
         return t;
     }
 

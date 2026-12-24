@@ -140,11 +140,9 @@ public partial class EditorScreen
         _finishWhy = Lbl("", "Muted");
         _finishWhy.AddThemeColorOverride("font_color", UiTheme.Error);
         _finishWhy.HorizontalAlignment = HorizontalAlignment.Right;
-        _finishWhy.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _finishWhy.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        _finishWhy.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _finishWhy.MouseFilter = Control.MouseFilterEnum.Stop;   // its tooltip holds the whole text
-        buttons.AddChild(_finishWhy);
+        _finishWhy.AutowrapMode = TextServer.AutowrapMode.WordSmart;   // a line of its own over the buttons: beside them it was cut off
+        b.AddChild(_finishWhy);
+        buttons.AddChild(Spacer());
         _finishExport = Btn("Export for publishing", FinishAndExport, "AccentButton", 220);
         buttons.AddChild(_finishExport);
         b.AddChild(buttons);
@@ -357,11 +355,13 @@ public partial class EditorScreen
         var goals = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Goal).ToList();
         if (goals.Count == 0)
             list.Add(new(Severity.Warning, "No goal area: the level never ends. Add one (Tab › Start & goal)."));
-        // the game needs standing water in at least one goal (it hangs on loading otherwise); dry goals are fine next to it
+        // playtest 1: the map needs water somewhere (without any it does not load); a goal needs none, that is only a hint
+        if (!HasWater())
+            list.Add(new(Severity.Error, "No water in the level: DrainSim does not load it. Add standing water, a water source or a flood inflow."));
+        else if (goals.Count > 0 && !GoalTouchesWater())
+            list.Add(new(Severity.Warning, DryGoals));
         var probe = new SceneExporter { Water = _water };
         var starts = goals.Select(probe.StartDepth).ToList();
-        if (goals.Count > 0 && starts.All(d => d <= 0))
-            list.Add(new(Severity.Error, "No goal has water in it: at least one needs water (the game hangs otherwise)."));
         for (int i = 0; i < goals.Count; i++)
         {
             var g = goals[i];
@@ -386,6 +386,8 @@ public partial class EditorScreen
         {
             var usedPaks = pakObjects.Select(o => Paks.PakLibrary.Usable(o.PrefabId)).Where(p => p != null).Distinct().ToList();
             var lost = pakObjects.Where(o => Paks.PakLibrary.Usable(o.PrefabId) == null).ToList();
+            if (usedPaks.Where(p => p.TestOnly).Select(p => p.FileName).ToList() is { Count: > 0 } trying)
+                list.Add(new(Severity.Warning, $"Only for testing: {string.Join(", ", trying)}. Playing is fine; ask the maker before you publish this map (Tab > Manage paks)."));
             if (usedPaks.Count > 0)
                 list.Add(new(Severity.Ok, $"{pakObjects.Count - lost.Count} model(s) from {usedPaks.Count} pak(s): " +
                                           string.Join(", ", usedPaks.Select(p => $"{p.FileName} ({Paks.PakLibrary.Gb(p.Size)})")) +
@@ -468,7 +470,7 @@ public partial class EditorScreen
             {
                 int red = checks.Count(c => c.Level == Severity.Error);
                 _finishWhy.Text = blocked ? checks[0].Text + (red > 1 ? $"  (+{red - 1} more)" : "") : "";
-                _finishWhy.TooltipText = _finishWhy.Text;
+                _finishWhy.Visible = blocked;
             }
         }
     }
@@ -527,6 +529,16 @@ public partial class EditorScreen
         };
         foreach (var l in lines) steps.AddChild(Lbl(l, wrap: true));
         steps.AddChild(Lbl("Changed something later? Use Publish again; it replaces the scene.", "Muted", wrap: true));
+        // the yellow checks once more, at the very end (playtest 1)
+        var hints = RunChecks().Where(c => c.Level == Severity.Warning).ToList();
+        if (hints.Count > 0)
+        {
+            b.AddChild(Gap(2));
+            var hh = Lbl(hints.Count == 1 ? "One hint before you upload it" : "Hints before you upload it", "HeaderSmall"); hh.AddThemeColorOverride("font_color", UiTheme.Warning);
+            b.AddChild(hh);
+            foreach (var h in hints.Take(5)) b.AddChild(Lbl("•  " + h.Text, wrap: true));
+            if (hints.Count > 5) b.AddChild(Lbl($"and {hints.Count - 5} more, see the checks.", "Muted"));
+        }
 
         b.AddChild(Gap(4));
         var buttons = HBox(12);
