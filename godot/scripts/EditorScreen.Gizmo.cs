@@ -188,8 +188,24 @@ public partial class EditorScreen
         return new[] { f[2], f[1], f[0] };
     }
 
-    /// <summary>Scale's "all sides" arm: the diagonal between the red, green and blue handles.</summary>
-    static Vector3 AllSidesDir(Vector3[] axes) => (axes[0] + axes[1] + axes[2]).Normalized();
+    Vector3 _allSides;
+    /// <summary>Scale's "all sides" arm: the diagonal that is furthest from the red, green and blue arms on the screen (the one
+    /// between them lay on the red arm from some views). While dragging it stays.</summary>
+    Vector3 AllSidesDir(Vector3[] axes, Vector3 c)
+    {
+        if (GizmoDragging && _allSides != Vector3.Zero) return _allSides;
+        float len = 95 * WorldPerPixel(G(c)) * 100; var o = Screen(c);
+        var arms = axes.Select(a => (Screen(c + a.Normalized() * len) - o).Normalized()).ToArray();
+        var best = (axes[0] + axes[1] + axes[2]).Normalized(); float bestScore = -1;
+        for (int k = 0; k < 8; k++)
+        {
+            var d = (axes[0] * ((k & 1) == 0 ? 1 : -1) + axes[1] * ((k & 2) == 0 ? 1 : -1) + axes[2] * ((k & 4) == 0 ? 1 : -1)).Normalized();
+            var s = Screen(c + d * len) - o;
+            float score = arms.Min(a => Mathf.Abs(a.AngleTo(s))) * Mathf.Min(1, s.Length() / 60) + (k == 0 ? 0.25f : 0) - ((k & 4) != 0 ? 0.15f : 0);   // long enough to grab; the old place and upwards first
+            if (score > bestScore) { bestScore = score; best = d; }
+        }
+        return _allSides = best;
+    }
 
     /// <summary>Rotate axes from the turn only: up (yaw), the turned Y (pitch), the turned X (roll), all level or upright.</summary>
     static Vector3[] YawFrame(float yawDeg)
@@ -243,7 +259,7 @@ public partial class EditorScreen
             // an arrow is picked on its outer part only: all three start at the object's middle, where a click grabs the
             // object itself (it took an arrow there, and the object slid along one axis instead of following the aim)
             for (int k = 0; k < 3; k++) _handles.Add(new Handle(k, new[] { Screen(c + axes[k] * len * 0.35f), Screen(c + axes[k] * len) }, false));
-            if (_tool == Tool.Scale) { var ad = AllSidesDir(axes); _handles.Add(new Handle(3, new[] { Screen(c + ad * len * 0.35f), Screen(c + ad * len) }, false)); }
+            if (_tool == Tool.Scale) { var ad = AllSidesDir(axes, c); _handles.Add(new Handle(3, new[] { Screen(c + ad * len * 0.35f), Screen(c + ad * len) }, false)); }
         }
         if (!GizmoDragging) _hotHandle = PickHandle(aim);
 
@@ -297,7 +313,7 @@ public partial class EditorScreen
             bool hot = (GizmoDragging ? _dragHandle : _hotHandle) == 3;
             // "all sides": a white arm between the three, with an arrow head, used like the others
             var wcol = hot ? HotColor : AxisColors[3] with { A = _scaleAxis == 0 ? 1f : 0.55f };
-            var wdir = GDir(AllSidesDir(axes)).Normalized();
+            var wdir = GDir(AllSidesDir(axes, c)).Normalized();
             var wtip = gc + wdir * len / 100;
             if (!AxisAllowed(3)) { OLine(gc, wtip, thick * 0.8f, new Color(0.55f, 0.57f, 0.6f, 0.8f), camPos); DrawLock(wtip + wdir * 12 * wpp, wpp, camPos); _gizmoMesh.SurfaceEnd(); return; }
             OLine(gc, wtip, thick * (hot ? 1.6f : 1f), wcol, camPos);
@@ -510,13 +526,13 @@ public partial class EditorScreen
             var p1 = c + ax1 * rel.Dot(ax0) + ay1 * rel.Dot(ay0) + az1 * rel.Dot(az0);
             _dragDir = Screen(p1) - Screen(p);   // pixels for +1 degree
         }
-        else if (h.Axis == 3) _dragDir = (Screen(c + AllSidesDir(axes) * 100) - Screen(c)).Normalized();   // outward along the white arm grows
+        else if (h.Axis == 3) _dragDir = (Screen(c + AllSidesDir(axes, c) * 100) - Screen(c)).Normalized();   // outward along the white arm grows
         else
         {
             _dragAxis = axes[h.Axis].Normalized();
             _dragDir = (Screen(c + _dragAxis * 100) - Screen(c)) / 100;   // pixels per uu along the axis
         }
-        _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Input.IsKeyPressed(Key.Ctrl);
+        _stretchDrag = _tool == Tool.Scale && h.Axis < 3 && Keys.Held(Act.OneSide);
         _grabPoint = null;
         if (_tool == Tool.Move && h.Axis < 3)
         {   // the point on the dragged axis nearest the aim ray: what the crosshair is on
@@ -532,7 +548,7 @@ public partial class EditorScreen
     }
 
     /// <summary>Scale with Ctrl held (was Shift): the handles stretch (the opposite side stays where it is) instead of growing both sides.</summary>
-    bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Input.IsKeyPressed(Key.Ctrl);
+    bool Stretching => _dragHandle >= 0 && _tool == Tool.Scale ? _stretchDrag : Keys.Held(Act.OneSide);
     bool _stretchDrag;
 
     /// <summary>Turn like `Turn`, about the object's visual centre (Position + TurnedOffset) instead of its pivot: the
@@ -637,7 +653,9 @@ public partial class EditorScreen
                     if (h.Axis == 3)
                     {
                         float f = Mathf.Exp(_dragAcc.Dot(_dragDir) / 250f);
-                        o.Size = (s.Size * f).Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
+                        o.Size = s.Size; o.Position = s.Pos;
+                        if (o is TerrainProxy) o.Size = (s.Size * f).Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
+                        else ResizeOnFoot(o, ScaledAll(o, s.Size, f));
                     }
                     else if (_stretchDrag || h.Axis == 2 && o is TerrainProxy)   // dirt and water: only the top moves (round 3, 24)
                     {   // stretch: the dragged side follows, the opposite side stays; with Snap the size lands on the grid while

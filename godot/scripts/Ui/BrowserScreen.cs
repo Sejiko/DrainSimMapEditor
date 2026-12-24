@@ -38,7 +38,7 @@ public partial class BrowserScreen : Control
         col.AddChild(head);
 
         _tools = HBox(12);
-        _search = new LineEdit { PlaceholderText = "Search levels", ClearButtonEnabled = true, CustomMinimumSize = new Vector2(320, 0) };
+        _search = new LineEdit { PlaceholderText = "Search levels", ClearButtonEnabled = true, CustomMinimumSize = new Vector2(320, 0) }; EscFrom(_search, OnEsc);
         _search.TextChanged += _ => Arrange();
         _tools.AddChild(_search);
         _sort = new OptionButton { TooltipText = "The order of the levels", FocusMode = FocusModeEnum.None };
@@ -125,6 +125,11 @@ public partial class BrowserScreen : Control
             var b = new Button { Text = $"{text}  ({n})", ToggleMode = true, FocusMode = FocusModeEnum.None };
             b.SetMeta("folder", folder ?? "*");
             b.Pressed += () => { _folder = folder; _search.Text = ""; Arrange(); };
+            if (folder != null)
+            {
+                b.TooltipText = "Right click: rename or remove this folder";
+                b.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) FolderMenu(b, folder, n); };
+            }
             _folders.AddChild(b);
         }
         Chip("All levels", null, _cards.Count);
@@ -172,18 +177,60 @@ public partial class BrowserScreen : Control
         AddChild(d); d.PopupCentered(); edit.GrabFocus();
     }
 
-    /// <summary>Takes an empty folder out of the list.</summary>
-    void RemoveFolder()
+    /// <summary>Right click on a folder (UX round 5, D).</summary>
+    void FolderMenu(Button at, string folder, int levels)
+    {
+        var pop = new PopupMenu();
+        pop.AddItem("Rename ...", 0); pop.AddItem(levels == 0 ? "Remove" : "Remove (the levels stay)", 1);
+        pop.IdPressed += id =>
+        {
+            if (id == 0) Prompt(this, "Rename folder", "New name:", folder, "Rename", t => RenameFolder(folder, t), 40);
+            else if (levels == 0) DropFolder(folder);
+            else Confirm(this, "Remove folder", $"Remove the folder \"{folder}\"? Its {(levels == 1 ? "level stays" : $"{levels} levels stay")}, without a folder.", "Remove folder", () => DropFolder(folder));
+        };
+        pop.PopupHide += () => pop.QueueFree();
+        AddChild(pop);
+        pop.Position = (Vector2I)(at.GetScreenPosition() + new Vector2(0, at.GetScreenTransform().Y.Y * at.Size.Y + 4)); pop.Popup();   // under the folder
+    }
+
+    /// <summary>The levels of a folder into another one ("" = none); a name that is there already joins the two.</summary>
+    void RenameFolder(string from, string to)
+    {
+        to = (to ?? "").Trim();
+        if (to.Length == 0 || to == from) return;
+        MoveAll(from, to, "Rename folder"); if (_folder == from) _folder = to;
+        Refresh();
+    }
+    void DropFolder(string folder)
+    {
+        MoveAll(folder, "", "Remove folder"); if (_folder == folder) _folder = null;
+        Refresh();
+    }
+    void MoveAll(string from, string to, string what)
     {
         string dir = _app.Settings.EffectiveProjectsDir;
-        try { LevelProject.SaveListFolders(dir, LevelProject.ListFolders(dir).Where(f => f != _folder)); }
-        catch (Exception e) { Info(this, "Remove folder", e.Message); return; }
-        _folder = null; Refresh();
+        try
+        {
+            foreach (var (p, _) in _cards.Where(c => c.P.ListFolder == from)) p.MoveToListFolder(to);
+            LevelProject.SaveListFolders(dir, LevelProject.ListFolders(dir).Where(f => f != from).Concat(to.Length > 0 ? new[] { to } : Array.Empty<string>()));
+        }
+        catch (Exception e) { Info(this, what, e.Message); }
+    }
+
+    /// <summary>Esc = one page back, as on every page (UX round 5, E). Windows over the list take Esc first.</summary>
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) { GetViewport().SetInputAsHandled(); OnEsc(); }
+    }
+    void OnEsc()
+    {
+        if (_search.Text.Length > 0) { _search.Text = ""; Arrange(); return; }   // first the search, then the page
+        _app.ShowStart();
     }
 
     void MoveToFolder(LevelProject p)
     {
-        var d = new ConfirmationDialog { Title = "Move to folder", OkButtonText = "Move", MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
+        var d = new ConfirmationDialog { Title = "Move to folder", OkButtonText = "Move to new folder", MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
         var box = VBox(8);
         void Put(string name)
         {
@@ -200,7 +247,8 @@ public partial class BrowserScreen : Control
         box.AddChild(Lbl("Only sorts this list; the files stay where they are.", "Muted"));
         d.AddChild(box);
         d.RegisterTextEnter(edit);
-        d.Confirmed += () => { if (edit.Text.Trim().Length > 0) Put(edit.Text); else d.QueueFree(); };
+        d.GetOkButton().Disabled = true; edit.TextChanged += t => d.GetOkButton().Disabled = t.Trim().Length == 0;   // (the folders above move at once)
+        d.Confirmed += () => { if (edit.Text.Trim().Length > 0) Put(edit.Text); };
         d.Canceled += () => d.QueueFree();
         AddChild(d);
         d.PopupCentered();
@@ -231,7 +279,7 @@ public partial class BrowserScreen : Control
         foreach (var (folder, reason) in broken) _grid.AddChild(BrokenCard(folder, reason));
         _none = Lbl("No level fits.", "Muted");
         _grid.AddChild(_none);
-        _dropFolder = Btn("Remove this folder", RemoveFolder, "FlatButton"); _grid.AddChild(_dropFolder);
+        _dropFolder = Btn("Remove this folder", () => DropFolder(_folder), "FlatButton"); _grid.AddChild(_dropFolder);
         FillFolders();
         Arrange();
     }
@@ -336,14 +384,14 @@ public partial class BrowserScreen : Control
                 {
                     try { p.Duplicate(t); Refresh(); }
                     catch (Exception e) { Info(this, "Duplicate", e.Message); }
-                });
+                }, LevelProject.TitleMax);
                 break;
             case 2:
                 Prompt(this, "Rename level", "New title (the folder and scene name follow it):", p.Title, "Rename", t =>
                 {
                     try { p.Rename(t); Refresh(); }
                     catch (Exception e) { Info(this, "Rename", e.Message); }
-                });
+                }, LevelProject.TitleMax);
                 break;
             case 3: OS.ShellShowInFileManager(p.Folder); break;
             case 4:

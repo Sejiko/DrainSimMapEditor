@@ -90,8 +90,8 @@ public partial class EditorScreen
             _objects.Rebuild(); _objects.Refresh(last); await Frames(4);
             string open = DirtFillHint(); await Frames(); await Shot("fill_gap");
             ToolClick(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid });
-            Check("dirt fill: an open room is not filled, and no leak is drawn", !open.Contains("gap") && _dirt.Areas.Count == 0 && _dirtFill is { Leaks: true, Out: null }, open);
-            SetTool(Tool.Water); _waterPool = true; for (int i = 0; i < 300 && _poolPreview == null; i++) await Frames(1); await Frames(); await Shot("pool_gap");
+            Check("dirt fill: an open room is not filled, and the gap is named and drawn", open.Contains("gap") && _dirt.Areas.Count == 0 && _dirtFill is { Leaks: true, Out.GapM: > 0 }, open);
+            SetTool(Tool.Water); _waterPool = true; for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.ElapsedMilliseconds < 3000 && _poolPreview == null;) await Frames(1); await Frames(); await Shot("pool_gap");
             Check("pool: the same gap, in a second", _poolPreview is { Leaks: true, Out: { GapM: > 0.5 and < 2 } } && _previewStarted.ElapsedMilliseconds < 1500, $"{_previewStarted?.ElapsedMilliseconds} ms, gap {_poolPreview?.Out?.GapM:0.00} m");
             _waterPool = false;
 
@@ -135,7 +135,7 @@ public partial class EditorScreen
             ClosePropsWindow();
             await Clear();
             var c1 = Put("wall", 0, 0); var c2 = Put("wall", 0, 600, 30); _objects.Rebuild(); _objects.SetSelection(new[] { c1, c2 }); await Frames();
-            Look(0, 300, g0 + 900, 0, 60); await Frames();
+            Look(0, 300, g0 + 900, 0, -60); await Frames();
             OpenObjectSettings(); await Frames(); await Shot("settings_two_walls");
             var mixed = _propsDialog.FindChildren("*", "Button", true, false).OfType<Button>().Count(x => x.Text.StartsWith("mixed") && x.IsVisibleInTree());
             var sizeRow = _propsDialog.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().Where(x => x.IsVisibleInTree()).ToList();

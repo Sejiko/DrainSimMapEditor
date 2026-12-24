@@ -202,7 +202,7 @@ public partial class EditorScreen
                   $"aim in the basin, no area: {circleIn}, filled {wetNow} of {pv?.Cells} cells, selected pool {SelectedPool != null}: {_status.Text}");
             _water.Bodies.Clear(); _water.Rebuild(); _objects.SetSelection(System.Array.Empty<PlacedObject>());
         }
-        {   // "Water flows around it" off on one wall (the props checkbox: BlocksWater, then ObjectsChanged): the room
+        {   // "Blocks water" off on one wall (the props checkbox: BlocksWater, then ObjectsChanged): the room
             // no longer holds water. The fill's blocker cache kept the old wall (review pass 2, #1).
             var wall = _objects.Objects.First(o => o.PrefabId == "wall" && Math.Abs(o.Position.X - 3300) < 1 && Math.Abs(o.Position.Y) < 1);
             wall.BlocksWater = false; ObjectsChanged();
@@ -454,11 +454,12 @@ public partial class EditorScreen
         for (int k = 0; k < 4; k++) PutAt("block", 7000 + k * bw, -7000);
         var odd = PutAt("block", 7000, -7000 - bw * 1.5f); odd.Size *= 2;   // touches, another size
         PutAt("block", 7000 + 6 * bw, -7000);                              // the same, apart
+        var paint = PutAt("block", 7000 - bw, -7000); paint.Material = "steel";   // touches, another material
         _objects.Rebuild(); await Frames();
         await AimDown(7000, -7000);
         var cAim = Screen(new Vector3(7000, -7000, (float)(G0 + 20)));
         SelectAt(cAim, false, same: true);
-        Check("double click: the 4 connected blocks of that size", _objects.Selected.Count == 4, $"{_objects.Selected.Count}");
+        Check("double click: the 5 connected blocks of that material, of every size", _objects.Selected.Count == 5 && _objects.Selected.Contains(odd) && !_objects.Selected.Contains(paint), $"{_objects.Selected.Count}");
         _objects.SetSelection(Array.Empty<PlacedObject>());
         // water sweep: a flat rectangle between aimed ground points, like the select box; the
         // wheel sets the depth while sweeping; aiming at the sky keeps the last ground corner

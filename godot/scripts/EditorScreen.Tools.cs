@@ -44,7 +44,7 @@ public partial class EditorScreen
     void UpdateBrushSizeHeld(double delta)
     {
         if (_sizeDir == 0) return;
-        if (!(_test.SizeHeld ?? Input.IsKeyPressed(_sizeKey)) || _tool is not (Tool.DirtSphere or Tool.DirtBlob))
+        if (!(_test.SizeHeld ?? (Keys.Changed(_sizeDir > 0 ? Act.More : Act.Less) ? Keys.Held(_sizeDir > 0 ? Act.More : Act.Less) : Input.IsKeyPressed(_sizeKey))) || _tool is not (Tool.DirtSphere or Tool.DirtBlob))
         {   // let go: the key list and strip once (not every frame)
             _sizeDir = 0; _sphereRadius = Math.Round(_sphereRadius * 10) / 10;
             UpdateKeymap(); UpdatePaintStrip();
@@ -63,7 +63,7 @@ public partial class EditorScreen
     float _moveBottom;   // uu: the moved object's lowest point relative to its position
     // history
     /// <summary>Selected: indexes into Objects (undo selects them again).</summary>
-    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water, int[] Selected, TerrainProxy[] SelectedTerrain);
+    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water, int[] Selected, TerrainProxy[] SelectedTerrain, bool Superflat);
     readonly List<Snapshot> _undo = new(), _redo = new();
     string _lastOp;
     ulong _lastOpMs;
@@ -93,8 +93,8 @@ public partial class EditorScreen
         _objects.Rebuild();
         _dirt.BeforeChange = () => Remember();
 
-        _wheel = new ToolWheel();
-        foreach (var t in WheelTools) _wheel.Items.Add((t, WheelHint(t)));
+        _wheel = new ToolWheel { Key = Keys.Name(Act.Tools) };
+        FillWheel();
         _wheel.IsOn = name => name == "Snap" ? _snap : name == _tool.ToString() || (name == "Dirt" && DirtTool);
         _hud.AddChild(Fill(_wheel));
 
@@ -174,6 +174,8 @@ public partial class EditorScreen
         SetTool(Tool.Select);
     }
 
+    void FillWheel() { _wheel.Items.Clear(); foreach (var t in WheelTools) _wheel.Items.Add((t, Keys.Say(WheelHint(t)))); }
+
     static string WheelHint(string t) => t switch
     {
         "Select" => "Click objects to select them",
@@ -236,6 +238,7 @@ public partial class EditorScreen
             Tool.Place => "Click places it, the wheel turns it.",
             _ => "",
         };
+        _toolHint.Text = Keys.Say(_toolHint.Text);
         _toolLabel.TooltipText = _toolHint.Text;   // the description as a hover hint (finding 1)
         UpdatePaintStrip();
         _toolIcon?.Set(t switch
@@ -292,7 +295,7 @@ public partial class EditorScreen
         }
         _template = like?.Clone() ?? PlacedObject.Create(p, Vector3.Zero);
         if (like == null && _placeMaterial != null && p.Kind == PrefabKind.Mesh) _template.Material = _placeMaterial;
-        _followYaw = null;
+        _followYaw = null; _wheelTurned = false;
         if (like == null) { _template.Yaw = HeldYaw(_template); _followYaw = _template.Yaw; }   // 3.1: follows the view until turned
         _tool = Tool.Place;
         SetTool(Tool.Place);   // the selection holds (PO: "make selection hold when switching tools")
@@ -306,6 +309,7 @@ public partial class EditorScreen
     /// a taken prefab) fixes the turn until a prefab is picked again.
     /// </summary>
     float? _followYaw;
+    bool _wheelTurned;   // the held piece was turned with the wheel (not only taken with its turn from another one)
     float ViewYaw() => _camera != null ? Mathf.PosMod(Mathf.Round(Mathf.RadToDeg(-_camera.Yaw) / 90f) * 90f, 360) : 0;
     void FollowView()
     {
@@ -361,8 +365,8 @@ public partial class EditorScreen
         var c = _tool switch
         {
             Tool.Place when _template?.PrefabId == "ramp" => new[] { ("LMB", "place"), ("+ / -", "tilt"), ("Wheel", "turn"), ("RMB", "stop placing") },
-            Tool.Place when _zoopStart != null => new[] { ("Wheel", "turn") },
-            Tool.Place => CanZoop ? new[] { ("LMB", "place"), ("Hold LMB", "place a row"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap") }
+            Tool.Place when _zoopStart != null => new[] { ("Wheel", "turn"), ("RMB", "cancel") },
+            Tool.Place => CanZoop ? new[] { ("LMB", "place, hold: a row"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") }
                                   : new[] { ("LMB", "place"), ("Wheel", "turn"), ("RMB", "stop placing") },
             Tool.Select when _selStart != null => new[] { ("Wheel", "box height") },
             Tool.Select when _objects.Selected.Count > 0 => new[] { ("LMB", "select"), ("Ctrl + LMB", "add / take out"), ("E", "settings"), ("Del", "delete") },
@@ -384,20 +388,27 @@ public partial class EditorScreen
             _ => System.Array.Empty<(string, string)>(),
         };
         // a selected dirt area: B switches its top (PO: on selections only)
-        if (FlushKeyTool && !dragging && _selStart == null && SelectedDirtAreas().Count > 0)
-            c = c.Take(1).Append(("B", "flush top / follow ground")).Concat(c.Skip(1)).Take(4).ToArray();
+        if (FlushKeyTool && !dragging && _selStart == null && _dragStart == null && SelectedDirtAreas().Count > 0)
+            c = c.Take(1).Append(("B", "level top / follow ground")).Concat(c.Skip(1)).Take(4).ToArray();
         return c.Length < 5 && !(dragging || _zoopStart != null || _selStart != null || _dragStart != null) ? c.Append(("Hold Q", "tools")).ToArray() : c;
     }
 
-    /// <summary>The tools where B switches a selected dirt area's top (the brush and blob use B themselves).</summary>
-    bool FlushKeyTool => _tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale;
+    /// <summary>The tools where B switches a dirt area's top.</summary>
+    bool FlushKeyTool => _tool is Tool.Select or Tool.Move or Tool.Rotate or Tool.Scale || DirtTool;
+    /// <summary>What B works on: the selected dirt areas; with a dirt tool in hand the area aimed at first (the one just drawn).</summary>
+    List<TerrainProxy> FlushAreas()
+    {
+        if (DirtTool && _dragStart == null && TerrainProxyAt(AimPoint()) is { Kind: TerrainProxy.Kinds.Area, Many: false } aimed && _dirt.Areas.Contains(aimed.AreaValue))
+            return new() { SelectedDirtAreas().Find(t => SameTerrain(t, aimed)) ?? aimed };
+        return SelectedDirtAreas();
+    }
     List<TerrainProxy> SelectedDirtAreas() => _objects.Selected.OfType<TerrainProxy>().Where(t => t.Kind == TerrainProxy.Kinds.Area && !t.Many && _dirt.Areas.Contains(t.AreaValue)).ToList();
 
     /// <summary>B on selected dirt areas (PO): a flush (level) top, raise above the highest ground under it, or back to a
     /// top that follows the ground. Any that follows the ground: all become flush; else all follow again.</summary>
     void ToggleFlush()
     {
-        var sel = SelectedDirtAreas();
+        var sel = FlushAreas();
         bool flat = sel.Any(t => !t.AreaValue.Flat);
         Remember();
         foreach (var tp in sel)
@@ -410,7 +421,7 @@ public partial class EditorScreen
         _dirt.Rebuild();
         foreach (var tp in sel) FitProxy(tp);   // the box takes the new top
         ObjectsChanged();
-        ShowStatus(flat ? "Dirt: flush top (level)" : "Dirt: follows the ground");
+        ShowStatus(flat ? "Dirt: level top" : "Dirt: follows the ground");
         UpdateKeymap();
     }
 
@@ -427,7 +438,7 @@ public partial class EditorScreen
         _crosshair.StripShown = _paintStrip?.Visible == true;
         _crosshair.HotbarRect = _hotbar != null && _hotbar.Visible ? _hotbar.GetGlobalRect() : default;
         _crosshair.Chips = Settings.KeyHints == AppSettings.KeyHintsOff || !_keymapHidden ? System.Array.Empty<(string, string)>()
-                         : HandleChips() ?? ToolChips();
+                         : (HandleChips() ?? ToolChips()).Select(c => (Keys.Say(c.Item1), c.Item2)).ToArray();
     }
 
     /// <summary>On a gizmo handle (or dragging one): what that handle does first, then the tool's other keys (PO: the
@@ -504,7 +515,7 @@ public partial class EditorScreen
         keys.Add(("", ""));
         keys.Add(("Q (hold)", "tools"));
         keys.Add(("E", "settings of the object you aim at"));
-        if (SelectedDirtAreas().Count > 0 && FlushKeyTool) keys.Add(("B", "selected dirt area: flush top (level) / follow the ground"));
+        if (FlushKeyTool && (DirtTool || SelectedDirtAreas().Count > 0)) keys.Add(("B", DirtTool ? "aimed dirt area: level top / follow the ground" : "selected dirt area: level top / follow the ground"));
         keys.Add(("Tab / 1-9", "prefabs / hotbar"));
         keys.Add(("G / hold Alt", $"snap {(_snap ? "off" : "on")} / only while held (placing)"));
         keys.Add(("W A S D, Space / Shift", _camera?.Walking == true ? "walk, jump / run   (F: fly)" : "fly (speeds up), up / down   (F: walk)"));
@@ -514,7 +525,7 @@ public partial class EditorScreen
         keys.Add(("Del", "delete what you aim at, or the selection when you aim at it or at nothing"));
         keys.Add(("Alt+H", "show hidden objects again"));
         keys.Add(("Esc", "menu"));
-        keys.Add(("F3", $"grid spikes in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
+        keys.Add(("F3", $"grid dots in every tool {(_spikesToggled ? "off" : "on")} (dirt 30 cm, water 15 cm; always on with those tools)"));
         keys.Add(("F5 / F11", "play in DrainSim / full screen"));
         keys.Add(("H", "this list on / off"));
         keys.Add(("F2", $"expert view {(_expert ? "off" : "on")}: dirt numbers, positions, folder, box markers, FPS"));
@@ -523,9 +534,21 @@ public partial class EditorScreen
 
     // ---------------------------------------------------------------- input
     /// <summary>Keys that must work even while a text field has focus or before the GUI sees them (wheel, Tab).</summary>
-    public override void _Input(InputEvent e)
+    public override void _Input(InputEvent raw)
     {
         if (_escMenu.Visible || FinishOpen || MapSettingsOpen || PageOpen) return;
+        var e = Keys.In(raw, TypingInField());
+        EarlyInput(e);
+        // a key for a mouse button or the other way round: Godot only knows the real one, so the rest of the way is gone here
+        if (ReferenceEquals(raw, e) || GetViewport().IsInputHandled() || raw is InputEventKey == e is InputEventKey) return;
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) { _app._Input(e); return; }
+        if (e is InputEventKey) _camera.TakeInput(e);
+        TakeInput(e, null);
+        GetViewport().SetInputAsHandled();
+    }
+
+    void EarlyInput(InputEvent e)
+    {
         // Enter / Esc leave a text field in the properties panel, so flying and the tool keys work again at once
         // (Enter is applied by the field first; Esc only leaves it and does not open the Esc menu)
         if (e is InputEventKey { Pressed: true, Echo: false } fk && TypingInField() && !_menu.Visible && GetViewport().GuiGetFocusOwner() is Control field)
@@ -585,7 +608,7 @@ public partial class EditorScreen
         // The hidden pointer keeps a screen position of its own, and a panel under it would otherwise take the click.
         else if (e is InputEventMouseButton && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            _UnhandledInput(e);
+            TakeInput(e, null);
             GetViewport().SetInputAsHandled();
         }
     }
@@ -602,8 +625,7 @@ public partial class EditorScreen
         CloseWheel(apply: true);
     }
 
-    bool AnyMouseButtonHeld() => _test.LeftHeld ?? (Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
-                                                   || Input.IsMouseButtonPressed(MouseButton.Middle));
+    bool AnyMouseButtonHeld() => _test.LeftHeld ?? (Keys.Held(Act.Use) || Keys.Held(Act.Cancel) || Keys.Held(Act.Take));
 
     /// <summary>A text or number field has the keyboard: no tool keys, no flying.</summary>
     bool TypingInField() => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit or SpinBox;
@@ -750,7 +772,12 @@ public partial class EditorScreen
             else { _keymapHidden = true; _keymapFull = false; }
             UpdateKeymap(); return true;
         }
-        if (FlushKeyTool && k.Keycode == Key.B && !k.CtrlPressed && SelectedDirtAreas().Count > 0) { ToggleFlush(); return true; }
+        if (FlushKeyTool && k.Keycode == Key.B && !k.CtrlPressed)
+        {
+            if (_dragStart != null) return true;
+            if (FlushAreas().Count > 0) { ToggleFlush(); return true; }
+            if (DirtTool) { ShowStatus("B makes the top of a dirt area level: aim at one from Area, Block or Fill."); return true; }
+        }
         if (_tool == Tool.Place && _template?.PrefabId == "ramp" && k.Keycode is Key.Plus or Key.KpAdd or Key.Equal or Key.Minus or Key.KpSubtract)
         {   // the ramp's tilt (the wheel turns it, like a wall)
             _template.Pitch = Mathf.Clamp(_template.Pitch + (k.Keycode is Key.Minus or Key.KpSubtract ? -5 : 5), 0, 45);
@@ -787,7 +814,7 @@ public partial class EditorScreen
     bool ToolClick(InputEventMouseButton mb)
     {
         var at = PointerPosition(mb.Position);
-        if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && (_tool == Tool.Place || !Input.IsKeyPressed(Key.Alt)))   // (Place: Alt = no snapping, the wheel still turns)
+        if (mb.Pressed && mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && (_tool == Tool.Place || !Keys.Held(Act.Free)))   // (Place: Alt = no snapping, the wheel still turns)
         {
             int wd = mb.ButtonIndex == MouseButton.WheelUp ? 1 : -1;
             // Ctrl + wheel scrolls the hotbar (only that); the plain wheel belongs to the tool
@@ -870,7 +897,7 @@ public partial class EditorScreen
     /// <summary>X / Y / Z held (the key's label, so Z is Z on a German keyboard too): one axis, the same in Move, Rotate
     /// and Scale: with the wheel Move nudges along it, Rotate turns about it, Scale sizes along it; while a Move drag
     /// runs it keeps the drag on that axis.</summary>
-    static bool AxisKeyHeld => Input.IsKeyLabelPressed(Key.X) || Input.IsKeyLabelPressed(Key.Y) || Input.IsKeyLabelPressed(Key.Z);
+    static bool AxisKeyHeld => Keys.Held(Act.AxisX) || Keys.Held(Act.AxisY) || Keys.Held(Act.AxisZ);
 
     static readonly Tool[] DirtModes = { Tool.Dirt, Tool.DirtFill, Tool.DirtSphere, Tool.DirtColumn, Tool.DirtBlob };
     static string DirtModeName(Tool t) => t switch { Tool.DirtSphere => "Brush", Tool.DirtColumn => "Block", Tool.DirtBlob => "Blob", Tool.DirtFill => "Fill", _ => "Area" };
@@ -948,7 +975,40 @@ public partial class EditorScreen
         }
     }
 
-    ulong _turnedMs;   // when the wheel turned something last
+    ulong _turnedMs, _scaledMs;   // when the wheel turned / resized something last
+    bool JustScaled => _scaledMs != 0 && Time.GetTicksMsec() - _scaledMs < 2500;
+    float _turnSum; int _turnAxis; HashSet<PlacedObject> _turnOf;   // the wheel's steps on the same pieces, added up
+
+    void CountTurn(List<PlacedObject> what, int axis, float deg)
+    {
+        if (_turnOf == null || _turnAxis != axis || !_turnOf.SetEquals(what)) { _turnOf = what.ToHashSet(); _turnAxis = axis; _turnSum = 0; }
+        _turnSum += deg; _turnedMs = Time.GetTicksMsec();
+    }
+    string TurnedText => $"{_turnSum:+0.#;-0.#;0}°";
+
+    /// <summary>The size of what is selected: one piece's own, several pieces' together.</summary>
+    string SizeText()
+    {
+        var sel = _objects.Selected.ToList();
+        if (sel.Count == 0) return "";
+        Vector3 s = sel[0].Size;
+        if (sel.Count > 1)
+            for (int k = 0; k < 3; k++)
+            {
+                var n = k == 0 ? new Vector3(1, 0, 0) : k == 1 ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);
+                s[k] = sel.Max(o => Centre(o).Dot(n) + HalfExtentAlong(o, n)) - sel.Min(o => Centre(o).Dot(n) - HalfExtentAlong(o, n));
+            }
+        return $"{s.X / 100:0.00} × {s.Y / 100:0.00} m, {s.Z / 100:0.00} m high";
+    }
+
+    /// <summary>How far a carried piece is from where it was (a copy: from its original).</summary>
+    string CarriedText()
+    {
+        if (_movePrimary == null || _moveStart == null || !_moveStart.TryGetValue(_movePrimary, out var from)) return "";
+        var d = _movePrimary.Position - (_copyOf ?? from);
+        float flat = new Vector2(d.X, d.Y).Length() / 100;
+        return $"{flat:0.00} m{(Mathf.Abs(d.Z) > 1 ? $", {d.Z / 100:+0.00;-0.00} m up" : "")}";
+    }
     bool JustTurned => _turnedMs != 0 && Time.GetTicksMsec() - _turnedMs < 2500;
     /// <summary>A piece's turn in degrees, and its tilt when it has one (playtest 3).</summary>
     static string AngleText(PlacedObject o)
@@ -960,11 +1020,12 @@ public partial class EditorScreen
 
     void OnWheel(int dir)
     {
-        bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
+        bool ax = Keys.Held(Act.AxisX), ay = Keys.Held(Act.AxisY), az = Keys.Held(Act.AxisZ);
         if (_moving) { Saw("carry"); HoldByWheel(dir); return; }   // push away / pull closer
         if (_tool == Tool.Place && _template != null)
         {
             _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
+            _wheelTurned = true;
             if (_followYaw != null) { _followYaw = null; UpdateKeymap(); }   // 3.1: the wheel fixes the turn
             _turnedMs = Time.GetTicksMsec();
             return;
@@ -1024,8 +1085,8 @@ public partial class EditorScreen
         if (targets.Count > 1)
         {   // round 3, 8: as one piece, about its middle
             var start = targets.ToDictionary(x => x, x => (x.Position, x.Size, x.Yaw, x.Pitch, x.Roll));
-            if (_tool == Tool.Rotate) { TurnGroup(start, ax ? 2 : ay ? 1 : 0, 0, dir); _turnedMs = Time.GetTicksMsec(); }
-            else ScaleGroup(start, ax ? 0 : ay ? 1 : az ? 2 : 3, dir > 0 ? 1.1f : 1 / 1.1f, false);
+            if (_tool == Tool.Rotate) { TurnGroup(start, ax ? 2 : ay ? 1 : 0, 0, dir); CountTurn(targets, ax ? 2 : ay ? 1 : 0, _lastTurn); }
+            else { ScaleGroup(start, ax ? 0 : ay ? 1 : az ? 2 : 3, dir > 0 ? 1.1f : 1 / 1.1f, false); _scaledMs = Time.GetTicksMsec(); }
             ObjectsChanged();
             return;
         }
@@ -1035,14 +1096,15 @@ public partial class EditorScreen
             if (_tool == Tool.Rotate)
             {
                 int axis = ax ? 2 : ay ? 1 : 0;
-                TurnAboutCentre(o, axis, SnapTurn(o, axis, 0, dir));   // with Snap: onto the next multiple of 15°   // around the fixed world directions, like the gizmo's rings
+                float deg = SnapTurn(o, axis, 0, dir);
+                TurnAboutCentre(o, axis, deg); CountTurn(targets, axis, deg);   // with Snap: onto the next multiple of 15°   // around the fixed world directions, like the gizmo's rings
             }
             else if (o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Game or PrefabKind.Goal)
             {
                 float f = dir > 0 ? 1.1f : 1 / 1.1f;
                 var s = o.Size;
-                if (ax) s.X *= f; else if (ay) s.Y *= f; else if (az) s.Z *= f; else s *= f;
-                o.Size = new Vector3(Mathf.Clamp(s.X, 5, 20000), Mathf.Clamp(s.Y, 5, 20000), Mathf.Clamp(s.Z, 5, 20000));
+                if (ax) s.X *= f; else if (ay) s.Y *= f; else if (az) s.Z *= f; else s = ScaledAll(o, s, f);
+                ResizeOnFoot(o, s); _scaledMs = Time.GetTicksMsec();
             }
             _objects.Refresh(o);
         }
@@ -1139,16 +1201,16 @@ public partial class EditorScreen
         var swept = _tool == Tool.Water ? SweptWater(AimPoint()) : null;   // once per frame: hint and preview
         // PO round 2: the hint only carries live values (sizes, depths, what a snap does); the keys are in the list
         // beside the crosshair and the aimed object's name is on its tag
-        _crosshair.Hint = _moving ? ""
+        _crosshair.Hint = _moving ? CarriedText()
             : _tool switch
             {
                 Tool.Select when _selStart != null && SelectRect(AimPoint()) is var (smin, smax) =>
                     $"{smax.X - smin.X:0.0} × {smax.Z - smin.Z:0.0} m, {_selHeight:0.0} m high",
                 Tool.Delete when name == null && AimedTerrain(AimPoint()).Kind is var tk and not Terrain.None => $"This {TerrainName(tk)}",
                 Tool.Place when _template?.PrefabId == "ramp" && _zoopStart == null => $"Tilt {_template.Pitch:0}°",
-                Tool.Place => JustTurned && _template != null ? AngleText(_template) + (string.IsNullOrEmpty(_placeHint) ? "" : $"   ·   {_placeHint}") : _placeHint ?? "",
-                Tool.Rotate when _objects.Selected.Count == 1 && GizmoPrimary is PlacedObject and not TerrainProxy => AngleText(GizmoPrimary),
-                Tool.Rotate when _objects.Selected.Count > 1 && JustTurned && Mathf.Abs(_lastTurn) > 0.01f => $"{_lastTurn:+0;-0}°",
+                Tool.Place => JustTurned && _template != null ? AngleText(_ghost ?? _template) + (string.IsNullOrEmpty(_placeHint) ? "" : $"   ·   {_placeHint}") : _placeHint ?? "",
+                Tool.Rotate when JustTurned && _turnOf?.SetEquals(_objects.Selected) == true => TurnedText,   // your turn, not the compass
+                Tool.Scale when JustScaled && _objects.Selected.Count > 0 => SizeText(),
                 Tool.DirtSphere => $"Brush {_sphereRadius * 0.6:0.0} m wide, {BallHigh / 100:0.0} m high",
                 Tool.DirtBlob => $"Blob {_sphereRadius * 0.6:0.0} m wide, {BallHigh / 100:0.0} m high",
                 Tool.Dirt or Tool.DirtColumn when _dragStart.HasValue && _sweptDirt is DirtAreas.Area sa =>
@@ -1158,7 +1220,7 @@ public partial class EditorScreen
                     $"{(wb.X1 - wb.X0 + 1) * 0.15:0.0} × {(wb.Y1 - wb.Y0 + 1) * 0.15:0.0} m, {(wb.Level - _water.LowestGround(wb)) / 100:0.0} m deep",
                 Tool.Water when _waterPool && PoolSaysOpen() => _poolPreview?.Out is { GapM: > 0 } gap ? $"Not closed: {(gap.Gaps.Count > 1 ? $"{gap.Gaps.Count} gaps" : $"a gap of {gap.GapM:0.0#} m")} (red)" : "No basin here: a Pool needs walls or higher ground all round",
                 Tool.Water when _waterPool && _fillPreviewAt != null && _fillCells > 0 => _poolPreview?.Wanted != null
-                    ? $"Pool {_fillCells * 0.0225:#,0.0} m², filled to the rim: {_waterDepth / 100:0.0} m would run over"
+                    ? $"Pool {_fillCells * 0.0225:#,0.0} m², as deep as it holds: {_waterDepth / 100:0.0} m would run out"
                     : $"Pool {_fillCells * 0.0225:#,0.0} m², {_waterDepth / 100:0.0} m deep",
                 Tool.Water when _waterPool && _previewJob != null => "Looking at the basin ...",
                 Tool.Water when _waterPool && AimedWater(AimPoint()) is { Body.Pool: true } && SelectedPool != null => "",   // its gauge says how deep
@@ -1221,14 +1283,15 @@ public partial class EditorScreen
     void UpdatePositionBubble()
     {
         if (_posBubble == null || !_posBubble.Visible) return;
-        static string M(Vector3 u) => $"x {u.X / 100:0.0}   y {u.Y / 100:0.0}   z {u.Z / 100:0.0} m";
+        // the numbers of the Details panel in DrainSim's level editor (cm, flat ground is about -3141), then the height people think in
+        string M(Vector3 u, float foot) => $"x {u.X:0.#;-0.#;0}   y {u.Y:0.#;-0.#;0}   z {u.Z:0.#;-0.#;0}   ({(foot - GroundAt(u.X, u.Y)) / 100:0.0;-0.0;0.0} m up)";
         string tool = _toolLabel.Text.Replace("Tool: ", "");
         if (_posTool.Text != tool) _posTool.Text = tool;
         var hit = ToolMenusOpen ? new Godot.Collections.Dictionary() : Ray(AimPoint(), uint.MaxValue);
-        string aim = hit.Count > 0 && hit["position"].AsVector3() is var g ? "Aim:   " + M(new Vector3(g.X * 100, g.Z * 100, g.Y * 100)) : "Aim:   (sky)";
+        string aim = hit.Count > 0 && hit["position"].AsVector3() is var g ? "Aim:   " + M(new Vector3(g.X * 100, g.Z * 100, g.Y * 100), g.Y * 100) : "Aim:   (sky)";
         if (_posAim.Text != aim) _posAim.Text = aim;
         var sel = _objects.Selected;
-        string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{(o is TerrainProxy tpb ? tpb.Name : o.Prefab?.Name ?? o.PrefabId)}:   {M(o.Position)}" : $"{sel.Count} objects selected";
+        string s = sel.Count == 0 ? "" : sel.Count == 1 && sel.First() is var o ? $"{(o is TerrainProxy tpb ? tpb.Name : o.Prefab?.Name ?? o.PrefabId)}:   {M(o.Position, o is TerrainProxy ? o.Position.Z : (o.Position + o.TurnedOffset()).Z - o.HalfHeightUu())}" : $"{sel.Count} objects selected";
         if (_posSel.Text != s) { _posSel.Text = s; _posSel.Visible = s != ""; }
     }
 }
@@ -1277,7 +1340,7 @@ public partial class EditorScreen
                 dragging = mb.Pressed; acc = 0; if (dragging) edge.Start(); else edge.Stop();
                 label.QueueRedraw(); label.AcceptEvent();
             }
-            else if (e is InputEventMouseMotion mm && dragging) { Step(mm.Relative.X / (mm.ShiftPressed ? 40f : 4f)); label.AcceptEvent(); }
+            else if (e is InputEventMouseMotion mm && dragging) { Step(mm.Relative.X / (Keys.Held(Act.Fine, mm.ShiftPressed) ? 40f : 4f)); label.AcceptEvent(); }
         };
     }
 }

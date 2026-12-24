@@ -142,7 +142,7 @@ public partial class EditorScreen
 
     void UpdateSelectBox()
     {
-        if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), Input.IsKeyPressed(Key.Ctrl)); return; }
+        if (_selStart != null && (_tool != Tool.Select || !LeftHeld())) { EndSelectBox(AimPoint(), Keys.Held(Act.Add)); return; }
         var rect = _selStart == null ? null : SelectRect(AimPoint());
         if (rect is not var (min, max)) { if (_selBox != null) _selBox.Visible = false; _objects.SetPreview(null); _previewRect = null; _previewTerrain.Clear(); return; }
         if (_previewRect != rect) 

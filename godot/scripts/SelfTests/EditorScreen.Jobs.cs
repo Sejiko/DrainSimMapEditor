@@ -73,6 +73,8 @@ public partial class EditorScreen
         ("--test-round5", true, v => TestRound5AndQuit(v)),
         ("--test-round6", true, v => TestRound6AndQuit(v)),
         ("--test-round7", true, v => TestRound7AndQuit(v)),
+        ("--test-round8", true, v => TestRound8AndQuit(v)),
+        ("--test-round9", true, v => TestRound9AndQuit(v)),
         ("--test-fit", true, v => TestFitAndQuit(v)),
         ("--test-mcp", true, v => TestMcpAndQuit(v)),
         ("--test-settings", true, v => TestSettingsAndQuit(v)),

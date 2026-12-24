@@ -19,10 +19,24 @@ public static class PrefabSearch
         foreach (var w in query.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             int r = RankWord(p, w);
+            if (r < 0) r = Singular(w).Select(s => RankWord(p, s)).Where(x => x is >= 0 and < 4).DefaultIfEmpty(-1).Min();   // "Pumpen", "Wände", "Lampen"
             if (r < 0) return -1;
             worst = Math.Max(worst, r);
         }
         return worst;
+    }
+
+    /// <summary>What a German or English plural may come from: its ending gone, and ä ö ü back to a o u.</summary>
+    static IEnumerable<string> Singular(string w)
+    {
+        if (w.Length < 5) yield break;
+        foreach (var end in new[] { "n", "s", "en", "er", "e", "es" })
+        {
+            if (!w.EndsWith(end) || w.Length - end.Length < 3) continue;
+            string s = w[..^end.Length];
+            yield return s;
+            if (s.IndexOfAny(new[] { 'ä', 'ö', 'ü' }) >= 0) yield return s.Replace('ä', 'a').Replace('ö', 'o').Replace('ü', 'u');
+        }
     }
 
     static int RankWord(Prefab p, string w)
@@ -62,6 +76,7 @@ public static class PrefabSearch
         ["point_light"] = "lampe lamp licht", ["spot_light"] = "lampe lamp licht strahler", ["sewer_light"] = "licht light", ["fluorescent_light"] = "leuchtstoffröhre licht light neon",
         ["fridge"] = "kühlschrank refrigerator", ["tv"] = "fernseher television", ["old_tv"] = "fernseher television", ["safe"] = "tresor", ["radio"] = "musik",
         ["utility_box"] = "schaltkasten electric", ["snowman"] = "schneemann", ["windmill"] = "windrad mühle", ["water_depot"] = "tank wassertank", ["water_depot_2"] = "tank wassertank", ["water_depot_3"] = "tank wassertank",
+        ["hose_blocker"] = "schlauch sperre", ["no_hose_plate"] = "schlauch sperre platte", ["nav_link"] = "schlauch übergang kreuzung", ["climb_rungs"] = "sprossen leiter klettern", ["hint_area"] = "hinweis tipp text hilfe help",
         ["bush"] = "busch strauch", ["fern"] = "farn", ["fir_large"] = "tanne baum tree pine", ["fir_medium"] = "tanne baum tree pine", ["beech_tree"] = "buche baum",
         ["cedar_large"] = "zeder baum tree", ["cedar_medium"] = "zeder baum tree", ["cedar_small"] = "zeder baum tree", ["palm"] = "palme baum tree", ["hedge"] = "hecke",
         ["house_plant"] = "zimmerpflanze topf", ["flowers"] = "blumen", ["wood_planter"] = "blumenkasten kübel", ["rock_large"] = "fels stein stone", ["rock_flat"] = "fels stein stone",

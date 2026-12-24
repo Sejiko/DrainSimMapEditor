@@ -58,7 +58,7 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
    Building: *Tab* opens the prefabs (or keys 1-9 for the hotbar); the piece follows the crosshair, left click places it.
    Right click goes one step back (cancel, put the tool away, clear the selection), *Q* and a click for the toolbelt (move,
    rotate, scale, duplicate, delete, snap), the mouse wheel turns or resizes, *R* changes the type of the dirt and water
-   tools, *E* opens the settings of what you aim at. Double-tap *Space* to walk with gravity. The keys for the current tool are listed at the top right (*H* hides them).
+   tools, *E* opens the settings of what you aim at. *F* walks with gravity, *F* again flies. Every key can be changed under Settings › Keys. The keys for the current tool are listed at the top right (*H* hides them).
 6. Press *Esc > Publish*: add a description and a preview picture, check the list, and export. In DrainSim,
    open the level editor, load the scene with your level's name and publish it from there.
    (*Esc > Preview in DrainSim's level editor* writes a copy named `<level>_preview` without the finishing steps; *Esc > Play in

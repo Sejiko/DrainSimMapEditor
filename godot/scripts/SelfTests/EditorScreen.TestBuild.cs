@@ -492,8 +492,8 @@ public partial class EditorScreen
                 float size0X(PlacedObject o) => PlacedObject.Create(o.Prefab, Vector3.Zero).Size.X;
                 _aimOverride = centre;
             }
-            Check("scale: the white arm sits between the three (apart on screen) and dragging it out grows all sides alike", wst && apart > 12 && fx > 1.15f
-                  && Mathf.Abs(fx - fy) < 0.02f && Mathf.Abs(fx - fz) < 0.02f, $"arm {wv.X:0},{wv.Y:0} px, {apart:0}° from the nearest handle, factors {fx:0.00}/{fy:0.00}/{fz:0.00}");
+            Check("scale: the white arm stands apart from the three on screen, and dragging it out grows a wall's length and height, not its thickness", wst && apart > 25 && fx > 1.15f
+                  && Mathf.Abs(fy - 1) < 0.01f && Mathf.Abs(fx - fz) < 0.02f, $"arm {wv.X:0},{wv.Y:0} px, {apart:0}° from the nearest handle, factors {fx:0.00}/{fy:0.00}/{fz:0.00}");
             _aimOverride = centre;
             _objects.SetSelection(Array.Empty<PlacedObject>());
         }

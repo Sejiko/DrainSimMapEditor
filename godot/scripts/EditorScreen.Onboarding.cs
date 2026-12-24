@@ -107,7 +107,7 @@ public partial class EditorScreen
             new[] { ("1, hold Alt", "no snapping while held"), ("G", "snapping on / off") },
             () => _onbSawFree, Enter: () => _onbSawFree = false),
         new("Pull a whole row",
-            "Take a wall or a floor (1 or 2), hold left where the row starts and look along the ground: the pieces line up until you let go. A right click while you hold gives up the row.",
+            "Take a wall or a floor (1 or 2), hold left where the row starts and look along the ground: the pieces line up until you let go. A right click while you hold gives up the row. Walls stay at one height so that they hold water; fences, hedges and trees follow the ground.",
             K(("1, hold left + pull", "a row of walls"), ("Right click", "give up the row")),
             () => _onbSaw.Contains("row")),
         new("Up on the side of a wall",
@@ -133,15 +133,15 @@ public partial class EditorScreen
             () => _onbSaw.Contains("paint")));
         Chapter(ChChange,
         new("Carry a piece",
-            "With Move (Q), hold left on a piece for a moment: it follows your view and stands on what you aim at. Now turn the wheel: it hangs in the air, further away or closer. Walls stop it; with snapping off (G) it goes through.",
+            "With Move (Q), hold left on a piece for a moment: it follows your view and stands on what you aim at. Now turn the wheel: it hangs in the air, further away or closer. Walls stop it; with snapping off (G) it goes through. Ctrl+Z afterwards puts the wall back, so your basin stays closed.",
             K(("Hold left", "carry it"), ("Wheel (carrying)", "further / closer, in the air"), ("Hold X / Y / Z", "only along that axis"), ("Right click (carrying)", "back to where it was")),
             () => _onbSaw.Contains("carry") && !_moving),
         new("X, Y, Z + wheel: exact steps",
-            "With Move (Q), hold Z and turn the wheel: the selection goes up or down in exact steps. X and Y move it along its red and green arrow. In Rotate and Scale the same keys pick the axis.",
+            "With Move (Q), hold Z and turn the wheel: the selection goes up or down in exact steps. X and Y move it along its red and green arrow. In Rotate and Scale the same keys pick the axis. Ctrl+Z puts it back.",
             new[] { ("Hold Z + wheel", "up / down"), ("Hold X or Y + wheel", "along that arrow"), ("Hold X / Y / Z (dragging)", "only that way") },
             () => _onbSawAxis, Enter: () => _onbSawAxis = false),
         new("Ctrl: stretch one side",
-            "Choose Scale (Q) and click a wall. A handle makes it bigger on both sides. Hold Ctrl first and drag the handle: only that side moves, the other one stays where it is.",
+            "Choose Scale (Q) and click a wall. A handle makes it bigger on both sides. Hold Ctrl first and drag the handle: only that side moves, the other one stays where it is. Ctrl+Z puts it back.",
             K(("Q, Scale", "the scale tool"), ("Ctrl + drag a handle", "one side only"), ("Wheel", "bigger / smaller, all sides")),
             () => _onbSaw.Contains("stretch")),
         new("Drag a number",
@@ -176,16 +176,20 @@ public partial class EditorScreen
             K(("Click water or dirt", "shows its scale"), ("Drag the yellow tab", "level or height"), ("E", "type the exact number")),
             () => _onbSaw.Contains("tab"), () => _water.Bodies.Count + DirtCount == 0 ? "Place some water (7) or dirt (6) first." : null),
         new("B: a level top for dirt",
-            "Dirt follows the ground, bumps and all. Click a dirt area with the Select tool and press B: its top is level now. B again and it follows the ground.",
-            K(("B", "level top / follow the ground")),
+            "Dirt follows the ground, bumps and all. Aim at a dirt area with the dirt tool (or select it) and press B: its top is level now. B again and it follows the ground. If water stands over the dirt, a click takes the water: aim, press V, then click.",
+            K(("V, then click", "dirt under water"), ("B", "level top / follow the ground")),
             () => _onbSaw.Contains("flush"), () => _dirt.Areas.Count == 0 ? "Sweep some dirt (6) first." : null),
         new("How strong a source pours",
             "Place a water source (8), then press E on it and pick a strength: Trickle, Steady, Strong or Torrent. It pours without end unless you set a duration. Give the water a way out: a drain (9).",
             K(("8", "water source"), ("E on it", "strength, duration, delay"), ("9", "drain")),
-            () => _onbSaw.Contains("strength"), () => Has("water_source") ? null : "Place a water source (8) first."));
+            () => _onbSaw.Contains("strength"), () => Has("water_source") ? null : "Place a water source (8) first."),
+        new("Water and windows",
+            "DrainSim's water sees no holes: a wall piece above an opening closes it down to the floor, even where you can swim through. \"Wall with window\" and \"Wall with door\" (Tab) are open for water. If you build one by hand, press E on the piece above the hole and switch \"Blocks water\" off. That piece then holds no water at all; dashed light blue edges mark it. The Esc menu tells you when an opening is closed.",
+            K(("Wall with window", "water gets through"), ("Built by hand", "closed for water"), ("E, Blocks water off", "open for water")),
+            () => false, InfoOnly: true));
         Chapter(ChKeys,
         new("F1: all keys, any time",
-            "F1 opens the keys of the tool you hold. Press it again for the full list, and once more to close it.",
+            "F1 opens the keys of the tool you hold. Press it again for the full list, and once more to close it. Every key can be changed under Esc › Settings › Keys.",
             K(("F1", "this tool's keys, all keys, closed"), ("H", "the list on / off")),
             () => _onbSaw.Contains("allkeys") && !_keymapFull),
         new("More keys worth knowing",
@@ -266,7 +270,9 @@ public partial class EditorScreen
 
     void GoToStep(int i, bool again = false)
     {
-        if (i >= _onbSteps.Length) { StopOnboarding(); ShowStatus("Tutorial done. Esc › Tutorial starts it again."); return; }
+        bool over = i >= _onbSteps.Length; Settings.TourStep = over ? 0 : i;
+        if (Settings.ProjectsDirRunOverride == null) Settings.Save();
+        if (over) { StopOnboarding(); ShowStatus("Tutorial done. Esc › Tutorial starts any step again."); return; }
         _onbStep = i; _onbDoneAt = -1;
         _onbCounts = new[] { "wall", "player_start", "truck_spawn", "goal_area" }.ToDictionary(id => id, CountOf);
         _onbCamStart = _camera.GlobalPosition;
@@ -284,20 +290,20 @@ public partial class EditorScreen
         var head = Lbl($"TUTORIAL   {_onbStep + 1} / {_onbSteps.Length}   ·   {s.Chapter.ToUpper()}", "HeaderSmall");
         head.AddThemeFontSizeOverride("font_size", 13);
         _onbBox.AddChild(head);
-        var t = Lbl(done ? "✓  " + s.Title : s.Title, "HeaderMedium");
+        var t = Lbl((done ? "✓  " : "") + Keys.Say(s.Title, true), "HeaderMedium");
         t.AddThemeFontSizeOverride("font_size", 22);
         if (done) t.AddThemeColorOverride("font_color", UiTheme.Ok);
         _onbBox.AddChild(t);
-        var body = Lbl(s.Body, null, wrap: true);
+        var body = Lbl(Keys.Say(s.Body, true), null, wrap: true);
         body.CustomMinimumSize = new Vector2(400, 0);
         _onbBox.AddChild(body);
         foreach (var (key, what) in s.Keys)
         {
             var row = HBox(10);
-            var k = Lbl(key, wrap: true); k.CustomMinimumSize = new Vector2(150, 0); k.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+            var k = Lbl(Keys.Say(key, true), wrap: true); k.CustomMinimumSize = new Vector2(150, 0); k.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
             k.AddThemeFontSizeOverride("font_size", 15); k.AddThemeColorOverride("font_color", UiTheme.Hover);
             row.AddChild(k);
-            var w = Lbl(what, "Muted", wrap: true); w.CustomMinimumSize = new Vector2(240, 0); w.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            var w = Lbl(Keys.Say(what), "Muted", wrap: true); w.CustomMinimumSize = new Vector2(240, 0); w.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             row.AddChild(w);
             _onbBox.AddChild(row);
         }
@@ -318,6 +324,7 @@ public partial class EditorScreen
     void UpdateOnboarding()
     {
         if (!OnboardingActive) return;
+        _onbCard.Visible = !_keymapFull || !_keymap.Visible;   // both together covered the hotbar and left the screen
         if (_menu.Visible) _onbSawMenu = true;
         if (_propsDialog.Visible) _onbSawE = true;
         if (_tool == Tool.Place && _ghost != null && _zoopStart == null && FreeHeld()) _onbSawFree = true;
@@ -336,13 +343,13 @@ public partial class EditorScreen
     }
 
     /// <summary>Asked to look up, the view went down a good way: the player probably flies with an inverted mouse. Ask
-    /// once; Yes flips the setting (saved; Settings › Controls has it too).</summary>
+    /// once; Yes flips the setting (saved; Settings › Mouse and flying has it too).</summary>
     void CheckInvertedLook()
     {
         if (_onbAskedInvert || _camera.Pitch > _onbPitchStart - 0.5f || _camera.Pitch > -0.3f) return;
         _onbAskedInvert = true;
         Confirm(_ui, "Inverted mouse?",
-            "You were asked to look up, and the view went down. Do you fly with an inverted mouse (mouse down looks up)?\n\nYou can change it later under Settings › Controls.",
+            "You were asked to look up, and the view went down. Do you fly with an inverted mouse (mouse down looks up)?\n\nYou can change it later under Settings › Mouse and flying.",
             "Yes, invert it", () =>
             {
                 Settings.InvertY = !Settings.InvertY;
@@ -372,11 +379,18 @@ public partial class EditorScreen
         GoToStep(to, again: true);
     }
 
-    /// <summary>All steps of the running tutorial: double click or Go to jump to one, or stop it.</summary>
+    /// <summary>The level the tutorial made: a step can go on in it.</summary>
+    bool InTutorialLevel => _project.Title.StartsWith("My first level");
+
+    /// <summary>All steps of the tutorial: double click or the button jumps to one. Not running (UX round 5, F): it starts there, in
+    /// this level when the tutorial made it, else in a new one.</summary>
     void ShowOnbSteps()
     {
-        var d = new ConfirmationDialog { Title = "Tutorial", OkButtonText = "Go to this step", CancelButtonText = "Close", Theme = UiTheme.Shared, MinSize = new Vector2I(520, 0) };
-        var list = new ItemList { CustomMinimumSize = new Vector2(480, 420) };
+        _onbSteps ??= BuildOnbSteps();
+        bool runs = OnboardingActive, here = runs || InTutorialLevel;
+        var d = new ConfirmationDialog { Title = "Tutorial", OkButtonText = runs ? "Go to this step" : "Start at this step", CancelButtonText = "Close", Theme = UiTheme.Shared, MinSize = new Vector2I(520, 0) };
+        var box = VBox(8);
+        var list = new ItemList { CustomMinimumSize = new Vector2(480, 380) };
         var rows = new List<int>();   // which step a line stands for (-1: a chapter's name)
         for (int i = 0; i < _onbSteps.Length; i++)
         {
@@ -385,32 +399,42 @@ public partial class EditorScreen
                 int h = list.AddItem(_onbSteps[i].Chapter.ToUpper(), selectable: false); rows.Add(-1);
                 list.SetItemCustomFgColor(h, UiTheme.Hover); list.SetItemTooltipEnabled(h, false);
             }
-            list.AddItem($"   {i + 1}   {_onbSteps[i].Title}"); rows.Add(i);
+            list.AddItem($"   {i + 1}   {Keys.Say(_onbSteps[i].Title, true)}"); rows.Add(i);
         }
-        list.Select(rows.IndexOf(_onbStep)); list.EnsureCurrentIsVisible();
-        d.AddChild(list);
-        void Go(long line) { if (line < 0 || line >= rows.Count || rows[(int)line] < 0) return; d.QueueFree(); GoToStep(rows[(int)line], again: true); }
+        list.Select(rows.IndexOf(runs ? _onbStep : Math.Clamp(Settings.TourStep, 0, _onbSteps.Length - 1)));
+        box.AddChild(list);
+        if (!runs)
+        {
+            var where = Lbl(here ? "It goes on in this level." : "It opens a new level, \"My first level\"." + (_project.IsTemporary ? "" : " This level is saved first.") + " A step that needs something (a basin, some dirt) says so.", "Muted", wrap: true);
+            where.CustomMinimumSize = new Vector2(480, 0); box.AddChild(where);
+        }
+        d.AddChild(box);
+        void Go(long line)
+        {
+            if (line < 0 || line >= rows.Count || rows[(int)line] < 0) return;
+            int step = rows[(int)line]; d.QueueFree();
+            if (runs) GoToStep(step, again: true);
+            else if (here) { if (_escMenu.Visible) ToggleEscMenu(false); StartOnboarding(step); }
+            else _ = OpenTutorialLevel(step);
+        }
         list.ItemActivated += Go;
         d.Confirmed += () => Go(list.GetSelectedItems().FirstOrDefault(-1));
         d.Canceled += () => d.QueueFree();
-        d.AddButton("Stop the tutorial", false, "stop");
-        d.CustomAction += a => { if (a == "stop") { d.QueueFree(); StopOnboarding(); ShowStatus("Tutorial stopped. Esc › Tutorial starts it again."); } };
+        if (runs) d.AddButton("Stop the tutorial", false, "stop");
+        d.CustomAction += a => { if (a == "stop") { d.QueueFree(); StopOnboarding(); ShowStatus("Tutorial stopped. Esc › Tutorial goes on where you were."); } };
         _ui.AddChild(d);
         d.PopupCentered();
+        list.GrabFocus();   // the arrow keys choose a step
+        list.EnsureCurrentIsVisible();
     }
 
-    /// <summary>Esc › Tutorial: its list of steps when it runs, else start it (in a new flat level; the current one is saved first).</summary>
-    void TutorialFromMenu()
-    {
-        if (OnboardingActive) { ShowOnbSteps(); return; }
-        Confirm(_ui, "Tutorial", "Build a small example level step by step? It opens a new level, \"My first level\"." +
-                (_project.IsTemporary ? "" : " This level is saved first."), "Start the tutorial", () => _ = OpenTutorialLevel());
-    }
+    /// <summary>Esc › Tutorial: always the list of steps.</summary>
+    void TutorialFromMenu() => ShowOnbSteps();
 
-    async Task OpenTutorialLevel()
+    async Task OpenTutorialLevel(int step)
     {
         if (!_project.IsTemporary && _dirty) await SaveProject();
         _app.CloseEditor();   // this editor goes; the new one opens in the tutorial level
-        _app.OpenTutorial();
+        _app.OpenTutorial(step);
     }
 }

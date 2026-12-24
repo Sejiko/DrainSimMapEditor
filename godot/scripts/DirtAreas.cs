@@ -54,7 +54,7 @@ public partial class DirtAreas : Node3D
     List<int>[] _blocks;
     int _blocksFor = -1;
     const int Block = 16, Blocks = 2 * GameUnits.HalfVoxels / Block;
-    void ClearTops() { _tops.Clear(); _blocks = null; _flat.Clear(); _rims.Clear(); }
+    void ClearTops() { _brushTops = null; _tops.Clear(); _blocks = null; _flat.Clear(); _rims.Clear(); }
     /// <summary>Flat areas: the level of their top (uu), per area index.</summary>
     readonly Dictionary<int, double> _flat = new();
 
@@ -163,6 +163,7 @@ void fragment() {
         st.Begin(Mesh.PrimitiveType.Triangles);
         const int n = 96;
         var bottom = Ui.UiTheme.Error with { A = 0.8f };
+        var line = new Color(0.85f, 0.08f, 0.08f);
         var top = Ui.UiTheme.Error with { A = 0.12f };   // up to the water ceiling, see-through
         Vector3 P(double x, double y)
         {
@@ -185,6 +186,9 @@ void fragment() {
                 var bt = Up(b); var at = Up(a);
                 V(a, bottom); V(b, bottom); V(bt, top);
                 V(a, bottom); V(bt, top); V(at, top);
+                Vector3 high = Vector3.Up * 0.25f, dip = Vector3.Down * 0.3f;   // a solid line along the ground: the see-through wall alone looked like pink sky
+                V(a + dip, line); V(b + dip, line); V(b + high, line);
+                V(a + dip, line); V(b + high, line); V(a + high, line);
             }
         }
         return new MeshInstance3D
@@ -196,6 +200,7 @@ void fragment() {
             MaterialOverride = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true,
+                VertexColorIsSrgb = true,   // else the red is washed out to pink
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
@@ -375,6 +380,37 @@ void fragment() {
         double s = GroundUu(vx, vy);
         foreach (double t in ColumnTops(vx, vy).Top) s = Math.Max(s, t);
         return s;
+    }
+
+    /// <summary>The ground water stands on in a 15 cm water cell (uu): the areas' surface, or the top of brush and blob dirt
+    /// there (UX round 5: a painted ring held no water in the editor, though the export writes it as ground).</summary>
+    public double WaterGroundUu(int cx, int cy)
+    {
+        double s = SurfaceUu(cx >> 1, cy >> 1);
+        if (Spheres.Count == 0) return s;
+        return (_brushTops ??= BrushTops()).TryGetValue((cx, cy), out double b) ? Math.Max(s, b) : s;
+    }
+    /// <summary>Per water cell: the highest brush or blob dirt over its middle (uu). Worked out when first asked for.</summary>
+    Dictionary<(int, int), double> _brushTops;
+    Dictionary<(int, int), double> BrushTops()
+    {
+        var res = new Dictionary<(int, int), double>();
+        var pair = new List<Sphere>(2);
+        foreach (var tube in StrokesOf(Spheres))
+            for (int i = tube.Count == 1 ? 0 : 1; i < tube.Count; i++)
+            {   // segment by segment: a long stroke's whole rectangle is mostly empty
+                pair.Clear(); if (i > 0) pair.Add(tube[i - 1]); pair.Add(tube[i]);
+                double x0 = pair.Min(q => q.X - q.R), x1 = pair.Max(q => q.X + q.R), y0 = pair.Min(q => q.Y - q.R), y1 = pair.Max(q => q.Y + q.R);
+                for (int cy = (int)Math.Floor(y0 * 2); cy <= (int)Math.Floor(y1 * 2); cy++)
+                for (int cx = (int)Math.Floor(x0 * 2); cx <= (int)Math.Floor(x1 * 2); cx++)
+                {
+                    double t = StrokeTop(pair, (cx + 0.5) / 2, (cy + 0.5) / 2);
+                    if (double.IsNaN(t)) continue;
+                    double z = GameUnits.VoxelToWorldZ(t);
+                    if (!res.TryGetValue((cx, cy), out double had) || z > had) res[(cx, cy)] = z;
+                }
+            }
+        return res;
     }
 
     /// <summary>The top of the dirt in a column (uu); NaN where no area covers it.</summary>

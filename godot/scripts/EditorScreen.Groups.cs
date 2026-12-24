@@ -153,6 +153,26 @@ public partial class EditorScreen
         return z[k] <= 105 && z[k] <= next * 0.5f ? k : -1;
     }
 
+    /// <summary>A size by one factor; a wall's or slab's thickness stays (a thinner wall leaks in the game).</summary>
+    static Vector3 ScaledAll(PlacedObject o, Vector3 size, float f)
+    {
+        int thin = ThinSide(o);
+        if (thin < 0) return size * f;
+        // not smaller than twice its thickness: below that nothing tells which side is the thickness, and it grew back as a cube
+        float next = Mathf.Min(size[(thin + 1) % 3], size[(thin + 2) % 3]);
+        var s = size * Mathf.Max(f, 2.02f * size[thin] / next);
+        s[thin] = size[thin];
+        return s;
+    }
+
+    /// <summary>A new size with the lowest point where it is: what stands on the floor stays on it (UX round 5).</summary>
+    static void ResizeOnFoot(PlacedObject o, Vector3 size)
+    {
+        var up = new Vector3(0, 0, 1); var c = Centre(o); float low = c.Z - HalfExtentAlong(o, up);
+        o.Size = size.Clamp(new Vector3(5, 5, 5), new Vector3(20000, 20000, 20000));
+        o.Position = (c with { Z = low + HalfExtentAlong(o, up) }) - o.TurnedOffset();
+    }
+
     /// <summary>After a scale: the pieces' sides that met still meet, and what is a wall's thickness stays that (playtest 2:
     /// a bigger room had thicker walls); the room between takes up all of the change. Worked out along the first building
     /// piece's own axes, so a turned room holds together too; with Snap the sides land on the game's 15 cm water grid.</summary>

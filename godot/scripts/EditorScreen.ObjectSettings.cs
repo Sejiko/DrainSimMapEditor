@@ -30,7 +30,27 @@ public partial class EditorScreen
         _propsScroll.AddChild(_props);
         _propsDialog.AddChild(_propsScroll);
         _propsDialog.VisibilityChanged += () => { if (!_propsDialog.Visible) { GetViewport().GuiReleaseFocus(); _propsTarget = null; } };
+        _propsDialog.FocusExited += ApplyTypedNumber;
+        _propsDialog.WindowInput += PropsKeys;
         _ui.AddChild(_propsDialog);
+    }
+
+    /// <summary>A number still being typed counts as soon as you leave the window, also by a click beside it (UX round 5).</summary>
+    void ApplyTypedNumber()
+    {
+        if (_propsDialog?.Visible == true && _propsDialog.GuiGetFocusOwner() is LineEdit { } edit && edit.GetParent() is SpinBox spin) spin.Apply();
+    }
+
+    /// <summary>Ctrl+Z and Ctrl+Y while the window has the keyboard: the level's history, and the window shows the values then.</summary>
+    void PropsKeys(InputEvent e)
+    {
+        if (Keys.In(e, _propsDialog.GuiGetFocusOwner() is LineEdit or TextEdit) is not InputEventKey { Pressed: true, CtrlPressed: true } k || k.Keycode is not (Key.Z or Key.Y)) return;
+        _propsDialog.SetInputAsHandled();
+        bool redo = k.Keycode == Key.Y || k.ShiftPressed;
+        ApplyTypedNumber();
+        _propsDialog.GuiReleaseFocus();
+        ShowStatus(UndoRedo(redo) ? redo ? "Redone." : "Undone." : redo ? "Nothing to redo." : "Nothing to undo.");
+        UpdateProps();
     }
 
     void OpenObjectSettings()
@@ -38,6 +58,7 @@ public partial class EditorScreen
         var at = AimPoint();
         var hit = AimDict(Aim(at, AimKind.Object | AimKind.Zone | AimKind.Locked, AimKind.Dirt | AimKind.Ground));   // locked ones too (read only)
         var aimed = hit.Count > 0 ? _objects.AnyObjectOf(hit["rid"].AsRid()) : null;
+        aimed ??= PickCandidates(at).FirstOrDefault(o => o.PrefabId == "water_source");   // its stream has no collider
         // hidden objects have no colliders (everything passes through them): their boxes are tested here
         var from = _camera.ProjectRayOrigin(at); var dir = _camera.ProjectRayNormal(at);
         float best = hit.Count > 0 ? from.DistanceTo(hit["position"].AsVector3()) : 200f;
@@ -57,6 +78,11 @@ public partial class EditorScreen
         if (!WaterBeforeObject(at) && aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
         if (aimed == null && _propsTarget == null && TerrainProxyAt(at) is TerrainProxy tp && !_objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp)))
             _objects.SetSelection(new PlacedObject[] { tp });   // dirt or water under the crosshair (round 3, 25 and 32)
+        if (_propsTarget == null && aimed == null && _objects.Selected.Count > 0 && !_objects.Selected.Any(InView))
+        {   // UX round 5: it opened a piece behind your back
+            ShowStatus($"What you selected is out of view. Aim at an object, dirt or water and press E for its settings.");
+            return;
+        }
         if (_propsTarget == null && _objects.Selected.Count == 0) { ShowStatus("Aim at an object, dirt or water and press E for its settings."); return; }
         _propsOpening = true; UpdateProps(); _propsOpening = false;
         var sel = PropsObjects();

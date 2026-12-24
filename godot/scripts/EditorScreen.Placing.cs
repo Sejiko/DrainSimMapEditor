@@ -22,7 +22,7 @@ public partial class EditorScreen
         try { UpdateGhostNow(); } finally { _snap = snap; }
     }
 
-    bool FreeHeld() => _test.FreeHeld ?? Input.IsKeyPressed(Key.Alt);
+    bool FreeHeld() => _test.FreeHeld ?? Keys.Held(Act.Free);
 
     void UpdateGhostNow()
     {
@@ -155,7 +155,9 @@ public partial class EditorScreen
         if (hit.Z < top - 2) return;   // aimed at a side, not the top
         bool same = (Mathf.Abs(ghost.Size.X - under.Size.X) < 1 && Mathf.Abs(ghost.Size.Y - under.Size.Y) < 1)
                     || (Mathf.Abs(ghost.Size.X - under.Size.Y) < 1 && Mathf.Abs(ghost.Size.Y - under.Size.X) < 1);
-        if (_snap && same && Mathf.Abs(ghost.Pitch) < 0.01f && Mathf.Abs(ghost.Roll) < 0.01f)
+        // turned by hand to lie across it: that turn stays (UX round 5)
+        bool across = _wheelTurned && Mathf.Abs(Mathf.Wrap(ghost.Yaw - under.Yaw - (Mathf.Abs(ghost.Size.X - under.Size.X) < 1 ? 0 : 90), -90, 90)) > 0.5f && Mathf.Abs(under.Size.X - under.Size.Y) > 1;
+        if (_snap && same && !across && Mathf.Abs(ghost.Pitch) < 0.01f && Mathf.Abs(ghost.Roll) < 0.01f)
         {
             if (Mathf.Abs(ghost.Size.X - under.Size.X) < 1) ghost.Yaw = under.Yaw; else ghost.Yaw = under.Yaw + 90;
             ghost.Position = new Vector3(c.X, c.Y, top + ghost.HalfHeightUu()) - ghost.TurnedOffset() with { Z = 0 };

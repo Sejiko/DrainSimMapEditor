@@ -271,7 +271,7 @@ public partial class ToolWheel : Control
             DrawLine(c, c + d * (DeadZone * RingScale + 45), UiTheme.Accent with { A = inside ? 0.5f : 0.85f }, 4, true);   // from the middle, fixed length
         }
         // the tool's hint (or the help) below the circle
-        string mid = Hovered >= 0 ? Items[Hovered].Hint : $"Point at one, then let go of {Key}\nor click (right click: cancel)";
+        string mid = Hovered >= 0 ? Items[Hovered].Hint : $"Point at one, then let go of {Key}\nor {(Keys.Changed(Act.Use) ? "press " + Keys.Name(Act.Use) : "click")} ({(Keys.Changed(Act.Cancel) ? Keys.Name(Act.Cancel) : "right click")}: cancel)";
         var lines = mid.Split('\n');
         for (int l = 0; l < lines.Length; l++)
         {
@@ -430,7 +430,8 @@ public partial class HotbarSlot : Control
         DrawStyleBox(UiTheme.Box(UiTheme.Background with { A = 0.85f }, Active ? UiTheme.Accent : UiTheme.Border, 9, Active ? 3 : 1), r);
         PrefabIcon.DrawPrefab(this, new Rect2(9, 6, Size.X - 18, Size.X - 22), Prefab, Mat);
         var font = ThemeDB.FallbackFont;
-        DrawString(font, new Vector2(6, 16), Number.ToString(), HorizontalAlignment.Left, -1, 14, Active ? UiTheme.Hover : UiTheme.Muted);
+        var slot = Act.Slot1 + (Number - 1);
+        DrawString(font, new Vector2(6, 16), Keys.Changed(slot) ? Keys.Name(slot, true) : Number.ToString(), HorizontalAlignment.Left, Size.X - 10, 14, Active ? UiTheme.Hover : UiTheme.Muted);
         string name = ShortName(font, Prefab, Size.X - 8);
         var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 13);
         DrawString(font, new Vector2((Size.X - sz.X) / 2, Size.Y - 7), name, HorizontalAlignment.Left, -1, 13, Active ? UiTheme.Text : UiTheme.Muted);
@@ -550,7 +551,7 @@ public partial class PrefabMenu : Control
                                                CustomMinimumSize = new Vector2(262, 0) };
         leftScroll.AddChild(left);
         body.AddChild(leftScroll);
-        _groups = VBox(4);
+        _groups = VBox(1);
         left.AddChild(_groups);
         left.AddChild(Spacer(false));
         body.AddChild(new VSeparator());
@@ -593,7 +594,7 @@ public partial class PrefabMenu : Control
         dtext.AddChild(_detailName);
         dtext.AddChild(_detailHint);
         drow.AddChild(dtext);
-        col.AddChild(detail);
+        right.AddChild(detail);   // (over the whole width it took the group list's height)
         // the hotbar (round 3, 21): drop a tile on a slot, drag slots onto each other, right click empties one
         var bar = HBox(6);
         for (int i = 0; i < 9; i++)
@@ -673,10 +674,12 @@ public partial class PrefabMenu : Control
             int count = counts.GetValueOrDefault(g);
             var b = Btn($"{g}   ({count})", () => { _group = g; _search.Text = ""; Build(); }, g == _group && q.Length == 0 ? "AccentButton" : "FlatButton");
             b.Alignment = HorizontalAlignment.Left;
+            Low(b);
             _groups.AddChild(b);
         }
         var manage = Btn(pakGroups.Count == 0 ? "+ Models from paks..." : "Manage paks...", () => PaksRequested?.Invoke(), "FlatButton");
         manage.Alignment = HorizontalAlignment.Left;
+        Low(manage);
         manage.TooltipText = "Add your own cooked .pak files and place their models";
         _groups.AddChild(manage);
         if (!groups.Contains(_group)) _group = Prefabs.Groups[0];
@@ -690,6 +693,18 @@ public partial class PrefabMenu : Control
         _groupTitle.Text = q.Length > 0 ? $"SEARCH: {items.Count} FOUND" : _group.ToUpperInvariant();
         foreach (var p in items) _items.AddChild(Item(p));
         FitColumns();
+    }
+
+    /// <summary>A lower button, so every group is on the page at once (the last ones were cut off).</summary>
+    static void Low(Button b)
+    {
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+        {
+            var box = (StyleBox)UiTheme.Shared.GetStylebox(state, UiTheme.Shared.HasStylebox(state, b.ThemeTypeVariation) ? b.ThemeTypeVariation : "Button").Duplicate();
+            box.ContentMarginTop = box.ContentMarginBottom = 4;
+            b.AddThemeStyleboxOverride(state, box);
+        }
+        b.AddThemeFontSizeOverride("font_size", 17);
     }
 
     Control Item(Prefab p)
@@ -712,7 +727,7 @@ public partial class PrefabMenu : Control
 
     public override void _Input(InputEvent e)
     {
-        if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (!Visible || Keys.In(e, _search.HasFocus()) is not InputEventKey { Pressed: true, Echo: false } k) return;
         if (k.Keycode is >= Key.Key1 and <= Key.Key9 && HoveredPrefab != null && !k.CtrlPressed)
         {
             // round 3, 18: "pump 2" is a search: a digit that still finds something is typed, any other goes to the slot
@@ -789,8 +804,8 @@ public partial class KeymapPanel : PanelContainer
     {
         foreach (var c in _box.GetChildren()) { _box.RemoveChild(c); c.QueueFree(); }
         _box.AddThemeConstantOverride("separation", small ? 0 : 3);
-        _box.AddChild(Lbl(title.ToUpperInvariant(), "HeaderSmall"));
-        foreach (var (key, what) in keys)
+        _box.AddChild(Lbl(Keys.Say(title).ToUpperInvariant(), "HeaderSmall"));
+        foreach (var (key, what) in keys.Select(x => (Keys.Say(x.Key), Keys.Say(x.What))))
         {
             var row = HBox(10);
             var k = Lbl(key);
@@ -805,7 +820,7 @@ public partial class KeymapPanel : PanelContainer
             row.AddChild(w);
             _box.AddChild(row);
         }
-        if (!string.IsNullOrEmpty(footer)) _box.AddChild(Lbl(footer, "Muted"));
+        if (!string.IsNullOrEmpty(footer)) _box.AddChild(Lbl(Keys.Say(footer), "Muted"));
     }
 }
 /// <summary>Flat symbols for the needs chips (the prefab renders were too small at chip size): a person (player start),

@@ -44,7 +44,7 @@ public partial class EditorScreen
         // water blockers shape it: placing a pak model, cone or lamp redrew it too, ~0.6 s a click on the dam level (PO
         // 2026-12-18: "placing models down is laggy")
         var key = WaterShapeKey();
-        if (key.Pieces != _waterShapeKey.Pieces) _objects.ShapeChanged();   // e.g. "water flows around it" toggled
+        if (key.Pieces != _waterShapeKey.Pieces) _objects.ShapeChanged();   // e.g. "Blocks water" toggled
         // the water is drawn as placed (PO: "everything is drawn how it is, export deals with it"): a moved wall does not
         // redraw it (19 ms a release on a map with 184 water pieces); only a water change does, or the exact water on
         // screen (Esc), which a moved wall makes out of date

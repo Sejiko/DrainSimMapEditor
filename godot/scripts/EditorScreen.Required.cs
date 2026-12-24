@@ -134,13 +134,21 @@ public partial class EditorScreen
     }
 
     /// <summary>Yellow, not red (playtest 1): the level loads as long as there is water somewhere in it.</summary>
-    const string DryGoals = "No goal area touches the water. The level loads, but it cannot be finished.";
-
-    /// <summary>Some goal area has standing water in its footprint, or a source or inflow in or right beside it.</summary>
-    bool GoalTouchesWater() => GoalTouchesWater(_objects.Objects, _water);
-    public static bool GoalTouchesWater(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
+    public static string DryGoalsText(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
     {
-        foreach (var g in objects.Where(o => o.Prefab?.Kind == PrefabKind.Goal))
+        var goals = objects.Where(o => o.Prefab?.Kind == PrefabKind.Goal).ToList();
+        var dry = goals.Where(g => !TouchesWater(g, objects, water)).ToList();
+        if (dry.Count == 0) return null;
+        string Name(PlacedObject g) => string.IsNullOrWhiteSpace(g.Text) ? $"Goal {goals.IndexOf(g) + 1}" : g.Text;
+        return dry.Count == goals.Count ? "No goal area touches the water. The level loads, but it cannot be finished."
+            : $"{string.Join(", ", dry.Select(g => $"\"{Name(g)}\""))} {(dry.Count == 1 ? "does" : "do")} not touch the water. The level loads, but it cannot be finished.";
+    }
+
+    /// <summary>The goal areas without water, as a sentence; null: each has some.</summary>
+    string DryGoals() => DryGoalsText(_objects.Objects, _water);
+    /// <summary>A goal area has standing water in its footprint, or a source or inflow in or right beside it.</summary>
+    static bool TouchesWater(PlacedObject g, System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
+    {
         {
             var (ax, ay, _) = g.UnrealAxes();
             float hx = g.Size.X / 2, hy = g.Size.Y / 2;
@@ -149,7 +157,7 @@ public partial class EditorScreen
                 var d = s.Position - g.Position; float r = Mathf.Max(s.Size.X, s.Size.Y) / 2;
                 if (Mathf.Abs(d.Dot(ax)) <= hx + r && Mathf.Abs(d.Dot(ay)) <= hy + r) return true;
             }
-            if (water.Bodies.Count == 0) continue;
+            if (water.Bodies.Count == 0) return false;
             float step = Mathf.Max((float)WaterLayer.CellUu, Mathf.Min(hx, hy) / 20);
             for (float u = -hx; u <= hx; u += step)
             for (float w = -hy; w <= hy; w += step)
@@ -164,6 +172,7 @@ public partial class EditorScreen
     bool HasWater() => HasWater(_objects.Objects, _water.Bodies.Count);
     public static bool HasWater(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, int bodies) => bodies > 0 || objects.Any(o => WaterIds.Contains(o.PrefabId));
     HBoxContainer _needsBar;
+    Label _needsWhy;   // why the Water chip is yellow
     Node3D _beacons;
 
     void BuildRequired()
@@ -177,7 +186,10 @@ public partial class EditorScreen
         var sep = new HSeparator();
         box.AddChild(header); box.MoveChild(header, 0);
         box.AddChild(_needsBar); box.MoveChild(_needsBar, 1);
-        box.AddChild(sep); box.MoveChild(sep, 2);
+        _needsWhy = Lbl("", wrap: true); _needsWhy.Visible = false; _needsWhy.CustomMinimumSize = new Vector2(300, 0);
+        _needsWhy.AddThemeFontSizeOverride("font_size", 14); _needsWhy.AddThemeColorOverride("font_color", UiTheme.Warning);
+        box.AddChild(_needsWhy); box.MoveChild(_needsWhy, 2);
+        box.AddChild(sep); box.MoveChild(sep, 3);
         _beacons = new Node3D { Name = "Beacons" };
         AddChild(_beacons);
         UpdateRequired();
@@ -193,7 +205,7 @@ public partial class EditorScreen
         // built again only when a need's object, its place or the water's state changed (it was on every change)
         var key = new System.HashCode();
         foreach (var (id, _) in Required) { var o = _objects.Objects.FirstOrDefault(x => x.PrefabId == id); key.Add(o); key.Add(o?.Position); }
-        key.Add(HasWater()); key.Add(GoalTouchesWater()); key.Add(_objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId)));
+        key.Add(HasWater()); key.Add(DryGoals()); key.Add(_objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId)));
         if (key.ToHashCode() == _needsKey && _needsKeySet) return;
         _needsKey = key.ToHashCode(); _needsKeySet = true;
         foreach (var c in _needsBar.GetChildren()) { _needsBar.RemoveChild(c); c.QueueFree(); }
@@ -227,10 +239,11 @@ public partial class EditorScreen
         }
         {   // water: standing water, a water source or a flood inflow
             var src = _objects.Objects.FirstOrDefault(o => WaterIds.Contains(o.PrefabId));
-            bool done = HasWater(), dryGoals = done && _objects.Objects.Any(o => o.Prefab?.Kind == PrefabKind.Goal) && !GoalTouchesWater();
+            bool done = HasWater(); string dry = done ? DryGoals() : null; bool dryGoals = dry != null;
+            _needsWhy.Visible = dryGoals; _needsWhy.Text = dry == null ? "" : dry[..(dry.IndexOf(". ") + 1)];   // (the tooltip has the rest)
             var p = Prefabs.Get("water_source");
             Chip(p, "Water", "Required: DrainSim only loads a level that has water (standing water, a water source or a flood inflow).\n" +
-                             (!done ? "Missing." : dryGoals ? DryGoals : "Placed."),
+                             (!done ? "Missing." : dryGoals ? dry : "Placed."),
                  done, done ? () => { if (src != null) FlyTo(src); } : () => Hold(p), required: true, hint: dryGoals);
         }
         UpdateBeacons();

@@ -145,9 +145,9 @@ public partial class PaksPanel : Control
     static string MapName(string itemDir) =>
         (GamePaths.SceneNameIn(itemDir) is string n ? n.Replace('_', ' ') : null) ?? System.IO.Path.GetFileName(itemDir);
 
-    public override void _UnhandledKeyInput(InputEvent e)
+    public override void _Input(InputEvent e)   // before the Tab search behind it, which took the first Esc
     {
-        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { GetViewport().SetInputAsHandled(); Close(); }
+        if (IsVisibleInTree() && e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { GetViewport().SetInputAsHandled(); Close(); }
     }
 
     void Close() { if (_working) return; Closed?.Invoke(); QueueFree(); }

@@ -141,8 +141,8 @@ public partial class EditorScreen
             ShowStatus($"Selected the {tp.Name}{(tp.CanTurn ? "" : tp.Kind is TerrainProxy.Kinds.Blob ? " (moves and scales evenly)" : (tp.Kind is TerrainProxy.Kinds.Water ? " (moves and resizes in 15 cm cells, no turning)" : " (moves and resizes in 30 cm columns, no turning)"))}.");
         }
         if (same && o != null)
-        {   // same prefab, size and material, and touching: a zooped row, a floor (playtest 1: it reached across the whole map)
-            var kin = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material && (x.Size - o.Size).Length() < 1).ToList();
+        {   // same prefab and material, any size (UX round 5, C), and touching: a zooped row, a floor (playtest 1: it reached across the whole map)
+            var kin = _objects.Objects.Where(x => !x.Hidden && !x.Locked && x.PrefabId == o.PrefabId && x.Material == o.Material).ToList();
             var all = new List<PlacedObject> { o }; kin.Remove(o);
             for (int i = 0; i < all.Count; i++)
             {
@@ -150,7 +150,7 @@ public partial class EditorScreen
                 all.AddRange(next); kin.RemoveAll(next.Contains);
             }
             _objects.SetSelection(all);
-            ShowStatus(all.Count == 1 ? $"Selected the {o.Prefab?.Name ?? o.PrefabId}: no piece of its kind touches it." : $"Selected {all.Count} connected {o.Prefab?.Name ?? o.PrefabId} pieces.");
+            ShowStatus(all.Count == 1 ? $"Selected the {o.Prefab?.Name ?? o.PrefabId}: no piece of the same kind and material touches it." : $"Selected {all.Count} connected {o.Prefab?.Name ?? o.PrefabId} pieces.");
             UpdateProps();
             return;
         }

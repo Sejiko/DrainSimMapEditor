@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using DrainSimMapEditor.Objects;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -90,9 +91,32 @@ public class LevelProject
         return path;
     }
 
+    /// <summary>Pieces as a person counts them: a brush stroke or a fill is one, a pool is one.</summary>
+    public int DirtPieces => Areas.Count(a => a.Group <= 0) + Areas.Where(a => a.Group > 0).Select(a => a.Group).Distinct().Count()
+                           + Spheres.Count(s => s.Stroke <= 0) + Spheres.Where(s => s.Stroke > 0).Select(s => s.Stroke).Distinct().Count();
+    public int WaterPieces => Water.Count(w => w.Group <= 0) + Water.Where(w => w.Group > 0).Select(w => w.Group).Distinct().Count();
+
+    public const int TitleMax = 60;
+
+    /// <summary>The title, with " 2", " 3" ... when another level of the folder has it already (they could not be told apart).</summary>
+    public static string FreeTitle(string projectsDir, string title, string except = null)
+    {
+        title = (title ?? "").Trim();
+        if (title.Length > TitleMax) title = title[..TitleMax].Trim();
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(projectsDir))
+            foreach (var dir in Directory.GetDirectories(projectsDir).Where(d => except == null || System.IO.Path.GetFullPath(d) != System.IO.Path.GetFullPath(except)))
+                try { string f = System.IO.Path.Combine(dir, LevelFile); if (File.Exists(f) && (string)JsonNode.Parse(File.ReadAllText(f))?["title"] is string t) taken.Add(t.Trim()); }
+                catch (Exception) { }   // (an unreadable level has its own card in the list)
+        if (!taken.Contains(title)) return title;
+        int n = 2; while (taken.Contains($"{title} {n}")) n++;
+        return $"{title} {n}";
+    }
+
     public static LevelProject Create(string projectsDir, string title, string description, int baseWorld, int weather = 0)
     {
         Directory.CreateDirectory(projectsDir);
+        title = FreeTitle(projectsDir, title);
         var p = new LevelProject { Folder = FreeFolder(projectsDir, title), Title = title.Trim(), Description = description?.Trim() ?? "", BaseWorld = baseWorld, Weather = weather };
         Directory.CreateDirectory(p.Folder);
         p.Save(0);
@@ -375,6 +399,7 @@ public class LevelProject
     public LevelProject Duplicate(string newTitle)
     {
         var copy = Load(Folder);
+        newTitle = FreeTitle(System.IO.Path.GetDirectoryName(Folder), newTitle);
         copy.Folder = FreeFolder(System.IO.Path.GetDirectoryName(Folder), newTitle);
         copy.Title = newTitle;
         copy.Created = DateTime.Now;
@@ -388,10 +413,40 @@ public class LevelProject
         return copy;
     }
 
+    /// <summary>Title, description, badge and the locked and hidden pieces as one line, for the exported scene's .dsme file.</summary>
+    public string EditorNotes(IEnumerable<PlacedObject> objects)
+    {
+        JsonArray Which(Func<PlacedObject, bool> pick) => new(objects.Where(pick).Select(o => (JsonNode)new JsonArray(o.PrefabId, Math.Round(o.Position.X, 1), Math.Round(o.Position.Y, 1), Math.Round(o.Position.Z, 1))).ToArray());
+        return new JsonObject { ["title"] = Title, ["description"] = Description, ["badge"] = Badge, ["locked"] = Which(o => o.Locked), ["hidden"] = Which(o => o.Hidden) }.ToJsonString();
+    }
+
+    /// <summary>The same back into an imported level; pieces are found by kind and place (5 cm). False: nothing usable in it.</summary>
+    public bool TakeEditorNotes(string line)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(line) || JsonNode.Parse(line) is not JsonObject d) return false;
+            if ((string)d["description"] is string about) Description = about;
+            Badge = (bool?)d["badge"] ?? Badge;
+            void Each(string key, Action<PlacedObject> set)
+            {
+                foreach (var w in d[key] as JsonArray ?? new())
+                {
+                    var at = new Godot.Vector3((float)w[1], (float)w[2], (float)w[3]);
+                    var o = Objects.Where(o => o.PrefabId == (string)w[0]).OrderBy(o => o.Position.DistanceTo(at)).FirstOrDefault();
+                    if (o != null && o.Position.DistanceTo(at) < 5) set(o);
+                }
+            }
+            Each("locked", o => o.Locked = true); Each("hidden", o => o.Hidden = true);
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
     /// <summary>New title; the folder (and so the scene name) follows it when that name is free.</summary>
     public void Rename(string newTitle)
     {
-        Title = newTitle.Trim();
+        Title = FreeTitle(System.IO.Path.GetDirectoryName(Folder), newTitle, Folder);
         string slug = Slug(Title);
         if (slug.Length > 0 && slug != Name)
         {

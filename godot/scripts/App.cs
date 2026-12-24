@@ -104,6 +104,7 @@ public partial class App : Node
 		var args = OS.GetCmdlineUserArgs();
 		if (args.Contains("--clean-start")) AppSettings.MoveAside();   // a first start (the Godot toolbar's run modes, play.sh clean)
 		Settings = _limits = AppSettings.Load();
+		Keys.Use(Settings.KeyChanges);
 		if (args.Any(IsSelfTest))
 		{
 			Settings.DefaultsForTests();
@@ -203,7 +204,7 @@ public partial class App : Node
 	/// the window cannot go fullscreen (Godot refuses it for embedded games), so F11 says how instead of doing nothing.</summary>
 	public override void _Input(InputEvent e)
 	{
-		if (e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) return;
+		if (Keys.In(e, GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) return;
 		GetViewport().SetInputAsHandled();
 		if (Engine.IsEmbeddedInEditor())
 		{
@@ -244,6 +245,9 @@ public partial class App : Node
 		return AppSettings.DetectUiScale(h, DisplayServer.ScreenGetScale(scr));
 	}
 
+	/// <summary>The biggest interface size at which every menu still fits the window.</summary>
+	public float LargestScale() => GetTree()?.Root is Window root ? Math.Max(0.85f, Math.Min(root.Size.Y / 790f, root.Size.X / 1180f)) : 3;
+
 	float _wantScale = 1; bool _scaleFollows;
 	/// <summary>The interface size, but never so big that a menu does not fit the window (150 % in a small window put Settings,
 	/// the way back, out of reach). Follows the window's size.</summary>
@@ -252,8 +256,7 @@ public partial class App : Node
 		_wantScale = want;
 		if (GetTree()?.Root is not Window root) return;
 		if (!_scaleFollows) { _scaleFollows = true; root.SizeChanged += () => ApplyScale(_wantScale); }
-		float fits = Math.Min(root.Size.Y / 790f, root.Size.X / 1180f);
-		float f = Math.Clamp(Math.Min(want, Math.Max(0.85f, fits)), 0.5f, 3f);
+		float f = Math.Clamp(Math.Min(want, LargestScale()), 0.5f, 3f);
 		if (!Mathf.IsEqualApprox(root.ContentScaleFactor, f)) root.ContentScaleFactor = f;
 	}
 
@@ -306,14 +309,15 @@ public partial class App : Node
 	}
 
 	/// <summary>The tutorial (B4): a new flat level "My first level", the tutorial running in it.</summary>
-	public void OpenTutorial()
+	public void OpenTutorial() => OpenTutorial(0);
+	public void OpenTutorial(int step)
 	{
 		Settings.TourSeen = true;
 		if (Settings.ProjectsDirRunOverride == null) Settings.Save();
 		var p = LevelProject.Create(Settings.EffectiveProjectsDir, "My first level", "Made in the tutorial", 1);   // Flat grass: on the hills four walls of one basin had tops 27 cm apart
 		p.Superflat = true;
 		p.Save(Settings.BackupsToKeep);
-		OpenEditor(p, new[] { "--onboarding-start" });
+		OpenEditor(p, new[] { "--onboarding-start", "--onboarding-step", step.ToString() });
 	}
 
 	public void CloseEditor()

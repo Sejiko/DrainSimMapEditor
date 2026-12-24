@@ -42,6 +42,7 @@ does today (with file:line), the product owner's decisions, the change, acceptan
 | 11 | [Water source visualization](11-water-source-visualization.md) | design only | do not implement | low | 10 |
 | 12 | [Custom assets V2](12-custom-assets-v2.md) | planning only | do not implement | later | - |
 | 13 | [Pak library](13-pak-library.md) | feature | built 2026-12-18 (stages 2-5); not yet checked in game | next (V2) | `--test-paks` |
+| 14 | [Cut tool V2](14-cut-tool.md) | planning only | do not implement | later | - |
 
 ## Suggested order
 1. **Quick, independent fixes:** 2.1, 4.1, 4.2, 5.1, 5.2, 1.1, 3.1, 4.3.

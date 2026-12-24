@@ -121,12 +121,26 @@ public partial class EditorScreen
 
     List<PlacedObject> PickCandidatesNow(Vector2 screen)
     {
-        var hits = new List<AimHit>();
+        var hits = new List<AimHit>(); float ground = 200;
         foreach (var h in AimHits(screen))
         {
-            if (h.Kind is AimKind.Dirt or AimKind.Ground) break;
+            if (h.Kind is AimKind.Dirt or AimKind.Ground) { ground = h.Dist; break; }
             if (h.Kind is AimKind.Object or AimKind.Zone && !hits.Exists(x => x.Object == h.Object)) hits.Add(h);
         }
+        // a water source: the drawn stream and the ring where it lands count as the source, up to the ground behind them (UX round
+        // 5: only its box 2.5 m up did). Without a collider: things are still placed on the ground under it
+        var from = _camera.ProjectRayOrigin(screen); var dir = _camera.ProjectRayNormal(screen);
+        foreach (var o in _objects.Objects.Where(o => o.PrefabId == "water_source" && !o.Hidden && !o.Locked && !hits.Exists(h => h.Object == o)))
+        {
+            var inv = o.GodotTransform().AffineInverse(); Vector3 a = inv * from, d = inv.Basis * dir;
+            float drop = o.Prefab.Lift / 100f, r = ObjectLayer.StreamRadius(o, o.Prefab), wide = Mathf.Max(r, 0.2f), foot = r * 1.6f + 0.25f;
+            float? t = RayBox(a, d, new Aabb(new Vector3(-wide, -drop, -wide), new Vector3(2 * wide, drop, 2 * wide)));
+            if (RayBox(a, d, new Aabb(new Vector3(-foot, -drop - 0.02f, -foot), new Vector3(2 * foot, 0.1f, 2 * foot))) is float t2 && (t == null || t2 < t)) t = t2;
+            if (t is not float at) continue;
+            float dist = (inv.Basis.Inverse() * (d * at)).Length();
+            if (dist < ground + 0.15f) hits.Add(new AimHit(AimKind.Object, from + dir * dist, Vector3.Up, default, o, dist));
+        }
+        hits.Sort((x, y) => x.Dist.CompareTo(y.Dist));
         var order = new List<AimHit>();
         for (int i = 0; i < hits.Count;)
         {   // a group of hits within 2 cm of the first one

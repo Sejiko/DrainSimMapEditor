@@ -28,16 +28,18 @@ public partial class EditorScreen
         var world = (_objects.ShapeVersion, _dirt.Version);
         if (world == _dirtFillWorld && PreviewCovers(_dirtFill, c, level)) return _dirtFill;
         _dirtFillWorld = world;
-        _dirtFill = WaterFill.Run(Blockers, _water.Ground, c, level, DirtFillCap, 1, null, true);
+        _dirtFill = WaterFill.Run(Blockers, _water.Ground, c, level, DirtFillCap, 1, null, true, wayOut: true);
         _dirtFillRects = _dirtFill.Leaks || _dirtFill.Cells == 0 ? null
             : WaterFill.Rectangles(_dirtFill.Wet.Select(w => new Vector2I(w.X >> 1, w.Y >> 1)).Where(DirtAreas.Inside).ToHashSet());
         return _dirtFill;
     }
 
+    static string GapText(WaterFill.Way way) => way.Gaps.Count > 1 ? $"{way.Gaps.Count} gaps" : $"a gap of {way.GapM:0.0#} m";
+
     string DirtFillHint()
     {
         var f = DirtFillAt(AimPoint());
-        if (f is { Leaks: true }) return "Not walled in: a click fills nothing here";
+        if (f is { Leaks: true }) return f.Out is { GapM: > 0 } way ? $"Not closed: {GapText(way)} (red)" : "Not walled in: a click fills nothing here";
         return f == null || f.Cells == 0 ? $"{DirtFillHeight / 100:0.0} m high" : $"Fill {f.Cells * 0.0225:#,0.0} m², {DirtFillHeight / 100:0.0} m high";
     }
 
@@ -47,7 +49,8 @@ public partial class EditorScreen
         if (f == null) { ShowStatus("Dirt only fits inside the red border (the 153.6 m build area)."); return; }
         if (f.Leaks)
         {
-            ShowStatus($"Not filled: this spot is not walled in (or it is more than {DirtFillCap * 0.0225:#,0} m²). Use Area (R).");
+            ShowStatus(f.Out is { GapM: > 0 } way ? $"Not filled: the walls have {GapText(way)} (red). Close {(way.Gaps.Count > 1 ? "them" : "it")}, or use Area (R)."
+                : $"Not filled: this spot is not walled in (or it is more than {DirtFillCap * 0.0225:#,0} m²). Use Area (R).");
             return;
         }
         if (_dirtFillRects is not { Count: > 0 } rects) { ShowStatus("Nothing to fill here."); return; }
@@ -66,7 +69,15 @@ public partial class EditorScreen
     /// <summary>The dirt a click would fill, see-through on its top.</summary>
     void DrawDirtFill()
     {
-        if (_tool != Tool.DirtFill || ToolMenusOpen || DirtFillAt(AimPoint()) is not { Leaks: false } f || _dirtFillRects == null) return;
+        if (_tool != Tool.DirtFill || ToolMenusOpen || DirtFillAt(AimPoint()) is not { } f) return;
+        if (f is { Leaks: true, Out: { GapM: > 0 } way })
+        {   // where it is open, like the Pool shows it
+            _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+            Cube(G(new Vector3(0, 0, -100000)), 0.001f, Colors.White);
+            DrawWayOut(way, f.Level);
+            _gizmoMesh.SurfaceEnd();
+        }
+        if (f.Leaks || _dirtFillRects == null) return;
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         Cube(G(new Vector3(0, 0, -100000)), 0.001f, Colors.White);   // (an empty surface is an error)
         var col = new Color(0.75f, 0.5f, 0.28f, 0.55f);

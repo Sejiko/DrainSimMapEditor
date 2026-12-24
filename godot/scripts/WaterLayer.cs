@@ -30,10 +30,10 @@ public partial class WaterLayer : Node3D
 	public static int MaxCell => DirtAreas.WaterMaxVoxel * 2 + 1;
 	public static bool Inside(Vector2I c) => c.X >= MinCell && c.X <= MaxCell && c.Y >= MinCell && c.Y <= MaxCell;
 	/// <summary>The ground (uu) under a water cell: the dirt surface of its voxel column.</summary>
-	public double Ground(int cx, int cy) => Dirt.SurfaceUu(cx >> 1, cy >> 1);
+	public double Ground(int cx, int cy) => Dirt.WaterGroundUu(cx, cy);
 
 	/// <summary>The same ground over another dirt (a copy for a worker thread): a water cell is half a voxel.</summary>
-	public static Func<int, int, double> GroundOf(DirtAreas dirt) => (cx, cy) => dirt.SurfaceUu(cx >> 1, cy >> 1);
+	public static Func<int, int, double> GroundOf(DirtAreas dirt) => dirt.WaterGroundUu;
 
 	public readonly List<Body> Bodies = new();
 	/// <summary>Goes up whenever the water is drawn again or lifted (every change to Bodies ends in one of them): the aim

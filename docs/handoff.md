@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-24 (UX round 5: 55 open issues in [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-24 (UX round 5: its bugs are fixed, own keys and the other answers built, J open, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -57,8 +57,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   first. Careful: an editor window left open on a level saves its own copy over the project.
 
 ### Tests
-- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 30 windows without names, 25 to 29 s), each in its own
-  window and `--projects` folder: `round1 round2 round3 round4 round5 round6 round7 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import mcp settings fit`. One line per
+- **`./run_tests.sh [--no-build] [test ...]`**: builds, then runs the PASS/FAIL self-tests side by side (all 31 windows without names, 25 to 29 s), each in its own
+  window and `--projects` folder: `round1 round2 round3 round4 round5 round6 round7 round8 build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import mcp settings fit`. One line per
   test, failing checks under it, exit 1 on failure. `-j N` = how many at once (default a third of the processors). `delete` and `wheel` run on a copy of the `test`
   level from the projects folder in settings.json (or `$DSME_TEST_MAP`). Logs: `$DSME_TEST_OUT`, else a new /tmp folder.
 - **Run only the tests for the area you changed** (product owner's rule), e.g. `./run_tests.sh gizmo build`. Which test covers what:
@@ -306,24 +306,53 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 
-### UX round 5: tested, nothing fixed yet (2026-12-24)
-Ten testers, one area each, with real input on the state of `bdcc2cd`. Result: [ux-round-5.md](ux-round-5.md), 55 issues sorted by
-weight, plus open decisions and what was not tested. **Next:** the 8 under "Fix first" (export replaces a foreign scene without
-asking, brush dirt holds no water, typed numbers lost in the E window, wheel scaling lifts and thins a wall, ...).
-Harness, scripts, findings with file and line, and the PDF with pictures: `../DrainSimMapEditor-dev/ux-round-5/` (`BRIEF.md`,
-`play.sh`, `mcp-client.mjs`, `<area>/findings.json`, `doc/`).
+### UX round 5: the user's answers built (2026-12-24)
+Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-round-5.md). New suite `round9` (31 checks). Not checked: the real game, Windows, a real mouse and keyboard.
+- **Own keys (H):** `Keys.cs` lists every action (`Act`) with its default key; Settings > Keys changes them, `settings.json` keeps only the changed ones (`"keys"`). The code still asks for the
+  **default** keys everywhere: `Keys.In(event)` turns the player's key into the default one where input comes in (`_Input`, `_UnhandledInput`, camera, E window, prefab menu, F11). With nothing changed events pass
+  untouched. Held keys: `Keys.Held(Act.X)`, never `Input.IsKeyPressed`. Texts are written with the default keys and go through `Keys.Say`. **A new key needs:** an `Act`, a row in `Keys.All`, and its word in `Keys.Words`
+  when texts name it. Esc is fixed. A key in use changes places with the other one (or leaves it without a key, when the old one does not suit it).
+- **B (B):** `FlushAreas`: with a dirt tool in hand the area aimed at. **Tutorial (F):** `ShowOnbSteps` also when it does not run; `tour_step` in the settings remembers the step.
+- **Level list and Create level (D, E):** right click on a folder; `Widgets.EscFrom`: a focused text field keeps the first Esc, with this it goes where the page's Esc goes.
+- **Rows (I):** `IsRowModel`: scenery models (fences, hedges, trees, ...) can be pulled in rows now, each standing on the ground under it; walls, floors and blocks keep one height.
+- **F2 (K):** the Details panel of DrainSim's level editor shows the plain world position (its blueprint has no unit conversion), so F2 shows the same cm; "(0.5 m up)" = the underside over the ground.
+- **A, windows:** the game's water knows one height per spot, so a piece over an opening is solid down to the floor unless its "Blocks water" switch is off (`FluxHide`; the switch was called "Water flows around it" until 2026-12-25). `wall_window` does that by itself, a window built by hand does
+  not. That would explain "sometimes it flows, sometimes it stays at the top". **Confirmed in the game by the user (2026-12-24):** 1, 3 and 4 let water through, 2 and 5 do not. `./play.sh test` (`~/ux-test-7`, `../DrainSimMapEditor-dev/ux-test-levels/make7.py`) has five numbered windows.
+  **The warning (user: only in the menu, and explained in the tutorial):** `WaterFill.ClosedOpenings` finds them when the Esc menu or the publish page opens, only in levels with water;
+  floors and roofs over a room are not looked at, although the same rule should hold for them (not tested in the game). No one-click fix.
+  **The mark:** a piece with "Blocks water" off, and the part above our own doors and windows, has thin dashed light blue edges (`ObjectLayer.AddWaterMark`; up to 40 m away, not in pictures).
+- **A, pools:** `RunPool` also searches near the floor when the water gets out through a gap, so a room with a window fills up to its sill (`CapAtRim`); a door still shows its gap.
+- **C, double click:** connected pieces of the same kind and material, every size. **G, cut tool:** V2, planning only.
+**Next:** J, the blue height handle: the user wants to try it in the editor first.
+
+### UX round 5: tested, then its bugs fixed (2026-12-24)
+Not committed when this was written. Ten testers, one area each, with real input on the state of `bdcc2cd`: 55 issues in [ux-round-5.md](ux-round-5.md), each marked
+fixed / partly / open. The user's rule for this round: plain bugs first, **anything with a new key, function or way of building is their decision first** (A to K at the
+end of that file).
+New suite `round8` (22 checks) covers the ones that lost work. Not checked: the real game, Windows, a real mouse.
+What to know when working on it:
+- **Water and brush dirt:** `DirtAreas.WaterGroundUu` = the ground water stands on, brush and blob dirt included. `WaterFill.WithRim` finds the highest level a basin with sloping banks holds,
+  `HoldsUpTo` the depth of a room with a window, `OpenPools` the pools that lost a wall (publish checks).
+- **Scaling:** `ScaledAll` / `ResizeOnFoot`: the foot stays, a wall keeps its thickness and never gets smaller than about twice that.
+- **Ground switch:** `MoveWithGround` (editor and AI tools) moves everything standing on it; one undo step.
+- **Turns:** `_wheelTurned` = turned by hand; such a turn is kept near and on top of other walls.
+- **`<scene>.dsme`** has a second line now: `LevelProject.EditorNotes` (title, description, badge, locked, hidden) for importing an own level again.
+- **AI tools:** piece ids live in `ai_ids.json` beside level.json, matched by kind and place; unknown fields are refused against the tool's own schema (`CheckFields`); setting limits come from
+  `Prefabs.SettingLimits`, the same as in the E window.
+- Vertex colours need `VertexColorIsSrgb`, else they come out washed out (the pink border).
+Harness, scripts, findings with file and line: `../DrainSimMapEditor-dev/ux-round-5/` (`BRIEF.md`, `play.sh` = frozen copy, `after.sh NAME SCRIPT [flags]` = the current build, `mcp-client.mjs`
+with `PROG=<repo>/godot` = the current build, `<area>/findings.json`).
 
 ### Settings page (2026-12-24)
-`Ui/SetupScreen.cs` (also the first start's setup): six pages on the left (files and saving, mouse and flying, building, screen, graphics, DrainSim and help), one row a setting
+`Ui/SetupScreen.cs` (also the first start's setup): seven pages on the left (files and saving, mouse and flying, keys, building, screen, graphics, DrainSim and help), one row a setting
 (`Switch`, `Number`, `Choice`). A new setting needs: a field with its default in `AppSettings` (+ `Load`, `Save`, one of the `Reset...`), a row, and its effect in `EditorScreen.ApplySettings` /
 `ApplyLook` or `App.ApplyDisplaySettings`. Works on a copy; Save takes over only what changed (`TakeChanges`), leaving with changes asks. Self-tests run on the defaults
 (`DefaultsForTests`). Suite `settings` (also checks that settings.json keeps every field), pictures in `fit`. New choices: undo steps, wheel step, hold times, put away after placing,
-snap / dots / expert view at the start, message time, crosshair, beams, frame rate, frame limits, V-Sync, edges, shadows, sharpness, falling weather, haze. **Not there: own keys** (the keys are
-checked in many places; a larger job).
+snap / dots / expert view at the start, message time, crosshair, beams, frame rate, frame limits, V-Sync, edges, shadows, sharpness, falling weather, haze. Own keys: see above.
 
 ### Tutorial, texts that fit, faster tests, MCP server (2026-12-24)
 Not committed when this was written. Not checked: Windows, and the levels made here in the real game.
-- **Tutorial:** 36 steps in 6 chapters (`EditorScreen.Onboarding.cs`): first steps, four "Hidden" chapters (placing; moving and changing; dirt and water; keys and
+- **Tutorial:** 37 steps in 6 chapters (`EditorScreen.Onboarding.cs`): first steps, four "Hidden" chapters (placing; moving and changing; dirt and water; keys and
   menus), finish. Page Down / Page Up = next / last chapter. A step ticks itself off through `Saw("name")`, called where the thing really happens. A new hidden helper needs a step here.
 - **Texts that fit:** suite `fit` (`TestFit.cs`, 330 checks) opens every page, window, tutorial card and tool at three window sizes and finds text that is cut off, runs out of
   the view or covers something. Fixed with it: hints at the edges, the full key list, name tags and scale labels, world names on the new-level page.

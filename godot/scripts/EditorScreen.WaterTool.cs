@@ -14,7 +14,7 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- water fill
     /// <summary>Fill the room or basin around a column with water `_waterDepth` deep (above that column's ground): every
     /// column reachable from it whose ground lies below the water level and that no water-blocking piece (building pieces
-    /// with "Water flows around it", water blockers) stands in. Stored as rectangles of one level. Refuses when the water
+    /// with "Blocks water" on, water blockers) stands in. Stored as rectangles of one level. Refuses when the water
     /// would run out of the map or spread too far (no walls around).</summary>
     void FillWater(Vector2I start, WaterFill.Result pre = null, double? from = null)
     {
@@ -29,7 +29,7 @@ public partial class EditorScreen
         if (leaks)
         {   // say which: the way out (to close it), or the size ("can't add a pool into the dam")
             ShowStatus(_fillWay is { GapM: > 0 } way
-                ? $"No pool here: the water gets out through {(way.Gaps.Count > 1 ? $"{way.Gaps.Count} gaps" : $"a gap of {way.GapM:0.0#} m")} (red). Close {(way.Gaps.Count > 1 ? "them" : "it")}, or use Box (R)."
+                ? $"No pool here: the water gets out through {(way.Gaps.Count > 1 ? $"{way.Gaps.Count} gaps" : $"a gap of {way.GapM:0.0#} m")} (red). Close {(way.Gaps.Count > 1 ? "them" : "it")}, or use Box (R).{(WaterFill.HoldsUpTo(Blockers, _water.Ground, start, floor, _waterDepth, PoolCap) is double d ? $"\nUp to {d / 100:0.0} m deep it holds: turn the wheel down." : "")}"
                 : _fillLeakEdge != null
                 ? "No pool here: a Pool needs walls or higher ground all round (the map edge is no wall). Use Box (R) on open ground."
                 : $"No pool here: the water is not enclosed within {PoolCap * 0.0225:#,0} m² (an open area, or a bigger basin). Close it with walls or higher ground, or use Box (R).");
@@ -40,7 +40,7 @@ public partial class EditorScreen
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
         _water.RebuildSoon();   // the drawn water in the background (the whole map's pass: ~0.45 s on the dam)
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {pre.Level - floor:0} cm of water{(pre.Wanted != null ? $", to the rim ({_waterDepth:0} cm would run over)" : "")}. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {pre.Level - floor:0} cm of water{(pre.Wanted != null ? $", as deep as it holds ({_waterDepth:0} cm would run out)" : "")}. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
     }
 
     /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>
@@ -134,13 +134,14 @@ public partial class EditorScreen
               && (r.Low is not { } low || (low.Out?.Same ?? low.Seen ?? low.Wet)?.Contains(v) == true));   // (over the walls everything is one water: near the floor the rooms are apart)
 
     /// <summary>Playtest 2: a depth over the walls said "no basin here" inside a closed room. The pool then goes up to the rim;
-    /// a room with a door shows its gap.</summary>
+    /// a room with a door shows its gap, one with a window fills up to the sill (UX round 5, A).</summary>
     WaterFill.Result CapAtRim(WaterFill.Result r, Vector2I start)
     {
         if (r is not { Leaks: true, Low: { } low }) return r;
         if (low.Leaks) return low.Out is { GapM: > 0 } ? low with { Wanted = r.Level } : r;
         if (low.Cells == 0) return r;
         var (spill, found, _) = FindSpill(low.Rects, low.Level);
+        if (low.Rim is { } rim && (!found || spill - 4 < rim.Level)) return rim with { Wanted = r.Level };   // banks of dirt
         if (!found || spill - 4 >= r.Level) return r;
         var full = WaterFill.Run(Blockers, _water.Ground, start, spill - 4, PoolCap, 1, null, true);
         return full.Leaks || full.Cells == 0 ? r : full with { Wanted = r.Level };
@@ -291,6 +292,9 @@ public partial class EditorScreen
         var group = _water.GroupOf(aimed.Body);   // one fill is several rectangles: remove them together
         Remember();
         _water.Bodies.RemoveAll(group.Contains);
+        // its box and gauge go too: dragging the gauge brought the water back (UX round 5)
+        if (_objects.Selected.OfType<TerrainProxy>().Any(t => t.Kind == TerrainProxy.Kinds.Water && (group.Contains(t.WaterValue) || t.WaterBodies?.Any(group.Contains) == true)))
+            _objects.SetSelection(_objects.Selected.Where(t => t is not TerrainProxy { Kind: TerrainProxy.Kinds.Water } w || !(group.Contains(w.WaterValue) || w.WaterBodies?.Any(group.Contains) == true)).ToList());
         _water.RebuildSoon();
         ObjectsChanged();
         ShowStatus("Water removed. Ctrl+Z brings it back.");
@@ -359,7 +363,7 @@ public partial class EditorScreen
                 bool open = PoolSaysOpen(), unsure = PoolUnsure;   // grey until it is known (playtest 3: blue looked like a yes)
                 bool rim = shown && !open && _poolPreview.Wanted != null;   // the depth set is over the walls: filled to the rim
                 double deep = rim ? _poolPreview.Level - p.Z : _waterDepth;
-                string text = $"{deep / 100:0.0} m deep{(rim ? ", up to the rim" : "")}";
+                string text = $"{deep / 100:0.0} m deep{(rim ? ", more runs out" : "")}";
                 if (open) text += "   ·   not closed";
                 else if (unsure) text += "   ·   checking ...";
                 else if (shown && _poolPreview.Cells > 0) text += $"   ·   {_poolPreview.Cells * 0.0225:#,0} m²";

@@ -76,6 +76,7 @@ public partial class SetupScreen : Control
             _scroll = Scroll(body, out var list);
             _pages.Add(new("Files and saving", "where your levels are, how often they are saved", FilesPage, d => { _s.AutosaveMinutes = d.AutosaveMinutes; _s.BackupsToKeep = d.BackupsToKeep; _s.UndoSteps = d.UndoSteps; }));
             _pages.Add(new("Mouse and flying", "how the camera follows your hands", FlyingPage, _s.ResetFlying));
+            _pages.Add(new("Keys", "every key and mouse button", KeysPage, _ => _s.KeyChanges = ""));
             _pages.Add(new("Building", "snapping, turning, placing and carrying", BuildingPage, _s.ResetBuilding));
             _pages.Add(new("Screen", "text size, key hints and what is drawn over the level", ScreenPage, _s.ResetScreen));
             _pages.Add(new("Graphics", "looks against speed", GraphicsPage, _s.ResetGraphics));
@@ -148,8 +149,10 @@ public partial class SetupScreen : Control
         Switch(mouse, "Invert up and down", "Mouse forward looks down.", _s.InvertY, on => _s.InvertY = on);
         var fly = Card(page, "Flying");
         Switch(fly, "Fly where you look", "On: W also climbs and sinks. Off: W stays level, Space and Shift change the height.", _s.FlyAlongView, on => _s.FlyAlongView = on);
-        Number(fly, "Speed at the start", "", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
-        Number(fly, "Top speed", "Reached while you keep a key held.", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s");
+        var slow = Number(fly, "Speed at the start", "", 1, 50, 1, _s.FlySpeedMin, v => _s.FlySpeedMin = (float)v, v => $"{v:0} m/s");
+        var fast = Number(fly, "Top speed", "Reached while you keep a key held.", 5, 200, 1, _s.FlySpeedMax, v => _s.FlySpeedMax = (float)v, v => $"{v:0} m/s");
+        slow.ValueChanged += v => { if (fast.Value < v) fast.Value = v; };   // the start is never faster than the top: the other one moves along
+        fast.ValueChanged += v => { if (slow.Value > v) slow.Value = v; };
         Number(fly, "Time to top speed", "0 = at once.", 0, 10, 0.5, _s.FlyRampSeconds, v => _s.FlyRampSeconds = (float)v, v => $"{v:0.0} s");
         float? gameFov = _s.Game.GameFov();
         Number(Card(page, "View"), "Field of view", gameFov.HasValue ? $"DrainSim is set to {gameFov:0}°." : "Counted like DrainSim's own setting.", 60, 140, 1, _s.Fov, v => _s.Fov = (float)v, v => $"{v:0}°");
@@ -210,23 +213,118 @@ public partial class SetupScreen : Control
         var slot = Card(page, "Play in DrainSim (F5)");
         slot.AddChild(Lbl("Subscribe to this Workshop map once. F5 puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true));
         var edit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var wrong = Lbl("This is no Workshop link or number: F5 will not find the map.", wrap: true);
+        wrong.AddThemeColorOverride("font_color", UiTheme.Warning);
+        void Check() => wrong.Visible = _s.TestSlot.Length > 0 && !_s.TestSlot.All(char.IsAsciiDigit);
+        Check();
         edit.TextChanged += t =>
         {   // accept the page link or the bare number
             var m = System.Text.RegularExpressions.Regex.Match(t, @"(\d{6,})");
             _s.TestSlot = m.Success ? m.Groups[1].Value : t.Trim();
+            Check();
         };
         var row = HBox(10);
         row.AddChild(edit);
         row.AddChild(Btn("Open Workshop page", () => { if (_s.TestSlot.Length > 0) OS.ShellOpen($"https://steamcommunity.com/sharedfiles/filedetails/?id={_s.TestSlot}"); }));
         slot.AddChild(row);
+        slot.AddChild(wrong);
         var help = Card(page, "Help");
         Switch(help, "Explain Play in DrainSim", "Shows the steps each time before it starts.", _s.ShowTestTutorial, on => _s.ShowTestTutorial = on);
         Switch(help, "Explain publishing", "Shows the steps when you open Publish.", _s.ShowExportTutorial, on => _s.ShowExportTutorial = on);
-        Switch(help, "Offer the tutorial again", "Asks once more when you open a level. It is also under Esc › Tutorial.", !_s.TourSeen, on => _s.TourSeen = !on);
+        help.AddChild(Lbl("The tutorial is in every level under Esc › Tutorial.", "Muted", wrap: true));
     }
+
+    // ---------------------------------------------------------------- keys
+    readonly System.Collections.Generic.Dictionary<Act, (Button Key, Button Back, Label Note)> _keyRows = new();
+    Act? _listen;          // the action that waits for its new key
+    Key _listenModifier;   // Ctrl, Alt or Shift went down: alone, or with a key that follows?
+
+    void KeysPage(VBoxContainer page)
+    {
+        _listen = null; _keyRows.Clear();
+        page.AddChild(Lbl("Click a key, then press the new one: a key, a mouse button or the wheel, also together with Ctrl, Alt or Shift. Esc cancels, and always stays the key for the menu.", "Muted", wrap: true));
+        foreach (var group in Keys.All.GroupBy(i => i.Group))
+        {
+            var card = Card(page, group.Key);
+            foreach (var i in group)
+            {
+                if (card.GetChildCount() > 1) card.AddChild(new HSeparator());
+                var row = HBox(12); row.CustomMinimumSize = new Vector2(0, 42);
+                var words = VBox(0); words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                words.AddChild(Lbl(i.Name, wrap: true));
+                if (i.About.Length > 0) words.AddChild(Lbl(i.About, "Muted", wrap: true));
+                var note = Lbl("", wrap: true); note.AddThemeColorOverride("font_color", UiTheme.Warning); note.Visible = false;
+                words.AddChild(note);
+                row.AddChild(words);
+                var act = i.Act;
+                var back = Btn("Default", () => Bind(act, Keys.Of(act).Default), "FlatButton", 90);
+                back.TooltipText = "Back to " + Keys.Name(i.Default);
+                var key = Btn("", () => Listen(act), null, 200);
+                back.FocusMode = key.FocusMode = FocusModeEnum.None;
+                back.SizeFlagsVertical = key.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                row.AddChild(back); row.AddChild(key);
+                card.AddChild(row);
+                _keyRows[act] = (key, back, note);
+            }
+        }
+        ShowKeys();
+    }
+
+    void ShowKeys()
+    {
+        var changed = Keys.Parse(_s.KeyChanges);
+        foreach (var (act, row) in _keyRows)
+        {
+            var b = Keys.Get(changed, act);
+            row.Key.Text = _listen == act ? "Press a key ..." : Keys.Name(b);
+            if (_listen == act) row.Key.AddThemeColorOverride("font_color", UiTheme.Accent);
+            else if (b.None) row.Key.AddThemeColorOverride("font_color", UiTheme.Warning);
+            else row.Key.RemoveThemeColorOverride("font_color");
+            row.Back.Modulate = changed.ContainsKey(act) ? Colors.White : Colors.Transparent;   // (keeps its room: the keys stay in line)
+            row.Back.MouseFilter = changed.ContainsKey(act) ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        }
+    }
+
+    void Listen(Act a) { foreach (var r in _keyRows.Values) r.Note.Visible = false; _listen = a; _listenModifier = Key.None; ShowKeys(); }
+
+    void Bind(Act a, Keys.Bind b)
+    {
+        foreach (var r in _keyRows.Values) r.Note.Visible = false;
+        _listen = null;
+        string say = Keys.Unfit(a, b);
+        if (say == null) { var changed = Keys.Parse(_s.KeyChanges); say = Keys.Set(changed, a, b); _s.KeyChanges = Keys.Write(changed); }
+        if (say != null) { _keyRows[a].Note.Text = say; _keyRows[a].Note.Visible = true; }
+        ShowKeys();
+    }
+
+    /// <summary>While a row waits: the next key or button is its new one, whatever it does otherwise.</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (_listen is not Act a || !IsVisibleInTree()) return;
+        if (e is InputEventMouseButton m)
+        {   // a left click beside the row's own button only cancels (it would have become the new key)
+            if (m.ButtonIndex == MouseButton.Left && !_keyRows[a].Key.GetGlobalRect().HasPoint(m.Position)) { if (m.Pressed) { _listen = null; ShowKeys(); } return; }
+            GetViewport().SetInputAsHandled();
+            if (m.Pressed) Bind(a, new(Key.None, m.ButtonIndex));
+        }
+        else if (e is InputEventKey { Echo: false } k)
+        {
+            GetViewport().SetInputAsHandled();
+            var code = k.Keycode != Key.None ? k.Keycode : k.PhysicalKeycode;
+            if (code == Key.Escape) { if (k.Pressed) { _listen = null; ShowKeys(); } return; }
+            bool modifier = code is Key.Ctrl or Key.Alt or Key.Shift or Key.Meta;
+            if (k.Pressed && modifier) _listenModifier = code;
+            else if (k.Pressed) Bind(a, new(code, MouseButton.None, k.CtrlPressed, k.AltPressed, k.ShiftPressed));
+            else if (code == _listenModifier) Bind(a, new(code));   // let go without another key: the modifier itself
+        }
+    }
+    /// <summary>Self-tests: an action's row as it shows.</summary>
+    public (string Key, string Note) KeyRow(Act a) => (_keyRows[a].Key.Text, _keyRows[a].Note.Visible ? _keyRows[a].Note.Text : "");
+    public void PressKeyRow(Act a) => Listen(a);
 
     void ShowPage(int n)
     {
+        if (_listen != null) { _listen = null; ShowKeys(); }
         _page = _lastPage = Math.Clamp(n, 0, _pages.Count - 1);
         for (int i = 0; i < _pages.Count; i++) { _pages[i].Box.Visible = i == _page; _pages[i].Tab.SetPressedNoSignal(i == _page); }
         _pageAbout.Text = _pages[_page].About;
@@ -336,7 +434,7 @@ public partial class SetupScreen : Control
         Row(card, name, about, sw);
     }
 
-    static void Number(VBoxContainer card, string name, string about, double min, double max, double step, double value, Action<double> set, Func<double, string> fmt)
+    static HSlider Number(VBoxContainer card, string name, string about, double min, double max, double step, double value, Action<double> set, Func<double, string> fmt)
     {
         var box = HBox(12);
         var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, Scrollable = false };   // the wheel scrolls the page, it does not turn a setting
@@ -344,6 +442,7 @@ public partial class SetupScreen : Control
         slider.ValueChanged += v => { set(v); shown.Text = fmt(v); };
         box.AddChild(slider); box.AddChild(shown);
         Row(card, name, about, box);
+        return slider;
     }
 
     static OptionButton Choice<T>(VBoxContainer card, string name, string about, T[] values, T value, Func<T, string> text, Action<T> set)
@@ -359,10 +458,10 @@ public partial class SetupScreen : Control
 
     void SizeRow(VBoxContainer card)
     {
-        float detected = _app.DetectedUiScale();
+        float detected = _app.DetectedUiScale(), fits = _app.LargestScale();
         float now = AppSettings.UiScales.OrderBy(f => Math.Abs(f - _s.UiScale)).First();
         Choice(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", AppSettings.UiScales, now,
-            f => $"{f * 100:0}%" + (Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""), f => { _s.UiScale = f; _app.ApplyScale(f); });
+            f => $"{f * 100:0}%" + (f > fits + 0.005f ? $"  (too big for this window: shows {fits * 100:0}%)" : Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""), f => { _s.UiScale = f; _app.ApplyScale(f); });
     }
 
     void GameRow(VBoxContainer card) => _game = FolderRow(card, "DrainSim folder", _s.GameDir, _firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,

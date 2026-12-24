@@ -302,6 +302,8 @@ public partial class EditorScreen
             else if (Screen(Uu(sp)).DistanceTo(sl) < 42) text += $"   ·   {rimText}";
             else PoolTag(1, Uu(sp), rimText, 1);
         }
+        // with a dirt or water tool in hand its own text stands at the crosshair: the label was drawn over it (UX round 5)
+        if (!hot && (DirtTool || _tool == Tool.Water) && _crosshair.Hint.Length > 0 && (sl - AimPoint()).Abs() is var off && off.X < 260 && off.Y < 70) return;
         PoolTag(0, Uu(gat + right * 6 * wpp), text, 1);
     }
 

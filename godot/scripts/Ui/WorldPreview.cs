@@ -112,7 +112,7 @@ public partial class WorldPreview : Control
         _cam.LookAt(_target, Vector3.Up);
     }
 
-    public override void _UnhandledInput(InputEvent e)
+    public override void _Input(InputEvent e)   // before the title field behind it, which took the first Esc
     {
         if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { Close(); GetViewport().SetInputAsHandled(); }
     }

@@ -21,6 +21,8 @@ public class AppSettings
     public int BackupsToKeep = 5;
     /// <summary>The first-start tour was shown (or skipped).</summary>
     public bool TourSeen;
+    /// <summary>The tutorial step reached last (0-based); its list opens there.</summary>
+    public int TourStep;
     public float MouseSensitivity = 1f;   // 1 = default speed
     public bool InvertY;
     /// <summary>Fly where you look (W also climbs and sinks). Off (default): level flying, height only with Space / Shift.</summary>
@@ -75,6 +77,9 @@ public class AppSettings
     /// <summary>Extra folders the Import scene list searches (added with "Add a folder"), besides SaveScenes and the Workshop.</summary>
     public string[] ImportDirs = System.Array.Empty<string>();
 
+    /// <summary>The keys that differ from the default ones (Keys.Parse).</summary>
+    public string KeyChanges = "";
+
     // ---- the settings page's further choices (2026-12-24). Every default is what the editor did before there was a choice.
     /// <summary>How far undo goes back.</summary>
     public int UndoSteps = 200;
@@ -116,12 +121,16 @@ public class AppSettings
     /// <summary>Takes over what differs between `before` and `after`: what a settings page changed, nothing else (the window's
     /// state or the hotbar may have changed meanwhile).</summary>
     public void TakeChanges(AppSettings before, AppSettings after)
-    { foreach (var f in Fields) if (!Equals(f.GetValue(before), f.GetValue(after))) f.SetValue(this, f.GetValue(after)); }
+    {
+        foreach (var f in Fields) if (!Equals(f.GetValue(before), f.GetValue(after))) f.SetValue(this, f.GetValue(after));
+        Keys.Use(KeyChanges);
+    }
 
     /// <summary>The self-tests check the editor as it comes, whatever the player chose here.</summary>
     public void DefaultsForTests()
     {
         var d = new AppSettings();
+        KeyChanges = ""; Keys.Use("");
         UndoSteps = d.UndoSteps; FlyRampSeconds = d.FlyRampSeconds; ResetBuilding(d); ResetScreen(d); ResetGraphics(d);
     }
     public void ResetFlying(AppSettings d)
@@ -191,7 +200,7 @@ public class AppSettings
                 s.InvertY = d.ContainsKey("invert_y") && d["invert_y"].AsBool();
                 s.Fullscreen = d.ContainsKey("fullscreen") && d["fullscreen"].AsBool();
                 s.FlyAlongView = d.ContainsKey("fly_along_view") && d["fly_along_view"].AsBool();
-                s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool();
+                s.TourSeen = d.ContainsKey("tour_seen") && d["tour_seen"].AsBool(); s.TourStep = System.Math.Max(0, (int)Num("tour_step", 0));
                 s.FlySpeedMin = (float)Num("fly_speed_min", s.FlySpeedMin);
                 s.DirtReachM = Mathf.Clamp((float)Num("dirt_reach", s.DirtReachM), 5, 200);
                 s.FlySpeedMax = Mathf.Max(s.FlySpeedMin, (float)Num("fly_speed_max", s.FlySpeedMax));
@@ -212,6 +221,7 @@ public class AppSettings
                 s.ShowExportTutorial = !d.ContainsKey("show_export_tutorial") || d["show_export_tutorial"].AsBool();
                 s.ShowTestTutorial = !d.ContainsKey("show_test_tutorial") || d["show_test_tutorial"].AsBool();
                 s.LevelSort = (int)Num("level_sort", 0);
+                s.KeyChanges = Keys.Write(Keys.Parse(Str("keys", "")));
                 bool Flag(string k, bool def) => d.ContainsKey(k) ? d[k].AsBool() : def;
                 float Between(string k, float def, float lo, float hi) => Mathf.Clamp((float)Num(k, def), lo, hi);
                 s.UndoSteps = (int)Between("undo_steps", s.UndoSteps, 20, 1000);
@@ -247,7 +257,7 @@ public class AppSettings
             ["invert_y"] = InvertY,
             ["fullscreen"] = Fullscreen,
             ["fly_along_view"] = FlyAlongView,
-            ["tour_seen"] = TourSeen,
+            ["tour_seen"] = TourSeen, ["tour_step"] = TourStep,
             ["fly_speed_min"] = FlySpeedMin,
             ["fly_speed_max"] = FlySpeedMax,
             ["dirt_reach"] = DirtReachM,
@@ -261,7 +271,7 @@ public class AppSettings
             ["key_hints"] = KeyHints,
             ["show_export_tutorial"] = ShowExportTutorial,
             ["show_test_tutorial"] = ShowTestTutorial,
-            ["level_sort"] = LevelSort,
+            ["level_sort"] = LevelSort, ["keys"] = KeyChanges ?? "",
             ["test_slot"] = TestSlot == GamePaths.TestSlotItem ? "" : TestSlot ?? "",
             ["hotbar"] = Hotbar ?? System.Array.Empty<string>(),
             ["hotbar_materials"] = HotbarMats ?? System.Array.Empty<string>(),

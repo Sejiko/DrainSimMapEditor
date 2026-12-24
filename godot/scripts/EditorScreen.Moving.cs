@@ -69,7 +69,7 @@ public partial class EditorScreen
         var start = _moveStart[_movePrimary];
         var target = start;
         var body = _objects.BodiesOf(_objects.Selected);
-        bool ax = Input.IsKeyLabelPressed(Key.X), ay = Input.IsKeyLabelPressed(Key.Y), az = Input.IsKeyLabelPressed(Key.Z);
+        bool ax = Keys.Held(Act.AxisX), ay = Keys.Held(Act.AxisY), az = Keys.Held(Act.AxisZ);
         bool locked = ax || ay || az;   // one axis: no sliding over walls / floors, only the held point's move along it
         if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !locked
             && SurfaceHitAt(at, body) is var (wp2, wn2) && Mathf.Abs(wn2.Z) < 0.5f)
@@ -326,7 +326,10 @@ public partial class EditorScreen
         Prof("release: objects rebuild", sw); sw.Restart();
         ObjectsChanged();
         Prof("release: objects changed", sw);
+        if (_dropNote != null) ShowStatus(_dropNote);
+        _dropNote = null; _copyOf = null;
     }
+    string _dropNote; Vector3? _copyOf;   // while copies are carried: what to say once they stand, and where the original is
 
     /// <summary>Duplicate tool: a copy of the aimed object appears next to it and is grabbed like with Move (it drops where
     /// the button is let go).</summary>
@@ -358,6 +361,7 @@ public partial class EditorScreen
             if (srcs.Any(x => x is TerrainProxy)) shift = new Vector3(Mathf.Ceil(Mathf.Abs(shift.X) / 30) * 30 * Mathf.Sign(shift.X), Mathf.Ceil(Mathf.Abs(shift.Y) / 30) * 30 * Mathf.Sign(shift.Y), 0);
             var copies = AddCopies(srcs, shift);
             StartMove(at, copies[srcs.IndexOf(aimedSel)], remember: false, keepSelection: true);
+            _dropNote = copies.Count == 1 ? "Copied." : $"Copied {copies.Count} pieces."; _copyOf = aimedSel.Position;
             ShowStatus($"{(copies.Count == 1 ? "Copy" : $"Copies of {copies.Count} pieces")}: move and let go to drop.");
             return;
         }
@@ -378,6 +382,7 @@ public partial class EditorScreen
             _objects.Objects.Add(copy);
             _objects.Rebuild();
             StartMove(at, copy, remember: false);
+            _dropNote = $"Copied the {dsrc.Prefab.Name}."; _copyOf = dsrc.Position;
             ShowStatus($"Copy of the {dsrc.Prefab.Name}: move it and let go to drop it.");
         }
         else ShowStatus("Aim at an object to copy it.");

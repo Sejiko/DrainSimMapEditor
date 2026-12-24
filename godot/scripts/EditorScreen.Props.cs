@@ -131,10 +131,13 @@ public partial class EditorScreen
                          .OrderBy(k => k == "GrowTime" ? 1 : 0).ToList())   // MudLift: fixed at 10 cm (PO round 2)
             {
                 var row = HBox(4);
-                var l = Lbl(Prefabs.SettingName(key)); l.CustomMinimumSize = new Vector2(FieldAt, 0); l.TooltipText = Prefabs.SettingHint(key);
+                bool holds = o.Settings.GetValueOrDefault("Mode") == 1;
+                string about = Prefabs.SettingHint(key, holds);
+                var l = Lbl(Prefabs.SettingName(key, holds)); l.CustomMinimumSize = new Vector2(FieldAt, 0); l.TooltipText = about;
                 row.AddChild(l);
-                var spin = new SpinBox { MinValue = key == "MudCount" ? 1 : -100000, MaxValue = 100000, Step = key is "Mode" or "Volume" or "MudCount" ? 1 : 0.5, Value = o.Settings[key],
-                                         CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = Prefabs.SettingHint(key), SelectAllOnFocus = true };
+                var (least, most) = Prefabs.SettingLimits(key, holds);
+                var spin = new SpinBox { MinValue = Math.Min(least, Math.Floor(o.Settings[key])), MaxValue = Math.Max(most, Math.Ceiling(o.Settings[key])), Step = key is "Mode" or "Volume" or "MudCount" ? 1 : 0.5, Value = o.Settings[key],
+                                         CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = about, SelectAllOnFocus = true };
                 CommaIsDot(spin); spin.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
                 string k = key;
                 void SetAll(double v) { Remember($"set:{k}"); foreach (var x in sel) { (x.Settings ??= new())[k] = v; _objects.Refresh(x); } ObjectsEdited(); }
@@ -143,7 +146,7 @@ public partial class EditorScreen
                 if (sel.Any(x => x.Settings == null || !x.Settings.TryGetValue(k, out double xv) || Math.Abs(xv - o.Settings[k]) > 1e-6))
                     MixedButton(row, () => SetAll(spin.Value));
                 DragToChange(l, spin);
-                if (Prefabs.SettingHint(key) is { Length: > 0 } h)
+                if (about is { Length: > 0 } h)
                 {
                     row.AddChild(Gap(6));
                     var hint = Lbl(h, "Muted"); hint.AddThemeFontSizeOverride("font_size", 13);
@@ -169,8 +172,8 @@ public partial class EditorScreen
             row.AddChild(Lbl(names.Count == 1 ? names[0] : "mixed"));
             row.AddChild(Lbl("(Paint tool changes it)", "Muted"));
             box.AddChild(row);
-            var water = new CheckBox { Text = "Water flows around it", ButtonPressed = sel.All(x => x.BlocksWater), FocusMode = Control.FocusModeEnum.None };
-            water.Toggled += on => { Remember(); foreach (var x in sel) x.BlocksWater = on; ObjectsChanged(); };
+            var water = new CheckBox { Text = "Blocks water", TooltipText = "On: water cannot get through this piece, nor through an opening under it (DrainSim's water sees no holes).\nOff: water passes as if the piece were not there. Players still bump into it. Its edges are dashed light blue then.", ButtonPressed = sel.All(x => x.BlocksWater), FocusMode = Control.FocusModeEnum.None };
+            water.Toggled += on => { Remember(); foreach (var x in sel) { x.BlocksWater = on; _objects.Refresh(x); } ObjectsChanged(); };
             box.AddChild(water);
         }
         AddSelectionButtons(box);
@@ -242,12 +245,17 @@ public partial class EditorScreen
     /// <summary>The window's columns: every first field starts here (after Row3's label and its x), all fields as wide.</summary>
     const float FieldAt = 190, FieldWide = 72;
 
+    /// <summary>A field's limit (UX round 5: 5000 m was taken without a word), in whole steps of it so a value that is already
+    /// over it still shows and keeps its place on the field's grid.</summary>
+    static double Most(double limit, double now) => limit * Math.Max(1, Math.Ceiling(Math.Abs(now) / limit));
+
     /// <summary>A row with one number.</summary>
-    SpinBox NumRow(VBoxContainer box, string label, Func<double> get, Action<double> set, double step, string tip, double min = -100000, double grid = 0.01)
+    SpinBox NumRow(VBoxContainer box, string label, Func<double> get, Action<double> set, double step, string tip, double min = double.NaN, double grid = 0.01)
     {
+        double most = Most(300, get()); if (double.IsNaN(min)) min = -most;
         var row = HBox(4);
         var l = Lbl(label); l.CustomMinimumSize = new Vector2(FieldAt, 0); l.TooltipText = tip;
-        var s = new SpinBox { MinValue = min, MaxValue = 100000, Step = grid, CustomArrowStep = step, Value = get(), CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = tip, SelectAllOnFocus = true };
+        var s = new SpinBox { MinValue = min, MaxValue = most, Step = grid, CustomArrowStep = step, Value = get(), CustomMinimumSize = new Vector2(FieldWide, 0), TooltipText = tip, SelectAllOnFocus = true };
         CommaIsDot(s); DragToChange(l, s);
         s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
         s.ValueChanged += v => InNumber(() =>
@@ -333,7 +341,8 @@ public partial class EditorScreen
         var v = get(); float[] vals = { v.X, v.Y, v.Z };
         for (int i = 0; i < only; i++)
         {
-            var s = new SpinBox { MinValue = -100000, MaxValue = 100000, Step = 0.01, CustomArrowStep = step, Value = vals[i], CustomMinimumSize = new Vector2(84, 0), TooltipText = names[i], SelectAllOnFocus = true };
+            double most = Most(key == "s" ? 200 : key == "r" ? 360 : 300, vals[i]);   // sizes and places in metres, turns in degrees
+            var s = new SpinBox { MinValue = key == "s" ? 0 : -most, MaxValue = most, Step = 0.01, CustomArrowStep = step, Value = vals[i], CustomMinimumSize = new Vector2(84, 0), TooltipText = names[i], SelectAllOnFocus = true };
             CommaIsDot(s);
             s.GetLineEdit().AddThemeFontSizeOverride("font_size", 15);
             spins[i] = s;

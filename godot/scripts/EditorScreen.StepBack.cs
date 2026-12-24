@@ -38,7 +38,7 @@ public partial class EditorScreen
         if (_sphereStroke) { _sphereStroke = false; _strokePath.Clear(); _dirt.ShowStrokePreview(null); return true; }
         if (!_moving && !GizmoDragging && !_goalDrag) return false;
         bool lifted = _poolLifted;
-        _moving = false; _goalDrag = false; _poolDrag = false; _gaugeDrag = false; _poolLifted = false;
+        _moving = false; _dropNote = null; _copyOf = null; _goalDrag = false; _poolDrag = false; _gaugeDrag = false; _poolLifted = false;
         _dragHandle = -1; _gizmoStart = null; _stretchDrag = false;
         _objects.ResizeLive = false;
         _camera.InputEnabled = !ToolMenusOpen;

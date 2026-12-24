@@ -55,6 +55,8 @@ public partial class EditorScreen : Node3D
     PanelContainer _topLeft;
     Button _publishButton;
     /// <summary>"Publish (map name)" (PO round 2), or "Publish map" when the name is long or not set.</summary>
+    Label _menuWarning;   // under it: openings that are closed for water
+    Label _menuTitle;   // the level's name in the Esc menu
     string PublishLabel => _project.IsTemporary || string.IsNullOrWhiteSpace(_project.Title) || _project.Title.Length > 24 ? "Publish map" : $"Publish {_project.Title}";
     Control _dirtSep, _dirtHead;
     DateTime? _lastSave;
@@ -358,8 +360,9 @@ public partial class EditorScreen : Node3D
 /// <summary>A message on the status line (for the app: F11 while embedded in the Godot editor).</summary>
     public void Notify(string text) => ShowStatus(text);
 
-        void ShowStatus(string text)
+    void ShowStatus(string text)
     {
+        text = Keys.Say(text);
         _status.AddThemeColorOverride("font_color", UiTheme.Muted);   // an error's red is for that message only
         _status.Text = text;
         _status.Visible = text.Length > 0;
@@ -408,13 +411,15 @@ public partial class EditorScreen : Node3D
         var box = VBox(10);
         panel.AddChild(box);
         box.AddChild(Lbl("MENU", "HeaderSmall"));
-        var t = Lbl(_project.Title, "HeaderMedium");
+        var t = _menuTitle = Lbl(_project.Title, "HeaderMedium");
         t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         box.AddChild(t);
+        _menuWarning = Lbl("", wrap: true); _menuWarning.AddThemeColorOverride("font_color", UiTheme.Warning); _menuWarning.Visible = false;
+        box.AddChild(_menuWarning);
         box.AddChild(Gap(6));
         // round 2, finding 5: playing is the main thing; the names say what each does
         box.AddChild(Btn("Resume", () => ToggleEscMenu(false)));
-        var play = Btn("Play in DrainSim   (F5)", () => { ToggleEscMenu(false); TestInGame(); }, "AccentButton");
+        var play = _playButton = Btn(Keys.Say(PlayLabel), () => { ToggleEscMenu(false); TestInGame(); }, "AccentButton");
         play.TooltipText = "Plays your level with the truck and all tools, in your copy of the test slot map.";
         box.AddChild(play);
         var save = Btn("Save", () => _ = SaveProject());
@@ -445,7 +450,7 @@ public partial class EditorScreen : Node3D
         {
             var set = Btn("Settings", OpenSettingsPage);
             set.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            set.TooltipText = "Mouse, fly speed, field of view, autosave, interface size";
+            set.TooltipText = "Keys, mouse, fly speed, field of view, autosave, interface size";
             acts.AddChild(set);
         }
         {   // the key list's place (PO round 2): one click steps through bottom right / beside the crosshair / off; saved
@@ -471,7 +476,10 @@ public partial class EditorScreen : Node3D
     }
 
     Action _showKeyHints;
+    Button _playButton;
+    const string PlayLabel = "Play in DrainSim   (F5)";
     SetupScreen _settingsPage;
+    bool _dotsBefore;
     bool SettingsPageOpen => _settingsPage != null && IsInstanceValid(_settingsPage);
 
     /// <summary>Esc > Settings (round 3, 41): the settings page over the open level, without the folders. Save applies it here
@@ -479,6 +487,7 @@ public partial class EditorScreen : Node3D
     void OpenSettingsPage()
     {
         if (SettingsPageOpen) return;
+        _dotsBefore = Settings.DotsAtStart;
         _settingsPage = new SetupScreen(_app, false, saved => { if (saved) ApplySettings(); CloseSettingsPage(); }) { Theme = UiTheme.Shared };
         _ui.AddChild(_settingsPage);
     }
@@ -488,6 +497,10 @@ public partial class EditorScreen : Node3D
     /// <summary>What the editor took from the settings when it opened, once more.</summary>
     void ApplySettings()
     {
+        // the texts that name keys
+        _playButton.Text = Keys.Say(PlayLabel); _wheel.Key = Keys.Name(Act.Tools); FillWheel(); _hotbar.Refresh(); UpdateModeBadge();
+        if (OnboardingActive) DrawOnbCard(false);
+        if (Settings.DotsAtStart != _dotsBefore) { _spikesToggled = Settings.DotsAtStart; _spikeCell = null; }   // changed on the page: for this level too
         _camera.MinSpeed = Settings.FlySpeedMin; _camera.MaxSpeed = Math.Max(Settings.FlySpeedMin, Settings.FlySpeedMax);
         _camera.Sensitivity = 0.003f * Settings.MouseSensitivity;
         _camera.InvertY = Settings.InvertY; _camera.FlyAlongView = Settings.FlyAlongView; _camera.RampSeconds = Settings.FlyRampSeconds;
@@ -521,14 +534,14 @@ public partial class EditorScreen : Node3D
         bool walk = _camera.Walking;
         _modeIcon.Walking = walk;
         _modeIcon.QueueRedraw();
-        _modeLabel.Text = walk ? "Walking   ·   F flies" : "Flying   ·   F walks";
+        _modeLabel.Text = Keys.Say(walk ? "Walking   ·   F flies" : "Flying   ·   F walks");
     }
 
     void ToggleEscMenu(bool show)
     {
         _escMenu.Visible = show;
         _camera.InputEnabled = !show;
-        if (show) { _camera.StopLooking(); _dragStart = null; _dirt.ShowPreview(null); _water.ShowExact(); }   // PO: the exact water on Esc (and on export)
+        if (show) { _camera.StopLooking(); _dragStart = null; _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
     }
 
     async Task ExitToMenu()
@@ -538,8 +551,12 @@ public partial class EditorScreen : Node3D
     }
 
     // ---------------------------------------------------------------- input
-    public override void _UnhandledInput(InputEvent e)
+    public override void _UnhandledInput(InputEvent e) => TakeInput(Keys.In(e, TypingInField()), e as InputEventKey);
+
+    /// <summary>An event with the default keys (Keys.In); `pressed`: the key as it is, for the photo view's own.</summary>
+    void TakeInput(InputEvent e, InputEventKey pressed)
     {
+        if (pressed is { Pressed: true, Echo: false } && !PageOpen && HandleFinishKeys(pressed)) { GetViewport().SetInputAsHandled(); return; }
         if (_focusLost)
         {
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) _focusLost = false;
@@ -548,7 +565,7 @@ public partial class EditorScreen : Node3D
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
             if (PageOpen) return;
-            if (HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
+            if (pressed == null && HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape && SettingsPageOpen) { _settingsPage.Leave(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
@@ -960,7 +977,7 @@ public partial class EditorScreen : Node3D
         }
         string hint = $"In DrainSim's level editor: File > Open Scene, type \"{name}\" into Level Name and open it.";
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
-        if (!quit && done == null && exists && !_project.WroteScene(dir, name))   // "Finish level" lists this in its checks instead
+        if (!quit && done == null && exists && !_project.WroteScene(dir, name))   // "Finish level" asks itself (FinishAndExport)
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
                 () => _ = Export(dir, name, hint, quit, markExported: true, done, preview));
         else _ = Export(dir, name, hint, quit, markExported: true, done, preview);
@@ -1021,7 +1038,7 @@ public partial class EditorScreen : Node3D
             ? "No test slot set up yet.\n\nIn DrainSim's own level editor a level has no truck, so there are no tools to test with. " +
               $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\"; this editor puts your level into your own copy of it.\n\n" +
               "1. Subscribe to the test slot map on the Steam Workshop and start DrainSim once, so it downloads.\n" +
-              "2. Paste its Workshop link under Settings > Play in DrainSim.\n" +
+              "2. Paste its Workshop link under Settings > DrainSim and help.\n" +
               "3. Press Esc > Play in DrainSim here.\n" +
               $"4. In DrainSim: Play > Continue, mission board (E) > workshop icon > Workshop tab > {GamePaths.TestSlotTitle} > Start Mission."
             : $"Subscribe to the test slot map \"{GamePaths.TestSlotTitle}\" on the Steam Workshop once, start DrainSim so it " +
@@ -1058,7 +1075,7 @@ public partial class EditorScreen : Node3D
             if (thumb == null || thumb.IsEmpty()) thumb = await Capture(new Vector2I(1920, 1080));
             if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
             var minimap = await CaptureMinimap();
-            var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, EditorNotes = _project.EditorNotes(_objects.Objects), Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             if (ex.UsedPaks.Count > 0)
             {   // the paks go beside the scene JSON (GBs: copied in the background)
@@ -1262,7 +1279,7 @@ public partial class Crosshair : Control
         float bottom = view.Y - CornerMargin - total;
         var (bar, top) = ChipsWhere switch
         {
-            AppSettings.KeyHintsBeside => (c.X + BarX, c.Y - Row / 2),
+            AppSettings.KeyHintsBeside => (c.X + BarX + 80, c.Y - Row / 2),   // room for the snap dot's word
             AppSettings.KeyHintsBottomRight => (right, bottom),
             AppSettings.KeyHintsTopLeft => (left, TopLeftBelow - GlobalPosition.Y + 12),
             AppSettings.KeyHintsTopRight => (right, TopRightBelow - GlobalPosition.Y + 12),
@@ -1304,10 +1321,11 @@ public partial class Crosshair : Control
         _thin ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.2f };
         _bold ??= new FontVariation { BaseFont = GetThemeDefaultFont(), VariationEmbolden = 0.9f };
         const int Fs = 14, KeyFs = 15, TagFs = 12; const float Row = 26, MouseW = 14, MouseH = 19;
-        string label = "HOTBAR";
+        string label = "HOTBAR", hold = Keys.Name(Act.HotbarScroll);
+        bool wheel = !Keys.Changed(Act.WheelUp) && !Keys.Changed(Act.WheelDown); string turn = wheel ? "SCROLL" : Keys.Say("Wheel");
         float lw = _thin.GetStringSize(label, HorizontalAlignment.Left, -1, Fs).X;
-        float kw = _bold.GetStringSize("Ctrl", HorizontalAlignment.Left, -1, KeyFs).X, pw = _thin.GetStringSize("+", HorizontalAlignment.Left, -1, Fs).X;
-        float tw = _bold.GetStringSize("SCROLL", HorizontalAlignment.Left, -1, TagFs).X;
+        float kw = _bold.GetStringSize(hold, HorizontalAlignment.Left, -1, KeyFs).X, pw = _thin.GetStringSize("+", HorizontalAlignment.Left, -1, Fs).X;
+        float tw = _bold.GetStringSize(turn, HorizontalAlignment.Left, -1, TagFs).X;
         float w = 10 + lw + 12 + kw + 4 + pw + 4 + tw + 4 + MouseW + 9;
         var hb = new Rect2(HotbarRect.Position - GlobalPosition, HotbarRect.Size);
         var pill = new Rect2(hb.End.X - w - 4, hb.Position.Y - Row - 6, w, Row);
@@ -1317,10 +1335,10 @@ public partial class Crosshair : Control
         float Base(Font f, int fs) => mid - f.GetHeight(fs) / 2 + f.GetAscent(fs);
         float x = pill.Position.X + 10;
         DrawString(_thin, new Vector2(x, Base(_thin, Fs)), label, HorizontalAlignment.Left, -1, Fs, PillText); x += lw + 12;
-        DrawString(_bold, new Vector2(x, Base(_bold, KeyFs)), "Ctrl", HorizontalAlignment.Left, -1, KeyFs, Amber); x += kw + 4;
+        DrawString(_bold, new Vector2(x, Base(_bold, KeyFs)), hold, HorizontalAlignment.Left, -1, KeyFs, Amber); x += kw + 4;
         DrawString(_thin, new Vector2(x, Base(_thin, Fs)), "+", HorizontalAlignment.Left, -1, Fs, PillText); x += pw + 4;
-        DrawString(_bold, new Vector2(x, Base(_bold, TagFs)), "SCROLL", HorizontalAlignment.Left, -1, TagFs, Cyan); x += tw + 4;
-        DrawMouse(new Rect2(x, mid - MouseH / 2, MouseW, MouseH), MouseKey("Wheel")!.Value.Button);
+        DrawString(_bold, new Vector2(x, Base(_bold, TagFs)), turn, HorizontalAlignment.Left, -1, TagFs, Cyan); x += tw + 4;
+        if (wheel) DrawMouse(new Rect2(x, mid - MouseH / 2, MouseW, MouseH), MouseKey("Wheel")!.Value.Button);
         HotbarHintRect = new Rect2(pill.Position + GlobalPosition, pill.Size);
     }
     public Rect2 HotbarHintRect;

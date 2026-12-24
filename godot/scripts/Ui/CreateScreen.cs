@@ -54,7 +54,7 @@ public partial class CreateScreen : Control
 
         // left: title over description, ground, buttons
         form.AddChild(Lbl("Title", "HeaderSmall"));
-        _title = new LineEdit { PlaceholderText = "e.g. Water slide", MaxLength = 60 };
+        _title = new LineEdit { PlaceholderText = "e.g. Water slide", MaxLength = 60 }; EscFrom(_title, OnEsc);
         _title.TextChanged += _ => UpdateForm();
         _title.TextSubmitted += _ => Create();
         form.AddChild(_title);
@@ -62,7 +62,7 @@ public partial class CreateScreen : Control
         form.AddChild(_folder);
         form.AddChild(Gap(2));
         form.AddChild(Lbl("Description (optional)", "HeaderSmall"));
-        _description = new TextEdit { PlaceholderText = "What is this level about? You can reuse it for the Workshop page.", CustomMinimumSize = new Vector2(0, 84), WrapMode = TextEdit.LineWrappingMode.Boundary };
+        _description = new TextEdit { PlaceholderText = "What is this level about? You can reuse it for the Workshop page.", CustomMinimumSize = new Vector2(0, 84), WrapMode = TextEdit.LineWrappingMode.Boundary }; EscFrom(_description, OnEsc);
         form.AddChild(_description);
         form.AddChild(Gap(2));
         form.AddChild(Lbl("Ground", "HeaderSmall"));
@@ -247,6 +247,17 @@ public partial class CreateScreen : Control
             _app.OpenEditor(p);
         }
         catch (Exception e) { Info(this, "Create level", $"Could not create the level:\n{e.Message}"); }
+    }
+
+    /// <summary>Esc = one page back (UX round 5, E); it asks when something was typed.</summary>
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) { GetViewport().SetInputAsHandled(); OnEsc(); }
+    }
+    void OnEsc()
+    {
+        if (_title.Text.Trim().Length == 0 && _description.Text.Trim().Length == 0) { _app.ShowStart(); return; }
+        Confirm(this, "Leave this page?", "The level is not created yet. What you typed is lost.", "Leave", _app.ShowStart);
     }
 }
 

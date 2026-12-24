@@ -36,6 +36,7 @@ public class SceneImporter
     static bool HavePak(string plugin) => Paks.PakLibrary.ByPlugin(plugin) is { Ok: true, Missing: false };
     /// <summary>The editor project that exported this scene (its .dsme owner mark), if any.</summary>
     public string OwnerId;
+    string _notes;   // the second line of its .dsme file: title, description, badge, locked and hidden pieces
 
     /// <summary>Dirt steps: column tops are rounded to this (uu) and equal neighbours merged into one block area.</summary>
     public const double DirtStepUu = 15;
@@ -87,6 +88,8 @@ public class SceneImporter
     {
         var data = JsonNode.Parse(System.IO.File.ReadAllText(File(".json")))!.AsObject();
         OwnerId = SceneExporter.OwnerOf(_dir, Name);
+        _notes = SceneExporter.NotesOf(_dir, Name);
+        try { if (_notes != null && (string)JsonNode.Parse(_notes)?["title"] is { Length: > 0 } t) Title = t; } catch (Exception) { }
         if (data["MountedPaks"] is JsonArray mp) MountedPaks.AddRange(mp.Select(x => x?.GetValue<string>()).Where(x => !string.IsNullOrEmpty(x)));
         var actors = data["Actors"]?.AsArray() ?? new JsonArray();
         bool ours = _ours = OwnerId != null || actors.Any(a => NameOf(a).StartsWith("Editor_", StringComparison.Ordinal));
@@ -619,6 +622,7 @@ public class SceneImporter
         p.Objects.AddRange(Objects);
         p.Areas.AddRange(Areas);
         p.Water.AddRange(Water);
+        p.TakeEditorNotes(_notes);
         p.Save(0);
         return p;
     }
@@ -627,7 +631,7 @@ public class SceneImporter
     public string Report()
     {
         var sb = new System.Text.StringBuilder();
-        sb.Append($"{Objects.Count} objects, {Areas.Count} dirt areas, {Water.Count} water rectangles; base world {BaseWorld}, weather {Weathers.Get(Weather).Name}.");
+        sb.Append($"{Objects.Count} objects, {Areas.Count} dirt areas, {Water.Count} water areas; world {BaseWorlds.Get(BaseWorld).Name}, weather {Weathers.Get(Weather).Name}.");
         if (Skipped.Count > 0)
         {
             int n = Skipped.Values.Sum();

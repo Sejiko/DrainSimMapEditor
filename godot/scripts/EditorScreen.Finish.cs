@@ -240,20 +240,32 @@ public partial class EditorScreen
     {
         if (_finishPicture == null) return;   // the dialog was not built yet
         bool has = _project.HasPreview;
-        _finishPicture.Texture = has ? LoadImage(_project.PreviewPath) : LoadImage(_project.ThumbnailPath);
-        if (_project.Badge && _finishPicture.Texture != null) _ = ShowBadgeOnPicture(_finishPicture, has ? _project.PreviewPath : _project.ThumbnailPath);
-        _finishPicture.Modulate = has ? Colors.White : new Color(1, 1, 1, 0.45f);
+        if (has)
+        {
+            _finishPicture.Texture = LoadImage(_project.PreviewPath);
+            if (_project.Badge && _finishPicture.Texture != null) _ = ShowBadgeOnPicture(_finishPicture, Image.LoadFromFile(_project.PreviewPath));
+        }
+        else _ = ShowViewAsPicture();
         _finishPictureNote.Text = has
             ? "The level's thumbnail in DrainSim."
-            : "No picture yet (images are cropped to 16:9).";
+            : "None chosen: your current view is used (images are cropped to 16:9).";
         _removePicture.Visible = has;
     }
 
+    /// <summary>No picture chosen: the view the export takes then (the box showed the last save's, UX round 5).</summary>
+    async System.Threading.Tasks.Task ShowViewAsPicture()
+    {
+        var target = _finishPicture;
+        var img = await Capture(new Vector2I(960, 540));
+        if (img == null || img.IsEmpty() || !IsInstanceValid(target) || target != _finishPicture || _project.HasPreview) return;
+        target.Texture = ImageTexture.CreateFromImage(img);
+        if (_project.Badge) await ShowBadgeOnPicture(target, img);
+    }
+
     /// <summary>Show the picture as it will be exported: with the badge stamped in.</summary>
-    async System.Threading.Tasks.Task ShowBadgeOnPicture(TextureRect target, string path)
+    async System.Threading.Tasks.Task ShowBadgeOnPicture(TextureRect target, Image img)
     {
         var badge = await Badge.Render(this);
-        var img = Image.LoadFromFile(path);
         if (img == null || img.IsEmpty() || !IsInstanceValid(target)) return;
         target.Texture = ImageTexture.CreateFromImage(Badge.Stamp(img, badge));
     }
@@ -358,8 +370,8 @@ public partial class EditorScreen
         // playtest 1: the map needs water somewhere (without any it does not load); a goal needs none, that is only a hint
         if (!HasWater())
             list.Add(new(Severity.Error, "No water in the level: DrainSim does not load it. Add standing water, a water source or a flood inflow."));
-        else if (goals.Count > 0 && !GoalTouchesWater())
-            list.Add(new(Severity.Warning, DryGoals));
+        else if (DryGoals() is string dry)
+            list.Add(new(Severity.Warning, dry));
         var probe = new SceneExporter { Water = _water };
         var starts = goals.Select(probe.StartDepth).ToList();
         for (int i = 0; i < goals.Count; i++)
@@ -376,6 +388,12 @@ public partial class EditorScreen
                 list.Add(new(Severity.Ok, $"{name}: drain {start:0} cm down to {target:0} cm."));
         }
         if (_water.Bodies.Count > 0) list.Add(new(Severity.Ok, $"Standing water: {_water.Bodies.Count} area(s)."));
+        foreach (var (pool, fill) in WaterFill.OpenPools(Blockers, _water.Ground, _water.Bodies, PoolCap))
+            list.Add(new(Severity.Warning, $"A pool ({PoolDepthOf(pool) / 100:0.0} m deep) is not closed in any more{(fill.Leaks && fill.Out is { GapM: > 0 } way ? $": there is a gap of {way.GapM:0.0#} m" : "")}. The water runs out when the level starts. Close the walls around it, or fill it again."));
+        if (ClosedOpeningsText() is string shut) list.Add(new(Severity.Warning, shut));
+        foreach (var o in _objects.Objects.Where(o => o.Prefab?.Kind is Objects.PrefabKind.PlayerStart or Objects.PrefabKind.TruckSpawn))
+            if (_water.LevelAt((int)Math.Floor(o.Position.X / WaterLayer.CellUu), (int)Math.Floor(o.Position.Y / WaterLayer.CellUu)) is double wet && wet > o.Position.Z + 20)
+                list.Add(new(Severity.Warning, $"The {(o.Prefab.Kind == Objects.PrefabKind.TruckSpawn ? "truck" : "player")} starts in water {(wet - o.Position.Z) / 100:0.0} m deep. Put it on dry ground."));
         if (WaterVolumeWarning() is string tooMuch) list.Add(new(Severity.Warning, tooMuch));
         var unknown = _objects.Objects.Where(o => o.Prefab == null).Select(o => o.PrefabId).Distinct().ToList();
         if (unknown.Count > 0)
@@ -416,6 +434,23 @@ public partial class EditorScreen
         if (!string.IsNullOrEmpty(scenes) && File.Exists(Path.Combine(scenes, SceneName + ".json")) && !_project.WroteScene(scenes, SceneName))
             list.Add(new(Severity.Warning, $"A scene \"{SceneName}\" from elsewhere exists in DrainSim; it will be replaced."));
         return list;
+    }
+
+    /// <summary>Windows and doors built by hand that no water gets through (decision A): said in the Esc menu and on the publish
+    /// page, never while building (the user's wish). Null: none, or no water in the level.</summary>
+    string ClosedOpeningsText()
+    {
+        if (!HasWater()) return null;
+        int n = WaterFill.ClosedOpenings(Blockers, _water.Ground, _objects.Objects).Count;
+        return n == 0 ? null : Keys.Say(ClosedText(n));
+    }
+
+    static string ClosedText(int n) => (n == 1 ? "1 opening lets" : $"{n} openings let") + " no water through. Piece above: E, \"Blocks water\" off.";
+    /// <summary>The Esc menu's yellow line; the buttons move a little closer for it, so that the menu still fits a small window.</summary>
+    void ShowMenuWarning(string text)
+    {
+        _menuWarning.Text = text ?? ""; _menuWarning.Visible = text != null;
+        ((VBoxContainer)_menuWarning.GetParent()).AddThemeConstantOverride("separation", text != null ? 7 : 10);
     }
 
     bool _passedOpen;
@@ -492,6 +527,13 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- export and next steps
     void FinishAndExport()
     {
+        if (!string.IsNullOrEmpty(Settings.ScenesDir) && System.IO.File.Exists(System.IO.Path.Combine(Settings.ScenesDir, SceneName + ".json")) && !_project.WroteScene(Settings.ScenesDir, SceneName))
+            Confirm(_finish, "Replace scene?", $"DrainSim already has a scene called \"{SceneName}\" that this level did not write. DrainSim will not have it any more; the editor keeps a copy of its files for a while (export_backups in its data folder).\nReplace it?", "Replace", ExportNow);
+        else ExportNow();
+    }
+
+    void ExportNow()
+    {
         _finishExport.Disabled = true;
         _finishExport.Text = "Exporting...";
         ExportScene(SceneName, quit: false, ok =>
@@ -514,7 +556,7 @@ public partial class EditorScreen
         string picPath = _project.HasPreview ? _project.PreviewPath : _project.ThumbnailPath;
         var donePic = Picture(LoadImage(picPath), new Vector2(320, 180));
         frame.AddChild(donePic);
-        if (_project.Badge) _ = ShowBadgeOnPicture(donePic, picPath);
+        if (_project.Badge) _ = ShowBadgeOnPicture(donePic, Image.LoadFromFile(picPath));
         row.AddChild(frame);
         var steps = VBox(8);
         steps.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -585,6 +627,7 @@ public partial class EditorScreen
         _escMenu.Visible = false;
         _hud.Visible = false;
         _photo.Visible = true;
+        _camera.CullMask &= ~DirtAreas.EditorOnlyLayer;   // what the picture leaves out: goal boxes, beams, the border
         _camera.InputEnabled = true;
         // ready at once: no button keeps the keyboard, the mouse looks without a click first
         GetViewport().GuiReleaseFocus();
@@ -595,6 +638,7 @@ public partial class EditorScreen
     void EndPhoto()
     {
         _photo.Visible = false;
+        _camera.CullMask |= DirtAreas.EditorOnlyLayer;
         _hud.Visible = true;
         _camera.StopLooking();
         _camera.InputEnabled = false;
@@ -614,7 +658,7 @@ public partial class EditorScreen
         if (_photo.Visible)
         {
             if (k.Keycode == Key.Escape) { EndPhoto(); return true; }
-            if (k.Keycode is Key.Enter or Key.KpEnter) { _ = TakePhoto(); return true; }
+            if (Keys.Is(k, Act.Picture)) { _ = TakePhoto(); return true; }
             return false;
         }
         if (_finish.Visible && k.Keycode == Key.Escape) { CloseFinish(); return true; }

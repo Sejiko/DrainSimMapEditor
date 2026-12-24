@@ -94,7 +94,9 @@ public partial class FlyCamera : Camera3D
 
     void Apply() => Rotation = new Vector3(_pitch, _yaw, 0);
 
-    public override void _UnhandledInput(InputEvent e)
+    public override void _UnhandledInput(InputEvent e) => TakeInput(Keys.In(e, Typing()));
+    /// <summary>An event with the default keys (Keys.In).</summary>
+    public void TakeInput(InputEvent e)
     {
         if (!InputEnabled) return;
         if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F, CtrlPressed: false, AltPressed: false })
@@ -134,11 +136,11 @@ public partial class FlyCamera : Camera3D
         {
             var fwd = new Vector3(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
             var right = new Vector3(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
-            if (Input.IsPhysicalKeyPressed(Key.W)) dir += fwd;
-            if (Input.IsPhysicalKeyPressed(Key.S)) dir -= fwd;
-            if (Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
-            if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
-            bool space = Input.IsPhysicalKeyPressed(Key.Space);
+            if (Keys.Held(Act.Forward)) dir += fwd;
+            if (Keys.Held(Act.Back)) dir -= fwd;
+            if (Keys.Held(Act.Left)) dir -= right;
+            if (Keys.Held(Act.Right)) dir += right;
+            bool space = Keys.Held(Act.Up);
             if (space && !_spaceHeld && (_body.IsOnFloor() || _body.IsOnWall()))   // once per key press
             {
                 _spaceHeld = true;
@@ -147,7 +149,7 @@ public partial class FlyCamera : Camera3D
             }
             if (!space) _spaceHeld = false;
         }
-        float speed = Input.IsKeyPressed(Key.Shift) ? RunSpeed : WalkSpeed;   // walking: Shift runs
+        float speed = Keys.Held(Act.Down) ? RunSpeed : WalkSpeed;   // walking: Shift runs
         dir = dir.Normalized() * speed;
         v.X = dir.X; v.Z = dir.Z;
         v.Y -= Gravity * dt;
@@ -210,16 +212,16 @@ public partial class FlyCamera : Camera3D
         // typing in a text field (hint text, goal name): the letters must not fly the camera
         if (Typing()) { _moveTime = 0; return; }
         // Ctrl held: shortcuts (Ctrl+S/Z/Y/D), never movement
-        if (Input.IsKeyPressed(Key.Ctrl)) { _moveTime = 0; return; }
+        if (Keys.ShortcutHeld) { _moveTime = 0; return; }
         var dir = Vector3.Zero;
         var back = FlyAlongView ? Transform.Basis.Z : new Vector3(Mathf.Sin(_yaw), 0, Mathf.Cos(_yaw));
         var right = FlyAlongView ? Transform.Basis.X : new Vector3(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
-        if (Input.IsPhysicalKeyPressed(Key.W)) dir -= back;
-        if (Input.IsPhysicalKeyPressed(Key.S)) dir += back;
-        if (Input.IsPhysicalKeyPressed(Key.A)) dir -= right;
-        if (Input.IsPhysicalKeyPressed(Key.D)) dir += right;
-        if (Input.IsPhysicalKeyPressed(Key.Space)) dir += Vector3.Up;
-        if (Input.IsPhysicalKeyPressed(Key.Shift)) dir -= Vector3.Up;
+        if (Keys.Held(Act.Forward)) dir -= back;
+        if (Keys.Held(Act.Back)) dir += back;
+        if (Keys.Held(Act.Left)) dir -= right;
+        if (Keys.Held(Act.Right)) dir += right;
+        if (Keys.Held(Act.Up)) dir += Vector3.Up;
+        if (Keys.Held(Act.Down)) dir -= Vector3.Up;
         if (dir == Vector3.Zero) { _moveTime = 0; return; }
         _moveTime += (float)delta;   // speeds up while a move key stays held
         var step = dir.Normalized() * Speed * (float)delta;

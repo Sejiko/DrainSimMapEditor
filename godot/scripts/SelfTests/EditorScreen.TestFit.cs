@@ -127,7 +127,7 @@ public partial class EditorScreen
                 }
                 SetTool(Tool.Select); _expert = true; ApplyExpertView(); UpdateKeymap(); await Frames(3); await Check("expert view", _hud, "expert", Parts());
                 _expert = false; ApplyExpertView(); UpdateKeymap(); ShowStatus("");
-                foreach (string hint in new[] { "No basin here: a Pool needs walls or higher ground all round", "Pool 1,234.5 m², filled to the rim: 12.5 m would run over", "Not walled in: a click fills nothing here" })
+                foreach (string hint in new[] { "No basin here: a Pool needs walls or higher ground all round", "Pool 1,234.5 m², as deep as it holds: 12.5 m would run out", "Not walled in: a click fills nothing here" })
                 {
                     _test.Hint = hint; await Frames(3);
                     await Check($"hint \"{hint[..20]}\"", _hud, null, ("hint", _crosshair.HintRect), ("info panel", _topLeft.GetGlobalRect()), ("hotbar", _hotbar.GetGlobalRect()));
@@ -157,7 +157,8 @@ public partial class EditorScreen
                 OpenMenu();
                 foreach (var g in Prefabs.Groups) { _menu.ShowGroup(g); await Check($"Tab, {g}"); }
                 await Shot(tag + "_tab"); CloseMenu();
-                ToggleEscMenu(true); await Check("Esc menu", shot: "esc"); ToggleEscMenu(false);
+                ToggleEscMenu(true); await Check("Esc menu", shot: "esc");
+                ShowMenuWarning(ClosedText(12)); await Check("Esc menu with a warning", shot: "esc_warning"); ToggleEscMenu(false);
                 OpenMapSettings(); await Check("map settings", shot: "map"); CloseMapSettings();
                 OpenVersions(); await Check("earlier versions"); _versions.QueueFree(); await Frames();
                 OpenSettingsPage();

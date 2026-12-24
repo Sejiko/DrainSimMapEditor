@@ -64,12 +64,20 @@ public class SceneExporter
 	/// <summary>The project writing this scene: stored in &lt;name&gt;.dsme next to it (the game ignores that file), so the
 	/// editor knows later whether a scene with this name is its own.</summary>
 	public string Owner;
+	/// <summary>What the game's files have no place for (LevelProject.EditorNotes): the second line of the .dsme file, so an
+	/// import of the scene brings it back.</summary>
+	public string EditorNotes;
 	public const string OwnerSuffix = ".dsme";
 
 	/// <summary>Who wrote this scene: the project id in its .dsme file, or null (not written by the editor, or before marks).</summary>
 	public static string OwnerOf(string dir, string name)
 	{
-		try { var p = Path.Combine(dir, name + OwnerSuffix); return File.Exists(p) ? File.ReadAllText(p).Trim() : null; }
+		try { var p = Path.Combine(dir, name + OwnerSuffix); return File.Exists(p) ? File.ReadLines(p).FirstOrDefault()?.Trim() : null; }
+		catch (Exception) { return null; }
+	}
+	public static string NotesOf(string dir, string name)
+	{
+		try { var p = Path.Combine(dir, name + OwnerSuffix); return File.Exists(p) ? File.ReadLines(p).Skip(1).FirstOrDefault() : null; }
 		catch (Exception) { return null; }
 	}
 
@@ -81,7 +89,7 @@ public class SceneExporter
 		int columns = WriteVoxels(prefix + "_voxel.sav");
 		WriteImages(prefix);
 		WriteJson(prefix + ".json");
-		if (Owner != null) File.WriteAllText(prefix + OwnerSuffix, Owner);
+		if (Owner != null) File.WriteAllText(prefix + OwnerSuffix, EditorNotes == null ? Owner : Owner + "\n" + EditorNotes);
 		if (Thumbnail != null)
 		{
 			var t = (Image)Thumbnail.Duplicate();
@@ -92,7 +100,8 @@ public class SceneExporter
 		{
 			Minimap.SaveJpg(prefix + "_minimap.jpg", 0.9f);
 		}
-		return $"{name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Where(x => x.Stroke > 0).Select(x => x.Stroke).Distinct().Count()} brush strokes, {Dirt.Spheres.Count(x => x.Stroke == 0)} blobs ({columns} columns), base world {Level}";
+		GD.Print($"[export] {name}: {Dirt.Areas.Count} dirt areas, {Dirt.Spheres.Where(x => x.Stroke > 0).Select(x => x.Stroke).Distinct().Count()} brush strokes, {Dirt.Spheres.Count(x => x.Stroke == 0)} blobs ({columns} columns), base world {Level}");
+		return $"the scene \"{name}\"";
 	}
 
 	/// <summary>Files one export writes (after the scene name).</summary>

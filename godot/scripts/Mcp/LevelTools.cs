@@ -41,15 +41,57 @@ public partial class LevelTools : Node
         readonly Dictionary<object, string> _ids = new();
         int _next = 1;
 
+        // the ids live in ai_ids.json beside level.json, each with what tells its piece apart, so the next session (and one after a
+        // change in the editor) finds the same piece under the same id
+        const string IdFile = "ai_ids.json";
+        static string R(double v) => Math.Round(v, 1).ToString(CultureInfo.InvariantCulture);
+        IEnumerable<(char Kind, object Key, string Mark)> Pieces() =>
+            P.Objects.Select(o => ('o', (object)o, $"{o.PrefabId} {R(o.Position.X)} {R(o.Position.Y)} {R(o.Position.Z)}"))
+            .Concat(P.Areas.Select(a => ('d', KeyOf(a), $"area {a.X0} {a.Y0} {a.X1} {a.Y1} {R(a.Raise)}")))
+            .Concat(P.Spheres.Select(s => ('d', KeyOf(s), $"ball {R(s.X)} {R(s.Y)} {R(s.Z)} {R(s.R)}")))
+            .Concat(P.Water.Select(w => ('w', KeyOf(w), $"water {w.X0} {w.Y0} {w.X1} {w.Y1}")));
+        public void ReadIds()
+        {
+            var known = new Dictionary<string, Queue<string>>();
+            try
+            {
+                string f = System.IO.Path.Combine(P.Folder, IdFile);
+                if (System.IO.File.Exists(f) && JsonNode.Parse(System.IO.File.ReadAllText(f)) is JsonObject d)
+                {
+                    _next = Math.Max(1, (int)d["next"]);
+                    foreach (var n in d["ids"].AsArray())
+                    {
+                        string mark = (string)n[1];
+                        if (!known.TryGetValue(mark, out var q)) known[mark] = q = new();
+                        q.Enqueue((string)n[0]);
+                    }
+                }
+            }
+            catch (Exception) { known.Clear(); }   // (only names: a broken file means new ones)
+            var used = new HashSet<string>();
+            foreach (var (_, key, mark) in Pieces())
+                if (!_ids.ContainsKey(key) && known.TryGetValue(mark, out var q) && q.TryDequeue(out var id) && used.Add(id)) _ids[key] = id;
+            foreach (var (kind, key, _) in Pieces()) Id(kind, key);   // the rest in the file's order: the same in every session
+        }
+        public void WriteIds()
+        {
+            var ids = new JsonArray(Pieces().Select(p => (JsonNode)new JsonArray(Id(p.Kind, p.Key), p.Mark)).ToArray());
+            try { System.IO.File.WriteAllText(System.IO.Path.Combine(P.Folder, IdFile), new JsonObject { ["next"] = _next, ["ids"] = ids }.ToJsonString()); }
+            catch (Exception) { }
+        }
+        static object KeyOf(DirtAreas.Area a) => a.Group > 0 ? ("area", a.Group) : a;
+        static object KeyOf(DirtAreas.Sphere s) => s.Stroke > 0 ? ("stroke", s.Stroke) : s;
+        static object KeyOf(WaterLayer.Body b) => b.Group > 0 ? ("water", b.Group) : b;
+
         public string Id(char kind, object key)
         {
             if (!_ids.TryGetValue(key, out var id)) _ids[key] = id = $"{kind}{_next++}";
             return id;
         }
         public string Id(PlacedObject o) => Id('o', o);
-        public string Id(DirtAreas.Area a) => Id('d', a.Group > 0 ? ("area", a.Group) : a);
-        public string Id(DirtAreas.Sphere s) => Id('d', s.Stroke > 0 ? ("stroke", s.Stroke) : s);
-        public string Id(WaterLayer.Body b) => Id('w', b.Group > 0 ? ("water", b.Group) : b);
+        public string Id(DirtAreas.Area a) => Id('d', KeyOf(a));
+        public string Id(DirtAreas.Sphere s) => Id('d', KeyOf(s));
+        public string Id(WaterLayer.Body b) => Id('w', KeyOf(b));
         public void Replace(PlacedObject old, PlacedObject now)
         {
             _ids[now] = Id(old);
@@ -103,8 +145,8 @@ public partial class LevelTools : Node
         }
         bool again = l != null;
         _open[name] = l = new Level { P = p, Land = land };
-        l.Refresh();
-        if (again) _note = "The level was changed in the editor meanwhile and was read again: the ids are new. Undo starts from here.";
+        l.Refresh(); l.ReadIds();
+        if (again) _note = "The level was changed in the editor meanwhile and was read again: what was moved or added there has a new id. Undo starts from here.";
         return l;
     }
     string _note;
@@ -127,6 +169,7 @@ public partial class LevelTools : Node
     {
         l.P.Save(l.BackedUp ? 0 : Math.Max(1, _app.Settings.BackupsToKeep));   // one backup a session: a hundred steps would push the player's own out
         l.BackedUp = true;
+        l.WriteIds();
     }
 
     // ---------------------------------------------------------------- arguments
@@ -164,6 +207,7 @@ public partial class LevelTools : Node
     {
         _note = null;
         if (string.IsNullOrWhiteSpace(Dir)) throw new ToolError("The editor has no levels folder yet. Start the editor once and finish its setup page.");
+        CheckFields(name, a);
         if (name == "picture") return await Picture(a);
         string text = name switch
         {
@@ -187,6 +231,28 @@ public partial class LevelTools : Node
         };
         return new JsonArray(Text(_note == null ? text : _note + "\n\n" + text));
     }
+
+    static Dictionary<string, JsonObject> _schemas;
+    /// <summary>A field the tool does not have is refused: "rotation" instead of yaw was ignored without a word.</summary>
+    static void CheckFields(string tool, JsonObject a)
+    {
+        _schemas ??= Describe().ToDictionary(t => (string)t["name"], t => t["inputSchema"].AsObject());
+        void Look(JsonObject given, JsonObject schema, string where)
+        {
+            if (schema["properties"] is not JsonObject props) return;
+            foreach (var (k, v) in given)
+            {
+                if (props[k] is not JsonObject field) throw new ToolError($"{where} has no field \"{k}\". It takes: {string.Join(", ", props.Select(p => p.Key))}. Nothing was done.");
+                if (v is JsonObject inner && (string)field["type"] == "object") Look(inner, field, k);
+                else if (v is JsonArray list && field["items"] is JsonObject item) for (int i = 0; i < list.Count; i++) if (list[i] is JsonObject o) Look(o, item, $"{k}[{i}]");
+            }
+        }
+        Look(a, _schemas[tool], tool);
+    }
+
+    /// <summary>A long list of pieces: the first and the last ones (500 lines said nothing more).</summary>
+    static string Lines(List<string> lines) => lines.Count <= 40 ? string.Concat(lines.Select(s => s + "\n"))
+        : string.Concat(lines.Take(20).Select(s => s + "\n")) + $"... {lines.Count - 25} more in the same order: describe_level shows them ...\n" + string.Concat(lines.TakeLast(5).Select(s => s + "\n"));
 
     static bool Offered(Prefab p) => !p.IsDirt && p.Kind != PrefabKind.WaterFill;   // those have tools of their own
 
@@ -214,7 +280,7 @@ public partial class LevelTools : Node
             if (p.Sticks) sb.Append(". STICKS to a surface: x, y, z is the spot on it, yaw the direction it faces away from the wall (on the ground: pitch 90)");
             if (p.WallMount) sb.Append(". Hangs on a wall");
             if (p.Unique) sb.Append(". Only one per level");
-            if (p.Settings != null) sb.Append($". Settings: {string.Join(", ", p.Settings.Select(s => F($"{s.Key}={s.Value:0.##}") + (Prefabs.SettingHint(s.Key) is { Length: > 0 } what ? $" ({what})" : "")))}");
+            if (p.Settings != null) sb.Append($". Settings: {string.Join(", ", p.Settings.Select(s => F($"{s.Key}={s.Value:0.##}") + (Prefabs.SettingHint(s.Key, p.Settings.GetValueOrDefault("Mode") == 1) is { Length: > 0 } what ? $" ({what})" : "")))}");
             sb.AppendLine();
         }
         if (hits.Count > 80) sb.AppendLine($"... and {hits.Count - 80} more: search closer.");
@@ -228,7 +294,7 @@ public partial class LevelTools : Node
         if (all.Count == 0) return "No levels yet. create_level makes one.";
         var sb = new StringBuilder("level (use this name): title, what is in it, last change\n");
         foreach (var p in all.Take(200))
-            sb.AppendLine($"{p.Name}: \"{p.Title}\", {BaseWorlds.Get(p.BaseWorld).Name}, {p.Objects.Count} objects, {p.Areas.Count + p.Spheres.Count} dirt, {p.Water.Count} water, {LevelProject.Ago(p.Modified)}{(p.OpenElsewhere() ? ", OPEN IN THE EDITOR" : "")}");
+            sb.AppendLine($"{p.Name}: \"{p.Title}\", {BaseWorlds.Get(p.BaseWorld).Name}, {p.Objects.Count} objects, {p.DirtPieces} dirt, {p.WaterPieces} water, {LevelProject.Ago(p.Modified)}{(p.OpenElsewhere() ? ", OPEN IN THE EDITOR" : "")}");
         foreach (var (f, why) in bad) sb.AppendLine($"{System.IO.Path.GetFileName(f)}: cannot be read ({why})");
         return sb.ToString();
     }
@@ -283,8 +349,12 @@ public partial class LevelTools : Node
         var did = new List<string>();
         if (Str(a, "description") is string d) { l.P.Description = d; did.Add("the description"); }
         if (Str(a, "weather") is string w) { l.P.Weather = WeatherOf(w); did.Add("the weather"); }
-        if (Bool(a, "superflat") is bool s) { l.P.Superflat = s; did.Add(s ? "no dirt layer" : "a dirt layer on the ground"); }
-        return did.Count > 0 ? $"Changed: {string.Join(", ", did)}." : throw new ToolError("Nothing to change: give description, weather or superflat.");
+        if (Bool(a, "superflat") is bool s && s != l.P.Superflat)
+        {   // what stands on the ground goes with it, as in the editor
+            foreach (var o in l.P.Objects.ToList()) l.Replace(o, o.Clone());
+            EditorScreen.MoveWithGround(l.Dirt, l.P.Objects, l.P.Spheres, l.P.Water, () => { l.P.Superflat = s; l.Dirt.Superflat = s; });
+            did.Add(s ? "no dirt layer" : "a dirt layer on the ground"); }
+        return did.Count > 0 ? $"Changed: {string.Join(", ", did)}." : throw new ToolError("Nothing to change: give a description, a weather or the other superflat.");
     });
 
     // ---------------------------------------------------------------- describing
@@ -341,7 +411,7 @@ public partial class LevelTools : Node
 
     static int Vox(double uu) => (int)Math.Floor(uu / GameUnits.Voxel);
     static int Cell(double metres) => (int)Math.Floor(metres * 100 / WaterLayer.CellUu);
-    static double Surface(Level l, double x, double y) => l.Dirt.SurfaceUu(Vox(x), Vox(y));
+    static double Surface(Level l, double x, double y) => Math.Max(l.Dirt.SurfaceUu(Vox(x), Vox(y)), l.Dirt.WaterGroundUu(Cell(x / 100), Cell(y / 100)));   // brush dirt too
 
     // ---------------------------------------------------------------- objects
     static string Known(string id) => string.Join(", ", Prefabs.Menu(true).Where(Offered).Select(p => p.Id).Where(i => i.Contains(id.Split('_')[0], StringComparison.OrdinalIgnoreCase)).Take(8)) is { Length: > 0 } s ? $" Do you mean {s}?" : " list_prefabs shows them.";
@@ -371,7 +441,9 @@ public partial class LevelTools : Node
             foreach (var (k, _) in set)
             {
                 if (p.Settings == null || !p.Settings.ContainsKey(k)) throw new ToolError($"{p.Id} has no setting \"{k}\"." + (p.Settings == null ? "" : $" It has: {string.Join(", ", p.Settings.Keys)}."));
-                (o.Settings ??= new(p.Settings))[k] = Need(set, k);
+                double v = Need(set, k); var (least, most) = Prefabs.SettingLimits(k, p.Settings.GetValueOrDefault("Mode") == 1);
+                if (v < least || v > most) throw new ToolError(F($"`{k}` goes from {least:0} to {most:0}."));
+                (o.Settings ??= new(p.Settings))[k] = v;
             }
         double x = Num(f, "x") * 100 ?? o.Position.X, y = Num(f, "y") * 100 ?? o.Position.Y;
         double z = bottom;
@@ -383,7 +455,7 @@ public partial class LevelTools : Node
             if (fresh && p.Sticks && f["pitch"] == null) o.Pitch = 90;
         }
         o.Position = new Vector3((float)x, (float)y, (float)z + o.HalfHeightUu());
-        if (Math.Abs(o.Position.X) > 100000 || Math.Abs(o.Position.Y) > 100000) throw new ToolError("That is more than 1 km away. The build area reaches 76 m from the middle.");
+        if ((f["x"] ?? f["y"]) != null && (Math.Abs(o.Position.X) > 30000 || Math.Abs(o.Position.Y) > 30000)) throw new ToolError("That is more than 300 m from the middle, where nobody gets to. The build area reaches 76 m.");
     }
 
     static double TopOf(Level l, PlacedObject o)
@@ -399,7 +471,7 @@ public partial class LevelTools : Node
     {
         var list = List(a, "objects");
         if (list.Length > 500) throw new ToolError("At most 500 objects in one call.");
-        var sb = new StringBuilder();
+        var said = new List<string>(); var notes = new List<string>();
         for (int i = 0; i < list.Length; i++)
         {
             try
@@ -409,13 +481,15 @@ public partial class LevelTools : Node
                 Need(list[i], "x"); Need(list[i], "y");
                 var o = PlacedObject.Create(p, Vector3.Zero);
                 Apply(l, o, list[i], fresh: true);
-                if (p.Unique && l.P.Objects.Find(q => q.PrefabId == id) is { } old) { l.Replace(old, o); sb.Append("moved "); }
+                bool moved = false;
+                if (p.Unique && l.P.Objects.Find(q => q.PrefabId == id) is { } old) { l.Replace(old, o); moved = true; }
                 else l.P.Objects.Add(o);
-                sb.AppendLine(Line(l, o));
+                said.Add((moved ? "moved " : "") + Line(l, o));
+                if (BlockedOpening(l, o) is string shut) notes.Add(shut);
             }
             catch (ToolError e) { throw new ToolError($"Nothing was placed. objects[{i}]: {e.Message}"); }
         }
-        return $"Placed {list.Length}:\n{sb}";
+        return $"Placed {list.Length}:\n{Lines(said)}" + string.Concat(notes.Select(n => "Note: " + n + "\n"));
     });
 
     /// <summary>A row of walls along a line of points, joined without a gap or two faces in one place: at a right corner one wall
@@ -466,7 +540,7 @@ public partial class LevelTools : Node
 
     string ChangeObjects(JsonObject a) => Change(a, l =>
     {
-        var move = Nums(a, "move", 3); var sb = new StringBuilder();
+        var move = Nums(a, "move", 3); var said = new List<string>();
         var fields = (JsonObject)a.DeepClone(); fields.Remove("level"); fields.Remove("ids"); fields.Remove("move");
         if (move == null && fields.Count == 0) throw new ToolError("Nothing to change: give `move` or fields such as yaw, size, material.");
         var ids = Ids(a);
@@ -476,20 +550,20 @@ public partial class LevelTools : Node
             if (move != null) o.Position += new Vector3((float)move[0], (float)move[1], (float)move[2]) * 100;
             if (fields.Count > 0) Apply(l, o, fields, fresh: false);
             l.Replace(old, o);
-            sb.AppendLine(Line(l, o));
+            said.Add(Line(l, o));
         }
-        return "Changed:\n" + sb;
+        return "Changed:\n" + Lines(said);
     });
 
     string CopyObjects(JsonObject a) => Change(a, l =>
     {
         var move = Nums(a, "move", 3) ?? new double[3]; float turn = (float)(Num(a, "turn") ?? 0);
-        int times = Math.Clamp((int)(Num(a, "times") ?? 1), 1, 100);
+        double many = Num(a, "times") ?? 1; int times = many is >= 1 and <= 100 ? (int)many : throw new ToolError("`times` from 1 to 100.");
         var src = Ids(a).Distinct().Select(id => Find(l, id)).ToList();
         if (src.Count * times > 1000) throw new ToolError("At most 1000 copies in one call.");
         if (src.Find(o => o.Prefab?.Unique == true) is { } one) throw new ToolError($"There can be only one {one.PrefabId}.");
         if (move.All(v => v == 0) && turn == 0) throw new ToolError("Give `move` or `turn`, or the copies lie inside the originals.");
-        var mid = src.Aggregate(Vector3.Zero, (s, o) => s + o.Position) / src.Count; var sb = new StringBuilder();
+        var mid = src.Aggregate(Vector3.Zero, (s, o) => s + o.Position) / src.Count; var said = new List<string>();
         for (int k = 1; k <= times; k++)
             foreach (var s in src)
             {
@@ -497,9 +571,9 @@ public partial class LevelTools : Node
                 o.Position = mid + new Vector3(d.X * Mathf.Cos(r) - d.Y * Mathf.Sin(r), d.X * Mathf.Sin(r) + d.Y * Mathf.Cos(r), d.Z) + new Vector3((float)move[0], (float)move[1], (float)move[2]) * 100 * k;
                 o.Yaw = Mathf.PosMod(o.Yaw + turn * k, 360);
                 l.P.Objects.Add(o);
-                sb.AppendLine(Line(l, o));
+                said.Add(Line(l, o));
             }
-        return "Copied:\n" + sb;
+        return $"Copied, {said.Count} new:\n" + Lines(said);
     });
 
     string Remove(JsonObject a) => Change(a, l =>
@@ -512,7 +586,7 @@ public partial class LevelTools : Node
         l.P.Water.RemoveAll(w => Take(l.Id(w)));
         var none = ids.Except(gone).ToList();
         if (none.Count > 0) throw new ToolError($"Nothing was removed: there is no {string.Join(", ", none)}. describe_level shows the ids.");
-        return $"Removed {gone.Count}: {string.Join(", ", gone)}. undo brings them back.";
+        return $"Removed {gone.Count}: {string.Join(", ", gone.Take(40))}{(gone.Count > 40 ? " ..." : "")}. undo brings them back.";
     });
 
     string UndoLast(JsonObject a)
@@ -524,6 +598,6 @@ public partial class LevelTools : Node
         l.Restore(l.Undo[^1]); l.Refresh();
         try { Save(l); } catch { l.Restore(now); l.Refresh(); throw; }
         l.Undo.RemoveAt(l.Undo.Count - 1);
-        return $"Took back the last change ({l.Undo.Count} more can be). Now {l.P.Objects.Count} objects, {l.P.Areas.Count + l.P.Spheres.Count} dirt, {l.P.Water.Count} water.";
+        return $"Took back the last change ({l.Undo.Count} more can be). Now {l.P.Objects.Count} objects, {l.P.DirtPieces} dirt, {l.P.WaterPieces} water.";
     }
 }

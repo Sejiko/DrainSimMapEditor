@@ -57,8 +57,8 @@ public partial class EditorScreen
     {
         _spikesToggled = !_spikesToggled;
         _spikeCell = null;
-        ShowStatus(_spikesToggled ? $"Grid spikes on in every tool ({(_spikesWater ? "water grid, 15 cm" : "dirt grid, 30 cm")}); F3 hides them"
-                                  : "Grid spikes only with the dirt and water tools (F3 shows them everywhere)");
+        ShowStatus(_spikesToggled ? $"Grid dots on in every tool ({(_spikesWater ? "water grid, 15 cm" : "dirt grid, 30 cm")}); F3 hides them"
+                                  : "Grid dots only with the dirt and water tools (F3 shows them everywhere)");
         UpdateKeymap();
     }
 

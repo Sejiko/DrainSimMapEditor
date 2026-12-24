@@ -128,7 +128,7 @@ public static class Prefabs
     {
         // ---- Build: the level editor's basic shapes
         // 60 cm: in game 30 cm walls let deep water through (a 2.5 m deep house drained empty)
-        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "4.05 m long (27 water pixels), 3 m high, 60 cm thick (thinner walls leak water in game); resize it in the properties panel"),
+        new("wall", "Wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "4.05 m long (27 water pixels), 3 m high, 60 cm thick (thinner walls leak water in game); change its size with Scale or with E"),
         new("wall_door", "Wall with door", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "a wall with a door opening, 1.05 m wide and 2.10 m high; the opening keeps its size when you resize the wall. Water flows through it"),
         new("wall_window", "Wall with window", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), Hint: "a wall with a window opening to swim through, 0.75 x 1.85 m (the smallest the player fits through), 90 cm above its foot; the opening keeps its size when you resize the wall. Holds water up to the sill"),
         new("floor", "Floor", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 405, 20), Hint: "4.05 x 4.05 m slab (on the water grid)"),
@@ -151,7 +151,7 @@ public static class Prefabs
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
         G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time", lift: 300) with { Settings = WaterSettings(2, 0) },
         G("flood_inflow", "Flood inflow", "Water", PrefabShape.Glow, 400, 400, 100, new Color(0.20f, 0.45f, 0.85f),
-            "holds a round area at a water level (Level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
+            "holds a round area at a water level (E: Water level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
             with { Template = "water_source", Settings = InflowSettings(150) },
         // a box you scale like a hitbox; the game drains the oval inside it (its source patch is round, sized by the scale:
         // asset-survey.md, 2026-12-10), so it never reaches past the box. Actor scale = size / 1 m (the template's Y scale is 3).
@@ -225,8 +225,8 @@ public static class Prefabs
             with { Sticks = true, Offset = new Vector3(15, 0, 0) },   // the bulb just off the surface, its mount on it
         G("spot_light", "Spot light", "Lights", PrefabShape.Spot, 30, 25, 25, Light, "shines one way (the arrow); sticks to walls, ceilings and the ground") with { Sticks = true },
         G("utility_box", "Light switch box", "Lights", PrefabShape.Box, 80, 40, 120, Red, "the red power box: its switch turns the point and spot lights on or off; hangs on walls") with { WallMount = true },
-        G("beech_tree", "Tree", "Nature", PrefabShape.Tree, 600, 600, 1200, Green, "a beech, 12 m"),
-        G("fir_large", "Fir", "Nature", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f), "15 m"),
+        G("beech_tree", "Tree", "Nature", PrefabShape.Tree, 600, 600, 1200, Green, "a beech"),
+        G("fir_large", "Fir", "Nature", PrefabShape.Fir, 500, 500, 1500, new Color(0.18f, 0.32f, 0.20f), "a tall fir"),
         G("bush", "Bush", "Nature", PrefabShape.Sphere, 150, 150, 100, Green),
         G("storage_pipe", "Storage pipe", "Street & site", PrefabShape.Pipe, 100, 100, 300, Steel),
         // built from wall slabs (Slabs.cs): hollow for the player, any wall material, scales per axis; the water sim ignores it
@@ -287,7 +287,7 @@ public static class Prefabs
         Z("flood_zone", "Flood zone", "Helpers", 1000, 1000, 100, 100, new Color(0.25f, 0.55f, 1f),
             "Marks the flooded area on the player's tablet map (a blue patch). It adds no water: use Water source or Flood inflow for that. Scale it over the area that floods."),
         Z("dam_breach", "Dam breach", "Helpers", 200, 200, 200, 100, new Color(0.95f, 0.35f, 0.3f),
-            "A timed dam break: the player sees a 'Time till flood' countdown (Breach Time, seconds). When it runs out, every Dam wall (Build group) disappears and the water behind rushes out (tested in game).")
+            "A timed dam break: the player sees a 'Time till flood' countdown (E: Breaks after). When it runs out, every Dam wall (Build group) disappears and the water behind rushes out (tested in game).")
             with { Settings = new() { ["BreachTime"] = 60 } },
         Z("dig_spot", "Dig spot", "Helpers", 320, 320, 30, 320, new Color(0.55f, 0.4f, 0.25f), "a spot to dig out (mud effect)")
             with { Settings = new() { ["FluxMultiplier"] = 100, ["TraceRadius"] = 40 }, Legacy = true },
@@ -350,17 +350,28 @@ public static class Prefabs
     };
 
     /// <summary>A setting's name for the properties panel (the game's own names are keys).</summary>
-    public static string SettingName(string key) => key switch
+    public static string SettingName(string key, bool holds = false) => key switch
     {
+        "Intensity" => holds ? "Water level (cm)" : "Strength", "Raise" => "Lift of the box (cm)",
         "VelocityX" => "Push forward", "VelocityY" => "Push sideways", "Duration" => "Runs for (s)", "DelayAtStart" => "Starts after (s)",
         "BreachTime" => "Breaks after (s)", "TargetHeight" => "Target (cm)", "FluxMultiplier" => "Strength", "TraceRadius" => "Radius (cm)", "GrowTime" => "Grow time (s)", "MudCount" => "Mud amount",
         _ => key,
     };
 
-    /// <summary>Short explanation of a setting for the properties panel.</summary>
-    public static string SettingHint(string key) => key switch
+    /// <summary>The numbers a setting's field takes (UX round 5: anything went).</summary>
+    public static (double Least, double Most) SettingLimits(string key, bool holds = false) => key switch
     {
-        "Intensity" => "how much water (2 = steady, below 0 takes water away); in mode 1 the level it holds",
+        "Intensity" => holds ? (0, 10000) : (-1000, 1000),
+        "Duration" => (-1, 86400), "DelayAtStart" or "BreachTime" => (0, 86400),
+        "TargetHeight" or "Raise" => (0, 10000), "Edge" => (0, 1000), "Volume" => (0, 10), "Mode" => (0, 2),
+        "FluxMultiplier" => (0, 100000), "TraceRadius" => (1, 2000), "Cover" => (0, 1), "GrowTime" => (0, 100000), "MudCount" => (1, 10000),
+        _ => (-100000, 100000),
+    };
+
+    /// <summary>Short explanation of a setting for the properties panel.</summary>
+    public static string SettingHint(string key, bool holds = false) => key switch
+    {
+        "Intensity" => holds ? "how high the water stands around it" : "how much water (2 = steady, below 0 takes water away)",
         "VelocityX" => "makes water spikes in the game; 0 takes it out",
         "VelocityY" => "makes water spikes in the game; 0 takes it out",
         "Duration" => "-1 = forever",

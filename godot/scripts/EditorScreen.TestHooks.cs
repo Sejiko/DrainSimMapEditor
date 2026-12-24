@@ -24,5 +24,5 @@ public partial class EditorScreen
     readonly TestHooks _test = new();
 
     /// <summary>The left mouse button is held (or a test says so).</summary>
-    bool LeftHeld() => _test.LeftHeld ?? Input.IsMouseButtonPressed(MouseButton.Left);
+    bool LeftHeld() => _test.LeftHeld ?? Keys.Held(Act.Use);
 }

@@ -33,7 +33,7 @@ public partial class ObjectLayer : Node3D
     /// <summary>Everything Build reads apart from the position and turn: objects with the same key look the same.</summary>
     static string LookKey(PlacedObject o) => LookKey(o, o.Size);
     static string LookKey(PlacedObject o, Vector3 size) =>
-        $"{o.PrefabId}|{size}|{o.Material}|{o.Text}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
+        $"{o.PrefabId}|{size}|{o.Material}|{o.Text}|{o.BlocksWater}|{BoxMarkers}|{(o.Settings == null ? "" : string.Join(",", o.Settings.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value)))}";
 
     /// <summary>Goes up whenever objects, their look, the selection or the hover may have changed: what is drawn from
     /// them (midpoint dots) is built again only then.</summary>
@@ -121,7 +121,7 @@ public partial class ObjectLayer : Node3D
         {
             Node = node, Key = LookKey(o), BuiltSize = o.Size,
             Bodies = node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>().Select(b => b.GetRid()).ToArray(),
-            Geometry = node.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>().ToArray(),
+            Geometry = node.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>().Where(g => !g.HasMeta(WaterMark)).ToArray(),
         };
         _nodes[o] = e;
         foreach (var r in e.Bodies) _byBody[r] = o;
@@ -141,7 +141,7 @@ public partial class ObjectLayer : Node3D
     }
 
     /// <summary>Something about the objects' shapes changed that Refresh / Rebuild did not see (a setting such as
-    /// "water flows around it"): what is worked out from the shapes is worked out again.</summary>
+    /// "Blocks water"): what is worked out from the shapes is worked out again.</summary>
     public void ShapeChanged() { Version++; ShapeVersion++; }
 
     void Show(PlacedObject o, Entry e)
@@ -907,8 +907,21 @@ void fragment() {
             Part(Cyl(0.15f, 0.02f), new Vector3(0, -drop + 0.01f, 0), Mat(color with { A = 1 }), null, editorOnly: true);
         }
         if (BoxMarkers && !ghost && p.Kind == PrefabKind.Game) AddBoxMarkers(target, p, size, c0);
+        if (!ghost && p.Kind == PrefabKind.Mesh)
+        {   // water passes: the whole piece, or the part above a door or window
+            if (!o.BlocksWater) AddWaterMark(target, size, new Transform3D(Basis.Identity, c0));
+            else if (Slabs.IsOpening(p.Id) && Slabs.Of(p.Id, o.Size) is { Count: > 2 } parts)
+                AddWaterMark(target, new Vector3(parts[2].Size.X, parts[2].Size.Z, parts[2].Size.Y) / 100, new Transform3D(Basis.Identity, c0 + new Vector3(parts[2].Centre.X, parts[2].Centre.Z, parts[2].Centre.Y) / 100));
+        }
         if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
         return root;
+    }
+
+    /// <summary>How thick a water source's stream is drawn (m).</summary>
+    public static float StreamRadius(PlacedObject o, Prefab p)
+    {
+        var set = o.Settings ?? p.Settings;
+        return set?.GetValueOrDefault("Mode") is 1 ? 0.3f : Mathf.Clamp(0.05f * Mathf.Pow((float)System.Math.Abs(set?.GetValueOrDefault("Intensity") ?? 2) / 0.5f, 0.72f), 0.03f, 0.9f);
     }
 
     /// <summary>What a water source does, drawn in the editor (playtest 2): the water falling from it to the ground, as wide
@@ -918,7 +931,7 @@ void fragment() {
         var set = o.Settings ?? p.Settings;
         double much = set?.GetValueOrDefault("Intensity") ?? 2;
         bool holds = set?.GetValueOrDefault("Mode") is 1, takes = much < 0 && !holds;
-        float drop = p.Lift / 100f, r = holds ? 0.3f : Mathf.Clamp(0.05f * Mathf.Pow((float)System.Math.Abs(much) / 0.5f, 0.72f), 0.03f, 0.9f);
+        float drop = p.Lift / 100f, r = StreamRadius(o, p);
         var tint = takes ? new Color(0.25f, 0.4f, 0.75f) : new Color(0.4f, 0.78f, 1f);
         StandardMaterial3D See(string id, float a) => Shared($"stream|{id}|{takes}|{ghost}", () => new StandardMaterial3D
             { AlbedoColor = tint with { A = ghost ? a * 0.6f : a }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded });
@@ -945,6 +958,41 @@ void fragment() {
         ("Wall side (wall-mounted objects)", new Color(0.70f, 0.30f, 0.90f)),
         ("Bottom (where it stands)", new Color(0.55f, 0.55f, 0.55f)),
     };
+
+    const string WaterMark = "water_mark";
+    /// <summary>Tests: how many parts of an object are marked as letting water through.</summary>
+    public int WaterMarks(PlacedObject o) => NodeOf(o)?.FindChildren("*", nameof(MeshInstance3D), true, false).Count(n => n.HasMeta(WaterMark)) ?? 0;
+
+    /// <summary>A piece the water passes through ("Blocks water" off): thin dashed light blue edges, only near by, in the editor alone
+    /// (not in pictures). The user wants it subtle.</summary>
+    static void AddWaterMark(Node3D target, Vector3 size, Transform3D at)
+    {
+        const float Dash = 0.10f;
+        var h = size / 2 + Vector3.One * 0.004f;   // just outside the faces
+        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Lines);
+        void Edge(Vector3 a, Vector3 b)
+        {   // starts and ends with a dash, so that the corners are drawn
+            float len = a.DistanceTo(b); int n = Mathf.Max(1, Mathf.RoundToInt((len / Dash + 1) / 2)) * 2 - 1;
+            for (int i = 0; i < n; i += 2) { st.AddVertex(a.Lerp(b, i / (float)n)); st.AddVertex(a.Lerp(b, (i + 1) / (float)n)); }
+        }
+        foreach (int i in new[] { -1, 1 })
+        foreach (int j in new[] { -1, 1 })
+        {
+            Edge(new(-h.X, i * h.Y, j * h.Z), new(h.X, i * h.Y, j * h.Z));
+            Edge(new(i * h.X, -h.Y, j * h.Z), new(i * h.X, h.Y, j * h.Z));
+            Edge(new(i * h.X, j * h.Y, -h.Z), new(i * h.X, j * h.Y, h.Z));
+        }
+        var mi = new MeshInstance3D
+        {
+            Mesh = st.Commit(), Transform = at, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 40, MaterialOverride = Shared("watermark", () => new()
+            {
+                AlbedoColor = new Color(0.45f, 0.8f, 1f, 0.6f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            }),
+        };
+        mi.SetMeta(WaterMark, true);
+        target.AddChild(mi);
+    }
 
     static void AddBoxMarkers(Node3D target, Prefab p, Vector3 size, Vector3 c0)
     {

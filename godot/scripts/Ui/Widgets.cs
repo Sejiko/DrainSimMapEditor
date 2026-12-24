@@ -163,6 +163,12 @@ public static class Widgets
         l.CustomMinimumSize = new Vector2(DialogWidth - 60, 0);
     }
 
+    /// <summary>A focused text field keeps the first Esc for itself: with this it goes where the page's Esc goes.</summary>
+    public static void EscFrom(Control field, Action esc) => field.GuiInput += e =>
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) { field.AcceptEvent(); esc(); }
+    };
+
     public static void Info(Node parent, string title, string text)
     {
         var d = new AcceptDialog { Title = title, DialogText = text, DialogAutowrap = true, MinSize = new Vector2I(DialogWidth, 0), Theme = UiTheme.Shared };
@@ -174,12 +180,12 @@ public static class Widgets
     }
 
     /// <summary>Ask for a line of text.</summary>
-    public static void Prompt(Node parent, string title, string label, string initial, string okText, Action<string> onOk)
+    public static void Prompt(Node parent, string title, string label, string initial, string okText, Action<string> onOk, int max = 0)
     {
         var d = new ConfirmationDialog { Title = title, OkButtonText = okText, MinSize = new Vector2I(460, 0), Theme = UiTheme.Shared };
         var box = VBox();
         box.AddChild(Lbl(label));
-        var edit = new LineEdit { Text = initial ?? "", SelectAllOnFocus = true };
+        var edit = new LineEdit { Text = initial ?? "", SelectAllOnFocus = true, MaxLength = max };
         box.AddChild(edit);
         d.AddChild(box);
         d.RegisterTextEnter(edit);

@@ -32,7 +32,7 @@ public partial class EditorScreen
             // ---- every row is there once, with a control
             OpenSettingsPage(); await Frames();
             var names = _settingsPage.FindChildren("*", "HSlider", true, false).Count + _settingsPage.FindChildren("*", "OptionButton", true, false).Count + _settingsPage.FindChildren("*", "CheckButton", true, false).Count;
-            Check("the page offers its settings in six groups", _settingsPage.PageCount == 6 && names >= 35, $"{_settingsPage.PageCount} groups, {names} controls");
+            Check("the page offers its settings in seven groups", _settingsPage.PageCount == 7 && names >= 35, $"{_settingsPage.PageCount} groups, {names} controls");
             Check("over a level the folders cannot be changed", _settingsPage.FindChildren("*", "LineEdit", true, false).OfType<LineEdit>().Count(l => l.IsVisibleInTree()) == 0);
 
             // ---- change, save: the editor follows at once
@@ -68,7 +68,7 @@ public partial class EditorScreen
             Check("Do not save: the old value stays", !SettingsPageOpen && Settings.MouseSensitivity == 2, $"{Settings.MouseSensitivity}");
 
             // ---- reset: this page only
-            OpenSettingsPage(); await Frames(); _settingsPage.OpenPage(2); Press("Reset this page"); await Frames();
+            OpenSettingsPage(); await Frames(); _settingsPage.OpenPage(3); Press("Reset this page"); await Frames();
             Check("reset shows and sets the standard values of this page only", _settingsPage.Edited.TurnStep == 15 && !_settingsPage.Edited.SelectAfterPlacing && Of<OptionButton>("One wheel step turns").Text == "15°" && _settingsPage.Edited.MouseSensitivity == 2);
             for (int p = 0; p < _settingsPage.PageCount; p++) { _settingsPage.OpenPage(p); Press("Reset this page"); }
             await Frames(); _settingsPage.OpenPage(0); Press("Save"); await Frames();

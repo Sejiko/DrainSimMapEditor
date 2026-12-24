@@ -120,6 +120,7 @@ public partial class EditorScreen
         float sg = Mathf.Sign(normal.Dot(axes[k]));
         if (k == 2) return false;   // the top: stacking and edge snapping; the bottom: the floor below (PlaceAgainst)
         int quarter = Mathf.RoundToInt(Wrap(ghost.Yaw - target.Yaw) / 90f);
+        if (HandTurned(ghost) && Mathf.Abs(Wrap(ghost.Yaw - target.Yaw) - quarter * 90) > 0.5f) return false;   // its own turn stays, as in TurnAlong
         ghost.Yaw = Wrap(target.Yaw + quarter * 90);
         if (!OnWaterGridShape(ghost) && _template != null) ghost.Size = _template.Size;   // the water grid sizes only pieces in 90° steps
         bool swap = Mathf.PosMod(quarter, 2) == 1;
@@ -205,7 +206,11 @@ public partial class EditorScreen
     const float ZoopPxPerPiece = 25;   // screen pixels of cursor travel per extra piece, at least
     const float ZoopStepKeep = 0.25f;   // the row grows or shrinks only this far past a step (no flicker at the edge)
 
-    bool CanZoop => _template != null && IsPiece(_template);
+    bool CanZoop => _template != null && (IsPiece(_template) || IsRowModel(_template));
+
+    /// <summary>Models that go into rows too (hedges, barriers, trees, ...): they stand on the ground each for itself, up and down a
+    /// slope. Walls and other building pieces keep one height, so that they hold water (UX round 5, I).</summary>
+    static bool IsRowModel(PlacedObject o) => o?.Prefab is { Kind: PrefabKind.Game, Unique: false, Sticks: false, WallMount: false, Group: "Street & site" or "Nature" or "Farm" or "Furniture & props" or "Vehicles" or "Lights" } && Mathf.Abs(o.Pitch) < 0.01f && Mathf.Abs(o.Roll) < 0.01f;
 
     void StartZoop()
     {
@@ -236,7 +241,7 @@ public partial class EditorScreen
             _placeHint = "Pull for a row, or let go for one";
             return;
         }
-        var s = _zoopStart;
+        var s = _zoopStart; bool model = IsRowModel(s);
         var (ax, ay, az) = s.UnrealAxes();
         var steps = new[] { ax * s.Size.X, ay * s.Size.Y, az * s.Size.Z };
         var at = AimPoint();
@@ -250,6 +255,7 @@ public partial class EditorScreen
         for (int k = 0; k < 3; k++)
         {
             pieces[k] = 0; px[k] = float.MaxValue;
+            if (model && k == 2) continue;   // hedges and lamps are not stacked
             // a slab's thickness: pulled away from you, a floor became a pile of slabs (a few cm of pull are a "piece" up)
             if (steps[k].Length() < 0.25f * longest && Mathf.Abs(steps[k].Normalized().Z) >= 0.7f) continue;
             // a thin lying side (a wall's depth) only seen from steeply above (sideways copies, round 2): from the front or
@@ -320,9 +326,15 @@ public partial class EditorScreen
             c.Position = s.Position + steps[Math.Max(best, 0)] * (n < 0 ? -i : i);
             _zoopRow.Add(c);
         }
+        if (model && best >= 0)
+        {   // each on the ground under it; looked for from a little over the one before, so that a roof or a tree top is no ground
+            float Under(PlacedObject o, float from) { var m = o.Position + o.TurnedOffset(); return SupportZ(m.X, m.Y, from, null); }
+            float reach = Mathf.Max(100, steps[best].Length()), last = Under(s, s.Position.Z + s.TurnedOffset().Z - s.HalfHeightUu() + 30), over = s.Position.Z - last;
+            foreach (var c in _zoopRow.Skip(1)) { last = Under(c, last + reach); c.Position = c.Position with { Z = last + over }; }
+        }
         _objects.ShowGhosts(_zoopRow, true);
         string dir = best switch { 0 => "along its width", 1 => "along its depth", 2 => "upwards", _ => "" };
-        _placeHint = _zoopRow.Count > 1 ? $"Zoop: {_zoopRow.Count} pieces {dir}, let go to place" : "Pull for a row, or let go for one";
+        _placeHint = _zoopRow.Count > 1 ? $"Row: {_zoopRow.Count} pieces {dir}, let go to place" : "Pull for a row, or let go for one";
     }
 
     /// <summary>Where along the line p + t·u (t in units of u) the ray from + s·dir passes closest, for s &gt; 0;

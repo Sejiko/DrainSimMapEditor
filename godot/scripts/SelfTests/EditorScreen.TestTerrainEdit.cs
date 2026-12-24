@@ -162,13 +162,13 @@ public partial class EditorScreen
             var fp = new TerrainProxy { Kind = TerrainProxy.Kinds.Area, AreaValue = area, PrefabId = "", Material = "" }; FitProxy(fp);
             _objects.SetSelection(new PlacedObject[] { fp }); UpdateKeymap(); await Frames();
             var chips = string.Join(", ", _crosshair.Chips.Select(c => $"{c.Key} {c.What}"));
-            bool chip = _crosshair.Chips.Any(c => c.Key == "B" && c.What == "flush top / follow ground");
+            bool chip = _crosshair.Chips.Any(c => c.Key == "B" && c.What == "level top / follow ground");
             PressB(); await Frames(2);
             var flat = fp.AreaValue; var tops = Tops();
             double want = G0 + 150 + _dirt.RaiseUu;
             Check("Selected dirt area, B: flush top, level over the step (raise above its highest ground)", flat.Flat && t0.Max() - t0.Min() > 100 && tops.All(t => System.Math.Abs(t - want) < 1),
                   $"flat {flat.Flat}, before {t0.Min() - G0:0}..{t0.Max() - G0:0}, after {tops.Min() - G0:0}..{tops.Max() - G0:0} want {want - G0:0}");
-            Check("Selected dirt area: the key list says B flush top / follow ground (PO)", chip, chips);
+            Check("Selected dirt area: the key list says B level top / follow ground (PO)", chip, chips);
             Check("Selected dirt area, B: its box spans the level top down to the ground", System.Math.Abs(fp.Position.Z + fp.Size.Z / 2 - want) < 1 && fp.Position.Z - fp.Size.Z / 2 <= G0 + 1,
                   $"box {fp.Position.Z - fp.Size.Z / 2 - G0:0}..{fp.Position.Z + fp.Size.Z / 2 - G0:0}");
             Look(3000, 600, G0 + 500, 90, -20); await Frames(3);

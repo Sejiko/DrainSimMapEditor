@@ -146,7 +146,10 @@ public partial class LevelTools
     {
         static string At(Vector2I c) => F($"({(c.X + 0.5) * 0.15:0.##}, {(c.Y + 0.5) * 0.15:0.##})");
         if (r.Out is { Gaps.Count: > 0 } way) return "It runs out through " + string.Join(" and ", way.Gaps.Select(g => F($"a gap {g.Wide:0.##} m wide between {At(g.A)} and {At(g.B)}"))) + ".";
-        return r.LeakEdge is { } e ? $"It runs over open ground to the edge of the build area near {At(e)}." : F($"It covers more than {PoolCap * 0.0225:0} m².");
+        if (r.LeakEdge is { } e) return $"It runs over open ground to the edge of the build area near {At(e)}.";
+        if (r.Seen is not { Count: > 0 } seen) return F($"It covers more than {PoolCap * 0.0225:0} m².");
+        var first = seen.First(); var far = seen.MaxBy(c => (c - first).LengthSquared());
+        return F($"It covers more than {PoolCap * 0.0225:0} m²") + $" and gets as far as {At(far)}.";
     }
 
     string AddWater(JsonObject a) => Change(a, l =>
@@ -162,8 +165,8 @@ public partial class LevelTools
         var r = WaterFill.RunPool(index, l.Water.Ground, c, floor, level, PoolCap);
         if (r.Leaks)
         {
-            string low = r.Low is { Leaks: false } ? F($" Up to {WaterFill.LowUu / 100:0.#} m deep it would hold: the walls or banks are too low for this level.") : "";
-            throw new ToolError($"No water added: this place does not hold water up to {M(level - l.Zero)} m. {WayOut(r)}{low} Water needs walls or higher ground all round; water_blocker pieces (invisible) can close an opening.");
+            string low = WaterFill.HoldsUpTo(index, l.Water.Ground, c, floor, level - floor, PoolCap) is double deep ? $" It holds water {M(deep)} m deep (surface at {M(floor + deep - l.Zero)}): the walls or banks are too low, or open, above that." : "";
+            throw new ToolError($"No water added: this place does not hold water {M(level - floor)} m deep (surface at {M(level - l.Zero)}). {WayOut(r)}{low} Water needs walls or higher ground all round; water_blocker pieces (invisible) can close an opening.");
         }
         if (r.Cells == 0) throw new ToolError("No water added: a wall stands on this spot, choose one inside the basin.");
         // the basin's water of before is replaced
@@ -179,6 +182,33 @@ public partial class LevelTools
     });
 
     // ---------------------------------------------------------------- the check
+    static bool Solid(PlacedObject o) => o.Prefab is { Kind: PrefabKind.Mesh } && o.PrefabId is not ("ladder" or "wall_door" or "wall_window" or "wall_pipe" or "ramp");
+    static bool Inside(PlacedObject o, Vector3 p, float grow)
+    {
+        var (x, y, z) = o.UnrealAxes(); var d = p - o.Position - o.TurnedOffset();
+        return Math.Abs(d.Dot(x)) < o.Size.X / 2 + grow && Math.Abs(d.Dot(y)) < o.Size.Y / 2 + grow && Math.Abs(d.Dot(z)) < o.Size.Z / 2 + grow;
+    }
+
+    /// <summary>A door or window whose opening another wall fills (a door put onto a finished wall): what to do; null: open.</summary>
+    static string BlockedOpening(Level l, PlacedObject o)
+    {
+        if (o.PrefabId is not ("wall_door" or "wall_window")) return null;
+        var mid = o.Position + o.TurnedOffset(); if (o.PrefabId == "wall_door") mid.Z += 105 - o.Size.Z / 2;   // the middle of the 2.1 m doorway
+        return l.P.Objects.Find(q => q != o && Solid(q) && q.PrefabId is not ("water_blocker" or "player_blocker") && Inside(q, mid, 0)) is { } wall
+            ? $"{l.Id(o)} {o.PrefabId} is blocked: {l.Id(wall)} {wall.PrefabId} stands in its opening. Leave a gap for it: two shorter walls in place of {l.Id(wall)}." : null;
+    }
+
+    /// <summary>How deep two boxes lie in each other (uu, the shortest way out); 0 or less: they do not.</summary>
+    static float Overlap(PlacedObject a, PlacedObject b)
+    {
+        var d = b.Position + b.TurnedOffset() - a.Position - a.TurnedOffset();
+        if (d.Length() > (a.Size.Length() + b.Size.Length()) / 2) return 0;
+        var (ax, ay, az) = a.UnrealAxes(); var (bx, by, bz) = b.UnrealAxes(); float least = float.MaxValue;
+        static float Half(PlacedObject o, Vector3 n) { var (x, y, z) = o.UnrealAxes(); return (Math.Abs(x.Dot(n)) * o.Size.X + Math.Abs(y.Dot(n)) * o.Size.Y + Math.Abs(z.Dot(n)) * o.Size.Z) / 2; }
+        foreach (var n in new[] { ax, ay, az, bx, by, bz }) least = Math.Min(least, Half(a, n) + Half(b, n) - Math.Abs(d.Dot(n)));
+        return least;
+    }
+
     string Check(JsonObject a)
     {
         var l = Open(a); var objs = l.P.Objects; var bad = new List<string>(); var warn = new List<string>();
@@ -188,18 +218,12 @@ public partial class LevelTools
         if (truck == null) bad.Add("No truck_spawn (the van with the pump and tools).");
         var goals = objs.Where(o => o.Prefab?.Kind == PrefabKind.Goal).ToList();
         if (goals.Count == 0) bad.Add("No goal_area: the level never ends.");
-        else if (EditorScreen.HasWater(objs, l.P.Water.Count) && !EditorScreen.GoalTouchesWater(objs, l.Water)) bad.Add("No goal area touches the water: the level cannot be finished.");
+        else if (EditorScreen.HasWater(objs, l.P.Water.Count) && EditorScreen.DryGoalsText(objs, l.Water) is string dry) bad.Add(dry);
         var probe = new SceneExporter { Water = l.Water };
         foreach (var g in goals) if (l.P.Water.Count > 0 && probe.StartDepth(g) <= 0) warn.Add($"{l.Id(g)} goal_area is dry at the start (fine only when water flows into it).");
         double vol = l.Water.VolumeM3();
         if (vol > WaterLayer.VolumeLimitM3) bad.Add(F($"Too much standing water: {vol:0} m³, at most {WaterLayer.VolumeLimitM3:0}."));
 
-        static bool Solid(PlacedObject o) => o.Prefab is { Kind: PrefabKind.Mesh } && o.PrefabId is not ("ladder" or "wall_door" or "wall_window" or "wall_pipe" or "ramp");
-        static bool Inside(PlacedObject o, Vector3 p, float grow)
-        {
-            var (x, y, z) = o.UnrealAxes(); var d = p - o.Position - o.TurnedOffset();
-            return Math.Abs(d.Dot(x)) < o.Size.X / 2 + grow && Math.Abs(d.Dot(y)) < o.Size.Y / 2 + grow && Math.Abs(d.Dot(z)) < o.Size.Z / 2 + grow;
-        }
         foreach (var o in new[] { start, truck }.Where(o => o != null))
         {
             var mid = o.Position + new Vector3(0, 0, 100);
@@ -222,6 +246,17 @@ public partial class LevelTools
                 float bottom = o.Position.Z - o.HalfHeightUu();
                 if (bottom > ground + 30 && !objs.Any(q => q != o && q.Prefab != null && Inside(q, new Vector3(o.Position.X, o.Position.Y, bottom - 10), 15))) warn.Add($"{l.Id(o)} {o.PrefabId} hangs {M(bottom - ground)} m in the air.");
             }
+        }
+        foreach (var o in objs) if (BlockedOpening(l, o) is string shut) bad.Add(shut);
+        // a building or vehicle standing through other things (by their boxes: what is meant to stand inside it is listed too)
+        static bool Counts(PlacedObject o) => o.Prefab is { Sticks: false, Hangs: false, WallMount: false } p && p.Kind is PrefabKind.Mesh or PrefabKind.Game && p.Shape != PrefabShape.Zone && p.Group is not ("Nature" or "Hand tools" or "Lights");
+        var big = objs.Where(o => Counts(o) && o.Prefab.Kind == PrefabKind.Game && Math.Min(o.Size.X, o.Size.Y) > 150 && o.Size.Z > 100).OrderByDescending(o => o.Size.X * o.Size.Y).Take(200).ToList();
+        var told = new HashSet<PlacedObject>();
+        foreach (var o in big)
+        {
+            told.Add(o);
+            var hit = objs.Where(q => !told.Contains(q) && Counts(q) && Overlap(o, q) > 40).ToList();
+            if (hit.Count > 0) warn.Add($"{l.Id(o)} {o.PrefabId} ({M(o.Size.X)} x {M(o.Size.Y)} m) stands through {string.Join(", ", hit.Take(6).Select(q => $"{l.Id(q)} {q.PrefabId}"))}{(hit.Count > 6 ? $" and {hit.Count - 6} more" : "")}. Fine only for things meant to be inside it.");
         }
         foreach (var g in objs.GroupBy(o => (o.PrefabId, o.Position.Snapped(new Vector3(1, 1, 1)), Mathf.Round(Mathf.PosMod(o.Yaw, 180)))).Where(g => g.Count() > 1))
             warn.Add($"{string.Join(", ", g.Select(o => l.Id(o)))}: the same {g.Key.PrefabId} in the same place.");
