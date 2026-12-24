@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-24 (tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-24 (UX round 5: 55 open issues in [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -305,6 +305,13 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+
+### UX round 5: tested, nothing fixed yet (2026-12-24)
+Ten testers, one area each, with real input on the state of `bdcc2cd`. Result: [ux-round-5.md](ux-round-5.md), 55 issues sorted by
+weight, plus open decisions and what was not tested. **Next:** the 8 under "Fix first" (export replaces a foreign scene without
+asking, brush dirt holds no water, typed numbers lost in the E window, wheel scaling lifts and thins a wall, ...).
+Harness, scripts, findings with file and line, and the PDF with pictures: `../DrainSimMapEditor-dev/ux-round-5/` (`BRIEF.md`,
+`play.sh`, `mcp-client.mjs`, `<area>/findings.json`, `doc/`).
 
 ### Settings page (2026-12-24)
 `Ui/SetupScreen.cs` (also the first start's setup): six pages on the left (files and saving, mouse and flying, building, screen, graphics, DrainSim and help), one row a setting
