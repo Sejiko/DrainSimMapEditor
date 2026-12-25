@@ -26,7 +26,7 @@ public partial class EditorScreen
     float? DotFoot(float x, float y, float aimZ, Rid? aimTop)
     {
         var space = GetWorld3D().DirectSpaceState;
-        float? foot = null;
+        float? foot = null, below = null;
         foreach (var (ox, oy) in Probes)   // the spot first: on open ground that is the only ray (fast while dragging)
         {
             var from = WorldCoords.FromUnreal(x + ox, y + oy, aimZ + 400);
@@ -36,11 +36,16 @@ public partial class EditorScreen
             if (hit.Count == 0) continue;
             float z = hit["position"].AsVector3().Y * 100;
             var rid = hit["rid"].AsRid();
-            if (_objects.ObjectOf(rid) != null && rid != aimTop || z > aimZ + 50) continue;   // on a wall or piece
-            if (ox == 0 && oy == 0) return z;   // the spot itself is open ground: no probes needed
+            if (_objects.ObjectOf(rid) != null && rid != aimTop && Mathf.Abs(z - aimZ) > 3 || z > aimZ + 50) continue;   // on a wall or piece (a floor piece level with the aimed spot is ground)
+            if (Mathf.Abs(z - aimZ) <= 3) return z;   // level with the aimed spot
+            if (ox == 0 && oy == 0)
+            {   // open ground: no probes needed; but lower it may be the slit between a floor piece and a wall (two corners of a room had no dot)
+                if (z > aimZ) return z;
+                below = z; continue;
+            }
             if (foot is not float lo || z < lo) foot = z;
         }
-        return foot;
+        return below ?? foot;
     }
 
     /// <summary>The aimed piece top (for DotFoot): the object hit from above under the aim, else null.</summary>
@@ -49,6 +54,10 @@ public partial class EditorScreen
         var h = Ray(screen, 1u | ObjectLayer.PickLayer);
         return h.Count > 0 && h["normal"].AsVector3().Y > 0.7f ? h["rid"].AsRid() : null;
     }
+
+    /// <summary>The spot grid dots go by (Godot): the aimed one, or on a wall's face the floor right at its foot. (Taken up the wall, the
+    /// dots on a floor piece were gone, and in a corner none was left to start from.)</summary>
+    Vector3? GridPoint(Vector2 screen) => GroundPoint(screen) is Vector3 p ? WaterFoot(screen) is Vector3 f ? p with { Y = f.Y } : p : null;
 
     static readonly (float, float)[] Probes = { (0, 0), (3, 3), (-3, 3), (3, -3), (-3, -3) };
 
@@ -68,7 +77,7 @@ public partial class EditorScreen
         else if (DirtTool) _spikesWater = false;
         bool poolAim = _tool == Tool.Water && _waterPool && _waterStart == null;   // Pool: the circle only
         bool show = (_tool == Tool.Water && !poolAim || DirtTool || _spikesToggled) && (_spikesToggled || !GizmoDragging && !(_hotHandle >= 0 && GaugePiece != null) /* at a gauge's tab nothing is drawn on the grid */) && !ToolMenusOpen && _camera != null;
-        Vector3? aim = show ? SurfaceAt(AimPoint()) : null;
+        Vector3? aim = show && SurfaceAt(AimPoint()) != null && GridPoint(AimPoint()) is Vector3 gp ? Uu(gp) : null;
         if (aim is not Vector3 at) { if (_spikes != null) _spikes.Visible = false; _spikeCell = null; return; }
         float g = _spikesWater ? (float)GameUnits.CapturePixel : (float)GameUnits.Voxel;
         var cell = (_spikesWater, Mathf.FloorToInt(at.X / g), Mathf.FloorToInt(at.Y / g));

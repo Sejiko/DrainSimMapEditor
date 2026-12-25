@@ -60,10 +60,9 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- the form
     void ShowFinishForm()
     {
-        ClearFinishBody();
+        ClearFinishBody(); _finishTall = 0;
         var b = _finishBody;
-        b.AddChild(Lbl("PUBLISH", "HeaderSmall"));
-        var title = Lbl(_project.Title, "HeaderMedium");
+        var title = Lbl($"Publish \"{_project.Title}\"", "HeaderMedium");
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         b.AddChild(title);
         b.AddChild(Lbl($"Scene name in DrainSim: {SceneName}", "Muted"));
@@ -79,15 +78,7 @@ public partial class EditorScreen
         // description
         b.AddChild(Gap(2));
         b.AddChild(Lbl("Description", "HeaderSmall"));
-        _finishDescription = new TextEdit
-        {
-            Text = _project.Description,
-            PlaceholderText = "What should players do? Any tips?",
-            CustomMinimumSize = new Vector2(0, 60),
-            WrapMode = TextEdit.LineWrappingMode.Boundary,
-        };
-        _finishDescription.TextChanged += () => { _project.Description = _finishDescription.Text; _dirty = true; RefreshChecks(); };
-        b.AddChild(_finishDescription);
+        AddDescription(b);
 
         // preview picture
         b.AddChild(Gap(2));
@@ -96,6 +87,8 @@ public partial class EditorScreen
         b.AddChild(row);
         var frame = new PanelContainer { ThemeTypeVariation = "Card", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
         _finishPicture = Picture(null, new Vector2(320, 180));
+        _finishPicture.MouseFilter = Control.MouseFilterEnum.Stop; _finishPicture.MouseDefaultCursorShape = Control.CursorShape.PointingHand; _finishPicture.TooltipText = "Click to see it large";
+        _finishPicture.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) ZoomPicture(); };
         frame.AddChild(_finishPicture);
         row.AddChild(frame);
         var side = VBox(8);
@@ -110,7 +103,6 @@ public partial class EditorScreen
         Button G(Button x) { x.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; grid.AddChild(x); return x; }
         G(Btn("Take a picture", StartPhoto));
         G(Btn("Use an image file...", PickPictureFile));
-        G(Btn("Zoom", ZoomPicture));
         _removePicture = G(Btn("Remove picture", RemovePicture, "FlatButton"));
         var badge = new CheckBox { Text = "\"Made with DrainSimMapEditor\" badge", ButtonPressed = _project.Badge, FocusMode = Control.FocusModeEnum.None };
         badge.Toggled += on => { _project.Badge = on; _dirty = true; UpdatePicture(); };
@@ -182,13 +174,14 @@ public partial class EditorScreen
         steps.AddChild(Lbl("To publish it:", "HeaderSmall"));
         string[] lines =
         {
-            "1.  Test it with the truck first: Esc > Play in DrainSim.",
+            "1.  Test it in the game first: Esc > Play in DrainSim.",
             "2.  Open DrainSim's level editor: Steam > Play > \"Launch Level Editor\".",
             $"3.  File > Open Scene, type \"{SceneName}\" into Level Name, open it.",
             "4.  Publish it with the Upload tab (at the end of the menu bar).",
+            "5.  DrainSim cuts a long description short. Open your map's page in Steam afterwards, edit the description there and paste all of it (\"Copy description\" below).",
         };
         foreach (var l in lines) steps.AddChild(Lbl(l, wrap: true));
-        steps.AddChild(Lbl("Changed something later? Use Publish again; it replaces the scene.", "Muted", wrap: true));
+        steps.AddChild(Lbl("Changed your level later? Test it again, then use Publish again: it replaces the scene.", "Muted", wrap: true));
         // the yellow checks once more, at the very end (playtest 1)
         var hints = RunChecks().Where(c => c.Level == Severity.Warning).ToList();
         if (hints.Count > 0)

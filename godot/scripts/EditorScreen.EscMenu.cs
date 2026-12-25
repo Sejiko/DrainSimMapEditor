@@ -30,7 +30,7 @@ public partial class EditorScreen
         // round 2, finding 5: playing is the main thing; the names say what each does
         box.AddChild(Btn("Resume", () => ToggleEscMenu(false)));
         var play = _playButton = Btn(Keys.Say(PlayLabel), () => { ToggleEscMenu(false); TestInGame(); }, "AccentButton");
-        play.TooltipText = "Plays your level with the truck and all tools, in your copy of the test slot map.";
+        play.TooltipText = "Test your level in the game itself, with the truck and all tools. It goes into your copy of the test slot map; nothing is uploaded.";
         box.AddChild(play);
         var save = Btn("Save", () => _ = SaveProject());
         save.Disabled = _project.IsTemporary;
@@ -40,7 +40,7 @@ public partial class EditorScreen
         vers.TooltipText = "Load an autosave or an earlier save of this level";
         box.AddChild(vers);
         var quick = Btn("Preview in DrainSim's level editor", () => { ToggleEscMenu(false); ExportPreview(); });
-        quick.TooltipText = $"Copies the level as \"{PreviewScene}\" so you can look at it in DrainSim's own level editor, without the checks. The scene you publish stays as it is. No truck when played there.";
+        _previewButton = quick; ShowPreviewButton();
         box.AddChild(quick);
         var fin = Btn(PublishLabel, OpenFinish);
         fin.Disabled = _project.IsTemporary;
@@ -138,11 +138,22 @@ public partial class EditorScreen
         sun.DirectionalShadowMode = Settings.Shadows == 1 ? DirectionalLight3D.ShadowMode.Parallel2Splits : DirectionalLight3D.ShadowMode.Parallel4Splits;
     }
 
+    Button _previewButton;
+    /// <summary>The quick copy for DrainSim's level editor: off for a level or pak that is only for testing.</summary>
+    void ShowPreviewButton()
+    {
+        string only = _objects == null ? null : TestOnlyText();
+        _previewButton.Disabled = only != null;
+        _previewButton.TooltipText = only ?? $"Copies the level as \"{PreviewScene}\" so you can look at it in DrainSim's own level editor, without the checks. The scene you publish stays as it is. No truck when played there.";
+    }
+
     void ToggleEscMenu(bool show)
     {
+        if (show) ShowPreviewButton();
+        if (show) CancelDrag();   // whatever is being dragged goes back to where it was (it was dropped where it hung when the button came up)
         _escMenu.Visible = show;
         _camera.InputEnabled = !show;
-        if (show) { _camera.StopLooking(); if (_dragStart.HasValue || _waterStart.HasValue) CancelDrag(); _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
+        if (show) { _camera.StopLooking(); _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
     }
 
     async Task ExitToMenu()

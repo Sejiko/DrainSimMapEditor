@@ -57,7 +57,7 @@ public static partial class WaterFill
         public Result Low { get; init; }
     }
 
-    public const double LowUu = 30;
+    public const double LowUu = 30, ChestUu = 150;
     /// <summary>Run for a Pool. When it leaks (over the walls, or through a window), also near the floor: the room may hold less.</summary>
     public static Result RunPool(BlockerIndex index, Func<int, int, double> ground, Vector2I start, double floor, double level, int maxCells, System.Threading.CancellationToken cancel = default)
     {
@@ -77,7 +77,14 @@ public static partial class WaterFill
     {
         var r = RunPool(index, ground, start, floor, level, maxCells, cancel);
         if (r is not { Leaks: true, Low: { } low } || cancel.IsCancellationRequested) return r;
-        if (low.Leaks) return low.Out is { GapM: > 0 } ? low with { Wanted = r.Level } : r;
+        if (low.Leaks)
+        {
+            if (low.Out is not { GapM: > 0 }) return r;
+            // a ramp or a step in the hole makes two of it near the floor: at chest height it is the hole one sees, at every depth
+            if (level > floor + ChestUu && Run(index, ground, start, floor + ChestUu, maxCells, 1, null, true, cancel, wayOut: true) is { Leaks: true, Out: { GapM: > 0 } chest } at && chest.Gaps.Count <= low.Out.Gaps.Count)
+                low = at with { Low = low };
+            return low with { Wanted = r.Level };
+        }
         if (low.Cells == 0) return r;
         var (spill, found, _) = Spill(index, ground, low.Wet, low.Level);
         if (!found || spill - 4 >= r.Level) return r;

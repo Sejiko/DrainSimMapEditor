@@ -3,6 +3,9 @@ namespace DrainSimMapEditor;
 /// <summary>The level editor's base worlds (BP_EditorStreamLevelLoader "Level"), with names and short notes for the menus.</summary>
 public static class BaseWorlds
 {
+    /// <summary>Flat all over: between two such worlds everything can move with the ground.</summary>
+    public static bool IsFlat(int level) => level is 0 or 1;
+
     public record Info(int Level, string Name, string Note)
     {
         /// <summary>The game draws trees on this world (fixed spots); the editor draws simple stand-ins (LandscapeTrees).</summary>

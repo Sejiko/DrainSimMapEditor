@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -20,6 +21,17 @@ public static partial class WaterFill
     /// still gets out after a few (or there is no narrow place), there is no basin here. A narrow place on the way over open
     /// ground (between two houses) was called a gap before.</summary>
     static Way FindWay(Vector2I start, Vector2I target, List<Vector2I> wet, List<Vector2I> dry)
+    {
+        var way = FindWayFrom(start, target, wet, dry);
+        if (way.Gaps.Count > 0 || !dry.Any(d => (d - start).LengthSquared() < OpenCells * OpenCells)) return way;
+        // right beside the opening every step leads out: asked again from a little further in
+        var water = new CellSet(wet); const int S = 13;
+        foreach (var s in new[] { new Vector2I(S, S), new Vector2I(-S, S), new Vector2I(S, -S), new Vector2I(-S, -S) })
+            if (water.Contains(start + s) && FindWayFrom(start + s, target, wet, dry) is { Gaps.Count: > 0 } other && other.Same.Contains(start)) return other;
+        return way;
+    }
+
+    static Way FindWayFrom(Vector2I start, Vector2I target, List<Vector2I> wet, List<Vector2I> dry)
     {
         var gaps = new List<(Vector2I, Vector2I, double)>();
         var closed = new CellSet(); var runs = new List<List<Vector2I>>();
@@ -58,7 +70,8 @@ public static partial class WaterFill
     }
     const int MaxGaps = 4;
 
-    const int WideCells = 20;   // 3 m to the nearest wall on both sides: open ground, wider does not matter
+    const int WideCells = 48;   // 7 m to the nearest wall on both sides: open ground, wider does not matter (3 m: two wall pieces missing showed no gap, user 2026-12-25)
+    const int OpenCells = 20;   // so far from any wall the answer "no gap" holds all around
 
     /// <summary>Of all ways from `start` to `target` over the wet cells, the one that keeps farthest from the walls: it
     /// leaves through the widest opening, and its tightest place is that opening.</summary>
@@ -78,6 +91,7 @@ public static partial class WaterFill
         foreach (var c in closed) queue.Enqueue(At(c));
         var done = new bool[w * h];
         foreach (int i in queue) done[i] = true;
+        var solid = (bool[])done.Clone();   // the walls and the ground that hold the water (the other dry cells were never looked at)
         var around = new[] { 1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1 };
         for (int d = 1; d < WideCells && queue.Count > 0; d++)
             for (int n = queue.Count; n > 0; n--)
@@ -90,7 +104,7 @@ public static partial class WaterFill
                     done[j] = true; clear[j] = d; queue.Enqueue(j);
                 }
             }
-        open?.UnionWith(clear[At(start)] == WideCells ? Reach(start, c => Room(c) == WideCells) : new CellSet { start });
+        open?.UnionWith(clear[At(start)] >= OpenCells ? Reach(start, c => Room(c) >= OpenCells) : new CellSet { start });
         // widest way first: always go on from the reached cell with the most room
         var from = new int[w * h]; Array.Fill(from, -1);
         var rooms = new Queue<int>[WideCells + 1];
@@ -122,22 +136,58 @@ public static partial class WaterFill
         while (e > p && Room(path[e - 1]) >= Room(path[e]) && Room(path[e]) < WideCells) e--;
         int tight = -1;
         for (int i = p; i <= e; i++) if (Room(path[i]) is > 0 and < WideCells && (tight < 0 || Room(path[i]) < Room(path[tight]))) tight = i;
-        if (tight < 0) return (true, null, 0);
-        // how wide: the shortest run of wet cells through it (across, along, both diagonals). A doorway is several cells deep
-        // with the same room: at its mouth the shortest run missed the jambs and measured the room behind
-        double wide = double.MaxValue; List<Vector2I> run = null;
-        for (int i = p; i <= e; i++)
-        {
-            if (Room(path[i]) != Room(path[tight])) continue;
-            foreach (var (d, len) in new[] { (new Vector2I(1, 0), 1.0), (new Vector2I(0, 1), 1.0), (new Vector2I(1, 1), 1.414), (new Vector2I(1, -1), 1.414) })
-            {
-                var r = new List<Vector2I> { path[i] };
-                for (int k = 1; k <= WideCells * 2 && Room(path[i] - d * k) > 0; k++) r.Insert(0, path[i] - d * k);
-                for (int k = 1; k <= WideCells * 2 && Room(path[i] + d * k) > 0; k++) r.Add(path[i] + d * k);
-                if (r.Count * len < wide) { wide = r.Count * len; run = r; }
-            }
+        if (tight < 0)
+        {   // no narrower place, only more and more room: a room as wide as its opening (one side missing). The opening is where the room begins to grow
+            int i = Math.Min(p, path.Count - 1);
+            while (i > 0 && Room(path[i - 1]) < Room(path[i])) i--;
+            if (i == 0 || Room(path[i]) is 0 or >= WideCells) return (true, null, 0);
+            tight = i; p = 0; e = path.Count - 1;
         }
-        return (true, run, wide * WaterLayer.CellUu / 100);
+        // the hole itself: between the two nearest dry cells on opposite sides, so the ends of the two walls, whatever their
+        // direction. Of the places as tight as this one the narrowest, and there the last (a doorway is several cells deep)
+        var spots = new List<Vector2I>();
+        for (int i = p; i <= e; i++) if (Room(path[i]) == Room(path[tight])) spots.Add(path[i]);
+        if (spots.Count > 60) spots = spots.Where((_, i) => i >= spots.Count - 40 || i % (spots.Count / 20) == 0).ToList();
+        var sides = spots.Select(c => Sides(c, Math.Min(2 * Room(c) + 4, 2 * WideCells))).Where(s => s != null).Select(s => (s.Value.Item1, s.Value.Item2, Wide: Dist(s.Value.Item1, s.Value.Item2) - 1)).ToList();
+        if (sides.Count == 0) return (true, null, 0);
+        double least = sides.Min(s => s.Wide); int last = sides.FindLastIndex(s => s.Wide <= least * 1.15);   // (a slanted cut through a corner of the room can be a little shorter)
+        var final = sides.GetRange(Math.Max(0, last - 24), Math.Min(25, last + 1)); double narrow = final.Min(s => s.Wide);
+        var hole = final.Last(s => s.Wide <= narrow + 0.01);
+        var run = Line(hole.Item1, hole.Item2);
+        return run.Count > 0 ? (true, run, hole.Wide * WaterLayer.CellUu / 100) : (true, null, 0);
+
+        (Vector2I, Vector2I)? Sides(Vector2I c, int far)
+        {
+            Vector2I a = default, b = default; int da = int.MaxValue, db = int.MaxValue;
+            var near = new List<Vector2I>();
+            for (int y = -far; y <= far; y++)
+                for (int x = -far; x <= far; x++)
+                {
+                    var q = new Vector2I(c.X + x, c.Y + y);
+                    if (q.X < x0 || q.X > x1 || q.Y < y0 || q.Y > y1 || !Solid(q)) continue;
+                    near.Add(new Vector2I(x, y));
+                    if (x * x + y * y < da) { da = x * x + y * y; a = new Vector2I(x, y); }
+                }
+            foreach (var n in near)
+            {
+                int d = n.LengthSquared(); if (d >= db) continue;
+                long dot = (long)n.X * a.X + (long)n.Y * a.Y;
+                if (dot < 0 && dot * dot * 4 >= (long)d * da) { db = d; b = n; }   // at least 120 degrees round from the first
+            }
+            return db == int.MaxValue ? null : (c + a, c + b);
+        }
+        double Dist(Vector2I a, Vector2I b) => Math.Sqrt((a - b).LengthSquared());
+        List<Vector2I> Line(Vector2I a, Vector2I b)
+        {   // the wet cells between them
+            var got = new List<Vector2I>(); int n = Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
+            for (int i = 1; i < n; i++)
+            {
+                var c = new Vector2I((int)Math.Round(a.X + (b.X - a.X) * (double)i / n), (int)Math.Round(a.Y + (b.Y - a.Y) * (double)i / n));
+                if (Room(c) > 0) got.Add(c);
+            }
+            return got;
+        }
+        bool Solid(Vector2I c) => clear[At(c)] == 0 && solid[At(c)];
         int Room(Vector2I c) => c.X < x0 || c.X > x1 || c.Y < y0 || c.Y > y1 ? 0 : clear[At(c)];
     }
 

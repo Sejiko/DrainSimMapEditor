@@ -20,7 +20,8 @@ public partial class EditorScreen
     void StartSelectBox(Vector2 at)
     {
         _selLast = null;
-        _selStart = GroundAt(at);   // null on the sky: then it is only a click
+        _selAimed = GroundAt(at);   // null on the sky: then it is only a click
+        _selStart = SelectFloor(at);
         _selStartScreen = at; _selStartCam = _camera.GlobalTransform;
     }
 
@@ -29,14 +30,14 @@ public partial class EditorScreen
     bool SelectIsClick(Vector2 at)
     {
         if (at.DistanceTo(_selStartScreen) < 6 && _camera.GlobalTransform.IsEqualApprox(_selStartCam)) return true;
-        return _selStart is Vector3 a && !_camera.IsPositionBehind(a) && _camera.UnprojectPosition(a).DistanceTo(at) < 24;
+        return _selAimed is Vector3 a && !_camera.IsPositionBehind(a) && _camera.UnprojectPosition(a).DistanceTo(at) < 24;
     }
 
     /// <summary>The swept ground rectangle (Godot x/z) and its height range, or null when it is only a click.</summary>
     (Vector3 Min, Vector3 Max)? SelectRect(Vector2 at)
     {
         if (_selStart is not Vector3 a || SelectIsClick(at)) return null;
-        if (GroundAt(at) is Vector3 g) _selLast = g;
+        if (SelectCorner(at, a) is Vector3 g) _selLast = g;
         if (_selLast is not Vector3 b) return null;
         // from just under the lower corner to the box height over the higher one (a sweep that started on a block's top
         // lifted the whole box off the ground)
@@ -45,6 +46,30 @@ public partial class EditorScreen
         var max = new Vector3(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y) + _selHeight, Mathf.Max(a.Z, b.Z));
         if (max.X - min.X < 0.3f && max.Z - min.Z < 0.3f) return null;   // a click: the aim did not move
         return (min, max);
+    }
+
+    Vector3? _selAimed;   // Godot: the very spot the press was on (_selStart: the floor there)
+
+    /// <summary>The floor the box starts on: the ground or a floor piece as aimed; on a wall or another piece the floor at its foot.</summary>
+    Vector3? SelectFloor(Vector2 at)
+    {
+        if (SurfaceHitAt(at) is not var (p, n)) return null;
+        if (n.Z <= 0.5f) return WaterFoot(at) ?? G(p);
+        if (_objects.ObjectOf(Ray(at, 1u | ObjectLayer.PickLayer)["rid"].AsRid()) is not PlacedObject on || IsPiece(on) && IsSlab(on)) return G(p);
+        return G(p with { Z = Mathf.Min(p.Z, SupportZ(p.X, p.Y, on.Position.Z - on.HalfHeightUu() + 25, _objects.BodiesOf(new[] { on }))) });
+    }
+
+    /// <summary>The far corner: the ground under the crosshair, or the level of the floor it started on. Pieces in between don't count:
+    /// over walls of different heights the box jumped from top to top.</summary>
+    Vector3? SelectCorner(Vector2 at, Vector3 start)
+    {
+        const float Far = 250;
+        var from = _camera.ProjectRayOrigin(at); var dir = _camera.ProjectRayNormal(at);
+        var hit = Ray(at, 1u); Vector3? ground = hit.Count > 0 ? hit["position"].AsVector3() : null;
+        if (Mathf.Abs(start.Y - (float)GroundAt(start.X * 100, start.Z * 100) / 100) < 0.05f) return ground;
+        float t = Mathf.Abs(dir.Y) < 1e-4f ? -1 : (start.Y - from.Y) / dir.Y;
+        if (t <= 0 || t > Far) return ground;
+        return ground is Vector3 g && g.DistanceTo(from) < t ? g : from + dir * t;   // (a hill in front of it)
     }
 
     /// <summary>The aimed surface (Godot), or null on the sky.</summary>

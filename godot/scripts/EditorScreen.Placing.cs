@@ -34,6 +34,15 @@ public partial class EditorScreen
         var at = AimPoint();   // the crosshair (or the mouse when it is free; tests set it)
         var aimed = SurfaceAt(at);
         _snapEdge = null; _onSlabEdge = false;
+        if (InAimedGap(_template, at, aimed) is PlacedObject fits)
+        {   // back into the gap it was taken out of
+            _ghost = fits;
+            var (gx, _, gz) = fits.UnrealAxes(); var foot = Centre(fits) - gz * fits.Size.Z / 2;
+            _snapEdge = (foot - gx * fits.Size.X / 2, foot + gx * fits.Size.X / 2);
+            _objects.ShowGhost(_ghost, true);
+            _placeHint = SnappedHint;
+            return;
+        }
         if (IsPiece(_template) && NearMiss(at, aimed) is var (missed, near))
         {   // just past a piece: that piece counts, not the ground far behind it
             _ghost = _template.Clone();

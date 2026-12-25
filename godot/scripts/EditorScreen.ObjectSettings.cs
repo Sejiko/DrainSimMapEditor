@@ -144,9 +144,11 @@ public partial class EditorScreen
         if (sel.Count == 0) { ShowStatus("Select objects first."); return; }
         Remember();
         foreach (var o in sel) { if (hide) o.Hidden = true; else o.Locked = true; }
+        bool open = _propsDialog?.Visible == true;
+        if (open) _propsTarget = sel;   // the window stays, with Unlock or Unhide for all of them
         _objects.SetSelection(Array.Empty<PlacedObject>());
-        _objects.Rebuild(); UpdateProps(); ObjectsChanged();
-        _propsDialog?.Hide();
+        _objects.Rebuild(); ObjectsChanged();
+        if (open) FitPropsDialog();
         ShowStatus($"{(hide ? "Hid" : "Locked")} {sel.Count} object{(sel.Count == 1 ? "" : "s")}.   (Esc menu: {(hide ? "Show all" : "Unlock all")})");
     }
 
@@ -172,6 +174,8 @@ public partial class EditorScreen
         bool locked = objs.Any(o => o.Locked), hidden = objs.Any(o => o.Hidden);
         row.AddChild(hidden ? Btn("Unhide", () => UnlockShown(objs, unhide: true)) : DisabledIf(Btn("Hide", () => HideOrLockSelection(true)), locked));
         row.AddChild(locked ? Btn("Unlock", () => UnlockShown(objs)) : DisabledIf(Btn("Lock", () => HideOrLockSelection(false)), hidden));
+        int all = _objects.Objects.Count(o => o.Locked);
+        if (locked && all > objs.Count(o => o.Locked)) row.AddChild(Btn($"Unlock all {all}", () => { var every = _objects.Objects.Where(o => o.Locked).ToList(); UnlockShown(every); FitPropsDialog(); }));
         var del = Btn("Delete", () => { _propsDialog.Hide(); DeleteSelection(); });
         del.AddThemeColorOverride("font_color", UiTheme.Error);
         del.Disabled = locked || hidden;

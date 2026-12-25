@@ -72,7 +72,7 @@ public partial class EditorScreen
                 string marks = Marks(); _objects.SetSelection(new[] { _objects.Objects[0] }); UpdateProps(); await Frames();
                 var box = _propsDialog.FindChildren("*", nameof(CheckBox), true, false).Cast<CheckBox>().First(c => c.Text == "Blocks water"); box.ButtonPressed = false; await Frames(); string after = Marks();
                 UndoRedo(false); await Frames(); string undone = Marks(); _objects.SetSelection(Array.Empty<PlacedObject>());
-                Check("pieces that let water through are marked, at once when switched, and back with undo", (marks, after, undone) == ("0 1 1", "1 1 1", "0 1 1"), $"{marks} / {after} / {undone}");
+                Check("pieces that let water through are marked, at once when switched, and back with undo", (marks, after, undone) == ("0 2 2", "2 2 2", "0 2 2"), $"{marks} / {after} / {undone}");
                 int byHand = await Closed(Window(true)), passes = await Closed(Window(false)), door = await Closed(Window(true, 0)), noTop = await Closed(Window(true).Where(o => o.Position.Z < g0 + 200).ToArray());
                 Check("a window or door built by hand is closed for water, with the switch off or nothing above it is open", (byHand, passes, door, noTop) == (1, 0, 1, 0), $"{byHand} {passes} {door} {noTop}");
                 int own = await Closed(Piece("wall_window", 0, 0, full), Piece("wall_door", 405, 0, full), Piece("wall", 810, 0, full), Piece("wall", 810, 300, full));
@@ -84,7 +84,7 @@ public partial class EditorScreen
                 ToggleEscMenu(true); bool dry = _menuWarning.Visible; ToggleEscMenu(false);
                 _objects.Objects.Add(Piece("water_source", 0, 300, new(100, 300, 100), y: -600)); _objects.Rebuild(); await Frames(); string before = _status.Text;
                 ToggleEscMenu(true); await Frames(); await Shot("window_warning"); string said = _menuWarning.Text; bool wet = _menuWarning.Visible;
-                Check("the Esc menu and the publish checks say it, once there is water, and nothing else does", !dry && wet && said.StartsWith("1 opening lets no water through") && RunChecks().Any(c => c.Level == Severity.Warning && c.Text == said) && _status.Text == before, $"{dry} {wet} {said}");
+                Check("the Esc menu and the publish checks say it, once there is water, and nothing else does", !dry && wet && said.StartsWith("Water can't flow through 1 opening.") && RunChecks().Any(c => c.Level == Severity.Warning && c.Text == said) && _status.Text == before, $"{dry} {wet} {said}");
                 ToggleEscMenu(false); _objects.Objects.Clear(); _objects.Rebuild(); _aimOverride = mid; await Frames();
             }
 

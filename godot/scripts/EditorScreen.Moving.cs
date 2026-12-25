@@ -292,6 +292,7 @@ public partial class EditorScreen
         _snapSkip = _moveStart.Keys; _keepTurn = true; _onSlabEdge = false;
         try
         {
+            if (GapAround(probe) is { } gap) { _onSlabEdge = true; return gap.Position; }   // (the floor under it is no obstacle)
             if (floorHit is Vector3 h && _objects.Objects.FirstOrDefault(t => !_moveStart.ContainsKey(t) && IsPiece(t) && IsUpright(t) && ToBox(t, h).Dist < 2) is { } under
                 && (_moveFree ? LineUpOn(probe, under) : LieOnWall(probe, under, h) || StandOnTop(probe, under, h))) return probe.Position;
             if (_moveFree && IsUpright(probe) && SettleOn(probe) is { } roofed) { LineUpOn(probe, roofed); return probe.Position; }

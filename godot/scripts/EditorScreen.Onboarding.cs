@@ -77,6 +77,10 @@ public partial class EditorScreen
             () => _camera.GlobalPosition.DistanceTo(_onbCamStart) > 12,
             () => $"{Mathf.Min(12, _camera.GlobalPosition.DistanceTo(_onbCamStart)):0} / 12 m",
             () => _onbCamStart = _camera.GlobalPosition),
+        new("The red and the yellow line",
+            "Two lines run around your level. Red is the edge of the build area: dirt and water only work inside it. The yellow dotted line, a few steps further in, is how far players can walk in the game. Keep what they have to reach inside the yellow line; behind it is room for scenery.",
+            K(("Red line", "end of dirt and water"), ("Yellow dotted line", "players are stopped here")),
+            () => false, InfoOnly: true),
         new("Build a basin: walls",
             "Press 1 to take a wall in hand and click to place it. Point near its end, or just past it: the next wall jumps flush against it (yellow line). Four walls round a square make a basin: " + $"turn two of them with the wheel ({90 / Settings.TurnStep:0.#} steps are a quarter turn).",
             new[] { ("1", "wall"), ("Left click", "place"), ("Wheel", "turn it"), ("Right click", "one step back: stop placing") },
@@ -227,7 +231,7 @@ public partial class EditorScreen
             K(("Click the goal", "shows its scale"), ("Drag the tab", "target depth"), ("E", "name, exact depth")),
             () => _onbSaw.Contains("goaltab"), () => Has("goal_area") ? null : "Place a goal area (Tab › Start & goal) first."),
         new("Play it",
-            "Your first level is built. F5 plays it in DrainSim with the truck and all tools. When it is ready: Esc › Publish. This tutorial stays under Esc › Tutorial, with a list of all steps. Have fun building!",
+            "Your first level is built. F5 puts it into DrainSim, where you play it like any other mission. When it is ready: Esc › Publish. This tutorial stays under Esc › Tutorial, with a list of all steps. Have fun building!",
             K(("F5", "play in DrainSim"), ("Esc › Publish", "description, picture, checks, export")),
             () => false));
         return all.ToArray();

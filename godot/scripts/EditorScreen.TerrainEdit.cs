@@ -84,7 +84,7 @@ public partial class EditorScreen
                 var sp = _dirt.Spheres[i];
                 tp = sp.Stroke > 0 ? new TerrainProxy { Kind = TerrainProxy.Kinds.Stroke, StrokeId = sp.Stroke } : new TerrainProxy { Kind = TerrainProxy.Kinds.Blob, BlobValue = sp };
                 break;
-            case Terrain.Water when AimedWater(screen) is { } w:
+            case Terrain.Water when i >= 0 && i < WatersAt(screen).Count && WatersAt(screen)[i] is var w:
                 tp = new TerrainProxy { Kind = TerrainProxy.Kinds.Water, WaterValue = w.Body, WaterBodies = _water.GroupOf(w.Body) };
                 break;
             case Terrain.Area when i >= 0 && i < _dirt.Areas.Count:

@@ -121,7 +121,7 @@ public partial class EditorScreen
         if (_menu.Visible) _menu.AddChild(_paksPanel); else { _camera.InputEnabled = false; _paksPanel.TreeExited += () => { if (IsInsideTree() && !ToolMenusOpen) _camera.InputEnabled = true; }; _ui.AddChild(_paksPanel); }   // (also from the question when a level opens)
     }
 
-    void OpenMenu() { _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
+    void OpenMenu() { CancelDrag(); _camera.StopLooking(); _camera.InputEnabled = false; _menu.Open(); }
     void CloseMenu() { _menu.Close(); _camera.InputEnabled = true; }
 
     PanelContainer _markerLegend;

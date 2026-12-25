@@ -50,6 +50,8 @@ public partial class LevelProject
     public int UnreadCount => _unreadObjects.Count + _unreadAreas.Count + _unreadSpheres.Count + _unreadWater.Count;
     /// <summary>Stamp the small "Made with DrainSimMapEditor" badge into the exported thumbnail.</summary>
     public bool Badge = true;
+    /// <summary>Somebody else's level, imported only to try it out: it can be played, not exported to DrainSim's level editor.</summary>
+    public bool TestOnly;
     /// <summary>Editor camera: Godot position, yaw and pitch in radians.</summary>
     public float[] Camera;
     public readonly List<DirtAreas.Area> Areas = new();
@@ -163,6 +165,7 @@ public partial class LevelProject
             ExportedScene = (string)root["exported_scene"],
             Id = (string)root["id"] ?? Guid.NewGuid().ToString("N"),
             Badge = (bool?)root["badge"] ?? true,
+            TestOnly = (bool?)root["test_only"] ?? false,
         };
         if (version != null && File.Exists(p.LevelPath))
             try
@@ -265,6 +268,7 @@ public partial class LevelProject
             ["weather"] = Weather,
             ["superflat"] = Superflat,
             ["badge"] = Badge,
+            ["test_only"] = TestOnly,
             ["created"] = Created.ToString("o", CultureInfo.InvariantCulture),
             ["modified"] = modified.ToString("o", CultureInfo.InvariantCulture),
             ["dirt"] = new JsonObject { ["areas"] = areas, ["spheres"] = spheres },

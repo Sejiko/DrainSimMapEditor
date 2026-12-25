@@ -327,6 +327,7 @@ public partial class EditorScreen
         if (!_snap || !IsPiece(g) && FrontOf(g.PrefabId) == null || !IsUpright(g)) return;   // (furniture too: out of the wall behind it)
         var start = g.Position; var edge = _snapEdge;
         float reach = g.Size.Length() / 2;
+        bool goesOn = GoesOn(g);
         for (int round = 0; round < 4; round++)
         {
             Vector3 push = default; float worst = 1;
@@ -334,6 +335,7 @@ public partial class EditorScreen
             {
                 if (_snapSkip?.Contains(t) == true || !IsPiece(t) || !IsUpright(t)) continue;
                 var tc = Centre(t); var d = Centre(g) - tc;
+                if (goesOn && IsSlab(t) && tc.Z + t.Size.Z / 2 < Centre(g).Z - g.Size.Z / 2 + 61) continue;   // the floor its row stands in
                 if (d.Length() > reach + t.Size.Length() / 2) continue;
                 if ((g.Size.Z + t.Size.Z) / 2 - Mathf.Abs(d.Z) <= 1) continue;   // on top of it
                 var (tx, ty, _) = t.UnrealAxes(); var (gx, gy, _) = g.UnrealAxes();

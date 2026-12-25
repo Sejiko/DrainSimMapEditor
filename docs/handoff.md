@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-25 (UX round 7 and a refactor of the whole code, see "Latest work"; before that a new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-25 (the user's own UX test run, 22 points; before that UX round 7 and a refactor of the whole code, see "Latest work"; before that a new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -318,6 +318,25 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### The user's own UX test run (2026-12-25, evening): 22 points
+Test: `round13` (one check per point where a check is possible). Checked by script and picture, not yet by the user.
+- **Water and pools:** depth steps 10 cm up to 5 m; the pole keeps the set height (blue up to the rim, red over it); a level line on the walls for Pool and
+  dirt Fill (`DrawLevelLine`). The red gap (`WaterFill.WayOut.cs`) is measured between the two wall ends (`Sides`), is found up to 14 m wide (was 6 m) and is the
+  same from every spot and depth; over the walls it is measured at chest height (`ChestUu`), the sheet ends at the walls' top.
+- **Grid dots:** a floor piece that ends exactly at a wall let the corner's dot fall through the slit (`DotFoot`).
+- **Placing and moving:** a wall goes into the gap between two walls (`EditorScreen.CloseGap.cs`); a fresh wall starts at 0 or 90 degrees; Esc or Tab while dragging puts the
+  piece back; the selection box follows the ground, not the pieces; doors scaled small and back stay symmetric; V reaches every water at one spot.
+- **E window:** stays open after Lock, unlocks a whole selection; several pieces have Position and Above ground (they move together).
+- **Lets water through:** thicker dashes and a faint blue tint on exactly the part that does not block (`AddWaterTint`).
+- **Only for testing (levels and paks):** `LevelProject.TestOnly` ("test_only" in level.json), asked at the import of a scene from outside the own SaveScenes folder; such a level (or one with
+  such a pak) can be played, but `ExportScene`, Publish and Preview refuse it (`TestOnlyText`). "I may publish it" in the checks lifts it.
+- **Ground:** Flat grass > Blank left everything 46 cm in the air (levels changed before this keep that gap: select all, E, Above ground 0). Between flat worlds all of it now moves with the ground; hills keep the heights as decided
+  on 2026-12-16. The red and yellow lines lie on the real Superflat floor.
+- **Publish:** `EditorScreen.Description.cs`: Steam tags from buttons, "Show as on Steam"; the window keeps its size; click the picture to enlarge it. Texts say that DrainSim cuts long
+  descriptions short: paste them on the Steam page.
+- **Settings:** "Reset to defaults" in every block. **First start:** the tutorial is asked right after the settings; new card for the red and the yellow line.
+- **Open for the user:** ask yes/no before an export replaces the level's own earlier one? (today only a scene of someone else is asked about; old files go to `export_backups`).
+
 
 ### Refactor of the whole code (2026-12-25)
 - The user asked for it; nothing about how the editor behaves was meant to change. Files over 600 lines are split by job (largest now 563,

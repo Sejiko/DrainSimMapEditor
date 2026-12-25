@@ -35,6 +35,7 @@ public partial class EditorScreen
     void ExportScene(string name, bool quit, Action<bool> done = null, bool preview = false)
     {
         string dir = Settings.ScenesDir;
+        if (TestOnlyText() is string only) { Fail(only, quit); done?.Invoke(false); return; }
         if (string.IsNullOrEmpty(dir))
         {
             Fail("Set the DrainSim folder in Settings first.", quit);
@@ -83,7 +84,7 @@ public partial class EditorScreen
         if (!Settings.ShowTestTutorial) { ExportTestSlot(quit: false); return; }
         var d = new ConfirmationDialog { Title = "Play in DrainSim", OkButtonText = "Put it in the test slot", CancelButtonText = "Cancel", MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared };
         var box = VBox(10);
-        box.AddChild(Lbl("Play your level in DrainSim with the truck", "HeaderSmall"));
+        box.AddChild(Lbl("Test your level in the game", "HeaderSmall"));
         string[] steps =
         {
             $"1.  This puts your level into your own copy of the test slot map \"{GamePaths.TestSlotTitle}\". Nothing is uploaded; nobody else sees it.",
@@ -91,7 +92,7 @@ public partial class EditorScreen
             "3.  Play > Continue, walk to the mission board and press E.",
             $"4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"{GamePaths.TestSlotTitle}\".",
             "5.  Press Start Mission. The truck is there with all tools.",
-            "Changed something? Play in DrainSim again, then restart the mission. If a Steam update brings the original level back, test again.",
+            "Changed your level? Export and test it again: Play in DrainSim does both, then restart the mission. The same if a Steam update brings the original map back.",
         };
         foreach (var t in steps) { var l = Lbl(t, wrap: true); l.CustomMinimumSize = new Vector2(600, 0); box.AddChild(l); }
         var never = new CheckBox { Text = "Don't show this again", FocusMode = Control.FocusModeEnum.None };

@@ -109,7 +109,7 @@ public partial class ObjectLayer : Node3D
         if (_nodes.ContainsKey(o)) ShapeVersion++;   // a placed object (a dirt / water box being dragged is none)
         if (_nodes.TryGetValue(o, out var e))
         {
-            if (Objects.Contains(o) && (e.Key == LookKey(o) || ResizeLive && e.Key == LookKey(o, e.BuiltSize)))
+            if (Objects.Contains(o) && (e.Key == LookKey(o) || ResizeLive && !Slabs.IsSlabbed(o.PrefabId) && e.Key == LookKey(o, e.BuiltSize)))   // (a door is built anew: its opening keeps its size, and one built tiny came out one-sided when stretched)
             { Show(o, e); ApplyGlow(o); ApplyHidden(o); return; }
             _nodes.Remove(o);
             foreach (var r in e.Bodies) _byBody.Remove(r);

@@ -72,13 +72,18 @@ public partial class ObjectLayer
     /// (not in pictures). The user wants it subtle.</summary>
     static void AddWaterMark(Node3D target, Vector3 size, Transform3D at)
     {
-        const float Dash = 0.10f;
+        const float Dash = 0.14f, Thick = 0.011f;
         var h = size / 2 + Vector3.One * 0.004f;   // just outside the faces
-        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Lines);
+        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+        void Stroke(Vector3 a, Vector3 b)
+        {   // two crossed strips: seen from every side
+            var d = (b - a).Normalized(); var u = (Mathf.Abs(d.Y) > 0.9f ? Vector3.Right : Vector3.Up) * (Thick / 2); var v = d.Cross(u);
+            foreach (var w in new[] { u + v, u - v }) foreach (var p in new[] { a - w, a + w, b + w, a - w, b + w, b - w }) st.AddVertex(p);
+        }
         void Edge(Vector3 a, Vector3 b)
         {   // starts and ends with a dash, so that the corners are drawn
             float len = a.DistanceTo(b); int n = Mathf.Max(1, Mathf.RoundToInt((len / Dash + 1) / 2)) * 2 - 1;
-            for (int i = 0; i < n; i += 2) { st.AddVertex(a.Lerp(b, i / (float)n)); st.AddVertex(a.Lerp(b, (i + 1) / (float)n)); }
+            for (int i = 0; i < n; i += 2) Stroke(a.Lerp(b, i / (float)n), a.Lerp(b, (i + 1) / (float)n));
         }
         foreach (int i in new[] { -1, 1 })
         foreach (int j in new[] { -1, 1 })
@@ -92,7 +97,23 @@ public partial class ObjectLayer
             Mesh = st.Commit(), Transform = at, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             VisibilityRangeEnd = 40, MaterialOverride = Shared("watermark", () => new()
             {
-                AlbedoColor = new Color(0.45f, 0.8f, 1f, 0.6f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(0.45f, 0.8f, 1f, 0.75f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            }),
+        };
+        mi.SetMeta(WaterMark, true);
+        target.AddChild(mi);
+    }
+
+    /// <summary>A very faint blue over a piece that lets water through, all of it: seen beside pieces that hold it.</summary>
+    static void AddWaterTint(Node3D target, Vector3 size, Vector3 at)
+    {
+        var mi = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = size + Vector3.One * 0.006f }, Position = at, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            VisibilityRangeEnd = 80, MaterialOverride = Shared("watertint", () => new()
+            {
+                AlbedoColor = new Color(0.3f, 0.65f, 1f, 0.09f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             }),
         };
         mi.SetMeta(WaterMark, true);

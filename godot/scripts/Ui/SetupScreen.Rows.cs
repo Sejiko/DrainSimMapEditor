@@ -34,15 +34,36 @@ public partial class SetupScreen
         return b;
     }
 
-    static VBoxContainer Card(VBoxContainer parent, string title)
+    /// <summary>A block of settings. `reset`: puts this block's settings back to the given ones (the button in its corner).</summary>
+    VBoxContainer Card(VBoxContainer parent, string title, Action<AppSettings> reset = null)
     {
         var card = new PanelContainer();
         parent.AddChild(card);
         var box = VBox(4);
         card.AddChild(box);
-        var head = VBox(0); head.AddChild(Lbl(Keys.Say(title), "HeaderSmall")); head.AddChild(Gap(6));
+        var head = VBox(0); var line = HBox(12); head.AddChild(line); head.AddChild(Gap(6));
+        var name = Lbl(Keys.Say(title), "HeaderSmall"); name.SizeFlagsHorizontal = SizeFlags.ExpandFill; name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        line.AddChild(name);
+        if (reset != null && !_firstRun)
+        {
+            var b = Btn("Reset to defaults", () => { reset(new AppSettings()); RebuildPage(); }, "FlatButton");
+            b.FocusMode = FocusModeEnum.None; b.AddThemeFontSizeOverride("font_size", 14);
+            b.TooltipText = $"Only \"{Keys.Say(title)}\". Kept once you press Save.";
+            line.AddChild(b); _resets.Add((b, reset));
+            ShowReset(b, reset);
+        }
         box.AddChild(head);
         return box;
+    }
+    readonly System.Collections.Generic.List<(Button Button, Action<AppSettings> Reset)> _resets = new();
+
+    /// <summary>Grey while there is nothing to put back.</summary>
+    void ShowReset(Button b, Action<AppSettings> reset)
+    {   // what the block's own reset would change
+        var now = _s; var probe = _s.Clone();
+        try { _s = probe; reset(new AppSettings()); } finally { _s = now; }
+        bool same = probe.SameAs(now);
+        b.Disabled = same;
     }
 
     const float ControlWidth = 300;
@@ -195,5 +216,6 @@ public partial class SetupScreen
         _app.ApplyDisplaySettings();
         if (_close != null) { _close(true); return; }
         _app.ShowStart();
+        if (_firstRun && !_app.Settings.TourSeen) _app.AskTutorial();
     }
 }

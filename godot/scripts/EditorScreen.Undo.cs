@@ -34,11 +34,12 @@ public partial class EditorScreen
         var s = from[^1]; from.RemoveAt(from.Count - 1);
         _lastOp = null;
         if (s.BaseWorld != _project.BaseWorld) ShowBaseWorld(s.BaseWorld);
+        var shown = _propsTarget?.Select(o => _objects.Objects.IndexOf(o)).ToList();
         _objects.Objects.Clear();
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
         _objects.Rebuild();
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
-        if (s.Superflat != _dirt.Superflat) { _project.Superflat = _dirt.Superflat = s.Superflat; UpdateFlyFloor(); }
+        if (s.Superflat != _dirt.Superflat) { _project.Superflat = _dirt.Superflat = s.Superflat; UpdateFlyFloor(); ShowBounds(); }
         _dirt.SetState(s.Areas, s.Spheres);
         // the selection comes back too, dirt and water included (as far as they are there again)
         var terrain = s.SelectedTerrain.Where(t => t.Kind switch
@@ -51,6 +52,12 @@ public partial class EditorScreen
                                           AreaParts = t.Kind == TerrainProxy.Kinds.Area ? _dirt.GroupOf(t.AreaValue) : null }).ToList();
         foreach (var t in terrain) FitProxy(t);
         _objects.SetSelection(s.Selected.Where(i => i < _objects.Objects.Count).Select(i => _objects.Objects[i]).Concat(terrain));
+        if (shown != null)
+        {   // the E window's locked or hidden pieces: the same ones, as they are now
+            var now = shown.Where(i => i >= 0 && i < _objects.Objects.Count).Select(i => _objects.Objects[i]).ToList();
+            _propsTarget = now.Any(o => o.Locked || o.Hidden) ? now : null;
+            if (_propsTarget == null && _objects.Selected.Count == 0) _objects.SetSelection(now);
+        }
         _waterStale = true;   // one redraw (the dirt's Changed asks for it too)
         ObjectsChanged();
         return true;

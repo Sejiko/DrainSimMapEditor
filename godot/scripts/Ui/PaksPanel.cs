@@ -223,7 +223,7 @@ public partial class PaksPanel : Control
             text.AddChild(Lbl(Where(p.Path), "Muted", wrap: true));
         }
         if (!p.Ok && !p.Missing) { var bad = Lbl($"The game would not load it any more: {p.Reason} Its models are left out of exports.", wrap: true); bad.AddThemeColorOverride("font_color", UiTheme.Error); text.AddChild(bad); }
-        if (p.TestOnly) { var tl = Lbl("Only for testing. Ask its maker before you publish a map with it.", wrap: true); tl.AddThemeColorOverride("font_color", UiTheme.Warning); text.AddChild(tl); }
+        if (p.TestOnly) { var tl = Lbl("Only for testing: levels with it can be played, but not exported to DrainSim's level editor.", wrap: true); tl.AddThemeColorOverride("font_color", UiTheme.Warning); text.AddChild(tl); }
         if (p.Note.Length > 0) { var nl = Lbl(p.Note, wrap: true); nl.AddThemeColorOverride("font_color", UiTheme.Warning); text.AddChild(nl); }
         card.TooltipText = $"{p.Path}\nPlugin: {p.Plugin}" + (p.Unusable > 0 ? $"\n{Plural(p.Unusable, "blueprint or level", "blueprints or levels")} left out (the game can't place them)" : "");
         row.AddChild(text);
@@ -269,7 +269,7 @@ public partial class PaksPanel : Control
             Title = "Whose models are these?", OkButtonText = "Yes, add it", DialogAutowrap = true, MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared,
             DialogText = $"{System.IO.Path.GetFileName(path)}\n\n" +
                 "The models in a pak belong to the person who made them.\n\n" +
-                "Trying them out here stays on your computer: choose \"Only for testing\".\n\n" +
+                "Just trying them out? Choose \"Only for testing\": you can play a level with them in DrainSim, but not export it to DrainSim's level editor.\n\n" +
                 "Publishing a map uploads its paks too, and you confirm to Steam that you made them or are allowed to use them. If you are not, " +
                 "Steam can remove your map and limit or close your account, and the maker can take legal steps.\n\n" +
                 "Did you make this pak, or did its maker allow you to use it?",

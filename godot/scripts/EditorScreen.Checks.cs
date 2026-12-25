@@ -80,8 +80,6 @@ public partial class EditorScreen
         {
             var usedPaks = pakObjects.Select(o => Paks.PakLibrary.Usable(o.PrefabId)).Where(p => p != null).Distinct().ToList();
             var lost = pakObjects.Where(o => Paks.PakLibrary.Usable(o.PrefabId) == null).ToList();
-            if (usedPaks.Where(p => p.TestOnly).Select(p => p.FileName).ToList() is { Count: > 0 } trying)
-                list.Add(new(Severity.Warning, $"Only for testing: {string.Join(", ", trying)}. Playing is fine; ask the maker before you publish this map (Tab > Manage paks)."));
             if (usedPaks.Count > 0)
                 list.Add(new(Severity.Ok, $"{pakObjects.Count - lost.Count} model(s) from {usedPaks.Count} pak(s): " +
                                           string.Join(", ", usedPaks.Select(p => $"{p.FileName} ({Paks.PakLibrary.Gb(p.Size)})")) +
@@ -91,6 +89,7 @@ public partial class EditorScreen
                                                "left out of the export. Add or locate the pak under Tab > Manage paks."));
             if (usedPaks.Count > 0) list.Add(new(Severity.Info, Paks.PakLibrary.LicenceHint));
         }
+        if (TestOnlyText() is string only) list.Add(new(Severity.Error, only));
         int thinBlockers = _objects.Objects.Count(o => o.PrefabId == "water_blocker" && o.Size.Y < 95);
         // the game's water sees no ground above about 21 m (GameUnits.WaterCeilingZ): water on a floor up there falls through
         int high = _objects.Objects.Count(o => o.Prefab?.Kind == Objects.PrefabKind.Mesh && o.BlocksWater && o.Position.Z + o.Size.Z / 2 > GameUnits.WaterCeilingZ
@@ -121,7 +120,18 @@ public partial class EditorScreen
         return n == 0 ? null : Keys.Say(ClosedText(n));
     }
 
-    static string ClosedText(int n) => (n == 1 ? "1 opening lets" : $"{n} openings let") + " no water through. Piece above: E, \"Blocks water\" off.";
+    static string ClosedText(int n) => $"Water can't flow through {(n == 1 ? "1 opening" : $"{n} openings")}. Aim at the piece above it, press E and switch \"Blocks water\" off.";
+
+    /// <summary>Why the level may be played but not exported (an "Only for testing" level or pak), or null.</summary>
+    string TestOnlyText()
+    {
+        var paks = _objects.Objects.Where(o => o.Prefab?.Kind == Objects.PrefabKind.Pak).Select(o => o.PrefabId).Distinct().Select(Paks.PakLibrary.Usable).Where(p => p is { TestOnly: true }).Select(p => p.FileName).Distinct().ToList();
+        if (_project.TestOnly) return "This level is only for testing: you can play it, but not export it.";
+        return paks.Count == 0 ? null : $"Only for testing: {string.Join(", ", paks)}. You can play this level, but not export it. Allowed to publish {(paks.Count == 1 ? "it" : "them")}? Say so in Tab > Manage paks.";
+    }
+
+    void AskMayPublish() => Confirm(_finish, "Allowed to publish", $"Did you make \"{_project.Title}\", or did its maker allow you to publish it?", "Yes", () => { _project.TestOnly = false; _dirty = true; UpdateSavedLabel(); RefreshChecks(); });
+
     /// <summary>The Esc menu's yellow line; the buttons move a little closer for it, so that the menu still fits a small window.</summary>
     void ShowMenuWarning(string text)
     {
@@ -130,11 +140,12 @@ public partial class EditorScreen
     }
 
     bool _passedOpen;
+    float _finishTall;
     Label _finishWhy;   // beside the export button: what still blocks it
     void RefreshChecks()
     {
         if (_finishChecks == null) return;
-        foreach (var c in _finishChecks.GetChildren()) c.QueueFree();
+        foreach (var c in _finishChecks.GetChildren()) { _finishChecks.RemoveChild(c); c.QueueFree(); }   // at once: old and new lines together made the window jump
         // round 3, 50: what needs you first, then hints; what passed is one line that opens
         var checks = RunChecks().OrderByDescending(c => c.Level switch { Severity.Error => 3, Severity.Warning => 2, Severity.Info => 1, _ => 0 }).ToList();
         int passed = checks.Count(c => c.Level == Severity.Ok);
@@ -170,6 +181,7 @@ public partial class EditorScreen
             if (c.Level == Severity.Info) t.AddThemeColorOverride("font_color", UiTheme.Muted);
             row.AddChild(t);
             _finishChecks.AddChild(row);
+            if (_project.TestOnly && c.Level == Severity.Error && c.Text == TestOnlyText()) row.AddChild(Btn("I may publish it", AskMayPublish));
         }
         Callable.From(FitFinishScroll).CallDeferred();
         if (_finishExport != null)
@@ -192,7 +204,8 @@ public partial class EditorScreen
         if (_finishScroll == null || !IsInstanceValid(_finishScroll) || _finishScroll.GetChildCount() == 0) return;
         var content = (Control)_finishScroll.GetChild(0);
         float room = GetViewport().GetVisibleRect().Size.Y - 260;   // header lines, buttons, panel margins
-        _finishScroll.CustomMinimumSize = new Vector2(0, Mathf.Max(120, Mathf.Min(content.GetCombinedMinimumSize().Y, room)));
+        _finishTall = Mathf.Max(_finishTall, content.GetCombinedMinimumSize().Y);   // never lower again while it is open: a check less moved the whole window
+        _finishScroll.CustomMinimumSize = new Vector2(0, Mathf.Max(120, Mathf.Min(_finishTall, room)));
         if (OS.GetCmdlineUserArgs().Contains("--scroll-end"))   // screenshots of the checks at the end of the form
         {
             var sc = _finishScroll;

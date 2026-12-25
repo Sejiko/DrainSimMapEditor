@@ -18,7 +18,8 @@ public partial class SetupScreen
         page.AddChild(Lbl("Click a key, then press the new one: a key, a mouse button or the wheel, also together with Ctrl, Alt or Shift. Esc cancels, and always stays the key for the menu.", "Muted", wrap: true));
         foreach (var group in Keys.All.GroupBy(i => i.Group))
         {
-            var card = Card(page, group.Key);
+            var acts = group.Select(i => i.Act).ToHashSet();
+            var card = Card(page, group.Key, _ => { var changed = Keys.Parse(_s.KeyChanges); foreach (var a in acts) changed.Remove(a); _s.KeyChanges = Keys.Write(changed); });
             foreach (var i in group)
             {
                 if (card.GetChildCount() > 1) card.AddChild(new HSeparator());

@@ -108,7 +108,7 @@ public partial class EditorScreen
         bool allOpen = true;
         for (int k = 0; k < 5; k++) allOpen &= ComputeFill(new Vector2I(CellOf(300) + k * 200, CellOf(200)), PoolCap, rays: 1, edgeLeaks: true).Leaks;
         Check("Pool preview on open ground: not enclosed", allOpen, $"all open {allOpen}");
-        Check("Pool in an open room: refused (not enclosed), quickly", _water.Bodies.Count == 0 && _status.Text.Contains("not enclosed") && ms < 1500, $"{ms} ms, {_status.Text}");
+        Check("Pool in a room without one wall: refused, says the gap, quickly", _water.Bodies.Count == 0 && _status.Text.Contains("a gap of 3.45 m") && ms < 1500, $"{ms} ms, {_status.Text}");
         _water.Bodies.Clear(); _water.Rebuild();
 
         // ---- gizmo: move along X

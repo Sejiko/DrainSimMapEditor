@@ -180,7 +180,7 @@ public partial class EditorScreen
         int key = CycleKey(list, screen);
         if (_cycleKey != key) { _cycleKey = key; _cycle = 0; }
         _cycle = (_cycle + 1) % total;
-        string name = _cycle < list.Count ? list[_cycle].Prefab?.Name ?? list[_cycle].PrefabId : TerrainProxyOf(screen, terr[_cycle - list.Count])?.Name ?? "dirt";
+        string name = PickObject(screen) is PlacedObject o ? o.Prefab?.Name ?? o.PrefabId : TerrainProxyAt(screen)?.Name ?? "dirt";   // (water in front counts first)
         ShowStatus($"{_cycle + 1} of {total} pieces here: the {name}   (V: next)");
     }
 

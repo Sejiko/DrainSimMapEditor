@@ -157,6 +157,9 @@ public partial class EditorScreen
         _camera.InputEnabled = true;
     }
     MeshInstance3D _boundsFrame;
+    MeshInstance3D NewBoundsFrame() => DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape, _project.Superflat);
+    /// <summary>The red and the yellow line on the ground of now.</summary>
+    void ShowBounds() { _boundsFrame?.QueueFree(); AddChild(_boundsFrame = NewBoundsFrame()); }
 
     /// <summary>What a switch to another base world does to this map: objects, brush dirt and water keep their heights.</summary>
     string BaseWorldWarning(int to)
@@ -164,6 +167,11 @@ public partial class EditorScreen
         int objs = _objects.Objects.Count, brush = _dirt.Spheres.Count, areas = _dirt.Areas.Count;
         int water = WaterPieceCount;
         var parts = new List<string>();
+        if (BaseWorlds.IsFlat(_project.BaseWorld) && BaseWorlds.IsFlat(to))
+        {
+            if (objs + brush + areas + water > 0) parts.Add("Everything you built moves up or down with the ground");
+            objs = brush = areas = water = 0;
+        }
         if (objs > 0) parts.Add($"{objs} object(s) keep their height: they may float or end up in a hill");
         if (brush > 0) parts.Add($"{brush} brush / blob dirt piece(s) keep their height");
         if (areas > 0) parts.Add($"{areas} dirt area(s) follow the new ground");
@@ -178,7 +186,7 @@ public partial class EditorScreen
     void ChangeGround(bool flat)
     {
         Remember();
-        int kept = MoveWithGround(_dirt, _objects.Objects, _dirt.Spheres, _water.Bodies, () => { _project.Superflat = flat; _dirt.Superflat = flat; });
+        int kept = MoveWithGround(_dirt, _objects.Objects, _dirt.Spheres, _water.Bodies, () => { _project.Superflat = flat; _dirt.Superflat = flat; ShowBounds(); });
         _objects.SetSelection(_objects.Selected.Where(o => o is not TerrainProxy).ToList());   // the boxes of dirt and water are at the old height
         _objects.Rebuild(); _dirt.Rebuild(); _water.RebuildSoon();
         UpdateFlyFloor(); ObjectsChanged();
@@ -189,7 +197,8 @@ public partial class EditorScreen
 
     /// <summary>`change` moves the ground (dirt layer or not): everything on it goes along. The number of waters that kept their
     /// height because the ground under them moves unevenly.</summary>
-    public static int MoveWithGround(DirtAreas dirt, List<PlacedObject> objects, List<DirtAreas.Sphere> spheres, List<WaterLayer.Body> bodies, Action change)
+    /// <param name="evenOnly">Only when the ground moves by the same amount under all of it (else -1 and nothing moves).</param>
+    public static int MoveWithGround(DirtAreas dirt, List<PlacedObject> objects, List<DirtAreas.Sphere> spheres, List<WaterLayer.Body> bodies, Action change, bool evenOnly = false)
     {
         double At(double x, double y) => dirt.GroundUu((int)Math.Floor(x / GameUnits.Voxel), (int)Math.Floor(y / GameUnits.Voxel));
         double[] Heights() => objects.Select(o => At(o.Position.X, o.Position.Y)).ToArray();
@@ -198,6 +207,11 @@ public partial class EditorScreen
         var (objs, balls, pools) = (Heights(), BallHeights(), PoolHeights());
         change();
         var (objs2, balls2, pools2) = (Heights(), BallHeights(), PoolHeights());
+        if (evenOnly)
+        {
+            var all = objs2.Zip(objs, (b, a) => b - a).Concat(balls2.Zip(balls, (b, a) => b - a)).Concat(pools2.SelectMany((p, i) => p.Zip(pools[i], (b, a) => b - a))).ToList();
+            if (all.Count > 0 && all.Max() - all.Min() > 0.1) return -1;
+        }
         for (int i = 0; i < objs.Length; i++) { var o = objects[i]; o.Position = o.Position with { Z = o.Position.Z + (float)(objs2[i] - objs[i]) }; }
         for (int i = 0; i < balls.Length; i++) spheres[i] = spheres[i] with { Z = spheres[i].Z + (balls2[i] - balls[i]) / GameUnits.Voxel };
         // a stroke crossing the change keeps its shape: all its points move like the first
@@ -222,10 +236,19 @@ public partial class EditorScreen
     {
         if (_project.BaseWorld == level) return;
         Remember();
-        ShowBaseWorld(level);
+        // from flat to flat all of it goes along (Flat grass lies 46 cm over Blank: walls and floors hung in the air)
+        bool flat = BaseWorlds.IsFlat(_project.BaseWorld) && BaseWorlds.IsFlat(level);
+        if (flat) flat = MoveWithGround(_dirt, _objects.Objects, _dirt.Spheres, _water.Bodies, () => ShowBaseWorld(level), evenOnly: true) == 0;
+        else ShowBaseWorld(level);
+        if (flat)
+        {
+            _objects.SetSelection(_objects.Selected.Where(o => o is not TerrainProxy).ToList());
+            _objects.Rebuild(); _dirt.Rebuild(); _water.RebuildSoon();
+        }
         ObjectsChanged();
         _dirty = true; UpdateSavedLabel();
         int pieces = WaterPieceCount;
+        if (flat) { ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. What stood on the ground moved with it. Ctrl+Z takes it back."); return; }
         ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. Objects, dirt and water kept their heights" + (pieces > 0 ? $"; check the {pieces} water piece(s) and fix their source and depth." : "."));
     }
 
@@ -233,9 +256,7 @@ public partial class EditorScreen
     {
         _project.BaseWorld = level;
         _landscape.Load(level);
-        _boundsFrame?.QueueFree();
-        _boundsFrame = DirtAreas.BoundsFrame(level == 0 ? null : _landscape);
-        AddChild(_boundsFrame);
+        ShowBounds();
         _dirt.ClearCache(); _dirt.Rebuild();
         _water.Rebuild();
         UpdateFlyFloor();

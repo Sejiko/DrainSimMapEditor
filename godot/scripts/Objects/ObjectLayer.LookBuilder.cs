@@ -62,8 +62,15 @@ public partial class ObjectLayer
             if (BoxMarkers && !_ghost && _p.Kind == PrefabKind.Game) AddBoxMarkers(_target, _p, _size, _c0);
             if (!_ghost && _p.Kind == PrefabKind.Mesh)
             {   // water passes: the whole piece, or the part above a door or window
+                var parts = Slabs.IsSlabbed(_p.Id) ? Slabs.Of(_p.Id, _o.Size) : null;
+                bool door = Slabs.IsOpening(_p.Id) && parts is { Count: > 2 };
+                if (!_o.BlocksWater || door)
+                {
+                    if (parts == null) AddWaterTint(_target, _size, _c0);
+                    else foreach (var s in _o.BlocksWater ? parts.GetRange(2, 1) : parts.Where(s => s.X.X > 0.99f && s.Z.Z > 0.99f)) AddWaterTint(_target, new Vector3(s.Size.X, s.Size.Z, s.Size.Y) / 100, _c0 + new Vector3(s.Centre.X, s.Centre.Z, s.Centre.Y) / 100);
+                }
                 if (!_o.BlocksWater) AddWaterMark(_target, _size, new Transform3D(Basis.Identity, _c0));
-                else if (Slabs.IsOpening(_p.Id) && Slabs.Of(_p.Id, _o.Size) is { Count: > 2 } parts)
+                else if (door)
                     AddWaterMark(_target, new Vector3(parts[2].Size.X, parts[2].Size.Z, parts[2].Size.Y) / 100, new Transform3D(Basis.Identity, _c0 + new Vector3(parts[2].Centre.X, parts[2].Centre.Z, parts[2].Centre.Y) / 100));
             }
             if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(_size.X, 0.2f), Mathf.Max(_size.Y, 0.2f), Mathf.Max(_size.Z, 0.2f)) }, _c0, _p.Shape == PrefabShape.Steps ? PickLayer : PickLayer | WalkLayer);

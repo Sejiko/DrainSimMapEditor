@@ -128,11 +128,14 @@ public partial class SceneImporter
     void Skip(string what) => Skipped[what] = Skipped.TryGetValue(what, out int n) ? n + 1 : 1;
 
     // ---------------------------------------------------------------- result
+    /// <summary>Picked at the import: only to try it out (LevelProject.TestOnly).</summary>
+    public bool TestOnly;
+
     /// <summary>A new project in projectsDir with everything read. Paks the scene mounts are not copied.</summary>
     public LevelProject CreateProject(string projectsDir)
     {
         var p = LevelProject.Create(projectsDir, Title, $"Imported from the DrainSim scene \"{Name}\".", BaseWorld, Weather);
-        p.Superflat = Superflat;
+        p.Superflat = Superflat; p.TestOnly = TestOnly;
         p.Objects.AddRange(Objects);
         p.Areas.AddRange(Areas);
         p.Water.AddRange(Water);

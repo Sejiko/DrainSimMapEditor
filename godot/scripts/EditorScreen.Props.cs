@@ -50,6 +50,7 @@ public partial class EditorScreen
                 LiveLine(box, null, () => CrumblingWall.Hollow(o.Size) ? null : "Too thin for rocks: it opens like a plain Dam wall. It needs at least 0.4 m.")
                     .AddThemeColorOverride("font_color", UiTheme.Warning);
         }
+        if (sel.Count > 1) GroupPlace(box, sel);
         if (kind)
         {
             Shared(box, sel, "Turn (°)", "r", x => new Vector3(x.Yaw, x.Pitch, x.Roll), (x, v) => { x.Yaw = v.X; x.Pitch = v.Y; x.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
@@ -184,6 +185,28 @@ public partial class EditorScreen
             var l = Lbl(sel.Any(x => x.Locked) ? "Locked: unlock it to change these." : "Hidden: unhide it to change these.", "Muted"); l.AddThemeColorOverride("font_color", UiTheme.Warning);
             box.AddChild(l); box.MoveChild(l, 0);
         }
+    }
+
+    /// <summary>Several pieces: where their middle is and how high the lowest one stands; a typed number moves all of them together.</summary>
+    void GroupPlace(VBoxContainer box, List<PlacedObject> sel)
+    {
+        if (sel.Any(x => x is TerrainProxy))
+        {
+            box.AddChild(Lbl("Dirt or water is selected too: place them with the Move tool.", "Muted"));
+            return;
+        }
+        Vector3 Middle()
+        {
+            Vector3 lo = Vector3.One * float.MaxValue, hi = -lo;
+            foreach (var x in sel) { lo = lo.Min(Centre(x)); hi = hi.Max(Centre(x)); }
+            return (lo + hi) / 2;
+        }
+        void MoveAll(Vector3 by) { foreach (var x in sel) x.Position += by; }
+        Row3(box, "Position (m)", "p", () => Middle() / 100, v => MoveAll(v * 100 - Middle()), 0.1, only: 2);
+        _live.Add((_fields["p0"], () => Middle().X / 100)); _live.Add((_fields["p1"], () => Middle().Y / 100));
+        float Lowest() => sel.Min(AboveGround);
+        NumRow(box, "Above ground (m)", () => Lowest() / 100, v => MoveAll(new Vector3(0, 0, (float)(v * 100 - Lowest()))), 0.05, "the lowest one's underside over the ground (or the dirt on it); the others keep their height to it");
+        box.AddChild(Lbl("The middle of all of them; they move together.", "Muted"));
     }
 
     static readonly string[] PourBasics = { "Duration", "DelayAtStart" };

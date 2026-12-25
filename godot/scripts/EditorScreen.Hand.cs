@@ -88,7 +88,7 @@ public partial class EditorScreen
             var v = _camera.GlobalBasis.Z;   // from the aimed spot back to the camera
             return Mathf.PosMod(Mathf.Round(Mathf.RadToDeg(Mathf.Atan2(v.Z, v.X)) / 90f) * 90f - front, 360);
         }
-        if (Mathf.IsZeroApprox(t.Pitch) || _camera == null) return y;
+        if (Mathf.IsZeroApprox(t.Pitch) || _camera == null) return SameTurnedRound(t) ? y % 180 : y;   // a fresh wall said 180°
         var f = -_camera.GlobalBasis.Z;   // Godot forward; Unreal x = Godot x, Unreal y = Godot z
         foreach (float d in new[] { 90f, 270f })
         {
@@ -97,6 +97,9 @@ public partial class EditorScreen
         }
         return y;
     }
+
+    /// <summary>Half a turn changes nothing about it: walls, floors, blocks, doors.</summary>
+    static bool SameTurnedRound(PlacedObject o) => IsPiece(o) && o.PrefabId is not ("ladder" or "spillway" or "wall_pipe");
 
     /// <summary>Which way a prefab's front points at turn 0 (degrees from its +X), read from the game's meshes: a couch's
     /// back rest, a toilet's tank, a screen's flat side. Null: no front, or not known.</summary>

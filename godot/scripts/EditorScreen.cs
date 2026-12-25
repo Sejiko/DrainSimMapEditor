@@ -144,7 +144,7 @@ public partial class EditorScreen : Node3D
         _landscape.Load(_project.BaseWorld);
         _dirt.Superflat = _project.Superflat;
         UpdateFlyFloor();
-        _boundsFrame = DirtAreas.BoundsFrame(_project.BaseWorld == 0 ? null : _landscape);
+        _boundsFrame = NewBoundsFrame();
         AddChild(_boundsFrame);
         _dirt.Areas.AddRange(_project.Areas);
         _dirt.Spheres.AddRange(DirtAreas.SimplifyAll(_project.Spheres));   // older levels stored a point every quarter radius

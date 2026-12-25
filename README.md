@@ -62,7 +62,7 @@ git clone https://github.com/Sejiko/DrainSimMapEditor.git
 6. Press *Esc > Publish*: add a description and a preview picture, check the list, and export. In DrainSim,
    open the level editor, load the scene with your level's name and publish it from there.
    (*Esc > Preview in DrainSim's level editor* writes a copy named `<level>_preview` without the finishing steps; *Esc > Play in
-   DrainSim* lets you play it with the truck.)
+   DrainSim* lets you test it in the game itself.)
 
 
 ## Let an AI build levels

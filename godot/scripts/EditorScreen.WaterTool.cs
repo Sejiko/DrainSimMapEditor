@@ -123,7 +123,7 @@ public partial class EditorScreen
     /// <summary>Whether a search answers for this spot too. A leak's way out only does where the same holes let the water out
     /// (playtest 2: aimed at a closed room, the open room beside it still showed its gap).</summary>
     bool PreviewCovers(WaterFill.Result r, Vector2I v, double level) =>
-        r != null && Math.Abs((r.Wanted ?? r.Level) - level) < 1 && (!r.Leaks ? r.Wet?.Contains(v) == true
+        r != null && (Math.Abs((r.Wanted ?? r.Level) - level) < 1 || !r.Leaks && r.Wanted != null && level >= r.Level) && (!r.Leaks ? r.Wet?.Contains(v) == true   // (filled to its rim: more depth changes nothing)
             : (r.Out?.Same ?? r.Seen)?.Contains(v) == true
               && (r.Low is not { } low || (low.Out?.Same ?? low.Seen ?? low.Wet)?.Contains(v) == true));   // (over the walls everything is one water: near the floor the rooms are apart)
 
@@ -231,29 +231,31 @@ public partial class EditorScreen
     /// surface over a wet column, unless ground or an object is in front of it. Water has no collider, so the ground ray
     /// passes through it; at a low angle that ray lands beyond the water's edge, which is why water could not be removed.
     /// Falls back to the water standing in the column the ground ray hits (the camera inside the water, looking down).</summary>
-    (WaterLayer.Body Body, float Dist)? AimedWater(Vector2 screen) => AimMemo("water", screen, () => AimedWaterNow(screen));
+    (WaterLayer.Body Body, float Dist)? AimedWater(Vector2 screen) => WatersAt(screen) is { Count: > 0 } all ? all[0] : null;
 
-    (WaterLayer.Body Body, float Dist)? AimedWaterNow(Vector2 screen)
+    /// <summary>Every water under the crosshair, the nearest surface first: one body of each fill (V goes through them).</summary>
+    List<(WaterLayer.Body Body, float Dist)> WatersAt(Vector2 screen) => AimMemo("water", screen, () => WatersAtNow(screen));
+
+    List<(WaterLayer.Body Body, float Dist)> WatersAtNow(Vector2 screen)
     {
         var o = _camera.ProjectRayOrigin(screen); var r = _camera.ProjectRayNormal(screen);
         var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100); var dir = new Vector3(r.X, r.Z, r.Y);
         var solid = Ray(screen, uint.MaxValue);
         float solidDist = solid.Count > 0 ? solid["position"].AsVector3().DistanceTo(o) * 100 : float.MaxValue;
         double v = WaterLayer.CellUu;
-        WaterLayer.Body? best = null; float bestT = float.MaxValue;
+        var hits = new List<(WaterLayer.Body Body, float Dist)>();
         if (dir.Z < -1e-4f)
             foreach (var b in _water.Bodies)
             {
                 float t = ((float)b.Level - from.Z) / dir.Z;
-                if (t <= 0 || t >= bestT || t > solidDist + 1) continue;
+                if (t <= 0 || t > solidDist + 1) continue;
                 var p = from + dir * t;
                 int cx = (int)Math.Floor(p.X / v), cy = (int)Math.Floor(p.Y / v);
                 if (cx < b.X0 || cx > b.X1 || cy < b.Y0 || cy > b.Y1 || b.Level <= _water.Ground(cx, cy)) continue;
-                best = b; bestT = t;
+                hits.Add((b, t));
             }
-        if (best is WaterLayer.Body hit) return (hit, bestT);
-        if (GroundCell(screen) is Vector2I gv && _water.BodiesAt(gv.X, gv.Y) is { Count: > 0 } under) return (under[0], solidDist);
-        return null;
+        if (hits.Count == 0 && GroundCell(screen) is Vector2I gv) hits.AddRange(_water.BodiesAt(gv.X, gv.Y).Select(b => (b, solidDist)));
+        return hits.OrderBy(h => h.Dist).GroupBy(h => h.Body.Group > 0 ? (object)h.Body.Group : h.Body).Select(g => g.First()).ToList();
     }
 
     /// <summary>How far away the object under the crosshair is (uu), MaxValue when none.</summary>
@@ -269,7 +271,7 @@ public partial class EditorScreen
     void RemoveWaterAt(Vector2 screen)
     {
         if (AimedWater(screen) is not { } aimed) { ShowStatus("Aim at water to remove it."); return; }
-        var group = _water.GroupOf(aimed.Body);   // one fill is several rectangles: remove them together
+        var group = TerrainProxyAt(screen) is { Kind: TerrainProxy.Kinds.Water } picked ? picked.WaterBodies : _water.GroupOf(aimed.Body);   // one fill is several rectangles: removed together (V: the one picked)
         Remember();
         _water.Bodies.RemoveAll(group.Contains);
         // its box and gauge go too: dragging the gauge brought the water back (UX round 5)
@@ -336,26 +338,27 @@ public partial class EditorScreen
         {   // Pool: the same pole as the box, from the aimed spot up to the planned surface (playtest 2: the blue disc looked
             // bad, was gone over the camera and while the basin was not closed)
             bool shown = _poolPreview != null && _fillPreviewAt != null;
-            if (shown && _poolPreview is { Leaks: true, Out: { } way } leak) DrawWayOut(way, leak.Level);
+            // (while the next answer is searched the last one stays: the red sheet blinked)
+            if ((shown || _previewJob != null) && _poolPreview is { Leaks: true, Out: { } way } leak) DrawWayOut(way, leak.Wanted ?? leak.Level);
+            if (shown && _poolPreview is { Leaks: false, Cells: > 0 } full) DrawLevelLine(full, WaterLayer.CellUu, blue);
             if (GroundPoint(AimPoint()) is Vector3 pg && !OnGaugePiece(pg))
             {
                 var p = new Vector3((v.X + 0.5f) * vox, (v.Y + 0.5f) * vox, (float)WaterStartGround(v));
                 bool open = PoolSaysOpen(), unsure = PoolUnsure;   // grey until it is known (playtest 3: blue looked like a yes)
                 bool rim = shown && !open && _poolPreview.Wanted != null;   // the depth set is over the walls: filled to the rim
-                double deep = rim ? _poolPreview.Level - p.Z : _waterDepth;
-                string text = $"{deep / 100:0.0} m deep{(rim ? ", more runs out" : "")}";
+                double holds = rim ? _poolPreview.Level - p.Z : double.MaxValue;
+                string text = rim ? $"{_waterDepth / 100:0.0} m   ·   holds {Math.Max(0, holds) / 100:0.0} m" : $"{_waterDepth / 100:0.0} m deep";
                 if (open) text += "   ·   not closed";
                 else if (unsure) text += "   ·   checking ...";
                 else if (shown && _poolPreview.Cells > 0) text += $"   ·   {_poolPreview.Cells * 0.0225:#,0} m²";
                 var grey = new Color(0.72f, 0.76f, 0.8f, 0.95f);
                 Circle(p, open ? red : unsure ? grey : blue);
-                HeightMark(p, deep, 60, open ? new Color(1f, 0.45f, 0.4f) : unsure ? grey : blue, text);
+                HeightMark(p, _waterDepth, 60, open ? new Color(1f, 0.45f, 0.4f) : unsure ? grey : blue, text, holds);
             }
         }
         else if (GroundPoint(AimPoint()) is Vector3 gp)
         {
-            if (WaterFoot(AimPoint()) is Vector3 wf) gp = wf;
-            var p = SnapPoint(gp, v) with { Z = (float)WaterStartGround(v) };
+            var p = SnapPoint(GridPoint(AimPoint()) ?? gp, v) with { Z = (float)WaterStartGround(v) };
             Circle(p, red);
             if (!OnGaugePiece(gp)) HeightMark(p, _waterDepth, vox, blue, $"{_waterDepth / 100:0.0} m deep");
         }
@@ -388,7 +391,7 @@ public partial class EditorScreen
     /// the last one. The rectangle is flat; the wheel sets the depth over its lowest ground (no longer the corner's height).</summary>
     Vector3? WaterGroundCorner(Vector2 screen)
     {
-        if (Aim(screen, AimKind.Solid) is AimHit h) _waterEnd = h.Position;
+        if (Aim(screen, AimKind.Solid) != null) _waterEnd = GridPoint(screen);
         return _waterEnd;
     }
 
@@ -434,16 +437,18 @@ public partial class EditorScreen
         return _water.MakeBody(a, b, _waterDepth, top);
     }
 
-    /// <summary>One step of the water depth (10 cm up to 2 m, then 50 cm, from 10 m 1 m), up to the water ceiling.</summary>
+    /// <summary>One step of the water depth (10 cm up to 5 m, then 50 cm, from 10 m 1 m), up to the water ceiling.</summary>
     void WaterDepthStep(int dir)
     {
-        double step = _waterDepth + (dir < 0 ? -1 : 0) < 200 ? 10 : _waterDepth + (dir < 0 ? -1 : 0) < 1000 ? 50 : 100;   // 10 cm up to 2 m, then 50 cm, from 10 m 1 m
+        double from = _waterDepth + (dir < 0 ? -1 : 0), step = from < 500 ? 10 : from < 1000 ? 50 : 100;
         // at most up to the game's water ceiling: the surface stops at WaterCeilingZ over the
         // ground under the sweep's start (or the aim)
         double ground = _waterStart != null ? _waterStartZ
             : WaterCell(AimPoint()) is Vector2I av ? WaterStartGround(av) : Formats.GameUnits.DefaultSurfaceZ;
         double cap = Math.Max(10, Math.Floor((Formats.GameUnits.WaterCeilingZ - ground) / 10) * 10);
-        _waterDepth = Math.Clamp(_waterDepth + dir * step, 10, cap);
+        // onto the steps' own numbers (5.3 m: 5.5 next, not 5.8)
+        double next = dir > 0 ? (Math.Floor(_waterDepth / step + 1e-6) + 1) * step : (Math.Ceiling(_waterDepth / step - 1e-6) - 1) * step;
+        _waterDepth = Math.Clamp(next, 10, cap);
         _fillPreviewAt = null; UpdateKeymap(); UpdatePaintStrip();
         if (_waterDepth >= cap && dir > 0) ShowStatus($"Water depth {_waterDepth / 100:0.0} m: the surface is at the water ceiling ({Formats.GameUnits.WaterCeilingZ / 100:0.##} m), the game sees no ground above it");
         else if (_waterStart != null) ShowStatus($"Water depth {_waterDepth / 100:0.0} m (wheel)");

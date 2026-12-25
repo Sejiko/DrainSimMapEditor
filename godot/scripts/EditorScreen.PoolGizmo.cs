@@ -291,8 +291,10 @@ public partial class EditorScreen
 
     /// <summary>Before placing (playtest 1: the wheel's height showed nothing until something was placed): a thin pole from the
     /// aimed spot up to the height, a square there and the number (into the gizmo's open surface).</summary>
-    void HeightMark(Vector3 foot, double height, float size, Color col, string text)
+    /// <param name="over">Over this height (0..height) the pole is red: what is there runs out over the walls.</param>
+    void HeightMark(Vector3 foot, double height, float size, Color col, string text, double over = double.MaxValue)
     {
+        var tooHigh = new Color(1f, 0.3f, 0.25f);
         var cam = _camera.GlobalPosition;
         var top = foot + new Vector3(0, 0, (float)height);
         if (Behind(foot)) return;
@@ -308,7 +310,21 @@ public partial class EditorScreen
         }
         else if (Behind(top)) return;
         float wpp = WorldPerPixel(G(top)), h = size / 2;
-        InFront(() => OLine(G(foot), G(top), 2.5f * WorldPerPixel(G((foot + top) / 2)), col, cam));
+        float split = over >= height ? 1 : Mathf.Clamp((float)over / Math.Max(1, top.Z - foot.Z), 0, 1);
+        var rim = foot.Lerp(top, split);
+        InFront(() =>
+        {
+            float thick = 2.5f * WorldPerPixel(G((foot + top) / 2));
+            OLine(G(foot), G(rim), thick, col, cam);
+            if (split < 1) OLine(G(rim), G(top), thick, tooHigh, cam);
+        });
+        if (split < 1)
+        {   // the water's surface at the rim
+            float s = size / 2; var kr = new[] { new Vector3(-s, -s, 0), new Vector3(s, -s, 0), new Vector3(s, s, 0), new Vector3(-s, s, 0) };
+            Tri(G(rim + kr[0]), G(rim + kr[1]), G(rim + kr[2]), col with { A = 0.45f }); Tri(G(rim + kr[0]), G(rim + kr[2]), G(rim + kr[3]), col with { A = 0.45f });
+            for (int i = 0; i < 4; i++) Line(G(rim + kr[i]), G(rim + kr[(i + 1) % 4]), 2 * WorldPerPixel(G(rim)), col, cam);
+            col = tooHigh;
+        }
         if (cut)
         {
             var (right, up) = Upright(G(top)); var t = G(top);

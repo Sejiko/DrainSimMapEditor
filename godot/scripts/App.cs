@@ -309,6 +309,22 @@ public partial class App : Node
 		}).CallDeferred();
 	}
 
+	/// <summary>Once, right after the first settings: the tutorial?</summary>
+	public void AskTutorial()
+	{
+		Settings.TourSeen = true;
+		if (Settings.ProjectsDirRunOverride == null) Settings.Save();
+		var d = new ConfirmationDialog
+		{
+			Title = "New to the editor?", OkButtonText = "Start the tutorial", CancelButtonText = "Not now", DialogAutowrap = true, MinSize = new Vector2I(600, 0), Theme = UiTheme.Shared,
+			DialogText = "The tutorial builds a small level with you, step by step. The first steps take about 10 minutes, and you can stop at any time.\n\nLater you find it on the start page and under Esc › Tutorial.",
+		};
+		d.GetLabel().AddThemeConstantOverride("line_spacing", 8); d.GetLabel().CustomMinimumSize = new Vector2(540, 0);
+		d.Confirmed += () => { d.QueueFree(); OpenTutorial(); };
+		d.Canceled += () => d.QueueFree();
+		_screen.AddChild(d); d.PopupCentered();
+	}
+
 	/// <summary>The tutorial (B4): a new flat level "My first level", the tutorial running in it.</summary>
 	public void OpenTutorial() => OpenTutorial(0);
 	public void OpenTutorial(int step)

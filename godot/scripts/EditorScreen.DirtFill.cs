@@ -73,7 +73,7 @@ public partial class EditorScreen
         {   // where it is open, like the Pool shows it
             _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
             Cube(G(new Vector3(0, 0, -100000)), 0.001f, Colors.White);
-            DrawWayOut(way, f.Level);
+            DrawWayOut(way, f.Wanted ?? f.Level);
             _gizmoMesh.SurfaceEnd();
         }
         if (f.Leaks || _dirtFillRects == null) return;
@@ -86,13 +86,64 @@ public partial class EditorScreen
             Tri(P(r.X0, r.Y0), P(r.X1 + 1, r.Y0), P(r.X1 + 1, r.Y1 + 1), col);
             Tri(P(r.X0, r.Y0), P(r.X1 + 1, r.Y1 + 1), P(r.X0, r.Y1 + 1), col);
         }
+        DrawLevelLine(f, WaterLayer.CellUu, new Color(1f, 0.72f, 0.35f));
         _gizmoMesh.SurfaceEnd();
+    }
+
+    WaterFill.Result _levelLineOf; List<(Vector2 A, Vector2 B)> _levelLine;
+
+    /// <summary>Where the fill's surface meets the walls: a line all round at its level (user, 2026-12-25: the height of a Pool or a
+    /// Fill was hard to judge). A little inside the edge, so that it lies on the wall's face; faint where something hides it.</summary>
+    void DrawLevelLine(WaterFill.Result f, double cell, Color col)
+    {
+        if (_levelLineOf != f) { _levelLineOf = f; _levelLine = OutlineOf(f.Wet, (float)cell); }
+        if (_levelLine.Count == 0) return;
+        var cam = _camera.GlobalPosition; float z = (float)f.Level + 1;
+        InFront(() =>
+        {
+            foreach (var (a, b) in _levelLine)
+            {
+                Vector3 p = new(a.X, a.Y, z), q = new(b.X, b.Y, z);
+                if (Behind(p) && Behind(q)) continue;
+                if (Behind(p)) (p, q) = (q, p);
+                if (Behind(q)) { float s = 0, e = 1; for (int n = 0; n < 10; n++) { float m = (s + e) / 2; if (Behind(p.Lerp(q, m))) e = m; else s = m; } q = p.Lerp(q, s * 0.98f); }
+                Line(G(p), G(q), 3 * WorldPerPixel(G((p + q) / 2)), col with { A = 0.95f }, cam);
+            }
+        });
+    }
+
+    /// <summary>The border of these cells as straight runs (uu), 2 cm inside. The longest ones when there are very many (a hillside).</summary>
+    static List<(Vector2 A, Vector2 B)> OutlineOf(CellSet cells, float cell)
+    {
+        var runs = new List<(Vector2 A, Vector2 B)>();
+        foreach (var side in WaterFill.Neighbours)
+        {
+            var along = side.X != 0 ? Vector2I.Down : Vector2I.Right; var inner = (Vector2)side * -2;
+            bool Edge(Vector2I c) => cells.Contains(c) && !cells.Contains(c + side);
+            foreach (var c in cells)
+            {
+                if (!Edge(c) || Edge(c - along)) continue;
+                int n = 1; while (Edge(c + along * n)) n++;
+                var from = new Vector2(c.X + Math.Max(0, side.X), c.Y + Math.Max(0, side.Y)) * cell + inner;
+                runs.Add((from, from + (Vector2)along * n * cell));
+            }
+        }
+        return runs.Count > 600 ? runs.OrderByDescending(r => (r.B - r.A).LengthSquared()).Take(600).ToList() : runs;
     }
 
     /// <summary>Playtest 1: the hole in a basin's walls: a red sheet across it from the ground to the water level, with its
     /// width (into the gizmo's open surface). Open ground without walls shows nothing.</summary>
     void DrawWayOut(WaterFill.Way way, double level)
     {
+        var index = Blockers;
+        // as high as the water would stand there, at most as high as the pieces beside the hole
+        double TopAt(Vector2I a, Vector2I b)
+        {
+            var d = ((Vector2)(a - b)).Normalized(); double top = double.MinValue;
+            foreach (var (c, way) in new[] { (a, d), (b, -d) })
+                for (int k = 1; k <= 3; k++) foreach (var (_, t) in WaterFill.PiecesIn(index, c + new Vector2I(Mathf.RoundToInt(way.X * k), Mathf.RoundToInt(way.Y * k)))) top = Math.Max(top, t);
+            return top == double.MinValue ? level : Math.Min(level, top);
+        }
         var cam = _camera.GlobalPosition;
         var red = new Color(1f, 0.25f, 0.2f, 0.95f);
         float c = (float)WaterLayer.CellUu;
@@ -102,11 +153,23 @@ public partial class EditorScreen
             var a = new Vector2(ca.X + 0.5f, ca.Y + 0.5f) * c; var b = new Vector2(cb.X + 0.5f, cb.Y + 0.5f) * c;
             var d = (b - a).LengthSquared() > 0 ? (b - a).Normalized() * c / 2 : new Vector2(c / 2, 0);
             a -= d; b += d;
-            float za = (float)_water.Ground(ca.X, ca.Y) + 2, zb = (float)_water.Ground(cb.X, cb.Y) + 2, top = (float)level;
+            float za = (float)_water.Ground(ca.X, ca.Y) + 2, zb = (float)_water.Ground(cb.X, cb.Y) + 2, top = (float)TopAt(ca, cb);
             var p = new[] { new Vector3(a.X, a.Y, za), new Vector3(b.X, b.Y, zb), new Vector3(b.X, b.Y, top), new Vector3(a.X, a.Y, top) };
-            if (p.Any(Behind)) continue;
+            if (p.All(Behind)) continue;
             Tri(G(p[0]), G(p[1]), G(p[2]), red with { A = 0.35f }); Tri(G(p[0]), G(p[2]), G(p[3]), red with { A = 0.35f });
-            for (int k = 0; k < 4; k++) Line(G(p[k]), G(p[(k + 1) % 4]), 3 * WorldPerPixel(G(p[k])), red, cam);
+            for (int k = 0; k < 4; k++)
+            {   // standing in the hole one end is behind the camera: the line then stops in front of it (the whole sheet was gone)
+                Vector3 u = p[k], v = p[(k + 1) % 4];
+                if (Behind(u) && Behind(v)) continue;
+                if (Behind(u) || Behind(v))
+                {
+                    if (Behind(u)) (u, v) = (v, u);
+                    float s = 0, e = 1; for (int n = 0; n < 12; n++) { float m = (s + e) / 2; if (Behind(u.Lerp(v, m))) e = m; else s = m; }
+                    v = u.Lerp(v, s * 0.98f);
+                }
+                Line(G(u), G(v), 3 * WorldPerPixel(G(u)), red, cam);
+            }
+            if (Behind((p[2] + p[3]) / 2)) continue;
             if (i < 2) PoolTag(6 + i, (p[2] + p[3]) / 2, $"Gap {wide:0.0#} m", 0);
         }
     }

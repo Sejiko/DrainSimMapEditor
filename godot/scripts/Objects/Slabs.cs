@@ -36,6 +36,7 @@ public static class Slabs
         const float G = 15;
         float w = Mathf.Max(G, Mathf.Min(window ? 75 : 105, Mathf.Floor((s.X - 60) / G) * G));
         float left = Mathf.Max(G, Mathf.Floor((s.X - w) / 2 / G) * G), right = Mathf.Max(1, s.X - w - left);
+        if (s.X < 3 * G) (w, left, right) = (s.X / 2, s.X / 4, s.X / 4);   // too narrow for whole steps: still the same on both sides
         float sill = window ? Mathf.Min(90, s.Z * 0.3f) : 0, top = window ? Mathf.Min(sill + 185, s.Z - 15) : Mathf.Min(210, s.Z * 0.8f);
         var list = new List<Slab>();
         void Add(float x0, float x1, float z0, float z1) =>

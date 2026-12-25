@@ -130,7 +130,7 @@ public partial class EditorScreen
     {
         var list = new List<(Terrain, int)>();
         if (AimedBall(screen) is { } ab) list.Add((Terrain.Ball, ab.Index));
-        if (AimedWater(screen) != null) list.Add((Terrain.Water, 0));
+        for (int i = 0; i < WatersAt(screen).Count; i++) list.Add((Terrain.Water, i));   // each fill where several overlap
         if (AimedArea(screen) is { Kind: Terrain.Area } ar) list.Add(ar);
         return list;
     }

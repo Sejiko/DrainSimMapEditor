@@ -155,7 +155,7 @@ void fragment() {
     /// The map border: a red wall around the build area (the dirt square), strong at the ground and fading out upwards,
     /// following the ground of the landscape (null: flat). Outside it dirt, digging and water do not work (red).
     /// </summary>
-    public static MeshInstance3D BoundsFrame(Landscape land)
+    public static MeshInstance3D BoundsFrame(Landscape land, bool superflat = false)
     {
         double half = GameUnits.HalfWorld;
         var st = new SurfaceTool();
@@ -166,7 +166,7 @@ void fragment() {
         var top = Ui.UiTheme.Error with { A = 0.12f };   // up to the water ceiling, see-through
         Vector3 P(double x, double y)
         {
-            double z = Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);
+            double z = BareGround(land, superflat, x, y);
             return new Vector3((float)(x / 100), (float)(z / 100) + 0.05f, (float)(y / 100));
         }
         // the top edge: the game's water ceiling (water above it falls through), at least 6 m over the ground
@@ -205,7 +205,7 @@ void fragment() {
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             },
         };
-        frame.AddChild(WalkFrame(land));
+        frame.AddChild(WalkFrame(land, superflat));
         return frame;
     }
 
@@ -227,11 +227,11 @@ void fragment() {
 
     /// <summary>The dotted line on the ground where the player is stopped in the game, 3.8 m inside the red border (user, 2026-12-25:
     /// "mismatch water vs walking border"). Near the camera it also shows faintly through walls and dirt standing on it.</summary>
-    public static MeshInstance3D WalkFrame(Landscape land)
+    public static MeshInstance3D WalkFrame(Landscape land, bool superflat = false)
     {
         var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
         const float Long = 0.35f, Wide = 0.09f, High = 0.16f;   // half length, half width, height (m) of a dash
-        double Z(double x, double y) => Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ) / 100;
+        double Z(double x, double y) => BareGround(land, superflat, x, y) / 100;
         foreach (var (x, y, dx, dy) in WalkLine(130))
         {
             Vector3 along = new((float)dx, 0, (float)dy), across = new((float)-dy, 0, (float)dx);
@@ -268,9 +268,13 @@ void fragment() {
     public double GroundUu(int vx, int vy)
     {
         double x = (vx + 0.5) * GameUnits.Voxel, y = (vy + 0.5) * GameUnits.Voxel;
-        double ground = _superflat ? GameUnits.BaseFloorZ : GameUnits.DefaultSurfaceZ;
-        if (Landscape?.HeightAtUnreal(x, y) is double h) ground = _superflat ? h : Math.Max(ground, h);
-        return ground;
+        return BareGround(Landscape, _superflat, x, y);
+    }
+
+    static double BareGround(Landscape land, bool superflat, double x, double y)
+    {
+        double? h = land?.HeightAtUnreal(x, y);
+        return superflat ? h ?? GameUnits.BaseFloorZ : Math.Max(h ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ);
     }
 
     /// <summary>A copy of the dirt (not in the tree) whose ground and dirt tops can be read off the main thread.</summary>

@@ -133,7 +133,7 @@ public partial class EditorScreen
             Look(0, 300, g0 + 900, 0, -60); await Frames();
             OpenObjectSettings(); await Frames(); await Shot("settings_two_walls");
             var mixed = _propsDialog.FindChildren("*", "Button", true, false).OfType<Button>().Count(x => x.Text.StartsWith("mixed") && x.IsVisibleInTree());
-            var sizeRow = _propsDialog.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().Where(x => x.IsVisibleInTree()).ToList();
+            var sizeRow = _propsDialog.FindChildren("*", "SpinBox", true, false).OfType<SpinBox>().Where(x => x.IsVisibleInTree() && !_fields.Any(f => f.Key.StartsWith("p") && f.Value == x)).ToList();   // (not the place of both)
             float bottom = c2.Position.Z - c2.HalfHeightUu(), hz = c1.Size.Z;
             var tall = sizeRow.FirstOrDefault(x => Math.Abs(x.Value - hz / 100) < 0.006);
             if (tall != null) tall.Value = hz / 100 + 1; await Frames();

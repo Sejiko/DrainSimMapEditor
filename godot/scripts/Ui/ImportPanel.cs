@@ -70,7 +70,31 @@ public partial class ImportPanel : AcceptDialog
         "Opening one to look at it or to learn from it stays on your computer.\n\n" +
         "Publishing is different: when you upload, you confirm to Steam that you made it or are allowed to use it. If you are not, " +
         "Steam can remove your map and limit or close your account, and the maker can take legal steps.\n\n" +
-        "So ask the maker first. This note comes only once.";
+        "So ask the maker first, or import it \"Only for testing\": such a level can be played, but not exported. This note comes only once.";
+
+    bool? _testOnly;   // the answer for the scene being imported
+
+    /// <summary>A scene that does not lie in your own level editor's folder: whose is it?</summary>
+    bool IsMine(string json) => !string.IsNullOrEmpty(_app.Settings.ScenesDir) && Path.GetFullPath(json).StartsWith(Path.GetFullPath(_app.Settings.ScenesDir) + Path.DirectorySeparatorChar);
+
+    void AskWhose(string json)
+    {
+        var parent = GetParent();
+        var d = new ConfirmationDialog
+        {
+            Title = "Whose level is this?", OkButtonText = "Yes, I may publish it", DialogAutowrap = true, MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared,
+            DialogText = $"{Path.GetFileNameWithoutExtension(json)}\n\n" +
+                "A level belongs to the person who made it.\n\n" +
+                $"Just looking or trying it out? Choose \"{PaksPanel.TestOnlyText}\": you can change it and play it in DrainSim, but not export it to DrainSim's level editor.\n\n" +
+                "Did you make this level, or did its maker allow you to publish it?",
+        };
+        d.GetLabel().AddThemeConstantOverride("line_spacing", 8); d.GetLabel().CustomMinimumSize = new Vector2(580, 0);
+        d.AddButton(PaksPanel.TestOnlyText, true, "test");
+        void Go(bool test) { d.Hide(); d.QueueFree(); _testOnly = test; Import(json, asked: false); }
+        d.Confirmed += () => Go(false); d.CustomAction += _ => Go(true); d.Canceled += () => { d.QueueFree(); PopupCentered(); };
+        Hide();
+        parent.AddChild(d); d.PopupCentered();
+    }
 
     /// <summary>For a Workshop map: a line in the report about whose it is.</summary>
     string Whose(string json) => _app.Settings.GameValid && Path.GetFullPath(json).StartsWith(Path.GetFullPath(_app.Settings.Game.WorkshopDir) + Path.DirectorySeparatorChar)
@@ -214,7 +238,7 @@ public partial class ImportPanel : AcceptDialog
         parent.AddChild(d); d.PopupCentered();
     }
 
-    public void Import(string json) => Import(json, asked: false);
+    public void Import(string json) { _testOnly = null; if (IsMine(json)) Import(json, asked: false); else AskWhose(json); }
     void Import(string json, bool asked)
     {
         SceneImporter im;
@@ -224,6 +248,7 @@ public partial class ImportPanel : AcceptDialog
             im = new SceneImporter(json) { LandscapeFor = SceneImporter.LandscapeUnder(this) };
             im.Read();
             if (!asked && im.NeededPaks.Count > 0) { AskForPaks(json, im); return; }
+            im.TestOnly = _testOnly == true;
             p = im.CreateProject(_app.Settings.EffectiveProjectsDir);
         }
         catch (Exception e)
@@ -234,7 +259,7 @@ public partial class ImportPanel : AcceptDialog
         var parent = GetParent();
         Hide();
         QueueFree();
-        var d = new AcceptDialog { Title = $"Imported: {p.Title}", DialogText = im.Report() + Whose(json), DialogAutowrap = true, OkButtonText = "Open the level", MinSize = new Vector2I(720, 0) };
+        var d = new AcceptDialog { Title = $"Imported: {p.Title}", DialogText = im.Report() + (im.TestOnly ? "\n\nOnly for testing: you can play it, but not export it to DrainSim's level editor." : Whose(json)), DialogAutowrap = true, OkButtonText = "Open the level", MinSize = new Vector2I(720, 0) };
         d.AddCancelButton("Back to the menu");
         d.Canceled += () => _app.ShowStart();   // the new level is in the list
         d.Confirmed += () => _app.OpenEditor(LevelProject.Load(p.Folder));

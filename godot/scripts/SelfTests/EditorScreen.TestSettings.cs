@@ -66,9 +66,9 @@ public partial class EditorScreen
             Check("Do not save: the old value stays", !SettingsPageOpen && Settings.MouseSensitivity == 2, $"{Settings.MouseSensitivity}");
 
             // ---- reset: this page only
-            OpenSettingsPage(); await ProcessFrames(3); _settingsPage.OpenPage(3); Press("Reset this page"); await ProcessFrames(3);
+            OpenSettingsPage(); await ProcessFrames(3); _settingsPage.OpenPage(3); Press("Reset whole page to defaults"); await ProcessFrames(3);
             Check("reset shows and sets the standard values of this page only", _settingsPage.Edited.TurnStep == 15 && !_settingsPage.Edited.SelectAfterPlacing && Of<OptionButton>("One wheel step turns").Text == "15°" && _settingsPage.Edited.MouseSensitivity == 2);
-            for (int p = 0; p < _settingsPage.PageCount; p++) { _settingsPage.OpenPage(p); Press("Reset this page"); }
+            for (int p = 0; p < _settingsPage.PageCount; p++) { _settingsPage.OpenPage(p); Press("Reset whole page to defaults"); }
             await ProcessFrames(3); _settingsPage.OpenPage(0); Press("Save"); await ProcessFrames(3);
             Check("everything reset is back in the editor", AngleStep == 15 && _beacons.Visible && _fpsLabel?.Visible == false && GetNode<DirectionalLight3D>("Sun").ShadowEnabled && GetTree().Root.Msaa3D == Viewport.Msaa.Msaa4X && !_camera.FlyAlongView);
 
