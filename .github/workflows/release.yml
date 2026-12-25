@@ -92,7 +92,7 @@ jobs:
       - name: Run the tests
         shell: bash
         run: |
-          unzip -q zips/*-windows.zip -d program
+          7z x -y -oprogram zips/*-windows.zip > /dev/null
           export DSME_EXE="$(cygpath -w "$(ls "$PWD"/program/*/DrainSimMapEditor.exe)")" DSME_PROGRAM="$PWD/tests/windows_program.sh" DSME_TEST_OUT="$PWD/out" DSME_TIMEOUT=400
           chmod +x "$DSME_PROGRAM"
           ./run_tests.sh -j 2 mcp settings paks crumble round1 round5 round8 round9 import rename terrain gizmo

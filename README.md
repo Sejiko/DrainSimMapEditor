@@ -46,16 +46,18 @@ To **update**, unpack the new version over the old one or into a new folder. You
 
 ## Where your files are
 
-| | Windows | Linux |
-|---|---|---|
-| Your levels | `Documents\DrainSimMapEditor\projects` | `~/Documents/DrainSimMapEditor/projects` |
-| Settings, logs, model library | `%APPDATA%\Godot\app_userdata\DrainSimMapEditor` | `~/.local/share/godot/app_userdata/DrainSimMapEditor` |
+**Your levels**
+- Windows: `Documents\DrainSimMapEditor\projects`
+- Linux: `~/Documents/DrainSimMapEditor/projects`
 
+**Settings, logs, model library**
+- Windows: `%APPDATA%\Godot\app_userdata\DrainSimMapEditor` (paste it into the address bar of the Explorer)
+- Linux: `~/.local/share/godot/app_userdata/DrainSimMapEditor`
+
+**Start fresh**
 - **Reset the settings:** close the editor and delete `settings.json` in the settings folder.
 - **Uninstall:** delete the folder you unpacked and the settings folder. Delete the levels folder only if you do not want your levels
   any more.
-
-(On Windows, paste the path into the address bar of the Explorer.)
 
 ## Let an AI build levels (MCP server)
 
