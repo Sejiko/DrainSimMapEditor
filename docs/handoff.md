@@ -333,7 +333,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   a newer .NET runs. All JSON is written with `JsonText` now. **Before a release run the suites on the exported program:** `DSME_PROGRAM=path ./run_tests.sh` (dev folder `ux-round-9`:
   `export.sh`, `lint.sh` = Linux with an empty home, `wint.sh` = Windows under Proton).
 - **Windows:** all 37 suites pass on the exported program under Proton 11 (drawing on the real graphics card). The release workflow runs a part of them on GitHub's Windows machine (software
-  drawing; its result does not stop a release). Steam's folder is read from the registry (`GamePaths.Detect`). Not checked: DrainSim itself on Windows, a real Windows PC with a graphics card.
+  drawing; its result does not stop a release). Steam's folder is read from the registry (`GamePaths.Detect`). There every check that ran passed (Direct3D 12, software
+  drawing); most suites ran into their own 30 s limit, so the job only runs `crumble paks rename`. Not checked: DrainSim itself on Windows, a real Windows PC with a graphics card.
 - **Repository:** review rounds moved out (see above), README rewritten for players, building from source is in `CONTRIBUTING.md`, `LICENSE` (own text, source visible, no publishing of forks;
   not checked by a lawyer), `THIRD-PARTY.md` (goes into the zips, CC BY asks for it), forms for ideas and bugs. Release notes: `docs/releases/<tag>.md`.
 ### The user's tutorial test (2026-12-25, night): 12 points

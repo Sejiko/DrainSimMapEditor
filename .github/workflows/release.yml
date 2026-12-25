@@ -82,7 +82,7 @@ jobs:
     needs: build
     runs-on: windows-latest
     continue-on-error: true
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -95,7 +95,7 @@ jobs:
           7z x -y -oprogram zips/*-windows.zip > /dev/null
           export DSME_EXE="$(cygpath -w "$(ls "$PWD"/program/*/DrainSimMapEditor.exe)")" DSME_PROGRAM="$PWD/tests/windows_program.sh" DSME_TEST_OUT="$PWD/out" DSME_TIMEOUT=400
           chmod +x "$DSME_PROGRAM"
-          ./run_tests.sh -j 2 mcp settings paks crumble round1 round5 round8 round9 import rename terrain gizmo
+          ./run_tests.sh -j 1 crumble paks rename   # start, export, paks, levels; the others need longer than their 30 s without a graphics card
       - uses: actions/upload-artifact@v4
         if: always()
         with:
