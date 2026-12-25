@@ -98,9 +98,9 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- saving
     void CopyToProject()
     {
-        _project.Areas.Clear(); _project.Areas.AddRange(_dirt.Areas);
-        _project.Objects.Clear(); _project.Objects.AddRange(_objects.Objects.Select(o => o.Clone()));
-        _project.Water.Clear(); _project.Water.AddRange(_water.Bodies);
+        _project.Areas.Clear(); _project.Areas.AddRange(_dirt.Areas.Where(a => !IsExample(a)));
+        _project.Objects.Clear(); _project.Objects.AddRange(_objects.Objects.Where(o => !o.Example).Select(o => o.Clone()));
+        _project.Water.Clear(); _project.Water.AddRange(_water.Bodies.Where(b => !IsExample(b)));
         _project.Spheres.Clear(); _project.Spheres.AddRange(_dirt.Spheres);
         var p = _camera.Position;
         _project.Camera = new[] { p.X, p.Y, p.Z, _camera.Yaw, _camera.Pitch };

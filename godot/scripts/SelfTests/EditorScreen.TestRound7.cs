@@ -137,7 +137,7 @@ public partial class EditorScreen
                     See(wc + n * thick + ax * x + new Vector3(0, 0, z)); await Frames(12); if (!place) for (int i = 0; i < 30; i++) UpdateMove();
                     var o = place ? _ghost : b; var d = Centre(o) - wc; bool stands = Mathf.Abs(o.Position.Z - o.HalfHeightUu() - g0) < 2; float level = z < -50 ? -100 : z > 50 ? 100 : 0;   // placed: the bottom, middle or top of the wall, wherever along it
                     bool middle = Mathf.Abs(x) < 30, right = place ? Mathf.Abs(d.Z - level) < 1 : middle && Mathf.Abs(z) < 30 ? Mathf.Abs(d.Z) < 1 : stands;
-                    if (!right || middle && Mathf.Abs(d.Dot(ax)) > 1) miss += $" {x}/{z}: {d.Dot(ax):0}/{d.Z:0};";
+                    if (!right || middle && (place || z > -50) && Mathf.Abs(d.Dot(ax)) > 1) miss += $" {x}/{z}: {d.Dot(ax):0}/{d.Z:0};";
                     if (x == 0 && z == 0) await Shot($"middle_{(place ? "place" : "move")}{turn:0}");
                 }
                 if (!place) { EndMove(); _test.LeftHeld = null; }

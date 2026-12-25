@@ -18,7 +18,7 @@ public partial class EditorScreen
         _redo.Clear();
     }
 
-    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray(),
+    Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone(same: true)).ToArray(), _water.Bodies.ToArray(),
         _objects.Objects.Select((o, i) => (o, i)).Where(t => _objects.Selected.Contains(t.o)).Select(t => t.i).ToArray(),
         _objects.Selected.OfType<TerrainProxy>().Select(t => new TerrainProxy { PrefabId = "", Material = "", Kind = t.Kind, StrokeId = t.StrokeId, BlobValue = t.BlobValue, WaterValue = t.WaterValue, AreaValue = t.AreaValue }).ToArray(),
         _dirt.Superflat, _project.BaseWorld);
@@ -36,7 +36,7 @@ public partial class EditorScreen
         if (s.BaseWorld != _project.BaseWorld) ShowBaseWorld(s.BaseWorld);
         var shown = _propsTarget?.Select(o => _objects.Objects.IndexOf(o)).ToList();
         _objects.Objects.Clear();
-        _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
+        _objects.Objects.AddRange(s.Objects.Select(o => o.Clone(same: true)));
         _objects.Rebuild();
         _water.Bodies.Clear(); _water.Bodies.AddRange(s.Water);
         if (s.Superflat != _dirt.Superflat) { _project.Superflat = _dirt.Superflat = s.Superflat; UpdateFlyFloor(); ShowBounds(); }
@@ -60,6 +60,7 @@ public partial class EditorScreen
         }
         _waterStale = true;   // one redraw (the dirt's Changed asks for it too)
         ObjectsChanged();
+        if (_example == null) DropExample();   // a tutorial example that was taken away does not come back
         return true;
     }
 }

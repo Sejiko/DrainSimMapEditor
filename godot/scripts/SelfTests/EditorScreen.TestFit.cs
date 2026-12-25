@@ -76,9 +76,9 @@ public partial class EditorScreen
             float g0 = (float)_dirt.SurfaceUu(0, 0);
             // `--part 1..3`: one window size (run_tests.sh runs the three side by side)
             int part = int.TryParse(App.Arg(OS.GetCmdlineUserArgs(), "--part"), out int pt) ? pt : 0;
-            foreach (var (size, scale) in new[] { (new Vector2I(1100, 680), 1f), (new Vector2I(1280, 720), 1f), (new Vector2I(1920, 1080), 1f) }.Where((_, i) => part == 0 || i == part - 1))   // (150 % at 1920 x 1080 is laid out like 1280 x 720)
+            foreach (var (size, scale) in new[] { (new Vector2I(1100, 680), 0.75f), (new Vector2I(1280, 720), 0.75f), (new Vector2I(1920, 1080), 1f) }.Where((_, i) => part == 0 || i == part - 1))   // (small windows with the smallest interface: larger ones are the player's choice)
             {
-                root.Size = size; root.ContentScaleFactor = scale; _app.ApplyScale(scale); await Frames(4);
+                Settings.UiScale = scale; root.Size = size; root.ContentScaleFactor = scale; _app.ApplyScale(scale); await Frames(4);
                 var view = GetViewport().GetVisibleRect(); string at = $"{root.Size.X}x{root.Size.Y} at {root.ContentScaleFactor * 100:0} %", tag = $"{size.X}_{scale * 100:0}";
                 async Task Check(string what, Node part = null, string shot = null, params (string Name, Rect2 R)[] apart)
                 {

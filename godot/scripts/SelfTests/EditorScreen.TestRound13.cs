@@ -184,6 +184,50 @@ public partial class EditorScreen
                 Check("Flat grass > Blank > Superflat: walls and water stay on the ground, the dotted line too", Math.Abs(g1 - g2) > 40 && Math.Abs(up0) < 0.1f && Math.Abs(up1) < 0.1f && Math.Abs(water - 100) < 0.1 && Math.Abs(foot) < 1, $"ground {g1} {g2} {g3}, wall {up0} {up1}, water {water:0}, line {foot:0.0}");
                 UndoRedo(false); UndoRedo(false); await Frames(); Check("and Ctrl+Z puts all of it back", _project.BaseWorld == 1 && !_project.Superflat && Math.Abs(_objects.Objects[0].Position.Z - 150 - g1) < 0.1f, $"{_project.BaseWorld} {_objects.Objects[0].Position.Z - 150 - g1}");
             }
+
+            // ---- the tutorial's test run: the last wall closes the room, wherever at the opening it is aimed
+            {
+                await Clear(); await Frames(); float gr = (float)_dirt.SurfaceUu(0, 0); g0 = gr; bool snap = _snap; _snap = true;
+                Put("wall", 202.5f, 30, 0, new(405, 60, 300), 90); Put("wall", -30, 202.5f, 0, new(405, 60, 300)); Put("wall", -202.5f, -30, 0, new(405, 60, 300), 90);
+                _objects.ShapeChanged(); _objects.Rebuild(); await Frames(); Hold(Prefabs.Get("wall")); var spots = new List<string>();
+                foreach (var at in new Vector3[] { new(195, -180, 180), new(202, -174, 50), new(7, -180, 10), new(-172, -200, 100), new(-200, -233, 150) })
+                { Look(new Vector3(100, -900, gr + 500), at with { Z = gr + at.Z }); await Frames(); UpdateGhost(); spots.Add(_ghost == null ? "none" : $"{_ghost.Position.X - 0:0} {_ghost.Position.Y:0}"); }
+                Check("the last wall closes the room from every aim", spots.All(x => x == "30 -202" || x == "30 -203"), string.Join(" | ", spots)); SetTool(Tool.Select);
+
+                // ---- carried from far away: the grabbed point stays under the crosshair
+                await Clear(); var w = Put("wall", 0, 0, 0, new(405, 60, 300)); _objects.ShapeChanged(); _objects.Rebuild(); await Frames();
+                Look(new Vector3(0, -2500, gr + 900), new Vector3(100, -30, gr + 220)); await Frames(); _test.LeftHeld = true; SetTool(Tool.Move); StartMove(mid); var hold = new Vector3(100, -30, gr + 220) - w.Position; float worst = 0;
+                for (int i = 1; i <= 40; i++) { Look(new Vector3(0, -2500, gr + 900), new Vector3(100 + i * 12, -30 + i * 20, gr + 220)); await Frames(1); UpdateMove(); worst = Mathf.Max(worst, _camera.UnprojectPosition(WorldCoords.FromUnreal(w.Position.X + hold.X, w.Position.Y + hold.Y, w.Position.Z + hold.Z)).DistanceTo(mid)); }
+                Check("carried from 25 m away: the grabbed point stays under the crosshair, the wall on the ground", worst < 25 && Math.Abs(w.Position.Z - gr - 150) < 1 && w.Position.Y > 600, $"{worst:0} pixels off, at {w.Position - new Vector3(0, 0, gr)}");
+                EndMove(); _test.LeftHeld = null; _snap = snap;
+
+                // ---- the wheel down brings it towards you
+                int near = 0; foreach (float a in new[] { 0f, 90, 180, 270 }) { var eye = new Vector3(Mathf.Cos(Mathf.DegToRad(a)), Mathf.Sin(Mathf.DegToRad(a)), 0) * 1000; Look(eye + new Vector3(0, 0, gr + 300), new Vector3(0, 0, gr)); var arrow = a % 180 == 0 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0); if ((arrow * -WheelAway(arrow)).Dot(eye) > 0) near++; }
+                Check("X or Y + wheel down: towards you from every side", near == 4, $"{near} of 4");
+
+                // ---- the E window keeps its height when a width leaves the water grid
+                w.Position = new(0, 0, gr + 150); w.Size = new(405, 60, 300); _objects.Rebuild(); _objects.SetSelection(new[] { w }); Look(new Vector3(0, -900, gr + 200), Centre(w)); await Frames(); OpenObjectSettings(); await ProcessFrames(3);
+                int high = _propsDialog.Size.Y; bool open = _propsDialog.Visible; SetSize(w, new(410, 60, 300)); SyncPropsNumbers(); await ProcessFrames(3);
+                Check("the E window keeps its height while a width is dragged", open && _propsDialog.Size.Y == high, $"{high} > {_propsDialog.Size.Y}"); _propsDialog.Hide();
+            }
+
+            // ---- the tutorial's ready-made examples: there for their steps, gone after them, never saved, not brought back by undo
+            {
+                await Clear(); SetBaseWorld(1); await Frames(); var own = Put("wall", 0, 0, 0, new(405, 60, 300)); own.Position = own.Position with { Z = (float)_dirt.SurfaceUu(0, 0) + 150 }; _objects.Rebuild();
+                StartOnboarding(0); int StepOf(string t) => Array.FindIndex(_onbSteps, x => x.Title.StartsWith(t)); var bad = new List<string>();
+                foreach (var (t, walls, dirt, water) in new[] { ("Carry", 2, 0, 0), ("V:", 4, 1, 1), ("Water level", 4, 1, 1), ("Water and windows", 7, 0, 1), ("How strong", 1, 0, 0), ("F1", 0, 0, 0) })
+                {
+                    GoToStep(StepOf(t)); await Frames(); int W = _objects.Objects.Count(o => o.Example && o.PrefabId == "wall"), D = _dirt.Areas.Count, B = _water.Bodies.Count;
+                    if (W != walls || D != dirt || B != water) bad.Add($"{t} {W} {D} {B}");
+                    CopyToProject(); if (_project.Objects.Count != 1 || _project.Areas.Count + _project.Water.Count > 0) bad.Add($"{t} would be saved");
+                    if (t == "V:") { var ex = _objects.Objects.First(o => o.Example); if (ex.Clone().Example) bad.Add("a copy is an example"); Remember(); ex.Position += new Vector3(0, 0, 50); }
+                }
+                UndoRedo(false); if (ExampleStands || _objects.Objects.Count != 1) bad.Add("undo brought it back");
+                GoToStep(StepOf("B:")); bool flat = _example == null; SetBaseWorld(2); await Frames(); UpdateOnboarding(); bool hill = _example == "hills" && _dirt.Areas.Count == 1; GoToStep(StepOf("How strong")); await Frames();
+                if (!flat || !hill || _project.BaseWorld != 1 || _dirt.Areas.Count > 0) bad.Add($"hills: {flat} {hill} back on {_project.BaseWorld}, {_dirt.Areas.Count} dirt");
+                StopOnboarding(); if (ExampleStands) bad.Add("left when the tutorial stops");
+                Check("tutorial: the examples stand there for their steps only and are never saved", bad.Count == 0, string.Join(" | ", bad));
+            }
         }
         catch (Exception e) { _fails++; GD.Print($"FAIL {e}"); }
         GD.Print($"round13: {_fails} failed");

@@ -45,7 +45,8 @@ public partial class EditorScreen
             Row3(box, "Turn (°)", "r", () => new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
             if (sized) Row3(box, "Size (m)", "s", () => o.Size / 100, v => SetSize(o, v * 100), 0.05, "Width", "Depth", "Height");
             // 3.2: sizes in whole 15 cm water-grid steps; exported as shown
-            LiveLine(box, "Muted", () => OnWaterGrid(o) ? $"Width {o.Size.X / 100:0.00} m, depth {o.Size.Y / 100:0.00} m: sized to the game's 15 cm water grid (calm water needs it)." : null);
+            LiveLine(box, "Muted", () => OnWaterGrid(o) ? $"Width {o.Size.X / 100:0.00} m, depth {o.Size.Y / 100:0.00} m: sized to the game's 15 cm water grid (calm water needs it)."
+                : o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater ? $"Width {o.Size.X / 100:0.00} m, depth {o.Size.Y / 100:0.00} m: not on the game's 15 cm water grid (calm water needs it)." : null);   // both as long: the window keeps its height
             if (o.PrefabId == CrumblingWall.Id)
                 LiveLine(box, null, () => CrumblingWall.Hollow(o.Size) ? null : "Too thin for rocks: it opens like a plain Dam wall. It needs at least 0.4 m.")
                     .AddThemeColorOverride("font_color", UiTheme.Warning);
@@ -417,7 +418,9 @@ public partial class EditorScreen
         foreach (var (line, say) in _liveLines)
         {
             if (!IsInstanceValid(line)) continue;
-            string text = say(); refit |= line.Visible != (text != null);
+            string text = say();
+            if (line.Visible != (text != null) && LeftHeld()) continue;   // the window keeps its size while a number is dragged
+            refit |= line.Visible != (text != null);
             line.Visible = text != null; if (text != null && line.Text != text) line.Text = text;
         }
         if (refit && _propsDialog?.Visible == true) FitPropsDialog();

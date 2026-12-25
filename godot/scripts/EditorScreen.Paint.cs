@@ -134,8 +134,8 @@ public partial class EditorScreen
         var targets = _objects.Selected.Contains(o) ? _objects.Selected.ToList() : new List<PlacedObject> { o };
         targets = targets.Where(x => x.Prefab?.Kind == PrefabKind.Mesh).ToList();
         if (targets.Count == 0) { ShowStatus("Only building pieces (Tab › Build) take a material."); return; }
-        Saw("paint");
         var id = Prefabs.Materials[_paintIndex].Id;
+        if (targets.Any(x => x.Material != id)) Saw("paint");
         Remember();
         foreach (var x in targets) { x.Material = id; _objects.Refresh(x); }
         ShowStatus($"Painted {targets.Count} piece(s) {Prefabs.Materials[_paintIndex].Name}.");

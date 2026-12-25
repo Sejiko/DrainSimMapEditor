@@ -72,7 +72,7 @@ public partial class EditorScreen
                 SetTool(Tool.Move); _objects.SetSelection(new[] { b });
                 _test.LeftHeld = true; _aimOverride = Screen(b.Position); InvalidateAim(); StartMove(_aimOverride.Value); UpdateMove();
                 for (int i = 1; i <= 20; i++)
-                { float t = i / 20f; _aimOverride = Screen(new Vector3(Mathf.Lerp(900, (float)toX, t), Mathf.Lerp(300, (float)toY, t), g0)); InvalidateAim(); await Frames(1); UpdateMove(); }
+                { float t = i / 20f; _aimOverride = Screen(new Vector3(Mathf.Lerp(900, (float)toX, t), Mathf.Lerp(300, (float)toY, t), g0 + 150) + _moveGrab); InvalidateAim(); await Frames(1); UpdateMove(); }
                 if (snap) await Shot("move_snaps");
                 EndMove(); _test.LeftHeld = null; _aimOverride = mid; await Frames();
                 return b;
@@ -123,7 +123,7 @@ public partial class EditorScreen
 
             // ---- 6: the dirt key takes the type used last
             await Clear();
-            int six = Array.IndexOf(_hotbar.Ids, "dirt");
+            DefaultHotbar.CopyTo(_hotbar.Ids, 0); int six = Array.IndexOf(_hotbar.Ids, "dirt");   // (not the player's own bar)
             SetTool(Tool.DirtSphere); SetTool(Tool.Select); HoldSlot(six); var again = _tool;
             SetTool(Tool.Dirt); SetTool(Tool.Select); HoldSlot(six);
             Check("the dirt key: the type used last", again == Tool.DirtSphere && _tool == Tool.Dirt && _hotbar.Active == six, $"{again}, then {_tool}");

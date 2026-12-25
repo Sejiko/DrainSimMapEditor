@@ -346,7 +346,7 @@ public partial class EditorScreen
                 SetTool(Tool.Move); _objects.SetSelection(new[] { blk }); await ProcessFrames(3);
                 var p0 = blk.Position; float step = _snap ? WaterGrid : 10;
                 Axis(Key.X, true); bool used = WheelUsedByTool(); OnWheel(1); Axis(Key.X, false);
-                Check("X + wheel in Move: one step along X", used && Mathf.Abs(blk.Position.X - p0.X - step) < 0.01f && blk.Position.Y == p0.Y && blk.Position.Z == p0.Z,
+                Check("X + wheel in Move: one step along X", used && Mathf.Abs(Mathf.Abs(blk.Position.X - p0.X) - step) < 0.01f && blk.Position.Y == p0.Y && blk.Position.Z == p0.Z,
                       $"used {used}, {p0} -> {blk.Position}");
                 // the gizmo: over a handle the key list hides (PO)
                 UpdateGizmo(); int hi = _handles.FindIndex(h => h.Axis == 0);

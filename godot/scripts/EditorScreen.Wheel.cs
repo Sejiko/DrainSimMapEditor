@@ -131,6 +131,16 @@ public partial class EditorScreen
 
     bool JustTurned => _turnedMs != 0 && Time.GetTicksMsec() - _turnedMs < 2500;
 
+    /// <summary>1: the wheel up moves along this level arrow, -1: against it. Up is away from you (or to the right, for one lying
+    /// across the view), down comes closer (tutorial test).</summary>
+    int WheelAway(Vector3 arrow)
+    {
+        var b = _camera.GlobalTransform.Basis;
+        var right = new Vector3(b.X.X, b.X.Z, 0).Normalized(); var ahead = new Vector3(right.Y, -right.X, 0);
+        float a = arrow.Dot(ahead), r = arrow.Dot(right);
+        return (Mathf.Abs(a) < 0.35f ? r : a) >= 0 ? 1 : -1;
+    }
+
     void OnWheel(int dir)
     {
         bool ax = Keys.Held(Act.AxisX), ay = Keys.Held(Act.AxisY), az = Keys.Held(Act.AxisZ);
@@ -187,7 +197,9 @@ public partial class EditorScreen
             if (targets.Any(t => t is TerrainProxy)) step = (float)V * dir;   // dirt and water move in whole 30 cm columns
             if (az && targets.All(t => t is TerrainProxy { Kind: TerrainProxy.Kinds.Area })) { ShowStatus("Dirt stands on the ground: its height is Scale's (or E)."); return; }
             int k = ax ? 0 : ay ? 1 : 2;
-            var d = MoveDirs(GizmoPrimary ?? targets[0], targets.Any(t => t is TerrainProxy))[k] * step;   // along the arrow you see
+            var along = MoveDirs(GizmoPrimary ?? targets[0], targets.Any(t => t is TerrainProxy))[k];   // the arrow you see
+            if (k < 2 && WheelAway(along) < 0) step = -step;   // wheel down: towards you
+            var d = along * step;
             Remember("move");
             if (_gizmoAnchor is Vector3 anchor) _gizmoAnchor = anchor + d;
             foreach (var o in targets) { o.Position += d; _objects.UpdateTransform(o); }

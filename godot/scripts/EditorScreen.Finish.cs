@@ -37,6 +37,7 @@ public partial class EditorScreen
 
     void OpenFinish()
     {
+        DropExample(); GroundBack();
         if (_project.IsTemporary) return;
         _escMenu.Visible = false;
         _camera.StopLooking();

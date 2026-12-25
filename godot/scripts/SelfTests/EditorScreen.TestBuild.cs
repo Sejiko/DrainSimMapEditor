@@ -60,7 +60,7 @@ public partial class EditorScreen
         bool snapWas = _snap; _snap = false;   // Snap moves it onto the grid, away from the exact crosshair point
         _aimOverride = Screen(topPt);
         StartMove(_aimOverride.Value); UpdateMove();
-        var still = blk.Position;
+        var still = blk.Position; var grabPt = _moveGrab;
         Check("move: no jump when grabbed", (still - new Vector3(1000, 0, wallZ0)).Length() < 8, $"{still}");
         float jump = 0; var last = blk.Position;
         for (int i = 1; i <= 40; i++)
@@ -69,7 +69,7 @@ public partial class EditorScreen
             _aimOverride = Screen(g1); UpdateMove();
             if (i > 1) jump = Mathf.Max(jump, (blk.Position - last).Length()); last = blk.Position;
         }
-        Check("move: it stands on the floor at the crosshair", new Vector2(blk.Position.X - 1480, blk.Position.Y - 140).Length() < 3 && Mathf.Abs(blk.Position.Z - wallZ0) < 1 && jump < 120,
+        Check("move: it stands on the floor, the grabbed point at the crosshair", Screen(blk.Position + grabPt).DistanceTo(_aimOverride.Value) < 4 && blk.Position.X > 1150 && Mathf.Abs(blk.Position.Z - wallZ0) < 1 && jump < 120,
               $"at {blk.Position.X:0},{blk.Position.Y:0}, z {blk.Position.Z - wallZ0:0.0} cm from the start, largest step {jump:0} cm");
         // looking up over the horizon: lifted at its distance
         _aimOverride = Screen(blk.Position + new Vector3(0, 0, 450)); await PhysicsFrames(1); UpdateMove();

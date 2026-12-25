@@ -21,7 +21,7 @@ namespace DrainSimMapEditor;
 /// </summary>
 public partial class EditorScreen
 {
-    sealed record OnbStep(string Title, string Body, (string Key, string What)[] Keys, Func<bool> Done, Func<string> Progress = null, Action Enter = null, bool InfoOnly = false, string Chapter = "");
+    sealed record OnbStep(string Title, string Body, (string Key, string What)[] Keys, Func<bool> Done, Func<string> Progress = null, Action Enter = null, bool InfoOnly = false, string Chapter = "", Func<string> Example = null, double Linger = 1.2);   // Linger: s the done step stays, to see what it did
 
     OnbStep[] _onbSteps;
     int _onbStep = -1;
@@ -79,33 +79,34 @@ public partial class EditorScreen
             () => _onbCamStart = _camera.GlobalPosition),
         new("The red and the yellow line",
             "The two lines around your level:",
-            K(("Red", "dirt and water end here"), ("Yellow dotted", "players can walk up to here")),
+            K(("Red", "dirt and water end here"), ("Yellow dotted", "players can walk up to here"), ("Beyond them", "blocks stand there as scenery only")),
             () => false, InfoOnly: true),
         new("Build a basin: walls",
-            "Place four walls in a square. They snap together at the ends. Turn two of them by 90°.",
-            K(("1", "take a wall"), ("Left click", "place"), ("Wheel", "turn"), ("Right click", "stop placing")),
-            () => Added("wall") >= 4 && WallsBothWays(), () => Added("wall") < 4 ? $"{Added("wall")} / 4 walls" : "Turn two of the walls: a basin needs two each way."),
+            "Close a square with four walls. Aim at the end of a wall and the next one snaps to it.",
+            K(("1", "take a wall"), ("Left click", "place"), ("Wheel", "turn it for a corner"), ("Right click", "stop placing")),
+            () => CountOf("wall") >= 4 && WallsBothWays(), () => CountOf("wall") < 4 ? $"{CountOf("wall")} / 4 walls" : "Your walls stand in a row: a square has two walls each way."),
         new("E: everything about an object",
             "Aim at a wall and press E: place, size, material. Esc closes it.",
             K(),
-            () => _onbSawE && !_propsDialog.Visible, Enter: () => _onbSawE = false),
+            () => _onbSawE && !_propsDialog.Visible, Enter: () => _onbSawE = false, Example: WallToTry),
         new("Q: the tools",
             "Hold Q, point at Move, let go. Then click a wall and drag an arrow.",
             K(("Right click", "cancel / put the tool away")),
             () => _tool == Tool.Move && !GizmoDragging && _onbPos.Any(kv => _objects.Objects.Contains(kv.Key) && kv.Key.Position.DistanceTo(kv.Value) > 5),
-            Enter: () => _onbPos = _objects.Objects.ToDictionary(o => o, o => o.Position)),
+            Enter: () => _onbPos = _objects.Objects.ToDictionary(o => o, o => o.Position), Example: WallToTry),
         new("Ctrl+Z: undo",
             "Undo your last change.",
             K(("Ctrl+Z", "undo"), ("Ctrl+Y", "redo")),
             () => _onbSawUndo, Enter: () => _onbSawUndo = false),
         new("Dirt",
-            "Dirt is what players dig away. Put some inside your basin.",
+            "Dirt is what players dig away. Put some on the open ground, next to your basin.",
             K(("6", "dirt"), ("Hold left", "sweep over the ground"), ("Wheel", "height")),
             () => DirtCount > _onbDirt, Enter: () => _onbDirt = DirtCount),
         new("Water",
-            "Water is what players pump out. Fill your basin.",
+            "Water is what players pump out. Fill the inside of your basin.",
             K(("7", "water"), ("Hold left", "drag a box"), ("Wheel", "depth"), ("R", "Pool: one click fills it")),
-            () => _water.Bodies.Count > _onbWater, Enter: () => _onbWater = _water.Bodies.Count),
+            () => _water.Bodies.Count > _onbWater, Enter: () => _onbWater = _water.Bodies.Count,
+            Example: () => CountOf("wall") - _objects.Objects.Count(o => o.Example) >= 4 ? null : "basin"),
         new("Tab: every prefab",
             "Press Tab, pick anything and place it. Just type to search.",
             K(),
@@ -126,9 +127,9 @@ public partial class EditorScreen
             K(),
             () => _objects.Objects.Count > _onbObjects && _objects.Objects.Skip(_onbObjects).Any(o => o.PrefabId == "block" && AboveGround(o) > 30),
             Enter: () => _onbObjects = _objects.Objects.Count),
-        new("+ and -: tilt a ramp",
-            "Take a ramp (3) and tilt it.",
-            K(("+ / -", "tilt"), ("Wheel", "turn")),
+        new("+ and -: change what you hold",
+            "They tilt a ramp, set the size of the dirt brush and the depth of water. Try it with a ramp (3).",
+            K(("+ / -", "steeper / flatter"), ("Wheel", "turn")),
             () => _onbSaw.Contains("tilt")),
         new("Middle click: the same again",
             "Middle click a wall: you hold a copy, same size and material.",
@@ -139,8 +140,8 @@ public partial class EditorScreen
             K(("Point + 1-9", "does the same"), ("Right click a slot", "empties it")),
             () => _onbSawAssign, Enter: () => _onbSawAssign = false),
         new("Paint",
-            "Hold Q, choose Paint and click a wall.",
-            K(("Wheel", "next material"), ("Middle click", "copy a material")),
+            "Hold Q, choose Paint. Turn the wheel to another material than concrete and click a wall.",
+            K(("Wheel", "other material"), ("Middle click", "copy a material")),
             () => _onbSaw.Contains("paint")));
         Chapter(ChChange,
         new("Carry a piece",
@@ -149,7 +150,7 @@ public partial class EditorScreen
             () => _onbSaw.Contains("carry") && !_moving),
         new("X, Y, Z + wheel: exact steps",
             "With Move, select a piece, hold Z and turn the wheel.",
-            K(("Hold Z + wheel", "up / down"), ("Hold X or Y + wheel", "sideways")),
+            K(("Hold Z + wheel", "up / down"), ("Hold X or Y + wheel", "away from you / towards you, or sideways")),
             () => _onbSawAxis, Enter: () => _onbSawAxis = false),
         new("Ctrl: stretch one side",
             "Hold Q, choose Scale and click a wall. Hold Ctrl and drag a handle: only that side moves.",
@@ -174,7 +175,7 @@ public partial class EditorScreen
             K(("Alt+H", "show all hidden")),
             () => _onbSaw.Contains("unhide")),
         new("V: the next piece at one spot",
-            "Two things at one spot, like dirt under water? Aim there and press V to switch.",
+            "In this basin dirt lies under the water. Aim at it and press V: it switches between the two.",
             K(),
             () => _onbSawV, Enter: () => _onbSawV = false));
         Chapter(ChGround,
@@ -182,22 +183,25 @@ public partial class EditorScreen
             "Press 6, then R to go through the kinds of dirt.",
             K(("Fill", "up to the walls, one click"), ("Brush", "paint hills; + / - sets its size")),
             () => _onbSawType, Enter: () => _onbSawType = false),
-        new("The tab on the scale",
-            "With Select, click your water or dirt and drag the tab on its scale.",
+        new("Water level and dirt height",
+            "With Select, click the water. A scale appears beside it: drag its handle up or down.",
             K(("Right click", "back to Select"), ("E", "type the exact number")),
             () => _onbSaw.Contains("tab"), () => _water.Bodies.Count + DirtCount == 0 ? "Place some water (7) or dirt (6) first." : null),
         new("B: a level top for dirt",
-            "Dirt follows bumps in the ground. Aim at it with the dirt tool and press B: its top is flat.",
-            K(("V, then click", "dirt under water")),
-            () => _onbSaw.Contains("flush"), () => _dirt.Areas.Count == 0 ? "Sweep some dirt (6) first." : null),
+            "Dirt is as bumpy as the ground below it. B fills it up to one level, like a floor. B again undoes that.",
+            K(("6", "dirt tool"), ("B", "level top / follow the ground")),
+            () => _onbSaw.Contains("flush"),
+            () => BaseWorlds.IsFlat(_project.BaseWorld) ? "First pick a hilly ground: Esc › Map settings › Base world › Grass hills. Your level gets its own ground back after this step."
+                : "This dirt copies the hill under it. Press 6, aim at the dirt and press B: look at its top.",
+            () => { if (BaseWorlds.IsFlat(_project.BaseWorld)) _groundBefore = _project.BaseWorld; }, Linger: 5),
         new("How strong a source pours",
-            "Place a water source (8), press E on it and pick a strength.",
-            K(("9", "drain: takes water away")),
-            () => _onbSaw.Contains("strength"), () => Has("water_source") ? null : "Place a water source (8) first."),
+            "Press E on this water source and pick a strength.",
+            K(("8", "place a source"), ("9", "drain: takes water away")),
+            () => _onbSaw.Contains("strength")),
         new("Water and windows",
-            "Water can't flow through a hole you build yourself, until you open it:",
-            K(("Wall with window / door", "open already"), ("Built by hand", "press E on the piece above the hole, switch \"Blocks water\" off"), ("Dashed blue edges", "water gets through")),
-            () => false, InfoOnly: true));
+            "This window is built from single walls. In the game no water gets out through it. Press E on the piece above the hole and switch \"Blocks water\" off.",
+            K(("Why", "a piece also blocks all water below it"), ("Dashed blue edges", "water gets through"), ("Wall with window / door", "always open, nothing to switch")),
+            () => _objects.Objects.Any(o => o.Example && !o.BlocksWater) && !_propsDialog.Visible, Linger: 4));
         Chapter(ChKeys,
         new("F1: all keys, any time",
             "Press F1 for this tool's keys, again for all keys, again to close.",
@@ -225,15 +229,28 @@ public partial class EditorScreen
             K(("Player start", "where players begin"), ("Truck spawn", "where the truck stands"), ("Goal area", "what must be drained")),
             () => MissingNeeds().Count == 0, () => $"{3 - MissingNeeds().Count} / 3 placed"),
         new("How far the water must go down",
-            "Click your goal and drag the tab: the water must drop to that line.",
+            "Click your goal and drag the handle on its scale: the water must drop to that line.",
             K(),
             () => _onbSaw.Contains("goaltab"), () => Has("goal_area") ? null : "Place a goal area (Tab › Start & goal) first."),
         new("Play it",
             "Your first level is done. Have fun building!",
             K(("F5", "play it in DrainSim"), ("Esc › Publish", "share it"), ("Esc › Tutorial", "all steps again")),
             () => false));
+        // the ready-made examples: one for the pieces chapters, one with dirt and water, one each for a source and a window
+        string group = null;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var s = all[i];
+            if (s.Chapter is ChPlace or ChChange) group = s.Title.StartsWith("V:") ? "pool" : "pieces";
+            else if (s.Chapter != ChGround) group = null;
+            else group = s.Title.StartsWith("B:") ? "hills" : s.Title.StartsWith("How strong") ? "source" : s.Title.StartsWith("Water and windows") ? "window" : "pool";
+            if (s.Example == null && group != null) { var g = group; all[i] = s with { Example = () => g }; }
+        }
         return all.ToArray();
     }
+
+    /// <summary>The first steps work on the player's own walls; one who skipped them gets some.</summary>
+    string WallToTry() => _objects.Objects.Any(o => o.PrefabId == "wall" && !o.Example) ? null : "pieces";
 
     void StartOnboarding(int step = 0)
     {
@@ -270,6 +287,7 @@ public partial class EditorScreen
     {
         if (_ownBar is (var ids, var mats)) { ids.CopyTo(_hotbar.Ids, 0); mats.CopyTo(_hotbar.Mats, 0); _ownBar = null; _hotbar.Refresh(); }
         _onbStep = -1;
+        DropExample(); GroundBack();
         if (_onbCard != null) _onbCard.Visible = false;
         _keymap.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         RefitRightColumn();
@@ -284,6 +302,8 @@ public partial class EditorScreen
         if (over) { StopOnboarding(); ShowStatus("Tutorial done. Esc › Tutorial starts any step again."); return; }
         if (i != _onbStep) TutorialBar();   // a slot changed on the hotbar's own card: the later cards name the standard ones
         _onbStep = i; _onbDoneAt = -1;
+        GroundBack();
+        ShowExample(_onbSteps[i].Example?.Invoke());
         _onbCounts = new[] { "wall", "player_start", "truck_spawn", "goal_area" }.ToDictionary(id => id, CountOf);
         _onbCamStart = _camera.GlobalPosition;
         _onbSaw.Clear();
@@ -322,6 +342,11 @@ public partial class EditorScreen
             var pl = Lbl(Keys.Say(p, true), wrap: true); pl.AddThemeColorOverride("font_color", UiTheme.Accent);
             _onbBox.AddChild(pl);
         }
+        if (_example != null && !done)
+        {
+            var note = Lbl("The example in front of you goes away by itself.", "Muted", wrap: true); note.AddThemeFontSizeOverride("font_size", 14);
+            _onbBox.AddChild(note);
+        }
         bool infoOnly = s.InfoOnly || _onbStep == _onbSteps.Length - 1;
         var foot = Lbl(_onbStep == _onbSteps.Length - 1 ? "Enter: end the tutorial" : (infoOnly || _onbAgain ? "Enter: next" : "Enter: skip") + (_onbStep > 0 ? "  ·  Backspace: back" : "") + "  ·  Page Down: next chapter", "Muted", wrap: true);
         foot.AddThemeFontSizeOverride("font_size", 14); _onbBox.AddChild(foot);
@@ -341,12 +366,14 @@ public partial class EditorScreen
         if (_tool == Tool.Place && _ghost != null && _zoopStart == null && FreeHeld()) _onbSawFree = true;
         var s = _onbSteps[_onbStep];
         double now = Time.GetTicksMsec() / 1000.0;
-        if (_onbDoneAt >= 0) { if (now - _onbDoneAt > 1.2) GoToStep(_onbStep + 1); return; }
+        if (_onbDoneAt >= 0) { if (now - _onbDoneAt > _onbSteps[_onbStep].Linger) GoToStep(_onbStep + 1); return; }
         if (_onbStep == 0) CheckInvertedLook();
+        if (_example == null && !MapSettingsOpen && !_escMenu.Visible && s.Example?.Invoke() == "hills") ShowExample("hills");   // the player picked a hilly ground
         if (_onbAgain && !s.Done()) { _onbAgain = false; DrawOnbCard(false); }
         if (!_onbAgain && s.Done())
         {
             _onbDoneAt = now;
+            if (_example == "window") _objects.SetSelection(Array.Empty<PlacedObject>());   // the selection's frame hid the blue edges
             DrawOnbCard(true);
             return;
         }

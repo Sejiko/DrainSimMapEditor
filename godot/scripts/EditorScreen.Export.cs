@@ -81,6 +81,7 @@ public partial class EditorScreen
     /// <summary>Esc > Play in DrainSim: first the steps (until "don't show again"), then into the test slot.</summary>
     void TestInGame()
     {
+        DropExample(); GroundBack();   // only the player's own level
         if (!Settings.ShowTestTutorial) { ExportTestSlot(quit: false); return; }
         var d = new ConfirmationDialog { Title = "Play in DrainSim", OkButtonText = "Put it in the test slot", CancelButtonText = "Cancel", MinSize = new Vector2I(640, 0), Theme = UiTheme.Shared };
         var box = VBox(10);

@@ -58,7 +58,7 @@ public partial class EditorScreen
             var w14 = Put("wall", 0, 0, 0, new(405, 60, 300)); AlignToWaterGrid(w14, size: true); _objects.Rebuild(); _objects.SetSelection(new[] { w14 }); UpdateProps(); OpenObjectSettings(); await Frames();
             string Line(string with) => _liveLines.Select(l => l.Line).FirstOrDefault(l => l.Visible && l.Text.Contains(with))?.Text;
             string was = Line("water grid"); w14.Size = w14.Size with { X = 600 }; AlignToWaterGrid(w14, size: true); await Frames(); string now = Line("water grid"); w14.Size = w14.Size with { X = 611 }; await Frames(); string off = Line("water grid");
-            Check("the water-grid line follows the size, and goes when it is off the grid", was?.StartsWith("Width 4.05 m") == true && now?.StartsWith("Width 6.0") == true && off == null, $"{was} / {now} / {off}");
+            Check("the water-grid line follows the size, and says when it is off the grid", was?.StartsWith("Width 4.05 m") == true && now?.StartsWith("Width 6.0") == true && off?.Contains(": not on the game") == true, $"{was} / {now} / {off}");
             await Clear();
             var cw = Put(CrumblingWall.Id, 0, 0); _objects.Rebuild(); _objects.SetSelection(new[] { cw }); UpdateProps(); OpenObjectSettings(); await Frames(); bool thick = Line("Too thin") == null; cw.Size = cw.Size with { Y = 30 }; await Frames();
             Check("a crumbling wall too thin for rocks says so", thick && Line("Too thin") != null, $"{thick}"); await Shot("thin");

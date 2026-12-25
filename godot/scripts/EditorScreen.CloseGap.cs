@@ -19,6 +19,15 @@ public partial class EditorScreen
         var o = _camera.ProjectRayOrigin(at); var r = _camera.ProjectRayNormal(at);
         var from = new Vector3(o.X * 100, o.Z * 100, o.Y * 100); var dir = new Vector3(r.X, r.Z, r.Y);
         float end = hit is Vector3 h ? h.DistanceTo(from) : MagnetDepth;
+        // the last wall of a room (it stands across the others): also aimed at their ends
+        PlacedObject last = null; float lastAt = GapNear;
+        foreach (var g in Closings(held, from, end + GapNear + held.Size.Length()))
+        {
+            float near = hit is Vector3 s0 ? ToBox(g, s0).Dist : float.MaxValue;
+            if (near >= GapNear && Through(g, from, dir) is float t0 && (hit == null || t0 < end && end - t0 < GapBehind + g.Size.Y)) near = GapNear - 1;
+            if (near < lastAt) { lastAt = near; last = g; }
+        }
+        if (last != null) return last;
         bool onPiece = hit is Vector3 h1 && PickObject(at) is PlacedObject p && IsPiece(p) && !IsSlab(p) && ToBox(p, h1).Dist < 2;
         PlacedObject best = null; float bestAt = float.MaxValue;
         foreach (var g in Gaps(held, from, end + GapNear + held.Size.Length()))
@@ -37,7 +46,7 @@ public partial class EditorScreen
     {
         if (!_snap || !IsPiece(held) || !IsUpright(held) || IsSlab(held)) return null;
         var c = Centre(held);
-        return Gaps(held, c, held.Size.Length() * 1.5f).Where(g => Mathf.Abs(Mathf.Wrap(g.Yaw - held.Yaw, -90, 90)) < 0.5f && (Centre(g) - c).Length() < MagnetGap).MinBy(g => (Centre(g) - c).Length());
+        return Gaps(held, c, held.Size.Length() * 1.5f).Concat(Closings(held, c, held.Size.Length() * 1.5f)).Where(g => Mathf.Abs(Mathf.Wrap(g.Yaw - held.Yaw, -90, 90)) < 0.5f && (Centre(g) - c).Length() < MagnetGap).MinBy(g => (Centre(g) - c).Length());
     }
 
     /// <summary>The held piece put into every gap around that it fits: one end on the end of a piece like it, in line with that one and
@@ -62,7 +71,38 @@ public partial class EditorScreen
                 if (_objects.Objects.Any(u => u != t && Stands(u) && ToBox(u, far).Dist < 1) && !_objects.Objects.Any(u => Stands(u) && Overlap(g, u) > 1)) yield return g.Clone();
             }
         }
-        bool Stands(PlacedObject u) => _snapSkip?.Contains(u) != true && IsPiece(u) && IsUpright(u) && !IsSlab(u);
+    }
+
+    bool Stands(PlacedObject u) => _snapSkip?.Contains(u) != true && IsPiece(u) && IsUpright(u) && !IsSlab(u);
+
+    /// <summary>The held piece as the wall that closes a room: across a wall like it, at that wall's end (against its side, or over the
+    /// end), and its other end touches a second wall that does not touch the first. (The corner snap knew only the wall aimed at: the
+    /// last wall cut into the one opposite, tutorial test.)</summary>
+    IEnumerable<PlacedObject> Closings(PlacedObject held, Vector3 around, float reach)
+    {
+        if (held.Size.X < held.Size.Y * 1.5f) yield break;
+        foreach (var t in _objects.Objects)
+        {
+            if (!Stands(t) || t.Size.X < t.Size.Y * 1.5f || !SamePiece(t, held) || (Centre(t) - around).Length() > reach + t.Size.Length()) continue;
+            float yaw = Wrap(t.Yaw + 90);
+            if (Mathf.Abs(Mathf.Wrap(held.Yaw - yaw, -90, 90)) > 0.5f && (_wheelTurned || HandTurned(held)) && !_keepTurn) continue;   // turned another way on purpose
+            var g = held.Clone(); g.Yaw = Wrap(yaw + (Mathf.Abs(Wrap(held.Yaw - yaw)) > 90 ? 180 : 0));
+            var c = Centre(t); var (x, y, _) = t.UnrealAxes();
+            if (OnWaterGrid(t)) { g.Position = c; AlignToWaterGrid(g, size: true); }
+            float ends = t.Size.X / 2, side = t.Size.Y / 2, len = g.Size.X / 2, thick = g.Size.Y / 2;
+            foreach (int e in new[] { -1, 1 })
+                foreach (int s in new[] { -1, 1 })
+                    foreach (bool over in new[] { false, true })
+                    {
+                        var m = c + x * (e * (over ? ends + thick : ends - thick)) + y * (s * (over ? len - side : side + len));
+                        m.Z = c.Z - t.Size.Z / 2 + g.Size.Z / 2;
+                        g.Position = m - g.TurnedOffset();
+                        var tip = m + y * (s * len); var cover = m - x * (e * thick) + y * (s * (len - 5));   // its far end; its inner side there
+                        tip.Z = cover.Z = m.Z + Mathf.Min(0, (t.Size.Z - g.Size.Z) / 2);
+                        if (_objects.Objects.Any(u => u != t && Stands(u) && (ToBox(u, tip).Dist < 1 || ToBox(u, cover).Dist < 1) && Overlap(u, t) < -1)
+                            && !_objects.Objects.Any(u => Stands(u) && Overlap(g, u) > 1)) yield return g.Clone();
+                    }
+        }
     }
 
     /// <summary>How deep two upright pieces stick into each other (uu); 0 or less: they don't.</summary>

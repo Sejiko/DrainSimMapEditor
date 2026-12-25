@@ -27,6 +27,8 @@ public class PlacedObject
     public JsonObject Kept;
     /// <summary>Editor only (still exported): hidden objects are not drawn; hidden or locked ones can't be picked or box-selected.</summary>
     public bool Hidden, Locked;
+    /// <summary>A piece of the tutorial's ready-made example: not saved, not exported; a copy of it is an ordinary piece.</summary>
+    public bool Example;
 
     public Prefab Prefab => Prefabs.Get(PrefabId);
 
@@ -37,9 +39,11 @@ public class PlacedObject
         Text = p.TextKey != null ? p.DefaultText : null,
     };
 
-    public PlacedObject Clone()
+    /// <summary>`same`: stands for this very piece (undo), not for a copy of it.</summary>
+    public PlacedObject Clone(bool same = false)
     {
         var c = (PlacedObject)MemberwiseClone();
+        c.Example &= same;
         if (Settings != null) c.Settings = new(Settings);
         return c;
     }

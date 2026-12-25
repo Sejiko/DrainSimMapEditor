@@ -318,6 +318,17 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+### The user's tutorial test (2026-12-25, night): 12 points
+Tests at the end of `round13`; all suites passed. Checked by script and picture, not yet by the user.
+- **Ready-made examples** (`EditorScreen.TutorialExamples.cs`): hard steps find something to try them on in front of the player (`OnbStep.Example`: pieces, basin, pool, window, source,
+  hills). Taken away after their steps, never saved nor exported (`PlacedObject.Example`, dirt and water of `ExampleGroup`), undo does not bring them back; `Clone()` drops the mark, so copies are
+  the player's own. "B" first asks for a hilly ground (Map settings) and gives the level its own ground back afterwards (`GroundBack`).
+- **Closing a room:** `Closings` in `EditorScreen.CloseGap.cs`: the last wall snaps across the opening from every aim (the corner snap cut into the wall opposite). The basin step counts all walls of the level.
+- **Carrying:** a standing piece keeps the grabbed point under the crosshair (`Standing` in `EditorScreen.Moving.cs`; its middle went to the ground seen behind it).
+- **X / Y + wheel in Move:** wheel down comes towards you (`WheelAway`), whichever way the arrow points.
+- **E window:** keeps its height and is see-through while a number is dragged (`SeeThrough`); the water-grid line says "not on the grid" instead of vanishing.
+- **Tests:** `fit` checks the small windows at 75 % (no cap on the interface size any more); `round5` and `fit` no longer depend on the player's own hotbar and size.
+
 ### The user's own UX test run (2026-12-25, evening): 22 points
 Test: `round13` (one check per point where a check is possible). Checked by script and picture, not yet by the user.
 - **Water and pools:** depth steps 10 cm up to 5 m; the pole keeps the set height (blue up to the rim, red over it); a level line on the walls for Pool and
@@ -340,7 +351,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
   settings rows put the control under the name when narrow, and the start page hides "Continue" when it would cover the buttons.
 - **Full screen** is a switch in the first setup and in Settings › Screen (`App.SetFullscreen`, same as F11; at once, remembered).
 - **Tutorial texts (user: short and precise, nobody should get bored):** a card is one or two short sentences plus the keys it needs (2,041 words before, about 750 now); the publishing pages and the "Play in DrainSim" steps too. Keep new cards that short.
-- **Tests (user):** run them only right before a push. The commits after `76e3efb` are not tested yet.
+- **Tests (user):** run them only right before a push.
 - **Publish asks before it replaces the level's own earlier export** ("Replace your earlier export?", `FinishAndExport`); the preview copy is still replaced without asking.
 
 

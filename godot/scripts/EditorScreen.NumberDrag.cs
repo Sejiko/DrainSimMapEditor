@@ -5,6 +5,21 @@ namespace DrainSimMapEditor;
 
 public partial class EditorScreen
 {
+    /// <summary>The window is see-through while a number is dragged: it covered the piece you change (tutorial test).</summary>
+    static void SeeThrough(Window w, bool on)
+    {
+        if (w is not AcceptDialog) return;
+        w.TransparentBg = on;
+        foreach (var box in new[] { "panel", "embedded_border", "embedded_unfocused_border" })
+        {
+            w.RemoveThemeStyleboxOverride(box);
+            if (!on || w.GetThemeStylebox(box).Duplicate() is not StyleBoxFlat f) continue;
+            f.BgColor = f.BgColor with { A = box == "panel" ? 0 : 0.15f }; f.BorderColor = f.BorderColor with { A = 0.4f };
+            w.AddThemeStyleboxOverride(box, f);
+        }
+        foreach (var c in w.GetChildren()) if (c is ScrollContainer s) s.Modulate = new Color(1, 1, 1, on ? 0.75f : 1);
+    }
+
     /// <summary>Drag a field's label left / right to change its value, like other editors (one step per 4 pixels; Shift
     /// for fine steps). Two small arrows beside the name show it, brighter under the cursor. At the edge of the screen the
     /// number keeps running while the button is held.</summary>
@@ -44,7 +59,7 @@ public partial class EditorScreen
         {
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
             {
-                dragging = mb.Pressed; acc = 0; if (dragging) edge.Start(); else edge.Stop();
+                dragging = mb.Pressed; acc = 0; SeeThrough(label.GetWindow(), dragging); if (dragging) edge.Start(); else edge.Stop();
                 label.QueueRedraw(); label.AcceptEvent();
             }
             else if (e is InputEventMouseMotion mm && dragging) { Step(mm.Relative.X / (Keys.Held(Act.Fine, mm.ShiftPressed) ? 40f : 4f)); label.AcceptEvent(); }
