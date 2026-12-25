@@ -63,7 +63,10 @@ jobs:
           for os in linux windows; do
             # the editor reads icons and textures with plain file access: they go next to the program (models are in the .pck)
             for d in icons textures; do mkdir -p "build/$os/assets/$d"; rsync -a --exclude '*.import' --exclude '*.md' "godot/assets/$d/" "build/$os/assets/$d/"; done
-            cp README.md "build/$os/"
+            cp README.md LICENSE THIRD-PARTY.md "build/$os/"
+            # the credits the models' and textures' licenses ask for, where README and THIRD-PARTY link to them
+            mkdir -p "build/$os/docs/images" "build/$os/godot/assets/models" "build/$os/godot/assets/textures"
+            cp docs/images/editor.jpg "build/$os/docs/images/"; cp godot/assets/models/REFERENCE.md "build/$os/godot/assets/models/"; cp godot/assets/textures/CREDITS.md "build/$os/godot/assets/textures/"
             (cd build && mv "$os" "DrainSimMapEditor-$version-$os" && zip -qr "DrainSimMapEditor-$version-$os.zip" "DrainSimMapEditor-$version-$os")
           done
           ls -la build/*.zip
@@ -73,9 +76,46 @@ jobs:
           name: DrainSimMapEditor-${{ env.VERSION }}
           path: build/*.zip
 
+  # The self-tests on the Windows program that is released. The runner has no graphics card (software drawing), so a miss there does
+  # not stop a release: read the log.
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: zips
+          merge-multiple: true
+      - name: Run the tests
+        shell: bash
+        run: |
+          unzip -q zips/*-windows.zip -d program
+          export DSME_EXE="$(cygpath -w "$(ls "$PWD"/program/*/DrainSimMapEditor.exe)")" DSME_PROGRAM="$PWD/tests/windows_program.sh" DSME_TEST_OUT="$PWD/out" DSME_TIMEOUT=400
+          chmod +x "$DSME_PROGRAM"
+          ./run_tests.sh -j 2 mcp settings paks crumble round1 round5 round8 round9 import rename terrain gizmo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-logs
+          path: out/*.log
+
+  publish:
+    needs: [build, test-windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: zips
+          pattern: DrainSimMapEditor-*
+          merge-multiple: true
       - name: Publish the release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/*.zip --title "DrainSimMapEditor $GITHUB_REF_NAME" --generate-notes
+          notes=(--generate-notes); [ -f "docs/releases/$GITHUB_REF_NAME.md" ] && notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          gh release create "$GITHUB_REF_NAME" zips/*.zip --title "DrainSimMapEditor $GITHUB_REF_NAME" "${notes[@]}"

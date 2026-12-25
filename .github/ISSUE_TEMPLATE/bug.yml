@@ -1,0 +1,42 @@
+name: Something is broken
+description: The editor crashes, does something wrong, or a level does not work in DrainSim
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      description: Every step, starting from opening the editor or the level.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the editor
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: ["Windows 11", "Windows 10", "Linux"]
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Pictures, the level, the log
+      description: |
+        Pictures or a video, and the level's folder as a zip if it only happens there.
+        Log: `%APPDATA%\Godot\app_userdata\DrainSimMapEditor\logs` (Windows), `~/.local/share/godot/app_userdata/DrainSimMapEditor/logs` (Linux). It can contain your user name in folder paths.

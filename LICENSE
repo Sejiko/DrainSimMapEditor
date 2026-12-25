@@ -1,0 +1,34 @@
+DrainSimMapEditor License
+Copyright (c) 2026 Sejiko
+
+"The editor" means the program, its source code and its documentation in this
+repository and in its releases.
+
+You may, free of charge:
+
+1. Use the editor for any purpose, on as many computers as you like.
+2. Read the source code, build it, and change it for your own use.
+3. Send your changes back to this project, for example as a pull request. A
+   copy of the repository on GitHub that you make to prepare such a
+   contribution is fine. By sending a contribution you allow the project to
+   use, change and distribute it as part of the editor, under this license or
+   a later one.
+
+You may not, without written permission from the copyright holder:
+
+4. Publish or distribute the editor or parts of it, changed or unchanged,
+   under any name. Please link to the original releases instead.
+5. Sell the editor or access to it.
+
+What you make with the editor is yours. This license places no conditions on
+your levels, and you may publish them wherever you like.
+
+Files made by others keep their own licenses, which this license does not
+limit. They are listed in THIRD-PARTY.md.
+
+DrainSim and its content belong to their owners. This license gives no rights
+to them.
+
+THE EDITOR IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. TO THE EXTENT THE LAW ALLOWS, THE COPYRIGHT HOLDER IS NOT LIABLE FOR
+ANY CLAIM OR DAMAGE ARISING FROM THE EDITOR OR ITS USE.

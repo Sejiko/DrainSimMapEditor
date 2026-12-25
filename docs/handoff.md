@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-25 (the user's own UX test run, 22 points; before that UX round 7 and a refactor of the whole code, see "Latest work"; before that a new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-25 (version 0.5.0: second tutorial test, Windows test, new README and license; before that the user's own UX test run, 22 points; before that UX round 7 and a refactor of the whole code, see "Latest work"; before that a new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see `ux-round-5.md`; before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: `ux-test-plan.md`; before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -9,6 +9,10 @@ A standalone level editor for DrainSim (Steam appid 2963800, UE 5.6) for Linux a
 DrainSim's own level editor writes, so players build levels faster and with more freedom: terrain, pre-filled water,
 puzzle gates, batch placement. A human product owner sets the direction, decides what gets built, and tests every feature
 in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor.
+
+**The review rounds are not in git any more** (user, 2026-12-25): UX rounds, feedback rounds, proposals, code reviews, question pages and the lists of findings
+(`ux-round-*.md`, `feedback-round-*.md`, `proposal-round-*`, `code-review-*`, `ux-issues.md`, `test-findings.md` ...) lie in `../DrainSimMapEditor-dev/review-rounds/`.
+New ones go there too, never into `docs/`.
 
 ## Product decisions (user)
 - **One folder setting:** the user picks the DrainSim install folder; everything else is derived from it (manual override
@@ -30,8 +34,8 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 | `godot/` | the editor (Godot 4 .NET project, main scene `scenes/App.tscn`) |
 | `run_tests.sh` | runs the self-tests (see "Tests") |
 | `tools/` | local Godot 4.7.2 .NET download (SHA-512 checked); git-ignored |
-| `docs/features/` | one feature file per point of `Fixes.md` (2026-12-15 round), index and decisions in its `README.md` |
-| `docs/` | this file, `ui-spec.md` (UI plan, phases 1-4), `asset-survey.md`, `map-creation-test.md` (product owner's by-hand test, 13 steps), `test-findings.md` and `ux-issues.md` (open lists), `test-slot-workshop.md`, `feedback-round-1.md` |
+| `docs/features/` | plans for later: custom assets, pak library (built), cut tool; the files of the 2026-12-15 round are in the dev folder (`review-rounds/features`) |
+| `docs/` | this file, `ui-spec.md` (UI plan, phases 1-4), `asset-survey.md`, `map-creation-test.md` (product owner's by-hand test, 13 steps), `test-slot-workshop.md` |
 | `../DrainSimMapEditor-dev/` | **outside the repo, never published:** Python prototype and format modules, pak readers (`pak_index.py`, `mesh_vertices.py`, `measure_prefabs.py`, `bp_bounds2.py`, `extract_landscapes.py`, `extract_object_templates.py`, `make_preview_cards.py`), the model download (`models_manifest.py`, `fetch_models.py`, `barn_markers.py`; moved here 2026-12-23), the game bridge (`python/bridge/`), `icon_touchup.py`, Barns backups, in-game previews |
 | `~/Documents/DrainSimMapEditor/projects/` | the product owner's level projects (`<slug>/level.json`) |
 | `~/Documents/DrainSimMapEditor/water-tests/` | bigDam water experiments: map generators, removed dev code (`EditorScreen.DevWater.cs`), backups |
@@ -312,12 +316,26 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
   invisible helpers' effects (flood zone, dig spot), whether placed tools other than those listed can be picked up.
 - Save As in DrainSim's editor loses our dirt (see above). Newer voxel layout with materials not written.
 - Exposing more map settings: time of day, water colour, rating, street light variant.
-- Open items in `docs/test-findings.md` (select all / copy-paste, colour-only needs chips, export not all-or-nothing, test
-  slot skips the "goal needs water" check, key list gaps, workflow gaps) and `docs/ux-issues.md`.
+- Open items in `test-findings.md` (select all / copy-paste, colour-only needs chips, export not all-or-nothing, test
+  slot skips the "goal needs water" check, key list gaps, workflow gaps) and `ux-issues.md`.
 - Create screen at 1920 x 1080 with 125 % UI: right column wider than the window (as of 2026-12-10).
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+
+### Version 0.5.0: second tutorial test, Windows test, README, license (2026-12-25, night)
+- **Tutorial (39 steps now):** new step 5 "Select and deselect", before the first step that needs it; all later numbers are one higher. Step 21 (stretch) explains the coloured handles and the
+  white arrow; step 29 (B) has the player select the dirt first.
+- **Duplicate:** the copy is held at the point the original was grabbed at (`StartMove(copyOf, beside)`: `_moveStart` = the originals' places, the copy starts beside and catches up within
+  0.6 of that way, `CopyCatchUp`). Until the crosshair has left the originals once it looks through them (`MovedBodies`). With X or Y held a copy stays in line with its original.
+- **Esc menu:** "Key hints" is a list to choose from.
+- **Bug that only the released program had:** export, preview and publish failed with "JsonSerializerOptions instance must specify a TypeInfoResolver". The release carries .NET 8, from source
+  a newer .NET runs. All JSON is written with `JsonText` now. **Before a release run the suites on the exported program:** `DSME_PROGRAM=path ./run_tests.sh` (dev folder `ux-round-9`:
+  `export.sh`, `lint.sh` = Linux with an empty home, `wint.sh` = Windows under Proton).
+- **Windows:** all 37 suites pass on the exported program under Proton 11 (drawing on the real graphics card). The release workflow runs a part of them on GitHub's Windows machine (software
+  drawing; its result does not stop a release). Steam's folder is read from the registry (`GamePaths.Detect`). Not checked: DrainSim itself on Windows, a real Windows PC with a graphics card.
+- **Repository:** review rounds moved out (see above), README rewritten for players, building from source is in `CONTRIBUTING.md`, `LICENSE` (own text, source visible, no publishing of forks;
+  not checked by a lawyer), `THIRD-PARTY.md` (goes into the zips, CC BY asks for it), forms for ideas and bugs. Release notes: `docs/releases/<tag>.md`.
 ### The user's tutorial test (2026-12-25, night): 12 points
 Tests at the end of `round13`; all suites passed. Checked by script and picture, not yet by the user.
 - **Ready-made examples** (`EditorScreen.TutorialExamples.cs`): hard steps find something to try them on in front of the player (`OnbStep.Example`: pieces, basin, pool, window, source,
@@ -365,7 +383,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
   the same files (only the random ids differ), all 169 piece pictures are byte for byte the same, screens match. All 36 test runs pass.
 
 ### UX round 7 (2026-12-25)
-- Ten testers, 28 points, 25 fixed: [ux-round-7.md](ux-round-7.md). Test: `round12`.
+- Ten testers, 28 points, 25 fixed: `ux-round-7.md`. Test: `round12`.
 - **Waiting for the user (3):** Esc drops a number still being typed in the E window; the Ladder cannot be climbed when walking in the editor;
   importing an own level brings the default start and truck the export wrote.
 - Walking: `FlyCamera.StepUp` goes up edges to 45 cm; `ObjectLayer.WalkLayer` is what the walker meets (stairs: a slope), `PickLayer` what is aimed at.
@@ -385,7 +403,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
 - Test: `round11`.
 
 ### UX round 6 (2026-12-25)
-- Five testers, 26 points, all fixed except the button order in question windows (taste): [ux-round-6.md](ux-round-6.md). Test: `round10`.
+- Five testers, 26 points, all fixed except the button order in question windows (taste): `ux-round-6.md`. Test: `round10`.
 - Editor marks stay out of pictures by `DirtAreas.EditorOnlyLayer`: the outline shaders ask `CAMERA_VISIBLE_LAYERS`, hidden pieces move to that layer.
 - E window lines that follow the numbers: `LiveLine` (EditorScreen.Props.cs). Windows where something is lost: `Confirm(..., careful: true)`.
 - Not checked: photo mode, the real game. `ux-round-6/play.sh` in the dev folder runs scripts at 1920 x 1080
@@ -413,7 +431,7 @@ The user asked for it ("crumbling wall with debris blocks, don't use pak things"
 - Test level: `3_crumbling_wall` in `~/ux-test-7` (`./play.sh test`; `../DrainSimMapEditor-dev/ux-test-levels/make9.py`): crumbling wall on the left, plain dam wall on the right, both break after 60 s.
 
 ### UX round 5: the user's answers built (2026-12-24)
-Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-round-5.md). New suite `round9` (31 checks). Not checked: the real game, Windows, a real mouse and keyboard.
+Not committed when this was written. Answers to A to K in `ux-round-5.md`. New suite `round9` (31 checks). Not checked: the real game, Windows, a real mouse and keyboard.
 - **Own keys (H):** `Keys.cs` lists every action (`Act`) with its default key; Settings > Keys changes them, `settings.json` keeps only the changed ones (`"keys"`). The code still asks for the
   **default** keys everywhere: `Keys.In(event)` turns the player's key into the default one where input comes in (`_Input`, `_UnhandledInput`, camera, E window, prefab menu, F11). With nothing changed events pass
   untouched. Held keys: `Keys.Held(Act.X)`, never `Input.IsKeyPressed`. Texts are written with the default keys and go through `Keys.Say`. **A new key needs:** an `Act`, a row in `Keys.All`, and its word in `Keys.Words`
@@ -432,7 +450,7 @@ Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-rou
 **J decided (2026-12-25):** the blue height handle stays as it is: it grows both ways, Ctrl keeps the foot. No question of round 5 is open.
 
 ### UX round 5: tested, then its bugs fixed (2026-12-24)
-Not committed when this was written. Ten testers, one area each, with real input on the state of `bdcc2cd`: 55 issues in [ux-round-5.md](ux-round-5.md), each marked
+Not committed when this was written. Ten testers, one area each, with real input on the state of `bdcc2cd`: 55 issues in `ux-round-5.md`, each marked
 fixed / partly / open. The user's rule for this round: plain bugs first, **anything with a new key, function or way of building is their decision first** (A to K at the
 end of that file).
 New suite `round8` (22 checks) covers the ones that lost work. Not checked: the real game, Windows, a real mouse.
@@ -475,16 +493,16 @@ Not committed when this was written. Not checked: Windows, and the levels made h
 
 ### UX round 4 (2026-12-23, evening)
 Sonnet testers checked the round 3 changes in a frozen copy (`../DrainSimMapEditor-dev/ux-round-4`: `BRIEF.md`, `play.sh`,
-one folder and `findings.json` per area). Result, merged with the open questions of round 3 and sorted by weight: [ux-test-plan.md](ux-test-plan.md): 9 problems caused by round 3 (worst: floors
+one folder and `findings.json` per area). Result, merged with the open questions of round 3 and sorted by weight: `ux-test-plan.md`: 9 problems caused by round 3 (worst: floors
 no longer lie on walls edited with E; lifting a piece throws it far away), 12 older ones (worst: "Save and exit" leaves although
 saving failed), all 17 open questions still open. **Not covered: dirt and water** (that tester was stopped; the user tries it first in the plan). Nothing fixed yet.
 The plan's three levels: `../DrainSimMapEditor-dev/ux-test-levels` (`make.py`, `levels/`), copied to `~/ux-test` for `./play.sh test`.
 The wrong gap number (`WaterFill.FindWay`): the ring is in the right place, the width is not; cause not found yet, and
 `--test-round3` lets it pass (it only asks for 0.5 to 2 m).
 ### UX round 3: 27 picks built (2026-12-23)
-The PO picked on the decision page (`docs/proposal-round-3/index.html`; picks in `../DrainSimMapEditor-dev/ux-round-3/doc/`): 27 to
+The PO picked on the decision page (`proposal-round-3/index.html`; picks in `../DrainSimMapEditor-dev/ux-round-3/doc/`): 27 to
 build, 15 stay as they are (1 6 9 15 20 23 28 29 31 38 42 46 47 48 49), 17 without an answer. **Next: the PO goes through
-`docs/ux-test-plan.md`** (`./play.sh test`) and answers the 17. Checked with the self-tests and pictures, **not in the real game** and not
+`ux-test-plan.md`** (`./play.sh test`) and answers the 17. Checked with the self-tests and pictures, **not in the real game** and not
 yet by hand.
 - **Keys (13, 24, 39, 40, 43):** right click = `StepBack` (drag, tool, selection); Del (`DeleteKey`) takes the aimed thing, the selection only
   while in view; Ctrl+click adds, double click = same kind; wheel = height / depth / size in every tool, R = type (`NextType`),
@@ -611,7 +629,7 @@ The user's answers to the ten levels of playtest 2 and the ten decisions. Not co
 - **Later (PO):** a prefab creator whose prefabs are always present, in every level (instead of copy between levels).
 - `brush` J measures without .NET's memory clean-up: one pause of ~12 ms fell into the loop, the brush itself needs under 3 ms.
 - Playtest 3: eight levels (`../DrainSimMapEditor-dev/ux-test-levels/make3.py OUT`, in `~/ux-test-3`, `./play.sh test`). The answer page
-  `docs/ux-answers/index.html` saves into its artifact's database (`answers/playtest-3`), read with `db_get`.
+  `ux-answers/index.html` saves into its artifact's database (`answers/playtest-3`), read with `db_get`.
 - **Not verified:** nothing was run in the game. Open: decision D (dirt of older levels) had no answer, they stay as they are.
 
 ### Playtest 1 built (2026-12-23)
@@ -636,7 +654,7 @@ The user's own notes on the first plan, plus the known bugs of UX round 4. Not c
 - **Pool's gap belonged to the wrong room** (found with the round 2 levels): a leak result was used again for every cell the leaking water
   had reached, so a closed room showed its neighbour's gap and an open room "No basin here". `WaterFill.Way.Same` now names the cells it holds for.
 - New suite `round4`. Playtest 2: ten levels (`../DrainSimMapEditor-dev/ux-test-levels/make2.py OUT`, in `~/ux-test-2`, `./play.sh test`) and
-  the answer page `docs/ux-answers/index.html` with the ten open decisions. `--play` scripts: `click left double`.
+  the answer page `ux-answers/index.html` with the ten open decisions. `--play` scripts: `click left double`.
 - **Not verified:** in the game nothing was run. Holding a number field's arrow could only be checked up to the rebuild (the virtual
   mouse has no real position).
 
@@ -687,7 +705,7 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
 - **`--play FILE`** (`ScriptPlayer`, SelfTests/EditorScreen.PlayScript.cs): runs a list of real keys, clicks and wheel
   turns on any screen, takes pictures, prints the visible texts and the state. With `kwin_wayland --virtual` it runs
   off-screen. Used by the twelve UX testers.
-- **UX test:** twelve agents, one area each: `docs/proposal-round-3/index.html` (59 problems, how others solve them, 1-5
+- **UX test:** twelve agents, one area each: `proposal-round-3/index.html` (59 problems, how others solve them, 1-5
   solutions each, recommendation). **Waiting for the PO's picks.** Sources to rebuild the page (findings, scripts, `play.sh`
   for the hidden display, `doc/make_curate.py`, `doc/build.py`): `../DrainSimMapEditor-dev/ux-round-3/`. Its `program/` is a
   copy of the editor from that night, to compare old and new; it can be deleted.
@@ -896,7 +914,7 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
 ### B4 tutorial replaces the tour; no Oodle (2026-12-21)
 - `EditorScreen.Onboarding.cs`: learn-by-doing tutorial, 15 steps, ticks itself off; hidden keys (V, middle click,
   Ctrl+Z, H, F2, F3...) included; inverted-mouse question in step 1. First start asks; Esc › Tutorial. The tour file
-  is deleted. Details: `docs/round-2-plan.md` (B4). Hand test still to do: first start, "My first level".
+  is deleted. Details: `round-2-plan.md` (B4). Hand test still to do: first start, "My first level".
 - `play.sh` (repo root, builds first): `./play.sh` as usual; `./play.sh clean` moves settings.json aside
   (`settings.json.bak-DATE`) for a first start; `./play.sh tutorial` (new App flag `--tutorial`) opens a new
   "My first level" with the tutorial running. Extra arguments go through to the editor.
@@ -941,9 +959,9 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
   (`PlaceAgainst` / `DropToSupport` in `EditorScreen.Placing.cs`; `SnapToFace` drops too); an underside puts it on the
   floor below; tops and top edges stack as before. Lying pipes still go through walls (`IsLaidPipe`). Snap dots with a
   name tag on the aimed object: `EditorScreen.SnapPoints.cs` (`MidDisc` now takes a mesh). Details in
-  `docs/round-2-plan.md`. Build suite: the wall-side face-snap check now expects the block on the ground; 2 new checks.
+  `round-2-plan.md`. Build suite: the wall-side face-snap check now expects the block on the ground; 2 new checks.
 ### Round 2 decisions, Q wheel on top (2026-12-21)
-- PO answered the round-2 proposals: decisions and order in `docs/round-2-plan.md` (placement rule to confirm; findings
+- PO answered the round-2 proposals: decisions and order in `round-2-plan.md` (placement rule to confirm; findings
   4, 5, 7 to discuss). Done: the Q wheel opens above the HUD and dims the screen (`ToolWheel.Open` / `_Draw`); wheel
   27 and controls 9 checks pass.
 ### Import scene: any folder or file (2026-12-21)
@@ -953,8 +971,8 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
   --import-dir DIR` (this run only). Import suite: 23 passed (2 new checks on the list). The system file dialogs were
   not clicked by hand.
 ### Outside tester feedback, fix proposals (2026-12-21, no code changed)
-- Tester's video notes triaged in `docs/feedback-round-2.md`; proposals page with screenshots in
-  `docs/proposal-round-2/index.html` (also an artifact, private to the PO). PO said: plan first, no fixes until agreed.
+- Tester's video notes triaged in `feedback-round-2.md`; proposals page with screenshots in
+  `proposal-round-2/index.html` (also an artifact, private to the PO). PO said: plan first, no fixes until agreed.
 - Floating ghost (video 3:45) reproduced on a flat showcase level: aimed at a wall's side, a held block or pump hangs on
   the face. Causes: `UpdateGhost` side-face branch (`EditorScreen.Placing.cs:47`, non-pieces centred at the aimed
   height) and face snapping for pieces (ux-issues #5). Recommended: gravity first (drop to the floor below, Alt keeps
@@ -1038,8 +1056,8 @@ PO: imported a Workshop map, exported it, "water/goals/bottom didnt work". Cause
   the editor (computed, not applied; works in a bare scene in this project), left out.
 
 ### Code review refactor, two passes (2026-12-19)
-- An independent reviewer wrote `docs/code-review-2026-12-19.md` (top 10) and, after those were done,
-  `docs/code-review-2026-12-19-pass2.md` (top 20). All 30 are done (commits 636e8c7 .. "Review pass 2, 19-20").
+- An independent reviewer wrote `code-review-2026-12-19.md` (top 10) and, after those were done,
+  `code-review-2026-12-19-pass2.md` (top 20). All 30 are done (commits 636e8c7 .. "Review pass 2, 19-20").
 - Pass 1: dead export code gone; dirt edits / undo redraw water once in the background; aim answers once per frame;
   midpoints / outline rebuilt on change only; `WaterFill.cs` with a cached blocker index and a cancellable Pool preview
   job; tests and jobs to `SelfTests/` started from tables; Tools.cs / Handles.cs split (see Editor); comment cleanup.
@@ -1273,7 +1291,7 @@ fixed. Fronted objects (fridge, water vacuum) now start 90° differently; not ch
 owner's test. Tests: all pass except the two known `--test-wheel` failures.
 
 ### Fixes.md round planned (2026-12-15)
-The product owner's `Fixes.md` (12 sections; removed after the split) is turned into feature files in `docs/features/`, one per
+The product owner's `Fixes.md` (12 sections; removed after the split) is turned into feature files in `review-rounds/features/` (dev folder), one per
 point, plus two shared foundations: 00-a one aim query for all tools, 00-b one grid module. Nothing implemented
 yet. Findings worth knowing before touching the code:
 - Suspected **half-voxel shift**: exported dirt areas may sit 15 cm towards -X/-Y of where the editor draws them
@@ -1283,7 +1301,7 @@ yet. Findings worth knowing before touching the code:
 - Water is edited per 30 cm voxel column but exported per 15.36 cm pixel, with a different ground model and
   invisible dry margins (10). The product owner wants water exactly on the water grid.
 - The Rotate gizmo is drawn at the visual centre but turns objects about their pivot (09).
-- Order, decisions of the day and open decisions: `docs/features/README.md`.
+- Order, decisions of the day and open decisions: `review-rounds/features/README.md` (dev folder).
 
 ### Faster self-tests (2026-12-15)
 `run_tests.sh` and the self-test speed-up (see "Tests"). Same results as before at 60 ticks; the two `--test-wheel`

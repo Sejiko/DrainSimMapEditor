@@ -1,0 +1,57 @@
+name: Idea or improvement
+description: Something the editor should do, or do better
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please explain your idea in detail, so that someone who has never talked to you could build it.
+        One idea per issue. Ideas like "make snapping better" get closed, because nobody can tell what to change.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to build?
+      description: The level or the part of it you were working on, and why.
+      placeholder: A cellar with three rooms, where each room has its own water level.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today?
+      description: The steps you take now, one by one, and where it gets slow, annoying or impossible.
+      placeholder: |
+        1. I place the four walls of a room.
+        2. I hold Q and choose Duplicate ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What should happen instead?
+      description: Exactly what you would press or click, what you would see, and what the result is. Include special cases you can think of.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Pictures, a sketch, or another program that does it well
+      description: Drag pictures or a short video in here. A quick drawing helps a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often would you use it?
+      options: ["In every level", "In some levels", "Rarely, but then I really need it"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the existing issues and through the tutorial (Esc › Tutorial), and this is not there yet.
+          required: true
