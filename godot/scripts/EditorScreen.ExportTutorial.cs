@@ -15,33 +15,28 @@ public partial class EditorScreen
     {
         ("1  Get it ready here", new[]
         {
-            "Publish checks your level and gets it ready for DrainSim.",
-            "Write a description: what should players do, any tips? Write all of it here: DrainSim's level editor cuts long ones short, so you copy it from here to your map's Steam page later.",
-            "Pick a preview picture: fly to a nice view and take a picture, or use an image file. It becomes the thumbnail.",
-            "Look at the checks. Red items must be fixed first; yellow ones are only hints.",
+            "Write a description and pick a preview picture.",
+            "Fix what is red in the checks. Yellow is only a hint.",
         }),
         ("2  Export to DrainSim", new[]
         {
-            "\"Export for publishing\" writes your level into DrainSim's own level editor, as a scene with the same name as your level.",
-            "Your level stays in this editor too: keep working on it any time.",
-            "Changed your level later? Test it again, then use Publish again: it replaces the scene in DrainSim.",
+            "\"Export for publishing\" copies your level into DrainSim's level editor.",
+            "Changed something later? Publish again to replace that copy.",
         }),
         ("3  Test it in the game", new[]
         {
-            "DrainSim's own level editor has no truck, so you have no pumps or hoses there. In the test slot you play your level like any other mission, with the truck and all tools.",
-            $"The test slot is the Workshop map \"{GamePaths.TestSlotTitle}\". Subscribe to it once (Settings has the link) and start DrainSim once so it downloads.",
-            "Esc > Play in DrainSim puts your level into your own copy of that map. Nothing is uploaded and nobody else sees it.",
-            $"In DrainSim: Play > Continue, walk to the mission board and press E, click the workshop icon (top left of the map), open the Workshop tab, pick \"{GamePaths.TestSlotTitle}\" and press Start Mission.",
-            "No player start or truck placed? Then they stand in the middle of the map (on the first dirt area, if there is one).",
-            "Changed your level? Export and test it again: Esc > Play in DrainSim does both, then start the mission again. The same if a Steam update brings the original map back.",
+            $"Once: subscribe to the Workshop map \"{GamePaths.TestSlotTitle}\" (link in Settings) and start DrainSim, so it downloads.",
+            "Esc > Play in DrainSim puts your level into your own copy of that map. Nobody else sees it.",
+            $"In DrainSim: mission board (E) > workshop icon > Workshop tab > \"{GamePaths.TestSlotTitle}\" > Start Mission.",
+            "No player start or truck placed? They stand in the middle of the map.",
+            "Changed your level? Play in DrainSim again, then restart the mission.",
         }),
         ("4  Publish from DrainSim's level editor", new[]
         {
-            "Open DrainSim's level editor: in Steam press Play on DrainSim and choose \"Launch Level Editor\". (It is only reachable this way, not from the game's menus.)",
-            $"Click File (top left) > Open Scene, type the scene name \"{SceneName}\" into Level Name and open it.",
-            "Shift+P plays it inside the editor, Ctrl+P stops (without the truck: the test slot is the real test).",
-            "Open the Upload tab (at the end of the menu bar, after Play) to publish it to the Steam Workshop.",
-            "DrainSim's level editor cuts a long description short. After the upload open your map's page in Steam, edit the description there and paste all of it (\"Copy description\" after the export).",
+            "In Steam press Play on DrainSim and choose \"Launch Level Editor\".",
+            $"File > Open Scene, type \"{SceneName}\" into Level Name and open it.",
+            "Open the Upload tab and publish.",
+            "DrainSim cuts long descriptions short: paste the full text on your map's Steam page (\"Copy description\" after the export).",
         }),
     };
 
@@ -50,9 +45,9 @@ public partial class EditorScreen
         ClearFinishBody();
         var b = _finishBody;
         b.AddChild(Lbl("PUBLISH", "HeaderSmall"));
-        b.AddChild(Lbl("Do you want a short export tutorial?", "HeaderMedium"));
-        b.AddChild(Lbl("Four quick pages: how finishing works, where your level goes, how to test it in the game, and how to publish it from DrainSim's editor.", "Muted", wrap: true));
-        var never = new CheckBox { Text = "Don't ask again (the tutorial stays in the Publish window)", FocusMode = Control.FocusModeEnum.None };
+        b.AddChild(Lbl("First time publishing?", "HeaderMedium"));
+        b.AddChild(Lbl("Four short pages show how your level gets into the Workshop.", "Muted", wrap: true));
+        var never = new CheckBox { Text = "Don't ask again", FocusMode = Control.FocusModeEnum.None };
         b.AddChild(Gap(2));
         b.AddChild(never);
         void Remember() { if (never.ButtonPressed) { Settings.ShowExportTutorial = false; Settings.Save(); } }

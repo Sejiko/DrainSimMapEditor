@@ -319,7 +319,7 @@ public partial class App : Node
 		var d = new ConfirmationDialog
 		{
 			Title = "New to the editor?", OkButtonText = "Start the tutorial", CancelButtonText = "Not now", DialogAutowrap = true, MinSize = new Vector2I(600, 0), Theme = UiTheme.Shared,
-			DialogText = "The tutorial builds a small level with you, step by step. The first steps take about 10 minutes, and you can stop at any time.\n\nLater you find it on the start page and under Esc › Tutorial.",
+			DialogText = "Build a small level step by step, in about 10 minutes. Stop any time.\n\nYou find it later under Esc › Tutorial.",
 		};
 		d.GetLabel().AddThemeConstantOverride("line_spacing", 8); d.GetLabel().CustomMinimumSize = new Vector2(540, 0);
 		d.Confirmed += () => { d.QueueFree(); OpenTutorial(); };

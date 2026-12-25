@@ -339,6 +339,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
 - **Interface size (user: no limit, no notes in the list):** every size from 75 to 300 % is used as chosen (`App.ApplyScale`). So that Settings stays in reach, the start and Esc menus scroll when too tall (`Widgets.ScrollIfTall`),
   settings rows put the control under the name when narrow, and the start page hides "Continue" when it would cover the buttons.
 - **Full screen** is a switch in the first setup and in Settings › Screen (`App.SetFullscreen`, same as F11; at once, remembered).
+- **Tutorial texts (user: short and precise, nobody should get bored):** a card is one or two short sentences plus the keys it needs (2,041 words before, about 750 now); the publishing pages and the "Play in DrainSim" steps too. Keep new cards that short.
 - **Tests (user):** run them only right before a push. The commits after `76e3efb` are not tested yet.
 - **Publish asks before it replaces the level's own earlier export** ("Replace your earlier export?", `FinishAndExport`); the preview copy is still replaced without asking.
 

@@ -87,12 +87,10 @@ public partial class EditorScreen
         box.AddChild(Lbl("Test your level in the game", "HeaderSmall"));
         string[] steps =
         {
-            $"1.  This puts your level into your own copy of the test slot map \"{GamePaths.TestSlotTitle}\". Nothing is uploaded; nobody else sees it.",
-            "2.  Start DrainSim (normally, not the level editor). Already running? Leave the mission and start it again after this.",
-            "3.  Play > Continue, walk to the mission board and press E.",
-            $"4.  Click the workshop icon (top left of the map), open the Workshop tab and pick \"{GamePaths.TestSlotTitle}\".",
-            "5.  Press Start Mission. The truck is there with all tools.",
-            "Changed your level? Export and test it again: Play in DrainSim does both, then restart the mission. The same if a Steam update brings the original map back.",
+            $"1.  Your level goes into your own copy of the map \"{GamePaths.TestSlotTitle}\". Nobody else sees it.",
+            "2.  Start DrainSim (not its level editor) and go to the mission board (E).",
+            $"3.  Workshop icon > Workshop tab > \"{GamePaths.TestSlotTitle}\" > Start Mission.",
+            "Changed your level? Play in DrainSim again, then restart the mission.",
         };
         foreach (var t in steps) { var l = Lbl(t, wrap: true); l.CustomMinimumSize = new Vector2(600, 0); box.AddChild(l); }
         var never = new CheckBox { Text = "Don't show this again", FocusMode = Control.FocusModeEnum.None };
