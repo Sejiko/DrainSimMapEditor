@@ -143,9 +143,9 @@ public static class PakLibrary
     }
 
     /// <summary>Forget the loaded library (tests that switch LibraryFile).</summary>
-    public static void Reset() { _paks = null; _prefabs = null; _meshes.Clear(); }
+    public static void Reset() { _paks = null; _prefabs = null; _meshes.Clear(); PakFloor.Reset(); }
     /// <summary>Drop the loaded shapes (a pak was checked again or removed).</summary>
-    public static void ClearMeshes() { _meshes.Clear(); _prefabs = null; PakIcons.Clear(); }
+    public static void ClearMeshes() { _meshes.Clear(); _prefabs = null; PakIcons.Clear(); PakFloor.Reset(); }
 
     /// <summary>Put a checked pak into the library (replacing an entry with the same path). Rejected paks are not kept.</summary>
     public static void Put(PakInfo info)
@@ -370,6 +370,13 @@ public static class PakLibrary
         var (pak, model) = Find(prefabId);
         string file = MeshFile(pak, model);
         return file == null ? Task.FromResult<Prepared>(null) : Task.Run(() => Prepare(file, model.Color));
+    }
+
+    /// <summary>The model's points (Unreal cm, its own origin) and triangles, or nulls when it could not be read; any thread.</summary>
+    public static (Vector3[] Points, int[] Triangles) Shape(string prefabId)
+    {
+        var (pak, model) = Find(prefabId);
+        return MeshFile(pak, model) is string file && ReadCache(file) is var (mesh, _) ? (mesh.Positions, mesh.Indices) : default;
     }
 
     /// <summary>The model's shape for the editor (Godot metres, its own origin as pivot), or null (draw the box).</summary>

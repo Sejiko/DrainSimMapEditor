@@ -152,6 +152,7 @@ public partial class EditorScreen : Node3D
             }
         _dirt.Rebuild();
         _water.Bodies.AddRange(_project.Water);
+        _water.Floor = Paks.PakFloor.Of(_objects.Objects);
         _water.Rebuild();
         _waterShapeKey = WaterShapeKey();   // drawn for these walls: the first placed lamp or pak model needs no redraw
         UpdateRequired();   // the chips were built before the water was loaded: the Water chip stayed red

@@ -121,7 +121,7 @@ public static partial class WaterFill
         double Ground(Vector3 p) => ground(Mathf.FloorToInt(p.X / (float)WaterLayer.CellUu), Mathf.FloorToInt(p.Y / (float)WaterLayer.CellUu));
         foreach (var o in objects)
         {
-            if (o.Prefab?.Kind != PrefabKind.Mesh || !o.BlocksWater || Slabs.IsSlabbed(o.PrefabId) || o.PrefabId is "dam_wall" or "ladder" or "ramp") continue;
+            if (o.Prefab?.Kind != PrefabKind.Mesh || !o.BlocksWater || Slabs.IsSlabbed(o.PrefabId) || o.PrefabId is "dam_wall" or CrumblingWall.Id or "ladder" or "ramp") continue;
             var (ax, ay, az) = o.UnrealAxes();
             if (Math.Abs(az.Z) < 0.99f || Math.Min(o.Size.X, o.Size.Y) > MaxThick) continue;   // tilted, or a floor / roof
             var (along, across, len, thick) = o.Size.X >= o.Size.Y ? (ax, ay, o.Size.X, o.Size.Y) : (ay, ax, o.Size.Y, o.Size.X);

@@ -112,7 +112,7 @@ public partial class LevelTools : Node
             Dirt?.Free(); Water?.Free();
             Dirt = new DirtAreas { Landscape = Land, Superflat = P.Superflat };
             Dirt.Areas.AddRange(P.Areas); Dirt.Spheres.AddRange(P.Spheres);
-            Water = new WaterLayer { Dirt = Dirt };
+            Water = new WaterLayer { Dirt = Dirt, Floor = Paks.PakFloor.Of(P.Objects) };
             Water.Bodies.AddRange(P.Water);
             Zero = Dirt.GroundUu(0, 0);
         }
@@ -505,7 +505,7 @@ public partial class LevelTools : Node
         float h = (float)(Num(a, "height") ?? 3) * 100, thick = (float)(Num(a, "thickness") ?? 0.6) * 100;
         if (h < 10 || thick < 5 || h > 20000 || thick > 5000) throw new ToolError("`height` from 0.1 m, `thickness` from 0.05 m.");
         string material = Str(a, "material"), prefab = Str(a, "prefab") ?? "wall";
-        if (prefab is not ("wall" or "dam_wall" or "water_blocker" or "player_blocker")) throw new ToolError("`prefab` can be wall, dam_wall, water_blocker or player_blocker.");
+        if (prefab is not ("wall" or "dam_wall" or CrumblingWall.Id or "water_blocker" or "player_blocker")) throw new ToolError("`prefab` can be wall, dam_wall, crumbling_wall, water_blocker or player_blocker.");
         int n = closed ? pts.Count : pts.Count - 1;
         var dir = Enumerable.Range(0, n).Select(i => pts[(i + 1) % pts.Count] - pts[i]).ToArray();
         if (dir.Any(d => d.Length() < thick)) throw new ToolError("Two points are closer together than the wall is thick.");

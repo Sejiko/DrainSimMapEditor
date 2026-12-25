@@ -906,6 +906,7 @@ void fragment() {
             Part(Cyl(0.015f, drop), new Vector3(0, -drop / 2, 0), Mat(color with { A = 1 }), null, editorOnly: true);
             Part(Cyl(0.15f, 0.02f), new Vector3(0, -drop + 0.01f, 0), Mat(color with { A = 1 }), null, editorOnly: true);
         }
+        if (p.Id == CrumblingWall.Id && CrumblingWall.Hollow(o.Size)) AddCracks(target, size, c0);
         if (BoxMarkers && !ghost && p.Kind == PrefabKind.Game) AddBoxMarkers(target, p, size, c0);
         if (!ghost && p.Kind == PrefabKind.Mesh)
         {   // water passes: the whole piece, or the part above a door or window
@@ -992,6 +993,37 @@ void fragment() {
         };
         mi.SetMeta(WaterMark, true);
         target.AddChild(mi);
+    }
+
+    /// <summary>Cracks on both faces of a crumbling dam wall, one per 2 m, in the editor alone: in the game it looks like any wall.</summary>
+    static void AddCracks(Node3D target, Vector3 size, Vector3 at)
+    {
+        bool alongX = size.X >= size.Z; float len = alongX ? size.X : size.Z, thick = alongX ? size.Z : size.X, high = size.Y;
+        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector3 At(Vector2 p, float side) { float o = side * (thick / 2 + 0.006f); return alongX ? new(p.X, p.Y, o) : new(o, p.Y, p.X); }
+        void Strip(Vector2 a, Vector2 b, float wa, float wb)
+        {
+            var n = (b - a).Normalized().Orthogonal();
+            foreach (int side in new[] { -1, 1 })
+                foreach (var v in new[] { a - n * wa, a + n * wa, b + n * wb, a - n * wa, b + n * wb, b - n * wb }) st.AddVertex(At(v, side));
+        }
+        int count = Mathf.Clamp(Mathf.RoundToInt(len / 2), 1, 30); float w = Mathf.Min(0.035f, high * 0.02f), step = high / 7, sway = Mathf.Min(0.22f, len * 0.1f);
+        for (int c = 0; c < count; c++)
+        {
+            float x = (c + 0.5f) * len / count - len / 2; var from = new Vector2(x, high / 2);
+            for (int i = 1; i <= 6; i++)
+            {
+                var to = new Vector2(x + sway * ((i * 5 + c * 3) % 7 / 3f - 1), high / 2 - step * i);
+                Strip(from, to, w * (7 - i) / 6, w * (6 - i) / 6 + 0.002f);
+                if (i % 2 == 0) Strip(from, from + new Vector2((i + c) % 4 < 2 ? sway * 1.6f : -sway * 1.6f, -step * 0.7f), w * 0.6f, 0.002f);   // a side crack
+                from = to;
+            }
+        }
+        target.AddChild(new MeshInstance3D
+        {
+            Mesh = st.Commit(), Position = at, Layers = DirtAreas.EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = Shared("cracks", () => new() { AlbedoColor = new Color(0.08f, 0.07f, 0.06f), Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Disabled }),
+        });
     }
 
     static void AddBoxMarkers(Node3D target, Prefab p, Vector3 size, Vector3 c0)

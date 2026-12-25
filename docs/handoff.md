@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-24 (UX round 5: its bugs are fixed, own keys and the other answers built, J open, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-25 (new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -167,6 +167,10 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - Drain grate: `BP_Grate` is only the openable grate; our template carries a sink (Intensity -40) as an attached actor.
   Clogged drain = `BP_FluxNiagaraActorMud` + grate cover mesh. Leak = `BP_FluxNiagaraActor_Fountain` (repair with wrench + F).
 - Dam breach `BP_DamBreachActor` (BreachTime) removes walls tagged `BreachActor` (works in game).
+  Its blueprint names no impulse or force, only GetAllActorsWithTag and K2_DestroyActor. **Falling bricks** (one Workshop map): the tagged wall is
+  hollow, a 5 cm front, 92 cm of air, a 1.4 m back; in the air 54 meshes with `SimulatePhysics`, `Gravity`, profile `Ragdoll`, tag
+  FluxHide only. Physics runs from the level's start (a solid box round them threw them out at once), so the wall only holds them back.
+  Not seen by us: the moment it breaks. Our own piece for this: the Crumbling dam wall (Latest work).
 - Lamps follow day and night; the switch box (`BP_UtilityBox`) only switches the Quiet point/spot lights. Lamp templates are
   guessed (class only). `BP_StreetLight` has a variant enum (Default, Double, TelephonePole), not exposed.
 - Weather: `E_Weather` 0 ClearSkies … 12 SnowLight (`Weathers.cs`); thunderstorm RainParticles/ThunderLightning/Wind 10/10/10
@@ -306,6 +310,18 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 
+### Crumbling dam wall (2026-12-25)
+The user asked for it ("crumbling wall with debris blocks, don't use pak things"). **Tested in the game by the user (2026-12-25), first with plain cubes, then with rocks: "looks good".**
+- `crumbling_wall` (Build, `Objects/CrumblingWall.cs`): one box in the editor, for the water and for picking, with cracks drawn on it in the editor only. The export makes about 20 to 65 pieces of it
+  (`SceneExporter.CrumblingActors`): an 8 cm shell and thin shelves, all tagged `BreachActor`, and at most 48 loose blocks with physics. Under 0.4 m thick it is a plain dam wall.
+- **Why shelves:** physics runs from the start of the level, blocks without them would lie in a heap at the bottom long before the breach. They lean to the front and back in turn, so that the blocks
+  tip over instead of landing flat on each other (the breach gives no push). No block touches the shell: overlapping pieces are thrown out at once.
+- **Rocks:** the game's own `/Game/ConstructionSite/Meshes/Ground/SM_Rock01` to `07` in their own material (`MI_Rock01`), whatever the wall is painted with; each is scaled to fill its block's box
+  (`CrumblingWall.RockFor`, at most about 2 x stretched). One convex hull each, read from the game's files; 08 to 14 are pebbles or several hulls. No pak needed.
+- If blocks hang in the air in the game they stayed asleep; if they stay stacked, lean the shelves more (`Lean`). Damping is set in `CrumblingActors`.
+- The import makes one wall of the parts again (by their names). `--test-crumble` checks shapes, tags and the import. **No physics in the editor, not in tests either (user's rule).**
+- Test level: `3_crumbling_wall` in `~/ux-test-7` (`./play.sh test`; `../DrainSimMapEditor-dev/ux-test-levels/make9.py`): crumbling wall on the left, plain dam wall on the right, both break after 60 s.
+
 ### UX round 5: the user's answers built (2026-12-24)
 Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-round-5.md). New suite `round9` (31 checks). Not checked: the real game, Windows, a real mouse and keyboard.
 - **Own keys (H):** `Keys.cs` lists every action (`Act`) with its default key; Settings > Keys changes them, `settings.json` keeps only the changed ones (`"keys"`). The code still asks for the
@@ -323,7 +339,7 @@ Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-rou
   **The mark:** a piece with "Blocks water" off, and the part above our own doors and windows, has thin dashed light blue edges (`ObjectLayer.AddWaterMark`; up to 40 m away, not in pictures).
 - **A, pools:** `RunPool` also searches near the floor when the water gets out through a gap, so a room with a window fills up to its sill (`CapAtRim`); a door still shows its gap.
 - **C, double click:** connected pieces of the same kind and material, every size. **G, cut tool:** V2, planning only.
-**Next:** J, the blue height handle: the user wants to try it in the editor first.
+**J decided (2026-12-25):** the blue height handle stays as it is: it grows both ways, Ctrl keeps the foot. No question of round 5 is open.
 
 ### UX round 5: tested, then its bugs fixed (2026-12-24)
 Not committed when this was written. Ten testers, one area each, with real input on the state of `bdcc2cd`: 55 issues in [ux-round-5.md](ux-round-5.md), each marked
@@ -901,6 +917,27 @@ PO: seven points in one message. Committed as 0ef18fc. Nothing of this checked i
   six imports in parallel plus a huge map once used all the RAM.
 - Test: `./run_tests.sh import` (round trip: export a small level, import it, compare objects, dirt per column, water
   per pixel; quaternion -> rotator). Not tested: the Import button clicked by hand, and imported maps played in game.
+
+### Water, floor and goals of imported maps (2026-12-25)
+PO: imported a Workshop map, exported it, "water/goals/bottom didnt work". Causes and what is done now:
+- **Water:** 5 of 22 Workshop maps on the PO's disk have an empty depth picture (Velocity.B = 0 everywhere). Then depth =
+  Height - ground - 9 (`SceneImporter.ReadWater`; in the 17 others Height - ground = depth + 9 holds).
+- **The game's pictures lie 12 to 15 cm over the real models** (six maps). `PictureOffset` measures it per scene (median
+  under the water, over the ground our export writes) and lowers the water by it, so the depth stays the same.
+- **Bottom:** a pak model without the tag FluxHide is the water's ground. The importer keeps that (`BlocksWater`, now also
+  a checkbox for pak models; placed ones stay off), and `Paks/PakFloor.cs` draws the model's triangles from above, 15 cm
+  per pixel: used by `WaterLayer.Ground` (`Floor`), the start pictures and the goals' start depth.
+- **`PlacedObject.Kept`** (level.json `kept`): what a scene says about a piece and the editor has no field for: tags
+  (BreachActor), collision, physics, lamp colours, a crossing's far end, a goal's ScanSize / ScanLocation / MaxHeight.
+  Written back by `WithKept` / `GoalArea`; MaxHeight only while the water level over the goal is unchanged.
+- **What a scene leaves out stays out** (`Kept` NoComponent / Without). The PO saw the bricks hidden in the map's dam float
+  over the wall: its two dirt blockers have no ComponentsTree (game default), our template wrote `BlockAll`, so the box round
+  the dam was solid and threw them out (it also blocked the player). Fixed, checked in game by the PO (the dam breaking itself: not reported).
+- Drains from other makers' scenes get no extra grate (`Cover` 0). The report says how much water is lost in dug pits and
+  how much stands on models that were left out.
+- Checked: five maps imported and exported again, picture against picture. The PO's map: 218,642 of 218,788 wet pixels, same
+  depth, goals identical. Still lost: BP_NavmeshBlocker, water in dug pits, floors whose pak is not under Paks. A level
+  imported before this has to be imported again.
 
 ### Tour covers every main menu (2026-12-19)
 - The first-start tour (`EditorScreen.Tour.cs`, Esc: "Show the tour") has nine cards, each a lead and key -> meaning

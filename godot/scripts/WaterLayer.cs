@@ -29,11 +29,23 @@ public partial class WaterLayer : Node3D
 	public static int MinCell => DirtAreas.WaterMinVoxel * 2;
 	public static int MaxCell => DirtAreas.WaterMaxVoxel * 2 + 1;
 	public static bool Inside(Vector2I c) => c.X >= MinCell && c.X <= MaxCell && c.Y >= MinCell && c.Y <= MaxCell;
-	/// <summary>The ground (uu) under a water cell: the dirt surface of its voxel column.</summary>
-	public double Ground(int cx, int cy) => Dirt.WaterGroundUu(cx, cy);
+	/// <summary>The ground (uu) under a water cell: the dirt surface of its voxel column, or a pak model that holds water.</summary>
+	public double Ground(int cx, int cy) => Math.Max(Dirt.WaterGroundUu(cx, cy), FloorAt(Floor, cx, cy));
+
+	/// <summary>The pak models the water stands on (Paks.PakFloor.Of; null: none).</summary>
+	public float[] Floor;
+	public static double FloorAt(float[] floor, int cx, int cy)
+	{
+		int s = GameUnits.CaptureSize, x = cx + s / 2, y = cy + s / 2;
+		return floor == null || x < 0 || y < 0 || x >= s || y >= s ? double.NegativeInfinity : floor[y * s + x];
+	}
 
 	/// <summary>The same ground over another dirt (a copy for a worker thread): a water cell is half a voxel.</summary>
-	public static Func<int, int, double> GroundOf(DirtAreas dirt) => dirt.WaterGroundUu;
+	public Func<int, int, double> GroundOver(DirtAreas dirt)
+	{
+		var floor = Floor;
+		return floor == null ? dirt.WaterGroundUu : (x, y) => Math.Max(dirt.WaterGroundUu(x, y), FloorAt(floor, x, y));
+	}
 
 	public readonly List<Body> Bodies = new();
 	/// <summary>Goes up whenever the water is drawn again or lifted (every change to Bodies ends in one of them): the aim
@@ -189,7 +201,7 @@ public partial class WaterLayer : Node3D
 	/// <summary>A copy that only holds the bodies (not in the tree), for the background water pass.</summary>
 	public WaterLayer Snapshot(DirtAreas dirt, bool pools = true)
 	{
-		var w = new WaterLayer { Dirt = dirt };
+		var w = new WaterLayer { Dirt = dirt, Floor = Floor };
 		w.Bodies.AddRange(pools ? Bodies : Bodies.Where(b => !b.Pool));
 		return w;
 	}

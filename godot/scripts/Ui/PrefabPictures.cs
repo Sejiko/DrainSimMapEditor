@@ -128,6 +128,13 @@ public static class PrefabPictures
 				Wave(1.05f, 0.06f, Water, 0.12f);
 				return true;
 
+			case "crumbling_wall":
+				Rect(-1.2f, -0.9f, 1.5f, 1.8f, c);
+				Poly(c, (0.3f, -0.9f), (0.75f, -0.35f), (0.5f, 0.1f), (0.8f, 0.9f), (0.3f, 0.9f));
+				Stroke(Tyre, 0.07f, (-0.5f, -0.9f), (-0.3f, -0.4f), (-0.55f, 0f), (-0.25f, 0.45f), (-0.4f, 0.9f));
+				foreach (var (x, y, s) in new[] { (0.85f, -0.75f, 0.3f), (0.95f, -0.1f, 0.26f), (0.8f, 0.6f, 0.34f), (1.1f, 0.4f, 0.2f) }) Rect(x, y, s, s * 0.85f, c.Darkened(0.2f));
+				return true;
+
 			// ---- tools and machines
 			case "wrench":
 				Stroke(Steel, 0.32f, (-0.85f, 0.85f), (0.45f, -0.45f));

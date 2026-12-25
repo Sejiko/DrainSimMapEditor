@@ -204,6 +204,8 @@ public class SceneExporter
 	/// <summary>Water-sim state: dry everywhere (Height = ground), standing water in the pit (Pools 2 format).</summary>
 	void WriteImages(string prefix)
 	{
+		var pakFloor = DrainSimMapEditor.Paks.PakFloor.Of(Objects);
+		if (Water != null) Water.Floor = pakFloor;
 		int s = GameUnits.CaptureSize, n = s * s;
 		var ground = new float[n]; var height = new float[n];
 		var vr = new float[n]; var vg = new float[n]; var vb = new float[n]; var zero = new float[n];
@@ -295,6 +297,13 @@ public class SceneExporter
 		if (Objects != null)
 			foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && o.BlocksWater).OrderBy(Bottom))
 				RasterTop(o, top, s, pieceTop: pieceTop, levelPx: levelPx);   // bottom first: a wall on a floor stands on that floor, it does not hang
+		if (pakFloor != null)   // pak models that hold water: their real shape is the ground, a basin in them stays open
+			for (int i = 0; i < n; i++)
+				if (!float.IsNegativeInfinity(pakFloor[i]))
+				{
+					double z = GameUnits.Capture(pakFloor[i]);
+					top[i] = Math.Max(top[i], z); pieceTop[i] = Math.Max(pieceTop[i], z);
+				}
 		// pieces off the water grid: only the pixels they partly cover stay dry (pieces on the grid: the water touches their faces)
 		var partialTop = new double[n];   // pixels partly under an off-grid piece in 90° steps
 		Array.Fill(partialTop, double.MinValue);
@@ -464,6 +473,11 @@ public class SceneExporter
 			foreach (var sa in SlabActors(o, $"Editor_{o.PrefabId}_{n++}")) actors.Add(sa);
 		foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Mesh && !DrainSimMapEditor.Objects.Slabs.IsSlabbed(o.PrefabId)))
 		{
+			if (o.PrefabId == DrainSimMapEditor.Objects.CrumblingWall.Id && DrainSimMapEditor.Objects.CrumblingWall.Hollow(o.Size))
+			{
+				foreach (var part in CrumblingActors(o, $"Editor_{o.PrefabId}_{n++}")) actors.Add(part);
+				continue;
+			}
 			actors.Add(MeshActor(o, $"Editor_{o.PrefabId}_{n++}"));
 			if (o.PrefabId == "ladder")
 				foreach (var core in LadderCores(o))
@@ -533,7 +547,7 @@ public class SceneExporter
 	public readonly System.Collections.Generic.List<DrainSimMapEditor.Paks.PakInfo> UsedPaks = new();
 
 	/// <summary>A pak's or the game's plain model: StaticMeshActor of its mesh with its own materials; scale = placed size / the mesh's size.</summary>
-	static JsonObject OwnMeshActor(Objects.PlacedObject o, string gamePath, string name)
+	internal static JsonObject OwnMeshActor(Objects.PlacedObject o, string gamePath, string name)
 	{
 		var p = o.Prefab;
 		var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, 100, 100, 100, "");
@@ -543,7 +557,8 @@ public class SceneExporter
 		var ct = a["ComponentsTree"]!.AsObject();
 		ct["StaticMesh"] = gamePath;
 		ct.Remove("Materials");   // the mesh's own materials
-		return a;
+		if (p.Kind == PrefabKind.Pak && o.BlocksWater) a["Tags"] = new JsonArray();   // the water stands on it (a map's ground)
+		return WithKept(o, a);
 	}
 
 	/// <summary>Mud drains: the mud actor this far over the drain's bottom (cm). 30 and 50 floated in game (PO's screenshots,
@@ -678,8 +693,47 @@ public class SceneExporter
 		m["TargetHeight"] = g.Settings != null && g.Settings.TryGetValue("TargetHeight", out var th) ? th : 5;
 		m["ScanSize"] = Vec(hx / ScanUu, hy / ScanUu, 1);
 		m["ScanLocation"] = Vec(0, 0, 0);
+		if (g.Kept is { } kept)
+		{   // an imported goal: where and how its author measures, stretched with the area
+			double K(string key, string axis) => (double)kept[key]![axis]!;
+			double fx = g.Size.X / K("Size", "x"), fy = g.Size.Y / K("Size", "y");
+			m["ScanSize"] = Vec(K("ScanSize", "x") * fx, K("ScanSize", "y") * fy, K("ScanSize", "z"));
+			m["ScanLocation"] = Vec(K("ScanLocation", "x") * fx, K("ScanLocation", "y") * fy, K("ScanLocation", "z"));
+			// its start level is the author's too, as long as the water over it is
+			if (Water != null && Math.Abs(HighestWater(g, Water.Bodies) - (double)kept["Water"]!) < 1) m["MaxHeight"] = (double)kept["MaxHeight"]!;
+		}
 		m["Tags"] = new JsonArray("CheckWaterHeight", "FluxHide", "Objective");
 		return m;
+	}
+
+	/// <summary>The highest water surface (uu) near a goal area; 0 without water.</summary>
+	internal static double HighestWater(PlacedObject g, System.Collections.Generic.IEnumerable<WaterLayer.Body> bodies)
+	{
+		double r = Math.Min(g.Size.X, g.Size.Y) / 2, u = WaterLayer.CellUu;
+		return bodies.Where(b => b.X1 * u >= g.Position.X - r && b.X0 * u <= g.Position.X + r && b.Y1 * u >= g.Position.Y - r && b.Y0 * u <= g.Position.Y + r)
+			.Select(b => b.Level).DefaultIfEmpty(0).Max();
+	}
+
+	/// <summary>Write what an imported piece had in its scene and the editor has no field for (PlacedObject.Kept).</summary>
+	static JsonObject WithKept(PlacedObject o, JsonObject a)
+	{
+		if (o.Kept == null || a == null) return a;
+		if (o.Kept["Tags"] is JsonArray tags)
+		{   // the scene's own list; whether the water sees a building piece or a pak model is the piece's "Blocks water"
+			bool ask = o.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Pak;
+			var list = tags.Select(t => (string)t).Where(t => !ask || t != "FluxHide").ToList();
+			if (ask && !o.BlocksWater) list.Insert(0, "FluxHide");
+			a["Tags"] = new JsonArray(list.Select(t => (JsonNode)t).ToArray());
+		}
+		if (o.Kept["NoComponent"] != null) a.Remove("ComponentsTree");   // the game's own defaults
+		if (a["ComponentsTree"] is JsonObject ct)
+		{
+			if (o.Kept["Component"] is JsonObject comp) foreach (var (k, v) in comp) ct[k] = v?.DeepClone();
+			if (o.Kept["Without"] is JsonArray without) foreach (var k in without) ct.Remove((string)k);
+		}
+		if (o.Kept["Fields"] is JsonObject fields)
+			foreach (var (k, v) in fields) a[k] = v?.DeepClone();
+		return a;
 	}
 
 	/// <summary>Raise the capture ground to a building piece's top face where the piece stands on the ground there.</summary>
@@ -749,8 +803,9 @@ public class SceneExporter
 			int vx = (int)Math.Floor(p.X / WaterLayer.CellUu), vy = (int)Math.Floor(p.Y / WaterLayer.CellUu);
 			double level = Water.LevelAt(vx, vy);
 			if (double.IsNaN(level)) continue;
-			double groundZ = Water.Ground(vx, vy);
+			double groundZ = Water.Dirt.WaterGroundUu(vx, vy);
 			if (!Superflat || groundZ > GameUnits.BaseFloorZ + 1) groundZ += GameUnits.DirtLift * GameUnits.Voxel;   // the dirt as the game builds it
+			groundZ = Math.Max(groundZ, WaterLayer.FloorAt(Water.Floor, vx, vy));
 			deep = Math.Max(deep, level - groundZ);
 		}
 		return deep;
@@ -912,7 +967,7 @@ public class SceneExporter
 		foreach (var kid in t["attached"]!.AsArray())
 		{
 			var c = kid!["actor"]!.DeepClone().AsObject();
-			var off = kid["offset"]!.AsArray();
+			var off = (o.Kept?["Attached"]?[kids.Count] ?? kid["offset"])!.AsArray();
 			var w = o.Position + ax * (float)(double)off[0] + ay * (float)(double)off[1] + az * (float)(double)off[2];
 			c["QuietComponent"]!["Guid"] = NewGuid();
 			c["Transform"]!["translation"] = Vec(w.X, w.Y, w.Z);
@@ -941,7 +996,7 @@ public class SceneExporter
 			kids.Add(body);
 		}
 		a["AttachedActors"] = kids;
-		return a;
+		return WithKept(o, a);
 	}
 
 	/// <summary>A hollow slab piece (wall pipe, spillway funnel) as one cube actor per slab, in the object's material
@@ -958,6 +1013,39 @@ public class SceneExporter
 			var a = Cube($"{name}_{k++}", c.X, c.Y, c.Z, sl.Size.X, sl.Size.Y, sl.Size.Z, mat);
 			var q = DrainSimMapEditor.Objects.Slabs.Quat(W(sl.X), W(sl.Y), W(sl.Z));
 			a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+			yield return a;   // Cube() already tags FluxHide
+		}
+	}
+
+	/// <summary>A crumbling dam wall: its shell (tagged for the breach) and the loose rocks in it, in the rocks' own material. They have the settings of a
+	/// Workshop map's falling bricks (the player and the water pass through them), but tumble more freely.</summary>
+	internal static System.Collections.Generic.IEnumerable<JsonObject> CrumblingActors(Objects.PlacedObject o, string name)
+	{
+		var (ax, ay, az) = o.UnrealAxes();
+		Vector3 W(Vector3 v) => ax * v.X + ay * v.Y + az * v.Z;
+		int k = 0;
+		foreach (var sl in DrainSimMapEditor.Objects.CrumblingWall.Shell(o.Size))
+		{
+			var part = o.Clone(); part.Size = sl.Size; part.Position = o.Position + W(sl.Centre);
+			var a = MeshActor(part, $"{name}{DrainSimMapEditor.Objects.CrumblingWall.ShellName}{k++}");
+			var q = DrainSimMapEditor.Objects.Slabs.Quat(W(sl.X), W(sl.Y), W(sl.Z));   // the shelves lean
+			a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+			yield return a;
+		}
+		k = 0;
+		foreach (var sl in DrainSimMapEditor.Objects.CrumblingWall.Blocks(o.Size, DrainSimMapEditor.Objects.CrumblingWall.Seed(o)))
+		{
+			// a rock that fills the block's box, every second one turned round
+			var rock = DrainSimMapEditor.Objects.CrumblingWall.RockFor(sl.Size, k * 5 + k / 3); float way = k % 2 == 0 ? 1 : -1;
+			Vector3 rx = W(sl.X) * way, ry = W(sl.Y) * way, rz = W(sl.Z), s = sl.Size / rock.Size;
+			var c = o.Position + W(sl.Centre) - rx * (rock.Centre.X * s.X) - ry * (rock.Centre.Y * s.Y) - rz * (rock.Centre.Z * s.Z);
+			var a = Cube($"{name}{DrainSimMapEditor.Objects.CrumblingWall.BlockName}{k++}", c.X, c.Y, c.Z, s.X * 100, s.Y * 100, s.Z * 100, DrainSimMapEditor.Objects.Prefabs.Material("rock").Path);
+			var q = DrainSimMapEditor.Objects.Slabs.Quat(rx, ry, rz);
+			a["Transform"]!["rotation"] = new JsonObject { ["x"] = q.x, ["y"] = q.y, ["z"] = q.z, ["w"] = q.w };
+			var t = a["ComponentsTree"]!;
+			t["StaticMesh"] = rock.Path; t["CollisionProfileName"] = "Ragdoll"; t["CanCharacterStepUpOn"] = "ECB_No"; t["GenerateOverlapEvents"] = false;
+			t["SimulatePhysics"] = true; t["Gravity"] = true; t["LinearDamping"] = 0.35; t["AngularDamping"] = 0.3;
+			t["IgnoreRadialImpulse"] = true; t["IgnoreRadialForce"] = true;
 			yield return a;   // Cube() already tags FluxHide
 		}
 	}
@@ -1034,7 +1122,7 @@ public class SceneExporter
 	}
 
 	/// <summary>A placed mesh prefab as the game's StaticMeshActor (basic shapes are 100 uu with a centred pivot).</summary>
-	static JsonObject MeshActor(Objects.PlacedObject o, string name)
+	internal static JsonObject MeshActor(Objects.PlacedObject o, string name)
 	{
 		var p = o.Prefab;
 		var a = Cube(name, o.Position.X, o.Position.Y, o.Position.Z, o.Size.X, o.Size.Y, o.Size.Z, DrainSimMapEditor.Objects.Prefabs.Material(o.Material).Path);
@@ -1045,7 +1133,7 @@ public class SceneExporter
 		foreach (var t in p.ExtraTags ?? Array.Empty<string>()) tags.Add(t);
 		a["Tags"] = tags;
 		a["ComponentsTree"]!["StaticMesh"] = p.MeshPath;
-		return a;
+		return WithKept(o, a);
 	}
 
 	static JsonObject Vec(double x, double y, double z) => new() { ["x"] = x, ["y"] = y, ["z"] = z };

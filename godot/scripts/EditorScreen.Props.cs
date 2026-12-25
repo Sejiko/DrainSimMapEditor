@@ -172,6 +172,9 @@ public partial class EditorScreen
             row.AddChild(Lbl(names.Count == 1 ? names[0] : "mixed"));
             row.AddChild(Lbl("(Paint tool changes it)", "Muted"));
             box.AddChild(row);
+        }
+        if (sel.All(x => x.Prefab?.Kind is PrefabKind.Mesh or PrefabKind.Pak))
+        {
             var water = new CheckBox { Text = "Blocks water", TooltipText = "On: water cannot get through this piece, nor through an opening under it (DrainSim's water sees no holes).\nOff: water passes as if the piece were not there. Players still bump into it. Its edges are dashed light blue then.", ButtonPressed = sel.All(x => x.BlocksWater), FocusMode = Control.FocusModeEnum.None };
             water.Toggled += on => { Remember(); foreach (var x in sel) { x.BlocksWater = on; _objects.Refresh(x); } ObjectsChanged(); };
             box.AddChild(water);

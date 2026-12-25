@@ -187,6 +187,8 @@ public static class Prefabs
         G("hydrant", "Hydrant", "Water", PrefabShape.Cylinder, 35, 35, 90, Red, "the game's fire hydrant"),
         new("dam_wall", "Dam wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 60, 300), "soil",
             Hint: "a wall that a Dam breach (Helpers) opens when its countdown ends; build the dam from these") { ExtraTags = new[] { "BreachActor" } },
+        new(CrumblingWall.Id, "Crumbling dam wall", "Build", PrefabKind.Mesh, PrefabShape.Box, new Vector3(405, 105, 300), "concrete",
+            Hint: "a Dam wall with loose rocks hidden inside: when a Dam breach (Helpers) ends its countdown, the wall goes and the rocks tumble down. At least 0.4 m thick, or no rocks fit") { ExtraTags = new[] { "BreachActor" } },
         G("grate_cover", "Grate cover", "Street & site", PrefabShape.Box, 60, 60, 6, Steel, "just the grate, no drain"),
         // ---- Gameplay
         new("player_start", "Player start", "Start & goal", PrefabKind.PlayerStart, PrefabShape.Capsule, new Vector3(70, 70, 180), Unique: true, Hint: "where the player appears, facing the way it is turned"),
@@ -287,7 +289,7 @@ public static class Prefabs
         Z("flood_zone", "Flood zone", "Helpers", 1000, 1000, 100, 100, new Color(0.25f, 0.55f, 1f),
             "Marks the flooded area on the player's tablet map (a blue patch). It adds no water: use Water source or Flood inflow for that. Scale it over the area that floods."),
         Z("dam_breach", "Dam breach", "Helpers", 200, 200, 200, 100, new Color(0.95f, 0.35f, 0.3f),
-            "A timed dam break: the player sees a 'Time till flood' countdown (E: Breaks after). When it runs out, every Dam wall (Build group) disappears and the water behind rushes out (tested in game).")
+            "A timed dam break: the player sees a 'Time till flood' countdown (E: Breaks after). When it runs out, every Dam wall and Crumbling dam wall (Build group) disappears and the water behind rushes out (tested in game).")
             with { Settings = new() { ["BreachTime"] = 60 } },
         Z("dig_spot", "Dig spot", "Helpers", 320, 320, 30, 320, new Color(0.55f, 0.4f, 0.25f), "a spot to dig out (mud effect)")
             with { Settings = new() { ["FluxMultiplier"] = 100, ["TraceRadius"] = 40 }, Legacy = true },

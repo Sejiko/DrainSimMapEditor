@@ -95,6 +95,7 @@ public partial class EditorScreen
             Put("clogged_drain", 1300, 100, G),
             Put("street_light", 1500, -300, G, 120),
             Put("hint_area", -1500, -400, G + 100),
+            Put("dirt_blocker", -1200, 1300, G + 100),
         };
         // every model of data/game_props.json: exported as the game's own mesh, and found again by it
         int props0 = objs.Count;
@@ -235,6 +236,38 @@ public partial class EditorScreen
             int wetA = a.Count(d => d > 0), wetB = b.Count(d => d > 0), differ = 0;
             for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 1.01f) differ++;
             Check("water depth per pixel, exported again", wetA > 0 && differ == 0, $"wet {wetA} -> {wetB}, {differ} pixels differ, {im.Water.Count} rectangles");
+        }
+
+        {   // a scene made with another tool: names of its own, no depth in the velocity picture, pictures 12 cm over the ground
+            // (as the game takes them), and a goal measured where its author wants (user, 2026-12-25: water and goals were lost)
+            string other = Path.Combine(dir, "other"); Directory.CreateDirectory(other); string from = Path.Combine(dir, "import_test"), to = Path.Combine(other, "import_test");
+            foreach (string end in new[] { "_voxel.sav", "_Velocity.exr", "_Height.exr", "_Ground.exr" }) File.Copy(from + end, to + end);
+            var scene = System.Text.Json.Nodes.JsonNode.Parse(sceneText)!; int k = 0;
+            foreach (var a in scene["Actors"]!.AsArray()) if (((string)a["QuietComponent"]?["Name"] ?? "").StartsWith("Editor_")) a["QuietComponent"]["Name"] = $"Thing {k++}";
+            System.Text.Json.Nodes.JsonNode Of(System.Text.Json.Nodes.JsonNode s, string cls) => s["Actors"]!.AsArray().First(a => ((string)a["Class"]).Contains(cls));
+            var goal = Of(scene, "BP_MeasureVolume"); goal["MaxHeight"] = 77; goal["Transform"]["translation"]["x"] = -2600; goal["Transform"]["translation"]["y"] = 1950; goal["ScanSize"] = new System.Text.Json.Nodes.JsonObject { ["x"] = 3, ["y"] = 2, ["z"] = 1 }; goal["ScanLocation"] = new System.Text.Json.Nodes.JsonObject { ["x"] = 10, ["y"] = 20, ["z"] = -94 };
+            var drain = Of(scene, "ActorMud"); drain["FluxMultiplier"] = 3;
+            Of(scene, "BP_DirtBlocker").AsObject().Remove("ComponentsTree"); Of(scene, "WaterBlocker")["ComponentsTree"].AsObject().Remove("CollisionProfileName");
+            File.WriteAllText(to + ".json", scene.ToJsonString());
+            var vel = ExrReader.Read(to + "_Velocity.exr", out _, out _); var hei = ExrReader.Read(to + "_Height.exr", out _, out _); var gro = ExrReader.Read(to + "_Ground.exr", out _, out _);
+            var depth = vel["B"]; var none = new float[depth.Length]; var h2 = hei["R"].Select(v => v + 12).ToArray(); var g2 = gro["R"].Select(v => v - 12).ToArray();
+            ExrWriter.Write(to + "_Velocity.exr", vel["R"], vel["G"], none, none); ExrWriter.Write(to + "_Height.exr", h2, h2, h2, none); ExrWriter.Write(to + "_Ground.exr", g2, g2, g2, none);
+            var foreign = new SceneImporter(to + ".json"); foreign.Read();
+            var fg = foreign.Objects.FirstOrDefault(x => x.PrefabId == "goal_area");
+            Check("another tool's scene: read as such", fg?.Kept != null && foreign.Notes.Count == 0, string.Join(" | ", foreign.Notes));
+            var kept = _water.Bodies.ToList(); _water.Bodies.Clear(); _water.Bodies.AddRange(foreign.Water);
+            var ground = _dirt.Areas.ToList(); _dirt.Areas.Clear(); _dirt.Areas.AddRange(foreign.Areas); _dirt.Rebuild();
+            var ex = new SceneExporter { Level = 0, Dirt = _dirt, Objects = foreign.Objects, Water = _water }; string back = Path.Combine(dir, "back"); ex.Export(back, "back");
+            var d2 = ExrReader.Read(Path.Combine(back, "back_Velocity.exr"), out _, out _)["B"]; int wet = depth.Count(d => d > 0), off = 0; for (int i = 0; i < depth.Length; i++) if (Math.Abs(depth[i] - d2[i]) > 1.01f) off++;
+            Check("another tool's scene: water without a depth picture, as deep as it was", wet > 1000 && off == 0, $"{wet} wet pixels, {off} differ, {foreign.Water.Count} rectangles, deepest {depth.Max():0.0} and {d2.Max():0.0}, level {G + 60:0.0} and {foreign.Water.FirstOrDefault().Level:0.0}");
+            var s2 = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(back, "back.json")))!; var goal2 = Of(s2, "BP_MeasureVolume");
+            Check("another tool's scene: the goal keeps its start level and measuring points", (double)goal2["MaxHeight"] == 77 && Math.Abs((double)goal2["ScanSize"]["x"] - 3) < 1e-3 && Math.Abs((double)goal2["ScanLocation"]["z"] + 94) < 1e-3, goal2.ToJsonString());
+            Check("another tool's scene: what it leaves to the game's defaults stays out (a dirt blocker turned solid)", Of(s2, "BP_DirtBlocker")["ComponentsTree"] == null
+                  && Of(s2, "WaterBlocker")["ComponentsTree"] is System.Text.Json.Nodes.JsonObject { Count: > 0 } wt && !wt.ContainsKey("CollisionProfileName"), Of(s2, "BP_DirtBlocker").ToJsonString());
+            Check("another tool's scene: a drain keeps its strength and gets no second grate", (double)Of(s2, "ActorMud")["FluxMultiplier"] == 3 && !s2.ToJsonString().Contains("clogged_drain_grate"), "");
+            _water.Bodies.Clear(); _water.Bodies.AddRange(foreign.Water.Select(b => b with { Level = b.Level + 50 })); ex.Export(back, "back");
+            Check("... the water made deeper: the start level is worked out again", (double)Of(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(back, "back.json")))!, "BP_MeasureVolume")["MaxHeight"] != 77);
+            _water.Bodies.Clear(); _water.Bodies.AddRange(kept); _dirt.Areas.Clear(); _dirt.Areas.AddRange(ground); _dirt.Rebuild();
         }
 
         Directory.Delete(dir, recursive: true);

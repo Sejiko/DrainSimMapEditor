@@ -130,6 +130,37 @@ public partial class EditorScreen
         string again = PakLibrary.CopyBeside(scenes, ex.UsedPaks);
         Check("second export: the copy is already there", again.Contains("0 copied") && again.Contains("1 already there"), again);
 
+        {   // a map's ground can be a pak model (user, 2026-12-25: "water/goals/bottom didnt work" after importing one): the water
+            // stands on the model's real shape, and what its scene says about it (collision, tags) survives import and export
+            Check("a placed pak model lets water through at first", !o.BlocksWater && PakFloor.Of(_objects.Objects) == null && actor["Tags"].AsArray().Any(t => (string)t == "FluxHide"));
+            o.BlocksWater = true;
+            var floor = PakFloor.Of(_objects.Objects); int hit = 0; double worst = 0;
+            for (int py = 0; py < GameUnits.CaptureSize; py++) for (int px = 0; px < GameUnits.CaptureSize; px++)
+            {   // seen from above: a roof with its ridge from 30 cm down to the tip at 10 cm, turned 90° and twice as long
+                double along = (GameUnits.PixelToWorld(py) - 2000) / 2, side = Math.Abs(GameUnits.PixelToWorld(px) - 1000), z = 30 - 0.2 * along - 1.5 * side, low = 10 * along / 100;
+                float got = floor == null ? 0 : floor[py * GameUnits.CaptureSize + px]; bool inside = along >= 0 && along <= 100 && z >= low;
+                if (inside != !float.IsNegativeInfinity(got)) worst = 999; else if (inside) { hit++; worst = Math.Max(worst, Math.Abs(got - GameUnits.BaseFloorZ - z)); }
+            }
+            Check("a pak model that blocks water: its real shape is the ground", hit > 5 && worst < 0.1, $"{hit} pixels, worst {worst:0.00} cm");
+            string s2 = Path.Combine(tmp, "scene2"); ex.Export(s2, "ground"); string file = Path.Combine(s2, "ground.json");
+            var j2 = JsonNode.Parse(File.ReadAllText(file))!; var a2 = j2["Actors"]!.AsArray().First(a => ((string)a["ComponentsTree"]?["StaticMesh"] ?? "").Contains("/TestKit/"));
+            Check("... and it is exported without FluxHide", a2["Tags"].AsArray().Count == 0, a2["Tags"].ToJsonString());
+            a2["Tags"] = new JsonArray("BreachActor"); a2["ComponentsTree"]["CollisionProfileName"] = "NoCollision"; a2["ComponentsTree"]["SimulatePhysics"] = true; a2["ComponentsTree"]["RenderInMainPass"] = true;
+            File.WriteAllText(file, j2.ToJsonString()); o.BlocksWater = false;
+            var im = new SceneImporter(file); im.Read(); var back = im.Objects.FirstOrDefault(x => x.PrefabId == id);
+            back = back == null ? null : PlacedObject.FromJson(JsonNode.Parse(back.ToJson().ToJsonString()));   // as saved in the level and opened again
+            Check("imported: it blocks the water, tags and collision are kept, usual values are not", back is { BlocksWater: true } && back.Kept?["Component"]?.AsObject().Count == 2, back?.Kept?.ToJsonString());
+            if (back != null)
+            {
+                string s3 = Path.Combine(tmp, "scene3"); new SceneExporter { Dirt = _dirt, Objects = new() { back }, Water = _water }.Export(s3, "again");
+                var a3 = JsonNode.Parse(File.ReadAllText(Path.Combine(s3, "again.json")))!["Actors"]!.AsArray().First(a => ((string)a["ComponentsTree"]?["StaticMesh"] ?? "").Contains("/TestKit/"));
+                Check("exported again: the same tags, collision and physics", a3["Tags"].ToJsonString() == "[\"BreachActor\"]" && (string)a3["ComponentsTree"]["CollisionProfileName"] == "NoCollision" && (bool)a3["ComponentsTree"]["SimulatePhysics"], a3.ToJsonString());
+                back.BlocksWater = false; new SceneExporter { Dirt = _dirt, Objects = new() { back }, Water = _water }.Export(s3, "again");
+                a3 = JsonNode.Parse(File.ReadAllText(Path.Combine(s3, "again.json")))!["Actors"]!.AsArray().First(a => ((string)a["ComponentsTree"]?["StaticMesh"] ?? "").Contains("/TestKit/"));
+                Check("\"Blocks water\" off: FluxHide is added, the other tags stay", a3["Tags"].ToJsonString() == "[\"FluxHide\",\"BreachActor\"]", a3["Tags"].ToJsonString());
+            }
+        }
+
         // ---- the pak goes missing
         File.Move(good.Path, good.Path + ".moved");
         PakLibrary.ClearMeshes();

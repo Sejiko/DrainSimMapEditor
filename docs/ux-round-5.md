@@ -460,7 +460,7 @@ The fir is listed as 36 m high, its note says 15 m.
 
 The first option is the recommended one.
 
-**Answered on 2026-12-24.** Built: A, B, C, D, E, F, H (every key, more than the options below), I, K. G: moved to V2, [14-cut-tool.md](features/14-cut-tool.md). Open: J (the user wants to try it first).
+**Answered on 2026-12-24.** Built: A, B, C, D, E, F, H (every key, more than the options below), I, K. G: moved to V2, [14-cut-tool.md](features/14-cut-tool.md). J: tried on 2026-12-25, stays as it is (2). Nothing is open.
 
 **New keys and ways to use them**
 
@@ -474,7 +474,7 @@ The first option is the recommended one.
 - **C, double click (23). Built (1).** 1: takes connected walls of every size, same kind and material. 2: only the same size, as now.
 - **G, door in a finished wall (49). A cut tool of its own, moved to V2.** 1: putting a door or window onto a wall cuts the wall into the pieces beside it, by hand and for the AI tools; Ctrl+Z takes all of it back. 2: AI tools only. 3: leave it, warning only.
 - **I, rows on a slope. Built (1).** 1: walls stay level, fences, hedges and other things without water follow the ground. 2: everything stays level, as now. 3: a switch while you pull the row.
-- **J, dragging the blue height handle of one piece. Open.** It grows up and down at the same time; the wheel and groups keep the foot on the ground. 1: the foot stays here too. 2: as now, Ctrl for one side only.
+- **J, dragging the blue height handle of one piece. Decided 2026-12-25: 2, as now.** It grows up and down at the same time; the wheel and groups keep the foot on the ground. 1: the foot stays here too. 2: as now, Ctrl for one side only.
 
 **New functions**
 

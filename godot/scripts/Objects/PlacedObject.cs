@@ -21,6 +21,9 @@ public class PlacedObject
     public System.Collections.Generic.Dictionary<string, double> Settings;
     /// <summary>A text setting (the hint area's text); null = the prefab's default.</summary>
     public string Text;
+    /// <summary>What an imported piece had in its scene and the editor has no field for (its tags, collision, physics, a goal's
+    /// measuring points): written back on export, not shown. Never changed after the import, so copies may share it.</summary>
+    public JsonObject Kept;
     /// <summary>Editor only (still exported): hidden objects are not drawn; hidden or locked ones can't be picked or box-selected.</summary>
     public bool Hidden, Locked;
 
@@ -170,6 +173,7 @@ public class PlacedObject
         ["text"] = Text,
         ["hidden"] = Hidden ? true : null,
         ["locked"] = Locked ? true : null,
+        ["kept"] = Kept?.DeepClone(),
         ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new System.Collections.Generic.KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
     };
 
@@ -191,6 +195,7 @@ public class PlacedObject
             Text = (string)n["text"],
             Hidden = (bool?)n["hidden"] ?? false,
             Locked = (bool?)n["locked"] ?? false,
+            Kept = n["kept"]?.DeepClone() as JsonObject,
             Settings = n["settings"] is JsonObject s ? s.ToDictionary(kv => kv.Key, kv => (double)kv.Value) : Prefabs.Get((string)n["prefab"])?.Settings is { } d ? new(d) : null,
         };
     }

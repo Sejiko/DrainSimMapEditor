@@ -3,7 +3,7 @@
 #   ./play.sh            as usual (your settings)
 #   ./play.sh clean      like a first start: settings.json is moved aside (settings.json.bak-DATE), so the setup page,
 #                        the interface size and later the tutorial question come again. Levels stay.
-#   ./play.sh test       one level in ~/ux-test-7 (which window lets water through), your own levels and settings.json stay untouched
+#   ./play.sh test       the levels in ~/ux-test-7 (windows and water, blue handle, crumbling dam wall), your own levels and settings.json stay untouched
 #   ./play.sh test5      the levels of round 5 (~/ux-test-5); test6, test4, test3, test2: those rounds; test1: round 1 (~/ux-test)
 #   ./play.sh tutorial   straight into the tutorial, in a new level "My first level" (your settings stay)
 set -u

@@ -212,7 +212,7 @@ public partial class EditorScreen
         _previewStarted = System.Diagnostics.Stopwatch.StartNew();
         _previewCancel = new System.Threading.CancellationTokenSource();
         var cancel = _previewCancel.Token;
-        var ground = WaterLayer.GroundOf(d); double floor = level - _waterDepth; _previewFrom = v; _previewOpen = _runsOff;
+        var ground = _water.GroundOver(d); double floor = level - _waterDepth; _previewFrom = v; _previewOpen = _runsOff;
         _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.RunPool(index, ground, v, floor, level, PoolCap, cancel));
     }
 
