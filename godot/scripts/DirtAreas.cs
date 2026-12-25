@@ -54,7 +54,7 @@ public partial class DirtAreas : Node3D
     List<int>[] _blocks;
     int _blocksFor = -1;
     const int Block = 16, Blocks = 2 * GameUnits.HalfVoxels / Block;
-    void ClearTops() { _brushTops = null; _tops.Clear(); _blocks = null; _flat.Clear(); _rims.Clear(); }
+    void ClearTops() { _brushTops = null; _waterZ = null; _tops.Clear(); _blocks = null; _flat.Clear(); _rims.Clear(); }
     /// <summary>Flat areas: the level of their top (uu), per area index.</summary>
     readonly Dictionary<int, double> _flat = new();
 
@@ -191,7 +191,7 @@ void fragment() {
                 V(a + dip, line); V(b + high, line); V(a + high, line);
             }
         }
-        return new MeshInstance3D
+        var frame = new MeshInstance3D
         {
             Name = "MapBorder",
             Mesh = st.Commit(),
@@ -206,7 +206,56 @@ void fragment() {
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             },
         };
+        frame.AddChild(WalkFrame(land));
+        return frame;
     }
+
+    /// <summary>Points along the line the player can walk up to (uu), `step` apart, with the direction the line runs in.</summary>
+    public static IEnumerable<(double X, double Y, double Dx, double Dy)> WalkLine(double step)
+    {
+        const double R = GameUnits.WalkCorner, S = GameUnits.WalkHalf - R;   // straight for 2 S, then a quarter circle
+        double side = 2 * S + Math.PI / 2 * R; int n = (int)Math.Round(4 * side / step);
+        for (int i = 0; i < n; i++)
+        {
+            double at = 4 * side * i / n; int k = (int)(at / side); at -= k * side;
+            double x, y, dx, dy;   // the side at +x, turned k quarters
+            if (at < 2 * S) (x, y, dx, dy) = (S + R, at - S, 0, 1);
+            else { double a = (at - 2 * S) / R; (x, y, dx, dy) = (S + R * Math.Cos(a), S + R * Math.Sin(a), -Math.Sin(a), Math.Cos(a)); }
+            for (; k > 0; k--) (x, y, dx, dy) = (-y, x, -dy, dx);
+            yield return (x, y, dx, dy);
+        }
+    }
+
+    /// <summary>The dotted line on the ground where the player is stopped in the game, 3.8 m inside the red border (user, 2026-12-25:
+    /// "mismatch water vs walking border"). Near the camera it also shows faintly through walls and dirt standing on it.</summary>
+    public static MeshInstance3D WalkFrame(Landscape land)
+    {
+        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+        const float Long = 0.35f, Wide = 0.09f, High = 0.16f;   // half length, half width, height (m) of a dash
+        double Z(double x, double y) => Math.Max(land?.HeightAtUnreal(x, y) ?? GameUnits.DefaultSurfaceZ, GameUnits.DefaultSurfaceZ) / 100;
+        foreach (var (x, y, dx, dy) in WalkLine(130))
+        {
+            Vector3 along = new((float)dx, 0, (float)dy), across = new((float)-dy, 0, (float)dx);
+            Vector3 End(int way) { var e = new Vector3((float)(x / 100), 0, (float)(y / 100)) + along * (Long * way); return e with { Y = (float)Z(e.X * 100, e.Z * 100) }; }
+            Vector3 a = End(-1), b = End(1), s = across * Wide, up = Vector3.Up * High, down = Vector3.Down * 0.3f;
+            void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 t) { st.AddVertex(p); st.AddVertex(q); st.AddVertex(r); st.AddVertex(p); st.AddVertex(r); st.AddVertex(t); }
+            Quad(a - s + up, b - s + up, b + s + up, a + s + up);
+            Quad(a - s + down, b - s + down, b - s + up, a - s + up); Quad(a + s + down, b + s + down, b + s + up, a + s + up);
+            Quad(a - s + down, a + s + down, a + s + up, a - s + up); Quad(b - s + down, b + s + down, b + s + up, b - s + up);
+        }
+        var through = new StandardMaterial3D
+        {
+            AlbedoColor = WalkColor with { A = 0.3f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = 40, DistanceFadeMaxDistance = 25,
+        };
+        return new MeshInstance3D
+        {
+            Name = "WalkBorder", Mesh = st.Commit(), Layers = EditorOnlyLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = WalkColor, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NextPass = through },
+        };
+    }
+    public static readonly Color WalkColor = new(1f, 0.84f, 0.2f);
 
     public static Area MakeArea(Vector2I a, Vector2I b) =>
         new(Math.Clamp(Math.Min(a.X, b.X), MinVoxel, MaxVoxel), Math.Clamp(Math.Min(a.Y, b.Y), MinVoxel, MaxVoxel),
@@ -230,6 +279,7 @@ void fragment() {
     {
         var d = new DirtAreas { Landscape = Landscape, RaiseUu = RaiseUu, Superflat = Superflat };
         d.Areas.AddRange(Areas); d.Spheres.AddRange(Spheres);
+        (d._waterZ, d._waterZFor) = (WaterGrid(), _waterZFor);   // what either of them works out, the other has too
         return d;
     }
 
@@ -386,7 +436,29 @@ void fragment() {
     /// there (UX round 5: a painted ring held no water in the editor, though the export writes it as ground).</summary>
     public double WaterGroundUu(int cx, int cy)
     {
-        double s = SurfaceUu(cx >> 1, cy >> 1);
+        const int half = GameUnits.HalfVoxels * 2, side = half * 2;
+        int x = cx + half, y = cy + half;
+        if ((uint)x >= side || (uint)y >= side) return WaterGroundNow(cx, cy);
+        var grid = WaterGrid(); double z = grid[y * side + x];
+        return double.IsNaN(z) ? grid[y * side + x] = WaterGroundNow(cx, cy) : z;
+    }
+    /// <summary>WaterGroundUu per water cell of the build area, NaN where nobody asked yet. A copy of the dirt shares it: the pool
+    /// search worked every height out again for each aim. A change to the dirt starts a new one, so a search on a copy keeps its own.</summary>
+    double[] _waterZ;
+    (int, int, Landscape) _waterZFor;
+    double[] WaterGrid()
+    {
+        var key = (Areas.Count, Spheres.Count, Landscape);
+        if (_waterZ is { } had && _waterZFor == key) return had;
+        var grid = new double[GameUnits.HalfVoxels * GameUnits.HalfVoxels * 16]; Array.Fill(grid, double.NaN);
+        _waterZFor = key;
+        return _waterZ = grid;
+    }
+    double WaterGroundNow(int cx, int cy)
+    {
+        int vx = cx >> 1, vy = cy >> 1;
+        EnsureBlocks();
+        double s = _blocks[BlockOf(vy) * Blocks + BlockOf(vx)] == null ? GroundUu(vx, vy) : SurfaceUu(vx, vy);
         if (Spheres.Count == 0) return s;
         return (_brushTops ??= BrushTops()).TryGetValue((cx, cy), out double b) ? Math.Max(s, b) : s;
     }

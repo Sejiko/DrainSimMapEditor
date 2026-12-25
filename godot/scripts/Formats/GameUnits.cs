@@ -25,6 +25,9 @@ public static class GameUnits
     /// <summary>Voxel world: 32 x 32 x 32 chunks of 16 voxels, chunk centres -248 .. 248.</summary>
     public const int ChunkSize = 16, Chunks = 32, HalfVoxels = Chunks * ChunkSize / 2;   // 256 voxels each side
     public static double HalfWorld => HalfVoxels * Voxel;                                 // 7680 uu
+    /// <summary>Where the player is stopped (uu from the middle): the inner faces of the invisible walls (BP_Blocking_Border, 14600 x
+    /// 14600, corners rounded with 4 m) in the game's UltraDynamicLevel, the map every editor level is played in (read from the pak 2026-12-25).</summary>
+    public const double WalkHalf = 7300, WalkCorner = 400;
     /// <summary>Highest dirt top (voxel z): the voxel world reaches voxel z 255 (chunk layers up to 248).</summary>
     public const double MaxTopVoxel = 250.0;
     public static double MaxTopZ => Z0 + MaxTopVoxel * Voxel;

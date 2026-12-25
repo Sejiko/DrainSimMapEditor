@@ -103,6 +103,9 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 - **Build area:** dirt, digging and standing water only work in the 153.6 m square in the middle (voxel world 512 x 30 uu);
   the base world's landscape spans ±25200 uu. The editor draws a red border. The dirt square is smaller than the voxel grid
   near its corners.
+- **Walking border:** the player is stopped 73.0 m from the middle, 3.8 m inside the red border (corners rounded, 4 m): invisible walls of
+  `BP_Blocking_Border` (14600 x 14600, thickness 128 uu, origin 0, 0) in the game's `QuietRuntimeEditor/Maps/UltraDynamicLevel`, which the
+  level loader opens. Read from the pak on 2026-12-25, not measured by walking. `GameUnits.WalkHalf`, `WalkCorner`.
 - **Voxel save rules** (found by bisection, user-tested): write a **full** save (all 32768 chunk records, chunks 16³, Morton
   order over the 32³ chunk grid: bit b of x, y, z -> bits 3b, 3b+1, 3b+2; layers -8/8 explicit) inside the **old-format GVAS
   wrapper** shipped as `godot/templates/voxel_template.sav` (2174 bytes; build byte 87; the current game's
@@ -309,6 +312,18 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+
+### Walking border, pools on slopes, faster pool search (2026-12-25)
+- **Yellow dotted line** (`DirtAreas.WalkFrame`, a child of the red border): how far players can walk. Within 40 m it shows faintly through
+  pieces and water; not in pictures. Explained on the new-level page and in the large world picture.
+- **Pool could not be raised** (user's `NewLevel`: "holds at least 0.56 m", walls 2.7 m): the overflow search tried five barriers, and up
+  a hillside in the basin that is a few centimetres. Now `WaterFill.Spill`: one flood that always goes over the lowest barrier, to the edge
+  of the map; it only stops at a wide spread (450 m²) when that is behind a wall.
+- **Pool search faster:** ground heights kept between searches (`DirtAreas.WaterGrid`, shared with the copy the worker reads), walls marked
+  once per search (`MarkWalls`), arrays instead of LINQ, the way up to the rim (`PoolToRim`, was `CapAtRim`) on the worker, not in the frame,
+  and `<Optimize>` in the csproj (the normal build was unoptimised). 7,800 m² basin: 340 -> 75 ms, deeper than its walls 980 -> 270 ms; the
+  dam: 1,400 -> about 200 ms, selecting its pool 900 -> 30 ms.
+- Test: `round11`.
 
 ### UX round 6 (2026-12-25)
 - Five testers, 26 points, all fixed except the button order in question windows (taste): [ux-round-6.md](ux-round-6.md). Test: `round10`.

@@ -23,7 +23,7 @@ public partial class EditorScreen
         // as the grid allows); the bodies are marked so the export keeps exactly these cells
         // capped: an open area froze the editor; the preview's search when it covers this click (no second search)
         double floor = from ?? WaterStartGround(start);
-        pre ??= CapAtRim(WaterFill.RunPool(Blockers, _water.Ground, start, floor, floor + _waterDepth, PoolCap), start);
+        pre ??= WaterFill.PoolToRim(Blockers, _water.Ground, start, floor, floor + _waterDepth, PoolCap);
         var (rects, cells, leaks) = (pre.Rects, pre.Cells, pre.Leaks);
         _fillLeakEdge = pre.LeakEdge; _fillWay = pre.Out;
         if (leaks)
@@ -54,7 +54,7 @@ public partial class EditorScreen
 
     /// <summary>The water-blocking boxes by 4 m tile, built again only when the pieces changed (it was built per fill
     /// and handed around in a field). Never changed after it is built: the Pool preview's worker reads it.</summary>
-    Dictionary<Vector2I, List<WaterFill.BlockerBox>> Blockers
+    WaterFill.BlockerIndex Blockers
     {
         get
         {
@@ -63,7 +63,7 @@ public partial class EditorScreen
             return _blockers;
         }
     }
-    Dictionary<Vector2I, List<WaterFill.BlockerBox>> _blockers;
+    WaterFill.BlockerIndex _blockers;
     (int, int) _blockersKey;
 
     /// <summary>The fill around a column: every column reachable from it whose ground lies below the water level
@@ -98,8 +98,6 @@ public partial class EditorScreen
         double level = clip?.Level ?? WaterStartGround(start) + _waterDepth;
         var r = WaterFill.Run(Blockers, _water.Ground, start, level, maxCells, rays, clip, edgeLeaks, wayOut: clip == null);
         _fillLeakEdge = r.LeakEdge; _fillWay = r.Out;
-        _lastFillSeen = r.Leaks ? r.Seen : null;
-        _lastFillWet = r.Leaks ? null : r.Wet;
         return (r.Rects, r.Cells, r.Leaks);
     }
 
@@ -107,7 +105,6 @@ public partial class EditorScreen
     Vector2I? _fillLeakEdge;
     /// <summary>The way out of the last fill that did not hold.</summary>
     WaterFill.Way _fillWay;
-    CellSet _lastFillSeen, _lastFillWet;
 
     // live preview of a click (the text alone did not explain the tool)
     Vector2I? _fillPreviewAt;
@@ -123,7 +120,6 @@ public partial class EditorScreen
     System.Threading.CancellationTokenSource _previewCancel;
     System.Diagnostics.Stopwatch _previewStarted;
     int _previewWorld, _previewJobWorld;
-    Vector2I _previewFrom;
     bool _previewOpen;   // the running search started where the water runs off
 
     /// <summary>Whether a search answers for this spot too. A leak's way out only does where the same holes let the water out
@@ -132,20 +128,6 @@ public partial class EditorScreen
         r != null && Math.Abs((r.Wanted ?? r.Level) - level) < 1 && (!r.Leaks ? r.Wet?.Contains(v) == true
             : (r.Out?.Same ?? r.Seen)?.Contains(v) == true
               && (r.Low is not { } low || (low.Out?.Same ?? low.Seen ?? low.Wet)?.Contains(v) == true));   // (over the walls everything is one water: near the floor the rooms are apart)
-
-    /// <summary>Playtest 2: a depth over the walls said "no basin here" inside a closed room. The pool then goes up to the rim;
-    /// a room with a door shows its gap, one with a window fills up to the sill (UX round 5, A).</summary>
-    WaterFill.Result CapAtRim(WaterFill.Result r, Vector2I start)
-    {
-        if (r is not { Leaks: true, Low: { } low }) return r;
-        if (low.Leaks) return low.Out is { GapM: > 0 } ? low with { Wanted = r.Level } : r;
-        if (low.Cells == 0) return r;
-        var (spill, found, _) = FindSpill(low.Rects, low.Level);
-        if (low.Rim is { } rim && (!found || spill - 4 < rim.Level)) return rim with { Wanted = r.Level };   // banks of dirt
-        if (!found || spill - 4 >= r.Level) return r;
-        var full = WaterFill.Run(Blockers, _water.Ground, start, spill - 4, PoolCap, 1, null, true);
-        return full.Leaks || full.Cells == 0 ? r : full with { Wanted = r.Level };
-    }
 
     void ApplyPreview(WaterFill.Result r)
     {
@@ -180,7 +162,7 @@ public partial class EditorScreen
             _previewJob = null; _previewDirt?.Free(); _previewDirt = null;
             if (OS.HasEnvironment("DSME_POOL_DEBUG") && job.IsCompletedSuccessfully)
                 GD.Print($"[pool] preview search {_previewStarted.ElapsedMilliseconds} ms, {job.Result.Cells} cells, leaks {job.Result.Leaks}");
-            if (job.IsCompletedSuccessfully && !_previewCancel.IsCancellationRequested && _previewJobWorld == _previewWorld) ApplyPreview(CapAtRim(job.Result, _previewFrom));
+            if (job.IsCompletedSuccessfully && !_previewCancel.IsCancellationRequested && _previewJobWorld == _previewWorld) ApplyPreview(job.Result);
             else _poolPreview = null;
         }
         if (_tool != Tool.Water || !_waterPool || _waterStart.HasValue || ToolMenusOpen)
@@ -206,14 +188,14 @@ public partial class EditorScreen
             return;
         }
         var index = Blockers;
-        if (_test.PreviewSync) { ApplyPreview(CapAtRim(WaterFill.RunPool(index, _water.Ground, v, level - _waterDepth, level, PoolCap), v)); _fillPreviewAt = v; return; }
+        if (_test.PreviewSync) { ApplyPreview(WaterFill.PoolToRim(index, _water.Ground, v, level - _waterDepth, level, PoolCap)); _fillPreviewAt = v; return; }
         var d = _dirt.Snapshot(); _previewDirt = d;
         _previewJobWorld = _previewWorld;
         _previewStarted = System.Diagnostics.Stopwatch.StartNew();
         _previewCancel = new System.Threading.CancellationTokenSource();
         var cancel = _previewCancel.Token;
-        var ground = _water.GroundOver(d); double floor = level - _waterDepth; _previewFrom = v; _previewOpen = _runsOff;
-        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.RunPool(index, ground, v, floor, level, PoolCap, cancel));
+        var ground = _water.GroundOver(d); double floor = level - _waterDepth; _previewOpen = _runsOff;
+        _previewJob = System.Threading.Tasks.Task.Run(() => WaterFill.PoolToRim(index, ground, v, floor, level, PoolCap, cancel));
     }
 
     /// <summary>The ground a fill started at this column measures its depth from: the surface under the crosshair when it
@@ -531,7 +513,7 @@ public partial class EditorScreen
                     ShowStatus($"Filled {filled * 0.0225:0.0} m² inside the box; walls and higher ground stop the water.{dots}" + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
                 }
                 if (filled > 0) SelectPool(_water.Bodies[^1]);   // its gauge shows at once
-                _lastFillSeen = null; _lastFillWet = null; _fillPreviewAt = null;   // the preview cache must not reuse the box's search
+                _fillPreviewAt = null;   // the preview cache must not reuse the box's search
             }
             _waterStart = null;
             _water.ShowPreview(null);

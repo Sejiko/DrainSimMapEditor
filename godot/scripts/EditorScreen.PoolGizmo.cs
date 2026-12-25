@@ -80,43 +80,12 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- floor and overflow
     static WaterLayer.Body Unbounded(double level) => new(-1_000_000, -1_000_000, 1_000_000, 1_000_000, level);
 
-    /// <summary>The boxes of the water-blocking pieces that stand in a column (its centre), with their bottom and top (uu).</summary>
-    IEnumerable<(float Bottom, float Top)> PiecesIn(Vector2I c)
-    {
-        float v = (float)WaterLayer.CellUu;
-        var p = new Vector2((c.X + 0.5f) * v, (c.Y + 0.5f) * v);
-        if (!Blockers.TryGetValue(WaterFill.Tile(p.X, p.Y), out var boxes)) yield break;
-        foreach (var b in boxes)
-        {
-            var d = new Vector3(p.X - b.C.X, p.Y - b.C.Y, 0);
-            if (Mathf.Abs(d.Dot(b.X)) > b.Half.X || Mathf.Abs(d.Dot(b.Y)) > b.Half.Y) continue;
-            float ext = Mathf.Abs(b.X.Z) * b.Half.X + Mathf.Abs(b.Y.Z) * b.Half.Y + Mathf.Abs(b.Z.Z) * b.Half.Z;
-            yield return (b.C.Z - ext, b.C.Z + ext);
-        }
-    }
-
     /// <summary>What the water stands on in a column: the dirt, or a piece's top under the level (a floor piece).</summary>
     double FloorUnder(Vector2I c, double level)
     {
         double f = _water.Ground(c.X, c.Y);
-        foreach (var (_, top) in PiecesIn(c)) if (top < level && top > f) f = top;
+        foreach (var (_, top) in WaterFill.PiecesIn(Blockers, c)) if (top < level && top > f) f = top;
         return f;
-    }
-
-    /// <summary>The level at which water standing next to this column runs into it: over the ground and over the
-    /// pieces (walls stacked on walls too) that hold it now.</summary>
-    double Barrier(Vector2I c, double level)
-    {
-        if (!WaterLayer.Inside(c)) return level;   // the map edge is no wall
-        double z = Math.Max(level, _water.Ground(c.X, c.Y));
-        for (int it = 0; it < 8; it++)
-        {
-            bool raised = false;
-            foreach (var (bottom, top) in PiecesIn(c))
-                if (z - 1 >= bottom && z - 1 <= top + 3) { z = top + 4; raised = true; }
-            if (!raised) break;
-        }
-        return z;
     }
 
     /// <summary>How deep a pool really is (uu): its level over the lowest floor under it.</summary>
@@ -163,36 +132,8 @@ public partial class EditorScreen
         return high;
     }
 
-    /// <summary>The lowest barrier around a set of wet columns.</summary>
-    double LowestBarrier(CellSet wet, double level)
-    {
-        double low = double.MaxValue;
-        foreach (var c in wet)
-            foreach (var s in WaterFill.Neighbours)
-            {
-                var n = c + s;
-                if (!wet.Contains(n)) low = Math.Min(low, Barrier(n, level));
-            }
-        return low;
-    }
-
-    /// <summary>The level at which the pool overflows: the lowest barrier around it, checked with a fill just above it;
-    /// when the water only spread over a low step or pillar inside the basin, the next barrier around that (up to 5 times).</summary>
-    (double Spill, bool Found, double First) FindSpill(List<WaterLayer.Body> rects, double level)
-    {
-        var wet = new CellSet(CellsOf(rects));
-        double spill = LowestBarrier(wet, level), first = spill;
-        PoolFloor(rects, level, out var start);
-        for (int i = 0; i < 5 && spill < GameUnits.MaxTopZ; i++)
-        {
-            var (_, cells, leaks) = ComputeFill(start, wet.Count + 20000, rays: 1, clip: Unbounded(spill + 1), edgeLeaks: true);
-            if (leaks) return (spill, true, first);
-            if (_lastFillWet == null || cells <= wet.Count) return (spill, false, first);
-            wet = _lastFillWet;
-            spill = LowestBarrier(wet, spill + 1);
-        }
-        return (Math.Min(spill, GameUnits.MaxTopZ), false, first);
-    }
+    /// <summary>The level at which the pool overflows (see WaterFill.Spill).</summary>
+    (double Spill, bool Found, double First) FindSpill(List<WaterLayer.Body> rects, double level) => WaterFill.Spill(Blockers, _water.Ground, CellsOf(rects), level);
 
     // ---------------------------------------------------------------- drawing
     PanelContainer[] _poolTags;

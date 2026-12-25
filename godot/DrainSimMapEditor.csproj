@@ -3,6 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>disable</Nullable>
+    <Optimize>true</Optimize>
     <RootNamespace>DrainSimMapEditor</RootNamespace>
   </PropertyGroup>
 </Project>

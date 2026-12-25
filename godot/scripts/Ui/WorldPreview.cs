@@ -53,7 +53,7 @@ public partial class WorldPreview : Control
         container.GuiInput += OnViewInput;
 
         var foot = HBox(12);
-        foot.AddChild(Lbl("Drag to turn   ·   Wheel to zoom   ·   Red border: the build area (153.6 m square)", "Muted"));
+        foot.AddChild(Lbl("Drag to turn   ·   Wheel to zoom   ·   Red border: the build area (153.6 m square)   ·   Yellow dots: as far as players walk", "Muted"));
         foot.AddChild(Spacer());
         if (onUse != null) foot.AddChild(Btn("Use this world", () => { _onUse(); Close(); }, "AccentButton", 180));
         box.AddChild(foot);
