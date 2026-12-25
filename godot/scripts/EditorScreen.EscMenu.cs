@@ -24,8 +24,6 @@ public partial class EditorScreen
         var t = _menuTitle = Lbl(_project.Title, "HeaderMedium");
         t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         box.AddChild(t);
-        _menuWarning = Lbl("", wrap: true); _menuWarning.AddThemeColorOverride("font_color", UiTheme.Warning); _menuWarning.Visible = false;
-        box.AddChild(_menuWarning);
         box.AddChild(Gap(6));
         // round 2, finding 5: playing is the main thing; the names say what each does
         box.AddChild(Btn("Resume", () => ToggleEscMenu(false)));
@@ -153,7 +151,7 @@ public partial class EditorScreen
         if (show) CancelDrag();   // whatever is being dragged goes back to where it was (it was dropped where it hung when the button came up)
         _escMenu.Visible = show;
         _camera.InputEnabled = !show;
-        if (show) { _camera.StopLooking(); _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
+        if (show) { _camera.StopLooking(); _dirt.ShowPreview(null); _water.ShowExact(); }   // PO: the exact water on Esc (and on export)
     }
 
     async Task ExitToMenu()

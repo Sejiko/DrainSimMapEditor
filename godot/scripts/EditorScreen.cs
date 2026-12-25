@@ -47,7 +47,6 @@ public partial class EditorScreen : Node3D
     ToolIcon _toolIcon;
     PanelContainer _topLeft;
     Button _publishButton;
-    Label _menuWarning;   // under it: openings that are closed for water
     Label _menuTitle;   // the level's name in the Esc menu
     /// <summary>"Publish (map name)" (PO round 2), or "Publish map" when the name is long or not set.</summary>
     string PublishLabel => _project.IsTemporary || string.IsNullOrWhiteSpace(_project.Title) || _project.Title.Length > 24 ? "Publish map" : $"Publish {_project.Title}";

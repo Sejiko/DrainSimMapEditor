@@ -103,6 +103,7 @@ public partial class App : Node
 	public override void _Ready()
 	{
 		var args = OS.GetCmdlineUserArgs();
+		GetTree().NodeAdded += Tooltips.Wrap;
 		if (args.Contains("--clean-start")) AppSettings.MoveAside();   // a first start (the Godot toolbar's run modes, play.sh clean)
 		Settings = _limits = AppSettings.Load();
 		Keys.Use(Settings.KeyChanges);

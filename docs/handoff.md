@@ -335,6 +335,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
 - **Publish:** `EditorScreen.Description.cs`: Steam tags from buttons, "Show as on Steam"; the window keeps its size; click the picture to enlarge it. Texts say that DrainSim cuts long
   descriptions short: paste them on the Steam page.
 - **Settings:** "Reset to defaults" in every block. **First start:** the tutorial is asked right after the settings; new card for the red and the yellow line.
+- **After it:** the "openings" warning is out of the Esc menu (Publish checks only); long tooltips are broken into lines (`Ui/Tooltips.cs`, for all of them).
 - **Open for the user:** ask yes/no before an export replaces the level's own earlier one? (today only a scene of someone else is asked about; old files go to `export_backups`).
 
 
@@ -407,7 +408,7 @@ Not committed when this was written. Answers to A to K in [ux-round-5.md](ux-rou
 - **F2 (K):** the Details panel of DrainSim's level editor shows the plain world position (its blueprint has no unit conversion), so F2 shows the same cm; "(0.5 m up)" = the underside over the ground.
 - **A, windows:** the game's water knows one height per spot, so a piece over an opening is solid down to the floor unless its "Blocks water" switch is off (`FluxHide`; the switch was called "Water flows around it" until 2026-12-25). `wall_window` does that by itself, a window built by hand does
   not. That would explain "sometimes it flows, sometimes it stays at the top". **Confirmed in the game by the user (2026-12-24):** 1, 3 and 4 let water through, 2 and 5 do not. `./play.sh test` (`~/ux-test-7`, `../DrainSimMapEditor-dev/ux-test-levels/make7.py`) has five numbered windows.
-  **The warning (user: only in the menu, and explained in the tutorial):** `WaterFill.ClosedOpenings` finds them when the Esc menu or the publish page opens, only in levels with water;
+  **The warning (user: only in the publish checks, not in the Esc menu, and explained in the tutorial):** `WaterFill.ClosedOpenings` finds them when the publish page opens, only in levels with water;
   floors and roofs over a room are not looked at, although the same rule should hold for them (not tested in the game). No one-click fix.
   **The mark:** a piece with "Blocks water" off, and the part above our own doors and windows, has thin dashed light blue edges (`ObjectLayer.AddWaterMark`; up to 40 m away, not in pictures).
 - **A, pools:** `RunPool` also searches near the floor when the water gets out through a gap, so a room with a window fills up to its sill (`CapAtRim`); a door still shows its gap.

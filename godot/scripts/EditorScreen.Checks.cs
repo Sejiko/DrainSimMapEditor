@@ -111,8 +111,8 @@ public partial class EditorScreen
         return list;
     }
 
-    /// <summary>Windows and doors built by hand that no water gets through (decision A): said in the Esc menu and on the publish
-    /// page, never while building (the user's wish). Null: none, or no water in the level.</summary>
+    /// <summary>Windows and doors built by hand that no water gets through (decision A): said only in the publish
+    /// page's checks, never while building and not in the Esc menu (the user's wish). Null: none, or no water in the level.</summary>
     string ClosedOpeningsText()
     {
         if (!HasWater()) return null;
@@ -131,13 +131,6 @@ public partial class EditorScreen
     }
 
     void AskMayPublish() => Confirm(_finish, "Allowed to publish", $"Did you make \"{_project.Title}\", or did its maker allow you to publish it?", "Yes", () => { _project.TestOnly = false; _dirty = true; UpdateSavedLabel(); RefreshChecks(); });
-
-    /// <summary>The Esc menu's yellow line; the buttons move a little closer for it, so that the menu still fits a small window.</summary>
-    void ShowMenuWarning(string text)
-    {
-        _menuWarning.Text = text ?? ""; _menuWarning.Visible = text != null;
-        ((VBoxContainer)_menuWarning.GetParent()).AddThemeConstantOverride("separation", text != null ? 7 : 10);
-    }
 
     bool _passedOpen;
     float _finishTall;

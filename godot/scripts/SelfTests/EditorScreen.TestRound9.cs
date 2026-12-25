@@ -81,10 +81,10 @@ public partial class EditorScreen
                 var turned = Window(true); foreach (var o in turned) { o.Position = new(o.Position.X * 0.866f, o.Position.X * 0.5f, o.Position.Z); o.Yaw = 30; }
                 int two = await Closed(Piece("wall", -150, 0, new(180, 60, 300)), Piece("wall", 250, 0, new(180, 60, 300)), Piece("wall", 0, 210, new(120, 60, 90)), Piece("wall", 110, 210, new(100, 60, 90))), slanted = await Closed(turned);
                 Check("a turned one, and one with two pieces above it, count once", (slanted, two) == (1, 1), $"{slanted} {two}");
-                ToggleEscMenu(true); bool dry = _menuWarning.Visible; ToggleEscMenu(false);
+                bool dry = ClosedOpeningsText() != null;
                 _objects.Objects.Add(Piece("water_source", 0, 300, new(100, 300, 100), y: -600)); _objects.Rebuild(); await Frames(); string before = _status.Text;
-                ToggleEscMenu(true); await Frames(); await Shot("window_warning"); string said = _menuWarning.Text; bool wet = _menuWarning.Visible;
-                Check("the Esc menu and the publish checks say it, once there is water, and nothing else does", !dry && wet && said.StartsWith("Water can't flow through 1 opening.") && RunChecks().Any(c => c.Level == Severity.Warning && c.Text == said) && _status.Text == before, $"{dry} {wet} {said}");
+                ToggleEscMenu(true); await Frames(); await Shot("window_warning"); string said = ClosedOpeningsText() ?? ""; bool menu = _escMenu.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.Text == said);
+                Check("only the publish checks say it, once there is water", !dry && !menu && said.StartsWith("Water can't flow through 1 opening.") && RunChecks().Any(c => c.Level == Severity.Warning && c.Text == said) && _status.Text == before, $"{dry} {menu} {said}");
                 ToggleEscMenu(false); _objects.Objects.Clear(); _objects.Rebuild(); _aimOverride = mid; await Frames();
             }
 

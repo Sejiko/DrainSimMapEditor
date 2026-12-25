@@ -163,7 +163,7 @@ public partial class EditorScreen
                 foreach (var g in Prefabs.Groups) { _menu.ShowGroup(g); await Check($"Tab, {g}"); }
                 await Shot(tag + "_tab"); CloseMenu();
                 ToggleEscMenu(true); await Check("Esc menu", shot: "esc");
-                ShowMenuWarning(ClosedText(12)); await Check("Esc menu with a warning", shot: "esc_warning"); ToggleEscMenu(false);
+                ToggleEscMenu(false);
                 OpenMapSettings(); await Check("map settings", shot: "map"); CloseMapSettings();
                 OpenVersions(); await Check("earlier versions"); _versions.QueueFree(); await Frames();
                 OpenSettingsPage();

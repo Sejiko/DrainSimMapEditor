@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
+using DrainSimMapEditor.Ui;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -145,6 +146,11 @@ public partial class EditorScreen
                 string f = System.IO.Path.Combine(dir, "testonly"); var p = LevelProject.Create(f, "x", "", 0); p.TestOnly = true; p.Save(1); bool kept = LevelProject.Load(p.Folder).TestOnly;
                 Check("a level only for testing: no export, no preview copy, but Play", free && off && preview && play && went == false && kept, $"{free} {off} {preview} {play} {went} {kept}");
                 _project.TestOnly = false; _project.Description = had; CloseFinish(); ToggleEscMenu(false); await Frames();
+            }
+
+            {
+                string tip = _previewButton.TooltipText, own = "One.\nTwo."; var font = ThemeDB.FallbackFont; var lines = Tooltips.InLines(tip, font, 16).Split('\n');
+                Check("a long tooltip is broken into lines", lines.Length >= 2 && lines.All(l => font.GetStringSize(l, HorizontalAlignment.Left, -1, 16).X <= 460) && string.Join(" ", lines) == tip && Tooltips.InLines(own, font, 16) == own, $"{lines.Length} lines");
             }
 
             // ---- 19: one block of settings back to its defaults
