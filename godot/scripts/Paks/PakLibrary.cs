@@ -134,7 +134,7 @@ public static partial class PakLibrary
         var root = new JsonObject { ["hint_seen"] = HintSeen, ["last_dir"] = LastDir, ["paks"] = arr };
         string file = ProjectSettings.GlobalizePath(LibraryFile);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(file, root.ToJsonString(JsonText.Indented));
         _prefabs = null;
         Changed?.Invoke();
     }

@@ -42,7 +42,7 @@ public partial class SceneExporter
 		foreach (var o in Objects.Where(o => o.Prefab?.Kind == PrefabKind.Game)) AddGamePiece(actors, o, ref n, data);
 		AddPakModels(actors, ref n);
 		data["MountedPaks"] = new JsonArray(UsedPaks.Select(p => (JsonNode)p.FileName).ToArray());
-		File.WriteAllText(path, data.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+		File.WriteAllText(path, data.ToJsonString(JsonText.Plain));
 	}
 
 	/// <summary>Player start: where the user placed it, else on the first dirt area, else at the world centre. Returns the spot (uu).</summary>

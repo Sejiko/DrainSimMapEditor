@@ -7,7 +7,7 @@ using Godot;
 
 namespace DrainSimMapEditor;
 
-/// <summary>`--test-round3 dir`: the picks of the third UX round (docs/proposal-round-3): one step back, Del only on what you
+/// <summary>`--test-round3 dir`: the picks of the third UX round: one step back, Del only on what you
 /// see, groups that move, turn and scale as one, dirt Fill and the gap in a room, dirt and water in the selection box and
 /// as copies, their settings windows, slabs on walls, fronts, the prefab menu's search and slots, the tutorial's back key,
 /// the settings page over a level and the order of the publish checks. Pictures go into `dir`.</summary>

@@ -37,12 +37,12 @@ public partial class EditorScreen
 
     void BeginStops()
     {
-        _moveInside = null; _moveBoxes = null; _moveLate = false; _moveRaw = Vector3.Zero;
+        _moveInside = null; _moveBoxes = null; _moveLate = false; _moveRaw = _copyBeside;
         var held = _moveStart.Keys.Where(o => IsPiece(o)).ToList();
         if (held.Count == 0 || _moveStart.Count > MoveStopMax || _moveStart.Keys.Any(k => k is TerrainProxy)) return;
-        _moveBoxes = held.SelectMany(o => SolidOf(o).Select(b => (o, b))).ToList();
+        _moveBoxes = held.SelectMany(o => { var at = o.Clone(); at.Position = _moveStart[o]; return SolidOf(at).Select(b => (o, b)); }).ToList();
         _moveInside = new HashSet<PlacedObject>();
-        foreach (var (t, b) in StopsNear(Vector3.Zero, Vector3.Zero)) if (Deep(Vector3.Zero, b, out _) > 1) _moveInside.Add(t);
+        foreach (var (t, b) in StopsNear(_copyBeside, _copyBeside)) if (Deep(_copyBeside, b, out _) > 1) _moveInside.Add(t);
     }
 
     /// <summary>The boxes of other pieces a way from one shift to another can touch.</summary>
@@ -145,6 +145,7 @@ public partial class EditorScreen
     {
         if (!_snap || _moveBoxes == null) return to;
         var stops = StopsNear(dir * from, dir * to); int n = Mathf.CeilToInt(Mathf.Abs(to - from) / 5); float at = from;
+        stops.RemoveAll(s => Deep(dir * from, s.Box, out _) > StopSlack);   // (a copy leaves its original along the arrow)
         for (int i = 1; i <= n; i++)
         {
             float t = Mathf.Lerp(from, to, i / (float)n);

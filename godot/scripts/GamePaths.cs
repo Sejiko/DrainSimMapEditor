@@ -73,6 +73,7 @@ public class GamePaths
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (OperatingSystem.IsWindows())
         {
+            if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string own && own.Length > 0) steamRoots.Add(own.Replace('/', '\\'));   // installed on another drive
             steamRoots.Add(@"C:\Program Files (x86)\Steam");
             steamRoots.Add(@"C:\Program Files\Steam");
         }

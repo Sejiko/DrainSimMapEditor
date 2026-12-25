@@ -19,8 +19,9 @@ public partial class EditorScreen
         {
             dir = System.IO.Path.GetFullPath(dir); System.IO.Directory.CreateDirectory(dir);
             string levels = System.IO.Path.Combine(dir, "levels"); System.IO.Directory.CreateDirectory(levels);
-            var info = new System.Diagnostics.ProcessStartInfo(OS.GetExecutablePath()) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var a in new[] { "--headless", "--quiet", "--no-header", "--path", ProjectSettings.GlobalizePath("res://"), "--", "--mcp", "--projects", levels }) info.ArgumentList.Add(a);
+            var info = new System.Diagnostics.ProcessStartInfo(OS.GetExecutablePath()) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8, StandardInputEncoding = new System.Text.UTF8Encoding(false) };
+            var from = OS.HasFeature("template") ? Array.Empty<string>() : new[] { "--path", ProjectSettings.GlobalizePath("res://") };   // (a released program has its own project and refuses another)
+            foreach (var a in new[] { "--headless", "--quiet", "--no-header" }.Concat(from).Concat(new[] { "--", "--mcp", "--projects", levels })) info.ArgumentList.Add(a);
             p = System.Diagnostics.Process.Start(info); _ = p.StandardError.ReadToEndAsync();
             int next = 0, stray = 0;
             async Task<JsonObject> Rpc(string method, JsonObject args = null)

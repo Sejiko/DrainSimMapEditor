@@ -27,7 +27,7 @@ public partial class EditorScreen
     string CarriedText()
     {
         if (_movePrimary == null || _moveStart == null || !_moveStart.TryGetValue(_movePrimary, out var from)) return "";
-        var d = _movePrimary.Position - (_copyOf ?? from);
+        var d = _movePrimary.Position - from;
         float flat = new Vector2(d.X, d.Y).Length() / 100;
         return $"{flat:0.00} m{(Mathf.Abs(d.Z) > 1 ? $", {d.Z / 100:+0.00;-0.00} m up" : "")}";
     }

@@ -227,6 +227,35 @@ public partial class EditorScreen
                 if (!flat || !hill || _project.BaseWorld != 1 || _dirt.Areas.Count > 0) bad.Add($"hills: {flat} {hill} back on {_project.BaseWorld}, {_dirt.Areas.Count} dirt");
                 StopOnboarding(); if (ExampleStands) bad.Add("left when the tutorial stops");
                 Check("tutorial: the examples stand there for their steps only and are never saved", bad.Count == 0, string.Join(" | ", bad));
+
+                // ---- select and deselect comes before the first step that needs it; B's step ticks on dirt that is selected
+                await Clear(); var w = Put("wall", 0, 0, 0, new(405, 60, 300)); _objects.Rebuild(); StartOnboarding(StepOf("Select and deselect")); SetTool(Tool.Place); UpdateOnboarding(); bool held = _onbDoneAt < 0;
+                StepBack(); _objects.SetSelection(new[] { w }); UpdateOnboarding(); bool sel = _onbDoneAt < 0; StepBack(); UpdateOnboarding();
+                Check("tutorial: select, then right click to deselect, ticks its step", held && sel && _onbDoneAt >= 0 && StepOf("Select and deselect") < StepOf("E: everything"), $"{held} {sel} {_onbDoneAt >= 0}"); StopOnboarding();
+            }
+
+            // ---- a copy is held at the point it was grabbed at, like the original would be (it hung beside the crosshair)
+            {
+                var off = new List<string>(); double gr = _dirt.SurfaceUu(0, 0);
+                foreach (var (id, size) in new[] { ("block", new Vector3(105, 105, 100)), ("wall", new Vector3(405, 60, 300)), ("floor", new Vector3(405, 405, 30)) })
+                    foreach (bool two in new[] { false, true })
+                    {
+                        await Clear(); var a = Put(id, 0, 0, 0, size); a.Position = new(0, 0, (float)gr + size.Z / 2); var b = Put("block", -600, 0, 0, new(105, 105, 100)); b.Position = new(-600, 0, (float)gr + 50); _objects.Rebuild();
+                        var eye = new Vector3(-200, -1100, (float)gr + 600); Look(eye, new Vector3(20, 0, (float)gr + size.Z)); await Frames();
+                        if (two) _objects.SetSelection(new[] { a, b }); else _objects.SetSelection(Array.Empty<PlacedObject>());
+                        var grabbed = SurfaceAt(mid) ?? default; SetTool(Tool.Duplicate); _test.LeftHeld = true; StartDuplicate(mid); var c = _movePrimary; bool beside = c.Position.DistanceTo(a.Position) > 60;
+                        foreach (var to in new[] { new Vector3(150, -200, 0), new(350, -400, 0), new(500, -450, 0) }) { Look(eye, grabbed + to); await Frames(); }
+                        for (int i = 0; i < 20; i++) await ProcessFrames(1);
+                        var held = c.Position + grabbed - a.Position; float px = Screen(held).DistanceTo(mid); if (!beside || px > 25) off.Add($"{id} two {two}: beside {beside}, {px:0} px off"); EndMove(); _test.LeftHeld = null;
+                    }
+                Check("duplicate: the grabbed point stays under the crosshair", off.Count == 0, string.Join(" | ", off)); SetTool(Tool.Select);
+            }
+
+            // ---- the Esc menu's key hints: a list to choose from
+            {
+                ToggleEscMenu(true); await ProcessFrames(2); int was = Settings.KeyHints; var pick = _escMenu.FindChildren("*", "OptionButton", true, false).OfType<OptionButton>().FirstOrDefault(x => x.ItemCount == AppSettings.KeyHintNames.Length);
+                bool shows = pick != null && pick.Selected == was; pick?.EmitSignal(OptionButton.SignalName.ItemSelected, AppSettings.KeyHintsOff);
+                Check("Esc menu: key hints are chosen from a list", shows && Settings.KeyHints == AppSettings.KeyHintsOff, $"{pick?.Selected} {was} > {Settings.KeyHints}"); Settings.KeyHints = was; ToggleEscMenu(false);
             }
         }
         catch (Exception e) { _fails++; GD.Print($"FAIL {e}"); }

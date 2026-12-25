@@ -9,7 +9,7 @@ using Godot;
 
 namespace DrainSimMapEditor;
 
-/// <summary>`--test-round8 dir`: the bugs of UX round 5 (docs/ux-round-5.md).</summary>
+/// <summary>`--test-round8 dir`: the bugs of UX round 5.</summary>
 public partial class EditorScreen
 {
     async void TestRound8AndQuit(string dir)

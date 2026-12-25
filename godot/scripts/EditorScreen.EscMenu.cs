@@ -61,13 +61,11 @@ public partial class EditorScreen
             set.TooltipText = "Keys, mouse, fly speed, field of view, autosave, interface size";
             acts.AddChild(set);
         }
-        {   // the key list's place (PO round 2): one click steps through bottom right / beside the crosshair / off; saved
-            string Text() => $"Key hints: {AppSettings.KeyHintNames[Settings.KeyHints]}";
-            Button hb = null;
-            hb = Btn(Text(), () => { Settings.KeyHints = (Settings.KeyHints + 1) % AppSettings.KeyHintNames.Length; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); hb.Text = Text(); });
-            _showKeyHints = () => hb.Text = Text();
-            hb.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            hb.TooltipText = "Where the current tool's keys show while you edit";
+        {   // the key list's place: a list to choose from, saved
+            var hb = new OptionButton { FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Where the current tool's keys show while you edit" };
+            foreach (var n in AppSettings.KeyHintNames) hb.AddItem("Key hints: " + n);
+            hb.ItemSelected += i => { Settings.KeyHints = (int)i; if (Settings.ProjectsDirRunOverride == null) Settings.Save(); };
+            (_showKeyHints = () => hb.Select(Settings.KeyHints))();
             acts.AddChild(hb);
         }
         box.AddChild(acts);

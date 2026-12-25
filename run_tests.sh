@@ -9,9 +9,11 @@
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 GODOT=${GODOT:-$REPO/tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64}
+# a released program instead of the source: DSME_PROGRAM=path/to/DrainSimMapEditor.exe (used by .github/workflows/release.yml)
+if [ -n "${DSME_PROGRAM:-}" ]; then PROGRAM=("$DSME_PROGRAM"); GAME=1; else PROGRAM=("$GODOT" --path "$REPO/godot"); fi
 ALL="round1 round2 round3 round4 round5 round6 round7 round8 round9 round10 round11 round12 round13 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import crumble mcp settings"
 
-build=1
+build=1; [ -n "${DSME_PROGRAM:-}" ] && build=0
 tests=()
 jobs=$(( $(nproc) / 3 )); [ $jobs -gt 10 ] && jobs=10; [ $jobs -lt 2 ] && jobs=2
 while [ $# -gt 0 ]; do
@@ -42,6 +44,7 @@ fi
 # the level delete and wheel run on (the product owner's "test" map, copied so the test can't change it)
 map=${DSME_TEST_MAP:-$REPO/tests/level}   # a fixed level in the repo (was the PO's own "test" map, which changes)
 
+game=(); if [ -n "${GAME:-}" ]; then mkdir -p "$OUT/game/steamapps/common/DrainSim"; touch "$OUT/game/steamapps/common/DrainSim/DrainSim.exe"; game=(--game "$OUT/game/steamapps/common/DrainSim"); fi   # a PC without DrainSim: an empty stand-in
 run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.time
   local t=$1 d=$OUT/$1 args
   rm -rf "$d"   # a folder of an earlier run (rename found its own level there)
@@ -57,9 +60,9 @@ run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.t
     *) args=(--level 0 "--test-$t") ;;
   esac
   local s=$(date +%s.%N)
-  timeout 180 "$GODOT" --path "$REPO/godot" -- --projects "$d/projects" "${args[@]}" > "$OUT/$t.log" 2>&1
+  timeout ${DSME_TIMEOUT:-180} "${PROGRAM[@]}" -- "${game[@]}" --projects "$d/projects" "${args[@]}" > "$OUT/$t.log" 2>&1
   echo $? > "$OUT/$t.rc"
-  echo "$(date +%s.%N) - $s" | bc > "$OUT/$t.time"
+  awk "BEGIN { print $(date +%s.%N) - $s }" > "$OUT/$t.time"
 }
 
 ran=()
@@ -110,6 +113,6 @@ for t in "${ran[@]}"; do
   printf "%-12s %-8s %5.1f s  %3d passed, %d failed%s\n" "$t" "$verdict" "$(cat "$OUT/$t.time")" "$pass" "$fails" "$flaky"
   [ "$verdict" != ok ] && grep -E '^FAIL|CRASHED|Exception' "$log" | head -5 | sed 's/^/    /'
 done
-printf "%d of %d failed, %.1f s in all. Logs: %s\n" "$failed" "${#ran[@]}" "$(echo "$(date +%s.%N) - $start" | bc)" "$OUT"
+printf "%d of %d failed, %.1f s in all. Logs: %s\n" "$failed" "${#ran[@]}" "$(awk "BEGIN { print $(date +%s.%N) - $start }")" "$OUT"
 grep -lq "llvmpipe" "$OUT"/*.log 2>/dev/null && echo "WARNING: Godot drew on llvmpipe (software, no GPU): tests run at low fps. NVIDIA driver/kernel module mismatch? nvidia-smi tells." 
 [ $failed = 0 ]

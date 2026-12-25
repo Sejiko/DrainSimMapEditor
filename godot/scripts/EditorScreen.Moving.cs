@@ -9,7 +9,9 @@ namespace DrainSimMapEditor;
 public partial class EditorScreen
 {
     // ---------------------------------------------------------------- moving
-    void StartMove(Vector2 screen, PlacedObject only = null, bool remember = true, bool keepSelection = false)
+    /// <summary>`copyOf`: the originals of the copies that are grabbed, which stand `beside` them. They are held as if the originals themselves
+    /// were moved (tutorial test: the copy hung next to the crosshair the whole way).</summary>
+    void StartMove(Vector2 screen, PlacedObject only = null, bool remember = true, bool keepSelection = false, List<PlacedObject> copyOf = null, Vector3 beside = default)
     {
         var o = only ?? PickObject(screen);
         if (only != null && !keepSelection) _objects.SetSelection(new[] { only });
@@ -20,26 +22,37 @@ public partial class EditorScreen
         _moveStep = remember ? (_undo[^1], redo) : null; _moveHeld = LeftHeld();
         _moving = true; _moveMode = 0; _moveWheel = false;
         _movePrimary = o ?? _objects.Selected.First();
-        _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position);
+        _copyOf = copyOf; _copyNear = copyOf != null; _copyBeside = beside;
+        _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position - beside);
         _moveTurns = _objects.Selected.ToDictionary(x => x, x => new Vector3(x.Yaw, x.Pitch, x.Roll));
         // the point under the crosshair is the handle: it follows the aimed surface, so the object keeps where it was
         // grabbed (no jump to its centre) and sinks into the ground when grabbed above its bottom
-        var grab = SurfaceAt(screen) ?? _movePrimary.Position;
-        _moveGrab = grab - _movePrimary.Position; _moveGrabAt = grab;
+        var grab = SurfaceAt(screen) ?? _moveStart[_movePrimary];
+        _moveGrab = grab - _moveStart[_movePrimary]; _moveGrabAt = grab;
         _moveDirs = MoveDirs(_movePrimary, _objects.Selected.Any(x => x is TerrainProxy));
         {   // the object's lowest point relative to its position (for resting on what is below)
             var (bx, by, bz) = _movePrimary.UnrealAxes(); var hs = _movePrimary.Size / 2;
             _moveBottom = _movePrimary.TurnedOffset().Z - (Mathf.Abs(bx.Z) * hs.X + Mathf.Abs(by.Z) * hs.Y + Mathf.Abs(bz.Z) * hs.Z);
         }
-        float low = _movePrimary.Position.Z + _moveBottom; var mid = Centre(_movePrimary);
+        float low = _movePrimary.Position.Z + _moveBottom; var mid = Centre(_movePrimary) - beside; var body = MovedBodies();
         _moveHold = grab.Z - low;
-        _moveFree = _movePrimary is not TerrainProxy && low - SupportZ(mid.X, mid.Y, low, _objects.BodiesOf(_objects.Selected)) > 30;
+        _moveFree = _movePrimary is not TerrainProxy && low - SupportZ(mid.X, mid.Y, low, body) > 30;
         float far = Mathf.Max(100, ArmFar(grab));
         _moveArm = _moveFree ? far : Mathf.Max(far * 1.6f, far + 150);
         _moveGlide = Vector3.Zero;
         BeginStops();
-        if (_movePrimary is not TerrainProxy) Carried(screen, _objects.BodiesOf(_objects.Selected), out _);   // where it starts from
+        if (_movePrimary is not TerrainProxy) Carried(screen, body, out _);   // where it starts from
         UpdateProps();
+    }
+
+    List<PlacedObject> _copyOf; Vector3 _copyBeside;   // copies are carried: their originals, and how far beside them they appeared
+    bool _copyNear;                                    // the crosshair has not left the originals yet: it looks through them
+
+    /// <summary>What the crosshair looks through: the moved pieces, and the originals of copies until it is off them once.</summary>
+    Rid[] MovedBodies()
+    {
+        var own = _objects.BodiesOf(_objects.Selected);
+        return _copyNear ? own.Concat(_objects.BodiesOf(_copyOf)).ToArray() : own;
     }
 
     bool _moveHeld;   // grabbed with the button down: it drops when the button is up, also when a menu took the release
@@ -74,7 +87,8 @@ public partial class EditorScreen
         var at = AimPoint();
         var start = _moveStart[_movePrimary];
         var target = start;
-        var body = _objects.BodiesOf(_objects.Selected);
+        if (_copyNear && SurfaceHitAt(at, _objects.BodiesOf(_objects.Selected)) == SurfaceHitAt(at, MovedBodies())) _copyNear = false;
+        var body = MovedBodies();
         bool ax = Keys.Held(Act.AxisX), ay = Keys.Held(Act.AxisY), az = Keys.Held(Act.AxisZ);
         bool locked = ax || ay || az;   // one axis: no sliding over walls / floors, only the held point's move along it
         if (_movePrimary.Prefab?.WallMount == true && _moveStart.Count == 1 && !locked
@@ -130,6 +144,7 @@ public partial class EditorScreen
         Vector3? on = null;
         target = terrain ? OnPlane(at) : Carried(at, body, out on);
         var delta = target - start;
+        if (terrain && _copyOf != null) delta += _copyBeside * Mathf.Clamp(1 - delta.Length() / (_copyBeside.Length() * CopyCatchUp + 1), 0, 1);
         if (terrain) delta = new Vector3(Mathf.Snapped(delta.X, (float)V), Mathf.Snapped(delta.Y, (float)V), 0);   // whole dirt columns
         else if (_snap && OnWaterGridShape(_movePrimary))
         {   // the group moves so that the first piece's edges land on the water grid
@@ -230,7 +245,7 @@ public partial class EditorScreen
             spot.Z = rest + (up < 40 ? 0 : up < 80 ? 2 * (up - 40) : up);
         }
         if (first) { _moveHit0 = p; _moveShift0 = o.Position - spot; }
-        float gone = p.DistanceTo(_moveHit0), way = Mathf.Min(_moveShift0.Length() * 1.5f, 400);
+        float gone = p.DistanceTo(_moveHit0), way = Mathf.Min(_moveShift0.Length() * (_copyOf != null ? CopyCatchUp : 1.5f), 400);
         if (gone < 1) return o.Position;
         float left = way < 1 ? 0 : Mathf.Clamp(1 - gone / way, 0, 1);
         var to = spot + _moveShift0 * left;
@@ -261,6 +276,7 @@ public partial class EditorScreen
         return climbs || Far(f) is not float t3 ? null : (t3, f);
     }
     const float StepUp = 35;
+    const float CopyCatchUp = 0.6f;   // a copy is under the crosshair after this part of its way beside the original
     float _moveHold;   // how high over its underside it was grabbed
 
     /// <summary>On a wall's top: too narrow a floor to pull in a piece that is held in the air (passing over a wall it hopped
@@ -386,7 +402,7 @@ public partial class EditorScreen
         if (_dropNote != null) ShowStatus(_dropNote);
         _dropNote = null; _copyOf = null;
     }
-    string _dropNote; Vector3? _copyOf;   // while copies are carried: what to say once they stand, and where the original is
+    string _dropNote;   // while copies are carried: what to say once they stand
 
     /// <summary>Duplicate tool: a copy of the aimed object appears next to it and is grabbed like with Move (it drops where
     /// the button is let go).</summary>
@@ -417,8 +433,8 @@ public partial class EditorScreen
             var shift = towards * (hi - lo + 20);
             if (srcs.Any(x => x is TerrainProxy)) shift = new Vector3(Mathf.Ceil(Mathf.Abs(shift.X) / 30) * 30 * Mathf.Sign(shift.X), Mathf.Ceil(Mathf.Abs(shift.Y) / 30) * 30 * Mathf.Sign(shift.Y), 0);
             var copies = AddCopies(srcs, shift);
-            StartMove(at, copies[srcs.IndexOf(aimedSel)], remember: false, keepSelection: true);
-            _dropNote = copies.Count == 1 ? "Copied." : $"Copied {copies.Count} pieces."; _copyOf = aimedSel.Position;
+            StartMove(at, copies[srcs.IndexOf(aimedSel)], remember: false, keepSelection: true, copyOf: srcs, beside: shift);
+            _dropNote = copies.Count == 1 ? "Copied." : $"Copied {copies.Count} pieces.";
             ShowStatus($"{(copies.Count == 1 ? "Copy" : $"Copies of {copies.Count} pieces")}: move and let go to drop.");
             return;
         }
@@ -438,8 +454,8 @@ public partial class EditorScreen
             }
             _objects.Objects.Add(copy);
             _objects.Rebuild();
-            StartMove(at, copy, remember: false);
-            _dropNote = $"Copied the {dsrc.Prefab.Name}."; _copyOf = dsrc.Position;
+            StartMove(at, copy, remember: false, copyOf: new() { dsrc }, beside: copy.Position - dsrc.Position);
+            _dropNote = $"Copied the {dsrc.Prefab.Name}.";
             ShowStatus($"Copy of the {dsrc.Prefab.Name}: move it and let go to drop it.");
         }
         else ShowStatus("Aim at an object to copy it.");

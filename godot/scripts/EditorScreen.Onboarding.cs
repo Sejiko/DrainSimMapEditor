@@ -85,6 +85,11 @@ public partial class EditorScreen
             "Close a square with four walls. Aim at the end of a wall and the next one snaps to it.",
             K(("1", "take a wall"), ("Left click", "place"), ("Wheel", "turn it for a corner"), ("Right click", "stop placing")),
             () => CountOf("wall") >= 4 && WallsBothWays(), () => CountOf("wall") < 4 ? $"{CountOf("wall")} / 4 walls" : "Your walls stand in a row: a square has two walls each way."),
+        new("Select and deselect",
+            "Tools work on what is selected. Put the wall away (right click), click a wall, then right click to deselect it.",
+            K(("Click", "select: it gets a yellow outline"), ("Right click", "first puts the tool away, then deselects"), ("Ctrl + click", "add one more / take it out")),
+            () => _onbSaw.Contains("select") && _tool == Tool.Select && _objects.Selected.Count == 0,
+            () => _tool == Tool.Place ? "Right click: put the piece away." : _objects.Selected.Count > 0 ? "Selected. Now right click to deselect." : "Click a wall.", Example: WallToTry),
         new("E: everything about an object",
             "Aim at a wall and press E: place, size, material. Esc closes it.",
             K(),
@@ -153,8 +158,8 @@ public partial class EditorScreen
             K(("Hold Z + wheel", "up / down"), ("Hold X or Y + wheel", "away from you / towards you, or sideways")),
             () => _onbSawAxis, Enter: () => _onbSawAxis = false),
         new("Ctrl: stretch one side",
-            "Hold Q, choose Scale and click a wall. Hold Ctrl and drag a handle: only that side moves.",
-            K(),
+            "Hold Q, choose Scale and click a wall. Hold Ctrl and drag a coloured handle: only that side moves.",
+            K(("Coloured handle", "longer or shorter at both ends (blue: height)"), ("Ctrl + handle", "only at that end"), ("White arrow", "all sides at once (a wall stays as thick)")),
             () => _onbSaw.Contains("stretch")),
         new("Drag a number",
             "Press E on a piece and drag a field's name left or right.",
@@ -162,7 +167,7 @@ public partial class EditorScreen
             () => _onbSawNumber, Enter: () => _onbSawNumber = false),
         new("Many at once",
             "Select two or more pieces. Tools then work on all of them.",
-            K(("Right click", "back to Select"), ("Double click", "all connected walls"), ("Ctrl + click", "add / take out"), ("Hold left + sweep", "all in a box")),
+            K(("Right click", "until no tool is held"), ("Double click", "all connected walls"), ("Ctrl + click", "add / take out"), ("Hold left + sweep", "all in a box")),
             () => _tool != Tool.Place && _objects.Selected.Count >= 2, () => $"{_objects.Selected.Count} selected",
             () => _objects.SetSelection(Array.Empty<PlacedObject>())),
         new("Pull off a copy",
@@ -189,10 +194,10 @@ public partial class EditorScreen
             () => _onbSaw.Contains("tab"), () => _water.Bodies.Count + DirtCount == 0 ? "Place some water (7) or dirt (6) first." : null),
         new("B: a level top for dirt",
             "Dirt is as bumpy as the ground below it. B fills it up to one level, like a floor. B again undoes that.",
-            K(("6", "dirt tool"), ("B", "level top / follow the ground")),
+            K(("Right click", "until no tool is held"), ("Click the dirt", "select it"), ("B", "level top / follow the ground")),
             () => _onbSaw.Contains("flush"),
             () => BaseWorlds.IsFlat(_project.BaseWorld) ? "First pick a hilly ground: Esc › Map settings › Base world › Grass hills. Your level gets its own ground back after this step."
-                : "This dirt copies the hill under it. Press 6, aim at the dirt and press B: look at its top.",
+                : SelectedDirtAreas().Count > 0 ? "Selected. Now press B and look at its top." : "This dirt copies the hill under it. Click it to select it first.",
             () => { if (BaseWorlds.IsFlat(_project.BaseWorld)) _groundBefore = _project.BaseWorld; }, Linger: 5),
         new("How strong a source pours",
             "Press E on this water source and pick a strength.",
@@ -363,6 +368,7 @@ public partial class EditorScreen
         _onbCard.Visible = !_keymapFull || !_keymap.Visible;   // both together covered the hotbar and left the screen
         if (_menu.Visible) _onbSawMenu = true;
         if (_propsDialog.Visible) _onbSawE = true;
+        if (_tool == Tool.Select && _objects.Selected.Count > 0) Saw("select");
         if (_tool == Tool.Place && _ghost != null && _zoopStart == null && FreeHeld()) _onbSawFree = true;
         var s = _onbSteps[_onbStep];
         double now = Time.GetTicksMsec() / 1000.0;

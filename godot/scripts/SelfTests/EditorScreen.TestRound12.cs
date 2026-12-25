@@ -6,7 +6,7 @@ using Godot;
 
 namespace DrainSimMapEditor;
 
-/// <summary>`--test-round12 dir`: what ten testers found (docs/ux-round-7.md), one check per fix.</summary>
+/// <summary>`--test-round12 dir`: what ten testers found, one check per fix.</summary>
 public partial class EditorScreen
 {
     async void TestRound12AndQuit(string dir)

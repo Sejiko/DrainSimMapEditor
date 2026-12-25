@@ -231,7 +231,7 @@ public partial class LevelProject
     static void Write(string path, JsonObject root)
     {
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        File.WriteAllText(tmp, root.ToJsonString(JsonText.RelaxedIndented));
         File.Move(tmp, path, overwrite: true);
     }
 

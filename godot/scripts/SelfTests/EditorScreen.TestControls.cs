@@ -413,7 +413,7 @@ public partial class EditorScreen
             // PO: "when things are selected use the tools also on all of them": a click on one of the selected objects
             // keeps the selection in Rotate / Scale, copies all of them, deletes all of them
             {
-                var gc = Box(-2400, 3600); _objects.Rebuild(); await ProcessFrames(3);
+                var gc = Box(-2400, 5400); _objects.Rebuild(); await ProcessFrames(3);   // (nearer, the ring of the selection lay over it in some window sizes)
                 async Task ClickOn(PlacedObject o, bool hold = false)
                 {
                     _camera.LookTowards(G(o.Position)); await ProcessFrames(2);
@@ -429,7 +429,7 @@ public partial class EditorScreen
                 SetTool(Tool.Scale); _objects.SetSelection(pair); await ClickOn(gb); bool scaleKeeps = Pair();
                 SetTool(Tool.Rotate); _objects.SetSelection(pair); await ClickOn(gc); bool otherTakes = _objects.Selected.SequenceEqual(new[] { gc });
                 Check("Rotate / Scale: a click on a selected object keeps the whole selection (another object is picked alone)",
-                      rotKeeps && scaleKeeps && otherTakes, $"rotate {rotKeeps}, scale {scaleKeeps}, other {otherTakes}: {_objects.Selected.Count}");
+                      rotKeeps && scaleKeeps && otherTakes, $"rotate {rotKeeps}, scale {scaleKeeps}, other {otherTakes}: {_objects.Selected.Count}, aimed {PickObject(GetViewport().GetVisibleRect().Size / 2) == gc}, handle {_hotHandle}, view {GetViewport().GetVisibleRect().Size}");
                 SetTool(Tool.Duplicate); _objects.SetSelection(pair); int dupN0 = _objects.Objects.Count;
                 await ClickOn(ga); bool clickOnly = _objects.Objects.Count == dupN0;   // a click copies nothing (question 17)
                 await ClickOn(ga, hold: true);

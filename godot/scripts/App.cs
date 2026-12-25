@@ -348,7 +348,7 @@ public partial class App : Node
 		ShowStart();
 	}
 
-	public string Version => ProjectSettings.GetSetting("application/config/version", "0.1.0").AsString();
+	public string Version => ProjectSettings.GetSetting("application/config/version", "0.5.0").AsString();
 
 	// ---------------------------------------------------------------- command line
 	async void UiShotAndQuit(string path)

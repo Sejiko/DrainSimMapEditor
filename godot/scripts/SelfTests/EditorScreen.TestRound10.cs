@@ -8,7 +8,7 @@ using Godot;
 
 namespace DrainSimMapEditor;
 
-/// <summary>`--test-round10 dir`: what UX round 6 found (docs/ux-round-6.md): E on water, the E window's own piece, pictures without editor
+/// <summary>`--test-round10 dir`: what UX round 6 found: E on water, the E window's own piece, pictures without editor
 /// marks, water begun on a wall, goals over the water, Enter and Esc in windows, the key list, the imported pool.</summary>
 public partial class EditorScreen
 {

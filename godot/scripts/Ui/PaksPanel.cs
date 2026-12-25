@@ -290,7 +290,7 @@ public partial class PaksPanel : Control
         var d = new FileDialog
         {
             FileMode = FileDialog.FileModeEnum.OpenFile, Access = FileDialog.AccessEnum.Filesystem, Title = title,
-            Filters = new[] { "*.pak ; Pak files" }, UseNativeDialog = true, Size = new Vector2I(900, 600),
+            Filters = new[] { "*.pak ; Pak files" }, UseNativeDialog = !OS.GetCmdlineUserArgs().Any(App.IsSelfTest), Size = new Vector2I(900, 600),   // (Windows waits for a person in its own dialog)
         };
         string start = PakLibrary.LastDir;
         if (string.IsNullOrEmpty(start) || !System.IO.Directory.Exists(start)) start = OS.GetSystemDir(OS.SystemDir.Downloads);

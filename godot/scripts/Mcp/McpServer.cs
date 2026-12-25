@@ -85,10 +85,9 @@ public partial class McpServer : Node
         try { if (JsonNode.Parse(line)?["params"]?["requestId"] is JsonNode id) lock (_cancelled) _cancelled.Add(id.ToJsonString()); } catch (JsonException) { }
     }
 
-    static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     void Send(JsonObject m)
     {
-        try { _out.Write(Encoding.UTF8.GetBytes(m.ToJsonString(Plain) + "\n")); _out.Flush(); }
+        try { _out.Write(Encoding.UTF8.GetBytes(m.ToJsonString(JsonText.Relaxed) + "\n")); _out.Flush(); }
         catch (IOException) { GetTree().Quit(); }   // nobody reads any more
     }
 
