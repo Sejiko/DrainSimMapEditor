@@ -143,7 +143,7 @@ public static class Widgets
         d.PopupCentered();
     }
 
-    public static void Confirm(Node parent, string title, string text, string okText, Action onOk)
+    public static void Confirm(Node parent, string title, string text, string okText, Action onOk, bool careful = false)
     {
         var d = new ConfirmationDialog { Title = title, DialogText = text, OkButtonText = okText, DialogAutowrap = true, MinSize = new Vector2I(DialogWidth, 0), Theme = UiTheme.Shared };   // the editor's look: under a 3D node a dialog got the gray default
         Readable(d);
@@ -151,6 +151,8 @@ public static class Widgets
         d.Canceled += () => d.QueueFree();
         parent.AddChild(d);
         d.PopupCentered();
+        // something would be lost: Enter keeps it (UX round 6: Enter in "Exit without saving" threw the changes away)
+        if (careful) Callable.From(() => { if (GodotObject.IsInstanceValid(d)) d.GetCancelButton().GrabFocus(); }).CallDeferred();
     }
 
     /// <summary>Dialog text: wide enough for a sentence a line, a little air between lines and around the text (

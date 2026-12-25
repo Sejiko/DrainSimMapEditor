@@ -125,8 +125,10 @@ public partial class EditorScreen
             Check("tutorial: looking up ticks the step off", _onbDoneAt >= 0, "");
             GoToStep(2); int walls = 0;
             for (int i = 0; i < 4; i++) { var w = Put(2000 + i * 300); w.PrefabId = "wall"; w.Size = w.Prefab.Size; walls++; }
+            _objects.Rebuild(); UpdateOnboarding(); await Frames(); bool row = _onbDoneAt >= 0;
+            foreach (var w in _objects.Objects.Where(o => o.PrefabId == "wall").TakeLast(2)) w.Yaw += 90;
             _objects.Rebuild(); UpdateOnboarding(); await Frames(); await Shot("tutorial_walls");
-            Check("tutorial: four walls tick the basin step", _onbDoneAt >= 0 && _onbStep == 2, $"step {_onbStep}, done {_onbDoneAt >= 0}");
+            Check("tutorial: four walls tick the basin step, a row of four does not", !row && _onbDoneAt >= 0 && _onbStep == 2, $"step {_onbStep}, done {_onbDoneAt >= 0}");
             int StepOf(string title) => System.Array.FindIndex(_onbSteps, x => x.Title.StartsWith(title));
             GoToStep(StepOf("Ctrl+Z")); UndoRedo(false); UpdateOnboarding();
             bool undo = _onbDoneAt >= 0;

@@ -270,11 +270,12 @@ public partial class EditorScreen
         target.Texture = ImageTexture.CreateFromImage(Badge.Stamp(img, badge));
     }
 
+    Control _zoomed;
     /// <summary>The preview picture large, over everything; a click or Esc closes it.</summary>
     void ZoomPicture()
     {
         if (_finishPicture?.Texture == null) return;
-        var over = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Stop });
+        var over = _zoomed = Fill(new Control { MouseFilter = Control.MouseFilterEnum.Stop });
         over.AddChild(Fill(new ColorRect { Color = new Color(0, 0, 0, 0.85f), MouseFilter = Control.MouseFilterEnum.Ignore }));
         var pic = Fill(new TextureRect
         {
@@ -287,8 +288,7 @@ public partial class EditorScreen
         over.AddChild(pic);
         over.GuiInput += e =>
         {
-            if (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Keycode: Key.Escape })
-                over.QueueFree();
+            if (e is InputEventMouseButton { Pressed: true }) over.QueueFree();   // (Esc: HandleFinishKeys)
         };
         over.FocusMode = Control.FocusModeEnum.All;
         _finish.AddChild(over);
@@ -528,7 +528,7 @@ public partial class EditorScreen
     void FinishAndExport()
     {
         if (!string.IsNullOrEmpty(Settings.ScenesDir) && System.IO.File.Exists(System.IO.Path.Combine(Settings.ScenesDir, SceneName + ".json")) && !_project.WroteScene(Settings.ScenesDir, SceneName))
-            Confirm(_finish, "Replace scene?", $"DrainSim already has a scene called \"{SceneName}\" that this level did not write. DrainSim will not have it any more; the editor keeps a copy of its files for a while (export_backups in its data folder).\nReplace it?", "Replace", ExportNow);
+            Confirm(_finish, "Replace scene?", $"DrainSim already has a scene called \"{SceneName}\" that this level did not write. DrainSim will not have it any more; the editor keeps a copy of its files for a while (export_backups in its data folder).\nReplace it?", "Replace", ExportNow, careful: true);
         else ExportNow();
     }
 
@@ -661,7 +661,11 @@ public partial class EditorScreen
             if (Keys.Is(k, Act.Picture)) { _ = TakePhoto(); return true; }
             return false;
         }
-        if (_finish.Visible && k.Keycode == Key.Escape) { CloseFinish(); return true; }
+        if (_finish.Visible && k.Keycode == Key.Escape)
+        {   // one step back: from the large picture to the page, from the page to the menu it was opened from
+            if (IsInstanceValid(_zoomed) && !_zoomed.IsQueuedForDeletion()) { _zoomed.QueueFree(); return true; }
+            CloseFinish(); ToggleEscMenu(true); return true;
+        }
         return false;
     }
 }

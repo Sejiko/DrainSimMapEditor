@@ -446,7 +446,7 @@ public partial class EditorScreen : Node3D
         void Act(string text, Action a) { var b = Btn(text, () => { ToggleEscMenu(false); a(); }); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; acts.AddChild(b); }
         Act("Show all hidden", () => ShowOrUnlockAll(true));
         Act("Unlock all", () => ShowOrUnlockAll(false));
-        Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt (areas, blocks, brush strokes, blobs)? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear()));
+        Act("Clear dirt", () => Confirm(_ui, "Clear dirt", "Remove all dirt (areas, blocks, brush strokes, blobs)? (Ctrl+Z brings them back)", "Clear", () => _dirt.Clear(), careful: true));
         Act("Tutorial", TutorialFromMenu);
         {
             var set = Btn("Settings", OpenSettingsPage);
@@ -470,7 +470,7 @@ public partial class EditorScreen : Node3D
         {
             var discard = Btn("Exit without saving", () => Confirm(_ui, "Exit without saving",
                 "Leave the level and throw away the changes since the last save?" + (Settings.AutosaveMinutes > 0 ? "\n(The autosaves stay under Earlier versions.)" : ""),
-                "Exit without saving", () => _app.CloseEditor()), "FlatButton");
+                "Exit without saving", () => _app.CloseEditor(), careful: true), "FlatButton");
             discard.AddThemeColorOverride("font_color", UiTheme.Error);
             box.AddChild(discard);
         }
@@ -568,7 +568,7 @@ public partial class EditorScreen : Node3D
             if (PageOpen) return;
             if (pressed == null && HandleFinishKeys(k)) { GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.Escape && SettingsPageOpen) { _settingsPage.Leave(); GetViewport().SetInputAsHandled(); return; }
-            if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); GetViewport().SetInputAsHandled(); return; }
+            if (k.Keycode == Key.Escape && MapSettingsOpen) { CloseMapSettings(); ToggleEscMenu(true); GetViewport().SetInputAsHandled(); return; }   // one step back, like Settings and Earlier versions
             if (k.Keycode == Key.Escape) { ToggleEscMenu(!_escMenu.Visible); GetViewport().SetInputAsHandled(); return; }
             if (k.Keycode == Key.S && k.CtrlPressed && !_project.IsTemporary) { _ = SaveProject(); GetViewport().SetInputAsHandled(); return; }
             // undo/redo by key label (Ctrl+Z is the key printed "Z" on any layout)
@@ -980,7 +980,7 @@ public partial class EditorScreen : Node3D
         bool exists = System.IO.File.Exists(System.IO.Path.Combine(dir, name + ".json"));
         if (!quit && done == null && exists && !_project.WroteScene(dir, name))   // "Finish level" asks itself (FinishAndExport)
             Confirm(_hud, "Replace scene?", $"The level editor already has a scene called \"{name}\" that this level did not write.\nReplace it?", "Replace",
-                () => _ = Export(dir, name, hint, quit, markExported: true, done, preview));
+                () => _ = Export(dir, name, hint, quit, markExported: true, done, preview), careful: true);
         else _ = Export(dir, name, hint, quit, markExported: true, done, preview);
     }
 
@@ -1203,7 +1203,7 @@ public partial class Crosshair : Control
             DrawArc(c, r, 0, Mathf.Tau, 48, new Color(0, 0, 0, 0.45f), 6, true);                              // track
             if (_progress > 0) DrawArc(c, r, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _progress, 48, UiTheme.Ok, 3.5f, true);   // filled part, clockwise from the top
         }
-        if (_chips.Length > 0 && _grab == 0) DrawChips(c); else ChipsRect = default;
+        if (_chips.Length > 0) DrawChips(c); else ChipsRect = default;   // on a handle too (HandleChips says what it does)
         if (ChipsWhere != AppSettings.KeyHintsOff && HotbarRect.HasArea() && !StripShown) DrawHotbarHint(); else HotbarHintRect = default;
         if (!_blocked && _hint.Length > 0) DrawHint(c);
     }
@@ -1353,6 +1353,10 @@ public partial class Crosshair : Control
 
     /// <summary>Where the hint was drawn last (global).</summary>
     public Rect2 HintRect { get; private set; }
+    /// <summary>Where the snap dot and its word are (in this control): the hint goes under them.</summary>
+    public Rect2 KeepClear { get => _keepClear; set { if (!_keepClear.IsEqualApprox(value)) { _keepClear = value; QueueRedraw(); } } }
+    Rect2 _keepClear;
+
     /// <summary>The live values (sizes, depths, what a snap does) in one small line: under the key list, else under the
     /// crosshair.</summary>
     void DrawHint(Vector2 c)
@@ -1364,6 +1368,7 @@ public partial class Crosshair : Control
         if (_warn) local = default;
         var pos = local.HasArea() ? new Vector2(local.Position.X + 3, local.End.Y + 6) : c + new Vector2(-hs.X / 2 - 10, 26);
         var plate = new Rect2(pos, new Vector2(hs.X + 20, _thin.GetHeight(Fs) + 8));
+        if (KeepClear.HasArea() && plate.Grow(4).Intersects(KeepClear)) plate.Position = new Vector2(plate.Position.X, KeepClear.End.Y + 4);   // under the snap dot's word
         plate.Position = pos = OnScreen(this, plate);
         HintRect = new Rect2(plate.Position + GlobalPosition, plate.Size);
         DrawStyleBox(Rounded(_warn ? new Color(0.72f, 0.12f, 0.1f, 0.94f) : PillBg with { A = 0.72f }, plate.Size.Y / 2), plate);

@@ -365,10 +365,10 @@ public partial class EditorScreen
         // them while scrolling (one axis; the same in Move, Rotate and Scale)
         var c = _tool switch
         {
-            Tool.Place when _template?.PrefabId == "ramp" => new[] { ("LMB", "place"), ("+ / -", "tilt"), ("Wheel", "turn"), ("RMB", "stop placing") },
+            Tool.Place when _template?.PrefabId == "ramp" => new[] { ("LMB", "place"), ("+ / -", "tilt"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") },
             Tool.Place when _zoopStart != null => new[] { ("Wheel", "turn"), ("RMB", "cancel") },
             Tool.Place => CanZoop ? new[] { ("LMB", "place, hold: a row"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") }
-                                  : new[] { ("LMB", "place"), ("Wheel", "turn"), ("RMB", "stop placing") },
+                                  : new[] { ("LMB", "place"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") },
             Tool.Select when _selStart != null => new[] { ("Wheel", "box height") },
             Tool.Select when _objects.Selected.Count > 0 => new[] { ("LMB", "select"), ("Ctrl + LMB", "add / take out"), ("E", "settings"), ("Del", "delete") },
             Tool.Select => new[] { ("LMB", "select"), ("Hold LMB", "box select"), ("Ctrl + LMB", "add / take out"), ("E", "settings") },
@@ -390,7 +390,7 @@ public partial class EditorScreen
         };
         // a selected dirt area: B switches its top (PO: on selections only)
         if (FlushKeyTool && !dragging && _selStart == null && _dragStart == null && SelectedDirtAreas().Count > 0)
-            c = c.Take(1).Append(("B", "level top / follow ground")).Concat(c.Skip(1)).Take(4).ToArray();
+            c = c.Take(1).Append(("B", "level top / follow ground")).Concat(c.Skip(1)).Take(5).ToArray();
         return c.Length < 5 && !(dragging || _zoopStart != null || _selStart != null || _dragStart != null) ? c.Append(("Hold Q", "tools")).ToArray() : c;
     }
 

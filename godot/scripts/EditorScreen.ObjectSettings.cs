@@ -73,12 +73,28 @@ public partial class EditorScreen
                 if (d < best) { best = d; aimed = o; }
             }
         }
+        // UX round 6: what V picked here; else the water when it is in front, or aimed at with the Water tool or as the selected piece (a
+        // goal's box over it was taken instead; with a wall behind the water neither was)
+        TerrainProxy ground = null;
+        var picks = PickCandidates(at);
+        if (_cycle > 0 && _cycleKey == CycleKey(picks, at) && picks.Count + AimedTerrains(at).Count > 1)
+        {
+            aimed = PickObject(at);
+            if (aimed == null) ground = TerrainProxyAt(at);
+        }
+        else if (AimedWater(at) is { } aw && !(aimed is { Hidden: true } && best * 100 < aw.Dist)
+                 && (WaterBeforeObject(at) || _tool == Tool.Water || _objects.Selected.OfType<TerrainProxy>().Any(t => t.WaterBodies?.Contains(aw.Body) == true)))
+        {
+            ground = TerrainProxyOf(at, (Terrain.Water, 0));
+            if (ground != null) aimed = null;
+        }
+        if (aimed == null) ground ??= TerrainProxyAt(at);
         // a locked object is shown, not selected (a selection could be moved with the gizmo)
         _propsTarget = aimed is { Locked: true } or { Hidden: true } ? new() { aimed } : null;
-        if (!WaterBeforeObject(at) && aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
-        if (aimed == null && _propsTarget == null && TerrainProxyAt(at) is TerrainProxy tp && !_objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp)))
+        if (aimed is { Locked: false, Hidden: false } && !_objects.Selected.Contains(aimed)) _objects.SetSelection(new[] { aimed });
+        if (aimed == null && ground is TerrainProxy tp && !_objects.Selected.OfType<TerrainProxy>().Any(x => SameTerrain(x, tp)))
             _objects.SetSelection(new PlacedObject[] { tp });   // dirt or water under the crosshair (round 3, 25 and 32)
-        if (_propsTarget == null && aimed == null && _objects.Selected.Count > 0 && !_objects.Selected.Any(InView))
+        if (_propsTarget == null && aimed == null && ground == null && _objects.Selected.Count > 0 && !_objects.Selected.Any(InView))
         {   // UX round 5: it opened a piece behind your back
             ShowStatus($"What you selected is out of view. Aim at an object, dirt or water and press E for its settings.");
             return;

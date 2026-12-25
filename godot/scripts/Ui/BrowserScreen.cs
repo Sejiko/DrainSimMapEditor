@@ -99,7 +99,7 @@ public partial class BrowserScreen : Control
         if (_none != null)
         {
             bool empty = q.Length == 0 && _folder != null;   // a folder made with "+" and nothing in it yet
-            _none.Visible = shown == 0; _none.Text = empty ? "This folder is empty. Put a level into it with ••• on the level, then Move to folder." : "No level fits.";
+            _none.Visible = shown == 0; _none.Text = empty ? "This folder is empty. To fill it: click All levels, then ••• on a level, then Move to folder." : "No level fits.";
             _dropFolder.Visible = shown == 0 && empty;
         }
         foreach (var b in _folders.GetChildren().OfType<Button>().Where(b => b.HasMeta("folder"))) b.SetPressedNoSignal(q.Length == 0 && b.GetMeta("folder").AsString() == (_folder ?? "*"));
@@ -323,9 +323,10 @@ public partial class BrowserScreen : Control
         var title = Lbl(p.Title);
         title.AddThemeFontSizeOverride("font_size", 20);
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.CustomMinimumSize = new Vector2(170, 0);
+        title.TooltipText = p.Title; title.MouseFilter = MouseFilterEnum.Pass;
+        title.CustomMinimumSize = new Vector2(300, 0);   // a line of its own: beside the buttons it was cut after 16 letters (UX round 6)
+        box.AddChild(title);
         var row = HBox(4);
-        row.AddChild(title);
         var rename = Btn("Rename", () => OnMenu(p, 2), "FlatButton");   // 4.3: renaming was hidden in the ••• menu
         rename.TooltipText = "Rename (the folder and scene name follow the title)";
         rename.FocusMode = FocusModeEnum.None;

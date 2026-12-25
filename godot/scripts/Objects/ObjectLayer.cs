@@ -78,6 +78,7 @@ public partial class ObjectLayer : Node3D
         foreach (var o in Objects) { ApplyGlow(o); ApplyHidden(o); }
     }
 
+    static readonly StringName LayersMeta = "layers_shown";
     /// <summary>Hidden objects: only a faint see-through shape with a light outline (so you still see where they are), no
     /// shadow, and their colliders off (picking and the ground ray pass through).</summary>
     void ApplyHidden(PlacedObject o)
@@ -91,6 +92,9 @@ public partial class ObjectLayer : Node3D
                 if (!IsInstanceValid(g)) continue;
                 g.Transparency = o.Hidden ? 0.97f : 0f;
                 g.CastShadow = o.Hidden ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+                // out of pictures too: the ghost shows only in the editor's own view
+                if (o.Hidden) { g.SetMeta(LayersMeta, g.Layers); g.Layers = DirtAreas.EditorOnlyLayer; }
+                else if (g.HasMeta(LayersMeta)) { g.Layers = g.GetMeta(LayersMeta).AsUInt32(); g.RemoveMeta(LayersMeta); }
             }
             foreach (var r in e.Bodies) PhysicsServer3D.BodySetCollisionLayer(r, o.Hidden ? 0 : PickLayer);
         }
@@ -189,7 +193,7 @@ void vertex() {
     vec3 dir = length(VERTEX) > 1e-5 ? normalize(VERTEX) : NORMAL;
     VERTEX += dir * width / scale;   // continuous in the position: no gaps at hard edges
 }
-void fragment() { ALBEDO = ink.rgb; }
+void fragment() { if ((CAMERA_VISIBLE_LAYERS & 2u) == 0u) discard; ALBEDO = ink.rgb; }   // not in pictures: DirtAreas.EditorOnlyLayer
 " } };
         m.SetShaderParameter("ink", new Vector3(c.R, c.G, c.B));
         m.SetShaderParameter("width", width);
@@ -332,6 +336,7 @@ void edge_line(int ea, int fa, vec3 d, vec3 ddx, vec3 ddy, float pxm, mat4 model
     }
 }
 void fragment() {
+    if ((CAMERA_VISIBLE_LAYERS & 2u) == 0u) discard;   // not in pictures (UX round 6): DirtAreas.EditorOnlyLayer
     vec3 d = half_size - abs(lp);
     int fa = smallest(d);                            // this face's axis
     int k1 = fa == 0 ? 1 : 0, k2 = fa == 2 ? 1 : 2;  // the axes of the faces across its edges

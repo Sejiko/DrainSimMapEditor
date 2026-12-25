@@ -211,9 +211,9 @@ public partial class SetupScreen : Control
     {
         // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
         var slot = Card(page, "Play in DrainSim (F5)");
-        slot.AddChild(Lbl("Subscribe to this Workshop map once. F5 puts your level into your own copy of it, so you can play it with the truck.", "Muted", wrap: true));
+        slot.AddChild(Lbl(Keys.Say("Subscribe to this Workshop map once. F5 puts your level into your own copy of it, so you can play it with the truck."), "Muted", wrap: true));
         var edit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var wrong = Lbl("This is no Workshop link or number: F5 will not find the map.", wrap: true);
+        var wrong = Lbl(Keys.Say("This is no Workshop link or number: F5 will not find the map."), wrap: true);
         wrong.AddThemeColorOverride("font_color", UiTheme.Warning);
         void Check() => wrong.Visible = _s.TestSlot.Length > 0 && !_s.TestSlot.All(char.IsAsciiDigit);
         Check();
@@ -407,7 +407,7 @@ public partial class SetupScreen : Control
         parent.AddChild(card);
         var box = VBox(4);
         card.AddChild(box);
-        var head = VBox(0); head.AddChild(Lbl(title, "HeaderSmall")); head.AddChild(Gap(6));
+        var head = VBox(0); head.AddChild(Lbl(Keys.Say(title), "HeaderSmall")); head.AddChild(Gap(6));
         box.AddChild(head);
         return box;
     }
@@ -419,8 +419,8 @@ public partial class SetupScreen : Control
         if (card.GetChildCount() > 1) card.AddChild(new HSeparator());
         var row = HBox(24); row.CustomMinimumSize = new Vector2(0, 46);
         var words = VBox(0); words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        words.AddChild(Lbl(name, wrap: true));
-        if (about.Length > 0) words.AddChild(Lbl(about, "Muted", wrap: true));
+        words.AddChild(Lbl(Keys.Say(name), wrap: true));
+        if (about.Length > 0) words.AddChild(Lbl(Keys.Say(about), "Muted", wrap: true));   // the player's own keys (UX round 6)
         row.AddChild(words);
         control.CustomMinimumSize = new Vector2(control is CheckButton ? 110 : ControlWidth, 0); control.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(control);

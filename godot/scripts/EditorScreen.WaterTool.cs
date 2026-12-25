@@ -386,6 +386,10 @@ public partial class EditorScreen
     double _waterDepth = 250;      // uu of water above the lowest ground in the swept rectangle
     Vector2I? _waterStart;
     double _waterStartZ;           // uu: height of the point where the sweep started
+    bool _waterFromWall;           // it started on top of a wall: the depth counts from the floor beside it (UX round 6: 5.5 m in a 3 m basin)
+
+    /// <summary>The top of something that stands up to hold water: no floor for it.</summary>
+    bool OnWallTop(Vector3 uu) => _objects.Objects.Any(t => IsPiece(t) && !t.Hidden && Mathf.Min(t.Size.X, t.Size.Y) is var thin && (thin <= 61 || thin <= 151 && t.Size.Z > thin) && ToBox(t, uu).Dist < 2);
     const float WaterReachM = 5;   // sweep aimed at the sky: the box corner is 5 m in front of the camera
 
     /// <summary>Water sweep: where the box's far corner is: the aimed surface at any distance (big boxes reach far), else
@@ -443,6 +447,8 @@ public partial class EditorScreen
     WaterLayer.Body? SweptWater(Vector2 screen)
     {
         if (SweptWaterCells(screen) is not var (a, b, s0)) return null;
+        if (_waterFromWall && WaterFoot(screen) is Vector3 f && !OnWallTop(Uu(f)) && WaterLayer.CellAt(f) is var fc)
+            _waterStartZ = f.Y * 100 > _water.Ground(fc.X, fc.Y) + 5 ? f.Y * 100 : _water.Ground(s0.X, s0.Y);   // a raised floor inside the walls counts
         // started on a floor above the dirt (a raised basin): the depth counts from that floor, not from the dirt under it
         double top = _waterStartZ > _dirt.SurfaceUu(s0.X, s0.Y) + 5 ? _waterStartZ + _waterDepth : double.MinValue;
         return _water.MakeBody(a, b, _waterDepth, top);
@@ -498,7 +504,8 @@ public partial class EditorScreen
                 _waterStart = w0;
                 _waterEnd = null;
                 _waterStartCorner = _snap && GroundPoint(at) is Vector3 wp ? WaterCornerOf(wp) : null;   // snap: on the nearest water dot
-                _waterStartZ = WaterFoot(at) is Vector3 wz ? wz.Y * 100 : _water.Ground(w0.X, w0.Y);
+                _waterFromWall = WaterFoot(at) is Vector3 wt && OnWallTop(Uu(wt));
+                _waterStartZ = !_waterFromWall && WaterFoot(at) is Vector3 wz ? wz.Y * 100 : _water.Ground(w0.X, w0.Y);
             }
             else ShowStatus("Water only fits inside the red border (the 153.6 m build area).");
         }

@@ -151,7 +151,7 @@ public static class Prefabs
         new("standing_water", "Standing water", "Water", PrefabKind.WaterFill, PrefabShape.Zone, Vector3.Zero, Hint: "water that is there from the start: sweep a rectangle, it fills up to the water level; the wheel sets the depth", Color: Water),
         G("water_source", "Water source", "Water", PrefabShape.Glow, 100, 300, 100, Water, "pours water in, forever or for a set time", lift: 300) with { Settings = WaterSettings(2, 0) },
         G("flood_inflow", "Flood inflow", "Water", PrefabShape.Glow, 400, 400, 100, new Color(0.20f, 0.45f, 0.85f),
-            "holds a round area at a water level (E: Water level, about cm) and floods everything around it up to that level, like water coming in from outside; tested in game", lift: 100)
+            "floods everything around it up to a water level, like water coming in from outside", lift: 100)
             with { Template = "water_source", Settings = InflowSettings(150) },
         // a box you scale like a hitbox; the game drains the oval inside it (its source patch is round, sized by the scale:
         // asset-survey.md, 2026-12-10), so it never reaches past the box. Actor scale = size / 1 m (the template's Y scale is 3).

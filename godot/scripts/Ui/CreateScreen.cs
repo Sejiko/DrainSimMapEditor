@@ -257,7 +257,7 @@ public partial class CreateScreen : Control
     void OnEsc()
     {
         if (_title.Text.Trim().Length == 0 && _description.Text.Trim().Length == 0) { _app.ShowStart(); return; }
-        Confirm(this, "Leave this page?", "The level is not created yet. What you typed is lost.", "Leave", _app.ShowStart);
+        Confirm(this, "Leave this page?", "The level is not created yet. What you typed is lost.", "Leave", _app.ShowStart, careful: true);
     }
 }
 

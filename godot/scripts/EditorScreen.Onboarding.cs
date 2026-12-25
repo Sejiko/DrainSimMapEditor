@@ -39,6 +39,13 @@ public partial class EditorScreen
     bool _onbSawV, _onbSawMiddle, _onbSawUndo, _onbSawMenu, _onbSawE, _onbSawFree, _onbSawAxis, _onbSawAssign, _onbSawType;
 
     int CountOf(string id) => _objects.Objects.Count(o => o.PrefabId == id);
+    /// <summary>Two walls one way and two across them: a row of four is no basin (UX round 6).</summary>
+    bool WallsBothWays()
+    {
+        var yaws = _objects.Objects.Where(o => o.PrefabId == "wall").Select(o => o.Yaw).ToList();
+        bool Near(float a, float b) => Mathf.Abs(Mathf.Wrap(a - b, -90, 90)) < 30;
+        return yaws.Any(y => yaws.Count(x => Near(x, y)) >= 2 && yaws.Count(x => Near(x, y + 90)) >= 2);
+    }
     int Added(string id) => CountOf(id) - _onbCounts.GetValueOrDefault(id);
     int DirtCount => _dirt.Areas.Count + _dirt.Spheres.Count;
 
@@ -71,9 +78,9 @@ public partial class EditorScreen
             () => $"{Mathf.Min(12, _camera.GlobalPosition.DistanceTo(_onbCamStart)):0} / 12 m",
             () => _onbCamStart = _camera.GlobalPosition),
         new("Build a basin: walls",
-            "Press 1 to take a wall in hand and click to place it. Point near its end, or just past it: the next wall jumps flush against it (yellow line). Four walls round a square make a basin.",
+            "Press 1 to take a wall in hand and click to place it. Point near its end, or just past it: the next wall jumps flush against it (yellow line). Four walls round a square make a basin: " + $"turn two of them with the wheel ({90 / Settings.TurnStep:0.#} steps are a quarter turn).",
             new[] { ("1", "wall"), ("Left click", "place"), ("Wheel", "turn it"), ("Right click", "one step back: stop placing") },
-            () => Added("wall") >= 4, () => $"{Math.Min(4, Added("wall"))} / 4 walls"),
+            () => Added("wall") >= 4 && WallsBothWays(), () => Added("wall") < 4 ? $"{Added("wall")} / 4 walls" : "Turn two of the walls: a basin needs two each way."),
         new("E: everything about an object",
             "Aim at one of your walls and press E. The window shows its exact place, turn, size and material. Close it again with Esc.",
             new[] { ("E", "settings of the aimed object") },
@@ -163,7 +170,7 @@ public partial class EditorScreen
             K(("E, Hide", "out of sight"), ("Alt+H", "show all hidden"), ("E, Lock", "clicks go through it"), ("Esc, Unlock all", "unlock everything")),
             () => _onbSaw.Contains("unhide")),
         new("V: the next piece at one spot",
-            "Now the helpers nobody finds alone. Dirt under water, a block in a wall: aim at such a spot and press V. Each press picks the next piece there. Try it on your water.",
+            "Dirt under water, a block in a wall: aim at such a spot and press V. Each press picks the next piece there. Try it on your water.",
             new[] { ("V", "the next piece at the aimed spot") },
             () => _onbSawV, Enter: () => _onbSawV = false));
         Chapter(ChGround,
@@ -171,9 +178,9 @@ public partial class EditorScreen
             "Press 6 for dirt and press R: Area, Fill, Brush, Block, Blob. Fill puts dirt up to the walls around a point with one click. The brush paints heaps like in a drawing program: the wheel sets how high, + and - how big. The Water tool switches between Box and Pool with R too.",
             new[] { ("6, then R", "area / fill / brush / block / blob"), ("Wheel", "height or depth"), ("+ / -", "brush size") },
             () => _onbSawType, Enter: () => _onbSawType = false),
-        new("The yellow tab",
-            "Right click until the Select tool is back and click your water: a scale with a yellow tab shows. Drag the tab up or down: that is the water level. Dirt has the same tab for its height.",
-            K(("Click water or dirt", "shows its scale"), ("Drag the yellow tab", "level or height"), ("E", "type the exact number")),
+        new("The tab on the scale",
+            "Right click until the Select tool is back and click your water: a scale with a tab shows. Drag the tab up or down: that is the water level. Dirt has the same tab for its height.",
+            K(("Click water or dirt", "shows its scale"), ("Drag the tab", "level or height"), ("E", "type the exact number")),
             () => _onbSaw.Contains("tab"), () => _water.Bodies.Count + DirtCount == 0 ? "Place some water (7) or dirt (6) first." : null),
         new("B: a level top for dirt",
             "Dirt follows the ground, bumps and all. Aim at a dirt area with the dirt tool (or select it) and press B: its top is level now. B again and it follows the ground. If water stands over the dirt, a click takes the water: aim, press V, then click.",
@@ -216,7 +223,7 @@ public partial class EditorScreen
             new[] { ("Start & goal", "player start, truck spawn, goal") },
             () => MissingNeeds().Count == 0, () => $"{3 - MissingNeeds().Count} / 3 placed"),
         new("How far the water must go down",
-            "Click your goal: the orange ring marks its centre, the blue plane its target. Drag the tab on its scale: the goal is reached when the water is down to it. E gives the goal a name.",
+            "Click your goal: the orange ring marks its centre, the yellow plane its target. Drag the tab on its scale: the goal is reached when the water is down to it. E gives the goal a name.",
             K(("Click the goal", "shows its scale"), ("Drag the tab", "target depth"), ("E", "name, exact depth")),
             () => _onbSaw.Contains("goaltab"), () => Has("goal_area") ? null : "Place a goal area (Tab › Start & goal) first."),
         new("Play it",
@@ -309,7 +316,7 @@ public partial class EditorScreen
         }
         if (s.Progress?.Invoke() is string p && !done)
         {
-            var pl = Lbl(p); pl.AddThemeColorOverride("font_color", UiTheme.Accent);
+            var pl = Lbl(Keys.Say(p, true), wrap: true); pl.AddThemeColorOverride("font_color", UiTheme.Accent);
             _onbBox.AddChild(pl);
         }
         bool infoOnly = s.InfoOnly || _onbStep == _onbSteps.Length - 1;

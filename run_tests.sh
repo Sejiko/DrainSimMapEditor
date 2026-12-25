@@ -2,14 +2,14 @@
 # Runs the editor's self-tests (the --test-* flags with PASS / FAIL checks) side by side, each in its own Godot window.
 # Usage: ./run_tests.sh [--no-build] [-j N] [test ...]      e.g. ./run_tests.sh round1 build
 # At most N run at once (default 10, fewer on a small computer), the slowest first. fit and snap-feel run as three parts each.
-# Tests: round1 round2 round3 round4 round5 round6 round7 round8 round9 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import crumble mcp settings (default: all of them).
+# Tests: round1 round2 round3 round4 round5 round6 round7 round8 round9 round10 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import crumble mcp settings (default: all of them).
 # Logs and screenshots go to $DSME_TEST_OUT (default: a new folder under /tmp). delete and wheel run on a copy of
 # the "test" level from the projects folder in settings.json (or $DSME_TEST_MAP); without it they are skipped.
 # Exit code: 0 when every test passed.
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 GODOT=${GODOT:-$REPO/tools/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64}
-ALL="round1 round2 round3 round4 round5 round6 round7 round8 round9 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import crumble mcp settings"
+ALL="round1 round2 round3 round4 round5 round6 round7 round8 round9 round10 fit build pipe delete wheel controls water-sweep dirt-delete rename brush gizmo aim terrain block-snap snap-feel paks import crumble mcp settings"
 
 build=1
 tests=()
@@ -49,7 +49,7 @@ run() {   # one test in its own window; writes $OUT/<test>.log and $OUT/<test>.t
   case $t in
     settings) args=(--level 0 --test-settings "$d/shots") ;;
     mcp) args=(--level 0 --test-mcp "$d/shots") ;;
-    round3|round4|round5|round6|round7|round8|round9) args=(--create-level "Round 3:0" "--test-$t" "$d/shots") ;;   # a saved level: the publish page needs one
+    round3|round4|round5|round6|round7|round8|round9|round10) args=(--create-level "Round 3:0" "--test-$t" "$d/shots") ;;   # a saved level: the publish page needs one
     round1|round2|build|pipe|crumble) args=(--level 0 "--test-$t" "$d/shots") ;;
     fit-[123]) args=(--create-level "Round 3:0" --test-fit "$d/shots" --part "${t##*-}") ;;
     snap-feel-[123]) args=(--level 0 --test-snap-feel --part "${t##*-}") ;;

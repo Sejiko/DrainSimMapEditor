@@ -310,6 +310,13 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 
+### UX round 6 (2026-12-25)
+- Five testers, 26 points, all fixed except the button order in question windows (taste): [ux-round-6.md](ux-round-6.md). Test: `round10`.
+- Editor marks stay out of pictures by `DirtAreas.EditorOnlyLayer`: the outline shaders ask `CAMERA_VISIBLE_LAYERS`, hidden pieces move to that layer.
+- E window lines that follow the numbers: `LiveLine` (EditorScreen.Props.cs). Windows where something is lost: `Confirm(..., careful: true)`.
+- Not checked: photo mode, the real game. `ux-round-6/play.sh` in the dev folder runs scripts at 1920 x 1080
+  on a frozen copy of the program (`PROG=` for another one).
+
 ### Interface at 1920 x 1080, 100 % (2026-12-25)
 - The size that has to look good (PO): 1920 x 1080 at 100 %. Every tool, menu, page and settings window looked through at
   that size: nothing cut off, no open panels over each other. An upright 1080 x 1920 screen is not a goal (there the paint

@@ -146,15 +146,18 @@ public partial class EditorScreen
 
     /// <summary>The goal areas without water, as a sentence; null: each has some.</summary>
     string DryGoals() => DryGoalsText(_objects.Objects, _water);
-    /// <summary>A goal area has standing water in its footprint, or a source or inflow in or right beside it.</summary>
+    /// <summary>A goal area has standing water in its box, or a source or inflow in, over or right beside it (UX round 6: a goal
+    /// high over the pool counted too).</summary>
     static bool TouchesWater(PlacedObject g, System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
     {
         {
             var (ax, ay, _) = g.UnrealAxes();
             float hx = g.Size.X / 2, hy = g.Size.Y / 2;
+            float low = Mathf.Min(g.Position.Z, BoxBottom(g).Z), top = BoxBottom(g).Z + g.Size.Z;
             foreach (var s in objects.Where(o => WaterIds.Contains(o.PrefabId)))
             {
                 var d = s.Position - g.Position; float r = Mathf.Max(s.Size.X, s.Size.Y) / 2;
+                if (s.Position.Z + s.Size.Z < low) continue;
                 if (Mathf.Abs(d.Dot(ax)) <= hx + r && Mathf.Abs(d.Dot(ay)) <= hy + r) return true;
             }
             if (water.Bodies.Count == 0) return false;
@@ -163,7 +166,8 @@ public partial class EditorScreen
             for (float w = -hy; w <= hy; w += step)
             {
                 var p = g.Position + ax * u + ay * w;
-                if (!double.IsNaN(water.LevelAt((int)System.Math.Floor(p.X / WaterLayer.CellUu), (int)System.Math.Floor(p.Y / WaterLayer.CellUu)))) return true;
+                int cx = (int)System.Math.Floor(p.X / WaterLayer.CellUu), cy = (int)System.Math.Floor(p.Y / WaterLayer.CellUu);
+                if (water.LevelAt(cx, cy) is var level && level > low && water.Ground(cx, cy) < top) return true;   // (NaN: dry)
             }
         }
         return false;

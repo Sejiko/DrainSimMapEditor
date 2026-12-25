@@ -57,7 +57,7 @@ public partial class EditorScreen
             AddChild(_snapLabel);
         }
         _snapMesh.ClearSurfaces();
-        _snapLabel.Visible = false;
+        _snapLabel.Visible = false; _crosshair.KeepClear = default;
         if (_tool != Tool.Place || _ghost == null || _zoopStart != null || ToolMenusOpen || _camera == null) return;
         var target = PickObject(AimPoint());
         if (target == null || target.Prefab?.Kind == PrefabKind.Pak) return;
@@ -89,5 +89,7 @@ public partial class EditorScreen
         _snapLabel.Text = pts[chosen].Name;
         _snapLabel.GlobalPosition = at + _camera.GlobalBasis.X * (14 * WorldPerPixel(at));   // its name to the right of the dot
         _snapLabel.Visible = true;
+        var dot = Screen(pts[chosen].At) - _crosshair.GlobalPosition; var word = ThemeDB.FallbackFont.GetStringSize(_snapLabel.Text, HorizontalAlignment.Left, -1, 22);
+        _crosshair.KeepClear = new Rect2(dot + new Vector2(-9, -word.Y / 2), new Vector2(26 + word.X, word.Y));
     }
 }

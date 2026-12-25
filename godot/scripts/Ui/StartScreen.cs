@@ -100,7 +100,9 @@ public partial class StartScreen : Control
         var title = Lbl(p.Title, big ? "HeaderMedium" : null);
         if (!big) title.AddThemeFontSizeOverride("font_size", 20);
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        title.CustomMinimumSize = new Vector2(120, 0);
+        title.TooltipText = p.Title; title.MouseFilter = MouseFilterEnum.Pass;
+        if (big) { title.AutowrapMode = TextServer.AutowrapMode.WordSmart; title.MaxLinesVisible = 2; }   // a longer name takes two lines (UX round 6)
+        title.CustomMinimumSize = new Vector2(big ? 200 : 120, 0);
         text.AddChild(title);
         text.AddChild(Lbl(BaseWorlds.Get(p.BaseWorld).Name, "Muted"));
         text.AddChild(Lbl($"edited {LevelProject.Ago(p.Modified)}", "Muted"));

@@ -26,7 +26,7 @@ public partial class EditorScreen
         if (_inNumber && _propsDialog?.Visible == true) { _propsStale = true; return; }   // a held arrow or a drag goes on: its field must stay
         _propsStale = false;
         foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
-        _fields.Clear(); _live.Clear();
+        _fields.Clear(); _live.Clear(); _liveLines.Clear();
         var sel = PropsObjects();
         _props.Visible = sel.Count > 0;
         if (!_props.Visible) { _propsDialog?.Hide(); return; }
@@ -44,12 +44,11 @@ public partial class EditorScreen
             NumRow(box, "Above ground (m)", () => AboveGround(o) / 100, v => o.Position += new Vector3(0, 0, (float)(v * 100 - AboveGround(o))), 0.05, "from the ground (or the dirt on it) to its underside");
             Row3(box, "Turn (°)", "r", () => new Vector3(o.Yaw, o.Pitch, o.Roll), v => { o.Yaw = v.X; o.Pitch = v.Y; o.Roll = v.Z; }, 1, "yaw", "pitch", "roll");
             if (sized) Row3(box, "Size (m)", "s", () => o.Size / 100, v => SetSize(o, v * 100), 0.05, "Width", "Depth", "Height");
-            if (OnWaterGrid(o))
-            {   // 3.2: sizes in whole 15 cm water-grid steps; exported as shown
-                var wg = Lbl($"Width {o.Size.X / 100:0.0000} m, depth {o.Size.Y / 100:0.0000} m: sized to the game's 15 cm water grid (calm water needs it).", "Muted");
-                wg.AutowrapMode = TextServer.AutowrapMode.WordSmart; wg.CustomMinimumSize = new Vector2(400, 0);
-                box.AddChild(wg);
-            }
+            // 3.2: sizes in whole 15 cm water-grid steps; exported as shown
+            LiveLine(box, "Muted", () => OnWaterGrid(o) ? $"Width {o.Size.X / 100:0.00} m, depth {o.Size.Y / 100:0.00} m: sized to the game's 15 cm water grid (calm water needs it)." : null);
+            if (o.PrefabId == CrumblingWall.Id)
+                LiveLine(box, null, () => CrumblingWall.Hollow(o.Size) ? null : "Too thin for rocks: it opens like a plain Dam wall. It needs at least 0.4 m.")
+                    .AddThemeColorOverride("font_color", UiTheme.Warning);
         }
         if (kind)
         {
@@ -92,7 +91,7 @@ public partial class EditorScreen
         }
         if (sel.Count == 1 && o.Prefab?.Kind == PrefabKind.Game && o.Prefab.Hint.Length > 60)
         {   // helpers: the full description, since they are invisible in game
-            var d = Lbl(o.Prefab.Hint, "Muted"); d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(400, 0);
+            var d = Lbl(Keys.Say(char.ToUpper(o.Prefab.Hint[0]) + o.Prefab.Hint[1..].TrimEnd('.') + "."), "Muted"); d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(400, 0);
             box.AddChild(d);
         }
         // settings a prefab gained later (MudCount on the mud drains, round 2): placed objects get them at the prefab's value
@@ -376,13 +375,31 @@ public partial class EditorScreen
         return row;
     }
 
+    /// <summary>Lines of the E window whose words follow the piece while its numbers change; null: not shown.</summary>
+    readonly List<(Label Line, Func<string> Say)> _liveLines = new();
+    Label LiveLine(VBoxContainer box, string look, Func<string> say)
+    {
+        var l = Lbl(say() ?? "", look); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.CustomMinimumSize = new Vector2(400, 0); l.Visible = say() != null;
+        box.AddChild(l); _liveLines.Add((l, say));
+        return l;
+    }
+
     /// <summary>Keep the panel's numbers in step while a tool changes the object (no change events).</summary>
     void SyncPropsNumbers()
     {
         RebuildStaleProps();
         foreach (var (field, get) in _live) if (IsInstanceValid(field) && !field.GetLineEdit().HasFocus() && _propsDialog?.Visible == true) field.SetValueNoSignal(get());
-        if (_fields.Count == 0 || _objects.Selected.Count != 1) return;
-        var o = _objects.Selected.First();
+        bool refit = false;
+        foreach (var (line, say) in _liveLines)
+        {
+            if (!IsInstanceValid(line)) continue;
+            string text = say(); refit |= line.Visible != (text != null);
+            line.Visible = text != null; if (text != null && line.Text != text) line.Text = text;
+        }
+        if (refit && _propsDialog?.Visible == true) FitPropsDialog();
+        // the window's own piece: a locked or hidden one is shown, not selected (UX round 6: it got the selected piece's numbers)
+        if (_fields.Count == 0 || PropsObjects() is not { Count: 1 } shown) return;
+        var o = shown[0];
         void Set(string k, float v) { if (_fields.TryGetValue(k, out var s) && !s.GetLineEdit().HasFocus()) s.SetValueNoSignal(v); }
         Set("p0", o.Position.X / 100); Set("p1", o.Position.Y / 100);
         Set("r0", o.Yaw); Set("r1", o.Pitch); Set("r2", o.Roll);

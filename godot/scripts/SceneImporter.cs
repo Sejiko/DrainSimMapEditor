@@ -720,7 +720,7 @@ public class SceneImporter
     /// each other (its surface: the middle, in whole uu) and dry pixels whose ground lies above them (they stay dry in it),
     /// which joins water split by walls and islands. Rectangles do not overlap (overlaps over dry ground made the editor
     /// test each of those cells once per rectangle, against every dirt area: a big imported map filled the memory).</summary>
-    static List<WaterLayer.Body> WaterRectangles(double[] surface, float[] dryTop, int w, int hh, double tolUu)
+    internal static List<WaterLayer.Body> WaterRectangles(double[] surface, float[] dryTop, int w, int hh, double tolUu)
     {
         var used = new bool[surface.Length];
         var bodies = new List<WaterLayer.Body>();
@@ -752,6 +752,10 @@ public class SceneImporter
                 if (!ok) break;
                 y1++; lo = rl; hi = rh;
             }
+            // whole dry columns and rows at the far sides are the walls: left out (UX round 6: an own pool came back 30 cm longer there)
+            bool Dry(int xa, int ya, int xb, int yb) { for (int yy = ya; yy <= yb; yy++) for (int xx = xa; xx <= xb; xx++) if (Wet(yy * w + xx)) return false; return true; }
+            while (x1 > x && Dry(x1, y, x1, y1)) x1--;
+            while (y1 > y && Dry(x, y1, x1, y1)) y1--;
             for (int yy = y; yy <= y1; yy++)
             for (int xx = x; xx <= x1; xx++) used[yy * w + xx] = true;   // no overlaps: the editor works per covered cell
             double level = Math.Round((lo + hi) / 2);
@@ -779,8 +783,9 @@ public class SceneImporter
     /// <summary>What was read and what was left out, for the user.</summary>
     public string Report()
     {
+        static string N(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
         var sb = new System.Text.StringBuilder();
-        sb.Append($"{Objects.Count} objects, {Areas.Count} dirt areas, {Water.Count} water areas; world {BaseWorlds.Get(BaseWorld).Name}, weather {Weathers.Get(Weather).Name}.");
+        sb.Append($"{N(Objects.Count, "object")}, {N(Areas.Count, "dirt area")}, {N(Water.Count, "water area")}; world {BaseWorlds.Get(BaseWorld).Name}, weather {Weathers.Get(Weather).Name}.");
         if (Skipped.Count > 0)
         {
             int n = Skipped.Values.Sum();

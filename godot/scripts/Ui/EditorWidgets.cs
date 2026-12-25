@@ -439,13 +439,13 @@ public partial class HotbarSlot : Control
 
     static readonly Dictionary<string, string> Shorts = new()
     {
-        ["cone"] = "Cone", ["road_closed"] = "Sign", ["standing_water"] = "Water", ["player_start"] = "Player", ["truck_spawn"] = "Truck",
+        ["cone"] = "Cone", ["wall_door"] = "Door wall", ["wall_window"] = "Window", ["road_closed"] = "Sign", ["standing_water"] = "Water", ["player_start"] = "Player", ["truck_spawn"] = "Truck",
         ["drainsim_street_light"] = "Street light", ["construction_light"] = "Mast light", ["inflatable_barrier"] = "Barrier",
         ["water_vacuum"] = "Vacuum", ["water_source"] = "Source", ["clogged_drain"] = "Clogged", ["broken_pipe"] = "Leak", ["flood_inflow"] = "Inflow",
     };
 
     /// <summary>The prefab's name when it fits the slot, else a known short name, else its first word.</summary>
-    static string ShortName(Font font, Prefab p, float width)
+    public static string ShortName(Font font, Prefab p, float width)
     {
         if (p == null) return "";
         bool Fits(string t) => font.GetStringSize(t, HorizontalAlignment.Left, -1, 13).X <= width;
