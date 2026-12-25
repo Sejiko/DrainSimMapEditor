@@ -124,8 +124,6 @@ Open source: [GNU General Public License, version 3](LICENSE) or any later versi
 - There is no warranty.
 - **Your levels are yours.** The license of the editor does not apply to what you make with it.
 
-This also applies to version 0.5.0, whose download still contains an older license text.
-
 The 3D models, textures and other parts made by other people keep their own licenses: [THIRD-PARTY.md](THIRD-PARTY.md).
 DrainSim and its content belong to their owners. Levels made by others belong to their makers: ask them before you publish something
 with their work in it.
