@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Godot;
@@ -112,10 +113,37 @@ public partial class SetupScreen
 
     void SizeRow(VBoxContainer card)
     {
-        float detected = _app.DetectedUiScale(), fits = _app.LargestScale();
-        float now = AppSettings.UiScales.OrderBy(f => Math.Abs(f - _s.UiScale)).First();
-        Choice(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", AppSettings.UiScales, now,
-            f => $"{f * 100:0}%" + (f > fits + 0.005f ? $"  (too big for this window: shows {fits * 100:0}%)" : Math.Abs(f - detected) < 0.01f ? "  (fits this screen)" : ""), f => { _s.UiScale = f; _app.ApplyScale(f); });
+        var o = new OptionButton { FocusMode = FocusModeEnum.None };
+        var sizes = new List<(float Value, string Text)>();
+        void Fill()
+        {
+            if (!IsInstanceValid(o)) return;
+            (sizes, int at) = SizeChoices(_app.LargestScale(), _s.UiScale, _app.DetectedUiScale());
+            o.Clear(); foreach (var (_, text) in sizes) o.AddItem(text);
+            o.Select(at);
+        }
+        Fill();
+        o.ItemSelected += i => { _s.UiScale = sizes[(int)i].Value; _app.ApplyScale(_s.UiScale); };
+        var window = _app.GetTree().Root; void Resized() => Callable.From(Fill).CallDeferred();   // a bigger window has more to choose from
+        window.SizeChanged += Resized; o.TreeExiting += () => window.SizeChanged -= Resized;
+        Row(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", o);
+    }
+
+    /// <summary>The interface sizes to choose from: the steps that fit the window, and last the largest it can show. A larger saved
+    /// size stays saved behind that last one, for a bigger window. With the entry in use.</summary>
+    public static (List<(float Value, string Text)> Sizes, int At) SizeChoices(float fits, float now, float recommended)
+    {
+        var all = AppSettings.UiScales; now = all.OrderBy(f => Math.Abs(f - now)).First();
+        bool whole = fits >= all[^1];
+        var list = all.Where(f => whole || f < fits * 0.97f).Select(f => (f, $"{f * 100:0}%" + (Math.Abs(f - recommended) < 0.01f ? "  (recommended)" : ""))).ToList();
+        int at = list.FindIndex(x => x.f == now);
+        if (!whole)
+        {
+            float last = at < 0 ? now : all.First(f => f >= fits * 0.97f);
+            list.Add((last, $"{Math.Min(last, fits) * 100:0}%  (largest for this window)"));
+            if (at < 0) at = list.Count - 1;
+        }
+        return (list, at);
     }
 
     void GameRow(VBoxContainer card) => _game = FolderRow(card, "DrainSim folder", _s.GameDir, _firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,

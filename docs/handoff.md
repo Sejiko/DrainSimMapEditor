@@ -336,6 +336,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
   descriptions short: paste them on the Steam page.
 - **Settings:** "Reset to defaults" in every block. **First start:** the tutorial is asked right after the settings; new card for the red and the yellow line.
 - **After it:** the "openings" warning is out of the Esc menu (Publish checks only); long tooltips are broken into lines (`Ui/Tooltips.cs`, for all of them).
+- **Interface size:** the list has only the sizes that fit the window, the last one "(largest for this window)"; a larger saved size stays saved behind it (`SetupScreen.SizeChoices`).
 - **Publish asks before it replaces the level's own earlier export** ("Replace your earlier export?", `FinishAndExport`); the preview copy is still replaced without asking.
 
 
