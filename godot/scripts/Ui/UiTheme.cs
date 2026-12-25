@@ -220,10 +220,4 @@ public static class UiTheme
         return t;
     }
 
-    static StyleBoxFlat WithExpand(StyleBoxFlat sb, int title)
-    {
-        sb.ExpandMarginTop = title;
-        sb.ExpandMarginLeft = sb.ExpandMarginRight = sb.ExpandMarginBottom = 6;
-        return sb;
-    }
 }

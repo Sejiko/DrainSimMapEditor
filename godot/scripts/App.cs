@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Ui;
 using Godot;
@@ -29,7 +30,7 @@ public partial class App : Node
 
 	/// <summary>On quit, let .NET finalise the editor's meshes and materials while the C# layer still runs: with many
 	/// objects on the map, finalisers left for after its shutdown aborted the exit ("script_bindings" FATAL).</summary>
-	static readonly System.Collections.Generic.List<System.Threading.Tasks.Task> _pictures = new();
+	static readonly List<System.Threading.Tasks.Task> _pictures = new();
 	/// <summary>A picture of the window for a self-test: packed as PNG in the background (a tenth of a second each, a third of
 	/// some tests' time); all are written before the program ends.</summary>
 	public static void SavePicture(Viewport of, string path)

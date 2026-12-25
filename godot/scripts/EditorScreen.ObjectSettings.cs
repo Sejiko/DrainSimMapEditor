@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
 using DrainSimMapEditor.Ui;
@@ -17,8 +18,8 @@ public partial class EditorScreen
     AcceptDialog _propsDialog;
     ScrollContainer _propsScroll;
     /// <summary>A locked object shown in the dialog (read only); null: the dialog shows the selection.</summary>
-    System.Collections.Generic.List<PlacedObject> _propsTarget;
-    System.Collections.Generic.List<PlacedObject> PropsObjects() => _propsTarget ?? _objects.Selected.ToList();
+    List<PlacedObject> _propsTarget;
+    List<PlacedObject> PropsObjects() => _propsTarget ?? _objects.Selected.ToList();
 
     void BuildObjectSettings()
     {
@@ -184,7 +185,7 @@ public partial class EditorScreen
     /// <summary>Unlock the objects shown in the dialog; it stays open with the inputs enabled again.</summary>
     static Button DisabledIf(Button b, bool off) { b.Disabled = off; return b; }
 
-    void UnlockShown(System.Collections.Generic.List<PlacedObject> objs, bool unhide = false)
+    void UnlockShown(List<PlacedObject> objs, bool unhide = false)
     {
         Remember();
         foreach (var o in objs) { if (unhide) o.Hidden = false; else o.Locked = false; }

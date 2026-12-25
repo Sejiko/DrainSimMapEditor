@@ -1,5 +1,3 @@
-using Godot;
-
 namespace DrainSimMapEditor;
 
 /// <summary>The few places where a self-test (SelfTests/) stands in for the user's hands: all in one object, null /

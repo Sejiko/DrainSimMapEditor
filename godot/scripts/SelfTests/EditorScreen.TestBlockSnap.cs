@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
 using Godot;
 
@@ -12,12 +11,9 @@ public partial class EditorScreen
 {
     async void TestBlockSnapAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 4) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         try
         {
-            await Frames(5);
+            await PhysicsFrames(5);
             _objects.Objects.Clear(); _water.Bodies.Clear(); _objects.Rebuild();
             float g = WaterGrid;
             bool OnGrid(float v) => Mathf.Abs(v - Mathf.Round(v / g) * g) < 0.5f;
@@ -29,9 +25,9 @@ public partial class EditorScreen
             void LookDownAt(double x, double y) => _camera.Set(WorldCoords.FromUnreal(x - 400, y, G0 + 500), WorldCoords.YawFromUnreal(0), Mathf.DegToRad(-50));
             void AimAt(double x, double y, double z) => _aimOverride = _camera.UnprojectPosition(WorldCoords.FromUnreal(x, y, z));
             Hold(block);
-            LookDownAt(0, 0); await Frames();
-            AimAt(3, 4, G0); await Frames(); UpdateGhost();
-            PlaceHeld(); await Frames();
+            LookDownAt(0, 0); await PhysicsFrames(4);
+            AimAt(3, 4, G0); await PhysicsFrames(4); UpdateGhost();
+            PlaceHeld(); await PhysicsFrames(4);
             var a = _objects.Objects.Last();
             Check("first block: edges on the grid", EdgesOnGrid(a), $"{a.Position} size {a.Size}");
 
@@ -42,8 +38,8 @@ public partial class EditorScreen
                 var outDir = new Vector2(dx, dy).Normalized();
                 var eye = new Vector2(a.Position.X + dx, a.Position.Y + dy) + outDir * 400;
                 _camera.Set(WorldCoords.FromUnreal(eye.X, eye.Y, G0 + 500), WorldCoords.YawFromUnreal(Mathf.RadToDeg(Mathf.Atan2(-outDir.Y, -outDir.X))), Mathf.DegToRad(-50));
-                await Frames();
-                AimAt(a.Position.X + dx, a.Position.Y + dy, G0); await Frames(); UpdateGhost();
+                await PhysicsFrames(4);
+                AimAt(a.Position.X + dx, a.Position.Y + dy, G0); await PhysicsFrames(4); UpdateGhost();
                 var gh = _ghost;
                 float gapX = Mathf.Abs(gh.Position.X - a.Position.X) - (gh.Size.X + a.Size.X) / 2;
                 float gapY = Mathf.Abs(gh.Position.Y - a.Position.Y) - (gh.Size.Y + a.Size.Y) / 2;
@@ -57,25 +53,25 @@ public partial class EditorScreen
             var longOne = PlacedObject.Create(block, new Vector3(0, 600, 0));
             longOne.Size = new Vector3(300, 105, 105); longOne.Position = new Vector3(0, 600, (float)G0 + 52.5f);
             AlignToWaterGrid(longOne, size: true);
-            _objects.Objects.Add(longOne); _objects.Rebuild(); await Frames();
-            LookDownAt(0, 600); await Frames();
-            AimAt(longOne.Position.X + 37, longOne.Position.Y - longOne.Size.Y / 2 - 1, G0 + 50); await Frames(); UpdateGhost();
+            _objects.Objects.Add(longOne); _objects.Rebuild(); await PhysicsFrames(4);
+            LookDownAt(0, 600); await PhysicsFrames(4);
+            AimAt(longOne.Position.X + 37, longOne.Position.Y - longOne.Size.Y / 2 - 1, G0 + 50); await PhysicsFrames(4); UpdateGhost();
             Check("side of a longer block: on the grid", _ghost != null && EdgesOnGrid(_ghost), $"{_ghost?.Position} size {_ghost?.Size} long {longOne.Position} {longOne.Size} hint {_placeHint} picked {PickObject(_aimOverride.Value)?.PrefabId}");
 
             // two long blocks at 90° (PO: "blocks 90 degree to each other won't connect"): aimed at the side of the first,
             // the held one keeps its turn and its end sits flush against that side (a T); aimed near the first's end: an L
-            _objects.Objects.Remove(longOne); _objects.Rebuild(); await Frames();
+            _objects.Objects.Remove(longOne); _objects.Rebuild(); await PhysicsFrames(4);
             var bar = PlacedObject.Create(block, new Vector3(0, 1500, 0));
             bar.Size = new Vector3(300, 105, 105); bar.Position = new Vector3(0, 1500, (float)G0 + 52.5f);
             AlignToWaterGrid(bar, size: true);
-            _objects.Objects.Add(bar); _objects.Rebuild(); await Frames();
+            _objects.Objects.Add(bar); _objects.Rebuild(); await PhysicsFrames(4);
             Hold(block); _template.Size = new Vector3(300, 105, 105); _template.Yaw = 90; _followYaw = null;
             foreach (var (ax, what) in new[] { (0f, "middle of the side (T)"), (120f, "near the end of the side (L)") })
             {
                 var aimP = new Vector3(bar.Position.X + ax, bar.Position.Y - bar.Size.Y / 2 - 1, (float)G0 + 50);
                 _camera.Set(WorldCoords.FromUnreal(aimP.X, aimP.Y - 500, G0 + 300), WorldCoords.YawFromUnreal(90), Mathf.DegToRad(-25));
-                await Frames();
-                AimAt(aimP.X, aimP.Y, aimP.Z); await Frames(); UpdateGhost();
+                await PhysicsFrames(4);
+                AimAt(aimP.X, aimP.Y, aimP.Z); await PhysicsFrames(4); UpdateGhost();
                 var gh = _ghost;
                 bool turned = gh != null && Mathf.Abs(Mathf.PosMod(gh.Yaw - 90 + 45, 180) - 45) < 0.5f;
                 // turned 90°: its world footprint is 105 along X, 300 along Y; its +Y end touches the bar's -Y side
@@ -87,11 +83,11 @@ public partial class EditorScreen
 
             // a goal area is no surface: a block aimed at the ground inside it lands on the ground, not on the box
             Hold(Prefabs.Get("goal_area"));
-            LookDownAt(2000, 0); await Frames();
-            AimAt(2000, 0, G0); await Frames(); UpdateGhost(); PlaceHeld(); await Frames();
+            LookDownAt(2000, 0); await PhysicsFrames(4);
+            AimAt(2000, 0, G0); await PhysicsFrames(4); UpdateGhost(); PlaceHeld(); await PhysicsFrames(4);
             var goal = _objects.Objects.Last();
             Hold(block);
-            AimAt(2000 + 50, 30, G0); await Frames(); UpdateGhost();
+            AimAt(2000 + 50, 30, G0); await PhysicsFrames(4); UpdateGhost();
             float bottom = _ghost == null ? float.NaN : _ghost.Position.Z - _ghost.HalfHeightUu();
             Check("inside a goal area a block stands on the ground", _ghost != null && Mathf.Abs(bottom - (float)GroundAt(_ghost.Position.X, _ghost.Position.Y)) < 2,
                   $"bottom {bottom:0.0} ground {GroundAt(2050, 30):0.0} goal {goal.Position} size {goal.Size}");
@@ -99,11 +95,11 @@ public partial class EditorScreen
             var gc = goal.Position.Z;
             // E on the goal, the name field focused: Shift (a capital letter) must not fly the camera down
             SetTool(Tool.Select); _objects.SetSelection(new[] { goal }); 
-            AimAt(goal.Position.X, goal.Position.Y, goal.Position.Z + 50); await Frames();
-            OpenObjectSettings(); await Frames();
+            AimAt(goal.Position.X, goal.Position.Y, goal.Position.Z + 50); await PhysicsFrames(4);
+            OpenObjectSettings(); await PhysicsFrames(4);
             var field = _props.FindChildren("*", "LineEdit", true, false).Cast<LineEdit>().FirstOrDefault()
                      ?? (Control)_props.FindChildren("*", "TextEdit", true, false).Cast<TextEdit>().FirstOrDefault();
-            field?.GrabFocus(); await Frames();
+            field?.GrabFocus(); await PhysicsFrames(4);
             var camBefore = _camera.GlobalPosition;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = true });
             for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -112,14 +108,14 @@ public partial class EditorScreen
             Check("E open, typing: Shift does not fly the camera down", field != null && _propsDialog.Visible && Mathf.Abs(sank) < 0.01f,
                   $"field {field?.GetType().Name}, dialog {_propsDialog.Visible}, sank {sank:0.000} m");
             // E open, nothing focused: Shift still does not fly down (PO: block it while E is open)
-            GetViewport().GuiReleaseFocus(); _propsDialog.GetViewport()?.GuiReleaseFocus(); await Frames();
+            GetViewport().GuiReleaseFocus(); _propsDialog.GetViewport()?.GuiReleaseFocus(); await PhysicsFrames(4);
             camBefore = _camera.GlobalPosition;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = true });
             for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             float sank2 = camBefore.Y - _camera.GlobalPosition.Y;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = false });
             Check("E open, no field focused: Shift does not fly the camera down", _propsDialog.Visible && Mathf.Abs(sank2) < 0.01f, $"sank {sank2:0.000} m");
-            _propsDialog.Hide(); await Frames(); _camera.AnyFocus = true;
+            _propsDialog.Hide(); await PhysicsFrames(4); _camera.AnyFocus = true;
             camBefore = _camera.GlobalPosition;
             Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, PhysicalKeycode = Key.Shift, Pressed = true });
             for (int i = 0; i < 30 || i < 400 && camBefore.Y - _camera.GlobalPosition.Y <= 0.05f; i++)
@@ -138,8 +134,8 @@ public partial class EditorScreen
                 GetViewport().GetTexture().GetImage().SavePng(sd["--shot-dialog=".Length..]);
             }
         }
-        catch (Exception e) { GD.PrintErr(e.ToString()); fails++; }
-        GD.Print(fails == 0 ? "BLOCK SNAP OK" : $"BLOCK SNAP FAILED ({fails})");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.PrintErr(e.ToString()); _fails++; }
+        GD.Print(_fails == 0 ? "BLOCK SNAP OK" : $"BLOCK SNAP FAILED ({_fails})");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

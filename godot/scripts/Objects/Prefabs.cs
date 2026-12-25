@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
@@ -39,7 +40,7 @@ public record Prefab(string Id, string Name, string Group, PrefabKind Kind, Pref
     /// editor's front, +X); the measured box in data/prefab_sizes.json is given in the editor's frame.</summary>
     public float GameYaw { get; init; }
     /// <summary>Editable settings written onto the game actor (e.g. a water source's Intensity); VelocityX/Y go into Velocity.</summary>
-    public System.Collections.Generic.Dictionary<string, double> Settings { get; init; }
+    public Dictionary<string, double> Settings { get; init; }
     /// <summary>A plain model of the game (data/game_props.json): its mesh path ("/Game/Dir/SM_X"), exported as a mesh actor
     /// with the mesh's own materials.</summary>
     public string GameMesh { get; init; }
@@ -95,7 +96,7 @@ public static class Prefabs
     /// <summary>Boxes that were re-measured after projects were saved with them (old box, uu): a loaded object that still has
     /// the old default size gets the new one, so it keeps exporting at the game's scale 1 (a resized one keeps its size). Barn 6: the old box held a light
     /// blocker reaching 11 m past its -Y wall (2026-12-12).</summary>
-    public static readonly System.Collections.Generic.Dictionary<string, Vector3> OldSizes = new()
+    public static readonly Dictionary<string, Vector3> OldSizes = new()
     {
         ["barn_6_roof"] = new Vector3(1377, 3219, 996),
     };
@@ -120,7 +121,7 @@ public static class Prefabs
             { UnitSize = new Vector3(unit, unit, unit) };
 
     /// <summary>Rarely needed variants, shown in their own group with the menu's Advanced switch on. (Above `All`: it is read while that is built.)</summary>
-    static readonly System.Collections.Generic.HashSet<string> AdvancedIds = new()
+    static readonly HashSet<string> AdvancedIds = new()
         { "pipe", "ball", "basic_cone", "plane", "grate_cover", "copper_pipe", "storage_pipe", "townsquare_light", "street_light", "fir_medium" };
     /// <summary>The catalogue. Menu order = this order. `Legacy` prefabs are hidden from the menu (older levels still load and
     /// export them); the menu keeps what suits casual map making.</summary>
@@ -415,7 +416,7 @@ public static class Prefabs
     public static System.Collections.Generic.IEnumerable<Prefab> Menu(bool advanced) =>
         All.Where(p => !p.Legacy && (advanced || !p.Advanced)).Concat(Paks.PakLibrary.Prefabs());
 
-    static readonly System.Collections.Generic.Dictionary<string, Prefab> _byId = All.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+    static readonly Dictionary<string, Prefab> _byId = All.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
 
     /// <summary>A prefab by id: the catalogue, or a model from the pak library ("pak:Plugin:/Plugin/Dir/SM_X").</summary>
     public static Prefab Get(string id) => id == null ? null : _byId.TryGetValue(id, out var p) ? p : Paks.PakLibrary.Get(id);

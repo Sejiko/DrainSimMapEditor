@@ -239,7 +239,7 @@ public partial class LevelTools
             if (o.Prefab == null) { warn.Add($"{l.Id(o)}: unknown prefab {o.PrefabId}."); continue; }
             if (Math.Abs(o.Position.X) > 7680 || Math.Abs(o.Position.Y) > 7680) { if (o.Prefab.Kind != PrefabKind.Mesh) warn.Add($"{l.Id(o)} {o.PrefabId} is outside the build area (no water or dirt there)."); continue; }
             if (o.Prefab.Sticks || o.Prefab.Hangs || o.Prefab.WallMount || o.Prefab.Shape == PrefabShape.Zone) continue;
-            double top = TopOf(l, o), ground = Surface(l, o.Position.X, o.Position.Y);
+            double top = TopOf(o), ground = Surface(l, o.Position.X, o.Position.Y);
             if (top < ground - 5) warn.Add($"{l.Id(o)} {o.PrefabId} is completely under the ground.");
             else if (o.Prefab.Kind == PrefabKind.Game)
             {

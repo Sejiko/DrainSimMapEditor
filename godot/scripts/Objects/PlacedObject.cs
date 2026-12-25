@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Godot;
@@ -18,7 +19,7 @@ public class PlacedObject
     public string Material;
     public bool BlocksWater = true;
     /// <summary>Game settings of this object (copied from the prefab, editable in the properties panel).</summary>
-    public System.Collections.Generic.Dictionary<string, double> Settings;
+    public Dictionary<string, double> Settings;
     /// <summary>A text setting (the hint area's text); null = the prefab's default.</summary>
     public string Text;
     /// <summary>What an imported piece had in its scene and the editor has no field for (its tags, collision, physics, a goal's
@@ -174,7 +175,7 @@ public class PlacedObject
         ["hidden"] = Hidden ? true : null,
         ["locked"] = Locked ? true : null,
         ["kept"] = Kept?.DeepClone(),
-        ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new System.Collections.Generic.KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
+        ["settings"] = Settings == null ? null : new JsonObject(Settings.Select(kv => new KeyValuePair<string, JsonNode>(kv.Key, kv.Value))),
     };
 
     public static PlacedObject FromJson(JsonNode n)

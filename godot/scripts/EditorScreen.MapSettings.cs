@@ -119,7 +119,7 @@ public partial class EditorScreen
         box.AddChild(Lbl("Ground"));
         var grounds = HBox(12);
         box.AddChild(grounds);
-        var cards = new System.Collections.Generic.List<(PanelContainer, bool)>();
+        var cards = new List<(PanelContainer, bool)>();
         void Select(bool flat)
         {
             foreach (var (c, f) in cards) c.ThemeTypeVariation = f == flat ? "CardSelected" : "Card";
@@ -163,7 +163,7 @@ public partial class EditorScreen
     {
         int objs = _objects.Objects.Count, brush = _dirt.Spheres.Count, areas = _dirt.Areas.Count;
         int water = WaterPieceCount;
-        var parts = new System.Collections.Generic.List<string>();
+        var parts = new List<string>();
         if (objs > 0) parts.Add($"{objs} object(s) keep their height: they may float or end up in a hill");
         if (brush > 0) parts.Add($"{brush} brush / blob dirt piece(s) keep their height");
         if (areas > 0) parts.Add($"{areas} dirt area(s) follow the new ground");
@@ -173,8 +173,6 @@ public partial class EditorScreen
              + "\n\nYou can switch back afterwards.";
     }
 
-    /// <summary>Switch the map's base world (feature 4.4): the landscape, border, dirt, water and the
-    /// flying floor follow; objects, brush dirt and water keep their absolute heights; the user fixes water source and depth.</summary>
     /// <summary>Dirt ground or Superflat. The ground is 14 cm lower on Superflat: everything goes down (or up) with the ground
     /// under it, water too where the ground under all of it moves by the same amount. One undo step (UX round 5).</summary>
     void ChangeGround(bool flat)
@@ -218,6 +216,8 @@ public partial class EditorScreen
         return kept;
     }
 
+    /// <summary>Switch the map's base world (feature 4.4): the landscape, border, dirt, water and the
+    /// flying floor follow; objects, brush dirt and water keep their absolute heights; the user fixes water source and depth.</summary>
     void SetBaseWorld(int level)
     {
         if (_project.BaseWorld == level) return;

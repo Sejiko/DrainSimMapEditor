@@ -13,12 +13,7 @@ public partial class EditorScreen
 {
     async void TestRound6AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(double x, double y, double z, double yaw, double pitch) => _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
+        ShotsInto(dir);
         try
         {
             await Frames(5);
@@ -283,7 +278,7 @@ public partial class EditorScreen
             finally { Settings.ProjectsDirRunOverride = wasDir; Settings.ImportNoticeSeen = wasSeen; }
         }
         catch (Exception e) { Check("no exception", false, e.ToString()); }
-        GD.Print($"round6: {fails} failed");
-        GetTree().Quit(fails > 0 ? 1 : 0);
+        GD.Print($"round6: {_fails} failed");
+        GetTree().Quit(_fails > 0 ? 1 : 0);
     }
 }

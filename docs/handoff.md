@@ -1,6 +1,6 @@
 # Handoff: DrainSimMapEditor (DrainSim level editor)
 
-Last updated: 2026-12-25 (new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
+Last updated: 2026-12-25 (UX round 7 and a refactor of the whole code, see "Latest work"; before that a new piece: Crumbling dam wall, falling rocks checked in game by the PO; importing other makers' maps: water, pak floors and goals survive, see "Water, floor and goals of imported maps"; water, goals and floor checked in game by the PO; the floating bricks too; before that UX round 5: its bugs are fixed, own keys and the other answers built, J stays as it is, cut tool moved to V2, see [ux-round-5.md](ux-round-5.md); before that new settings page; tutorial with every hidden helper, texts that fit, faster tests, MCP server, crash on exit fixed; before that playtests 5 and 6; playtest 4 of the user built, plan for playtest 5: [ux-test-plan.md](ux-test-plan.md); before that playtest 3; before that playtest 1, UX round 4, 21 findings; before that 27 picks of UX round 3 built, Python tools moved out of the repo, test plan for the open questions; see Latest work). First compacted 2026-12-15. Compacted on that day from a 1,900-line round-by-round log into the current state. The full log
 (every feedback round, experiment and rejected idea) is in git: `git show 19e8a20:docs/handoff.md`. Commit messages carry
 the details of each change since.
 
@@ -199,25 +199,31 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
 ## Editor (godot/scripts)
 - `App.cs` screens and flags; `AppSettings.cs` (user://settings.json); `LevelProject.cs` (`projects/<slug>/level.json`
   format 1, `thumbnail.jpg`, `preview.jpg`, `backups/`; newer formats refused; unreadable entries kept on save).
-- `EditorScreen*.cs`: the editor (partial class). `Tools` (setup, keymap, input dispatch: `HandleToolInput` ->
-  `ToolKey` / `ToolClick`, the per-frame loop), `Undo`, `Changes` (`ObjectsChanged` / `ObjectsEdited`, `WaterShapeKey`),
-  `Aim` (per-frame aim memo keyed on frame + object / dirt / water versions), `Picking`, `Placing`, `Moving` (incl.
-  Duplicate), `Delete`, `Props` (properties panel), `Paint`, `Snapping` (direct rules), `Magnet` (near misses, beside, push out), `GoalArea`, `Gizmo` (was Handles), `PoolGizmo`,
-  `WaterTool` (Box / Pool, preview job, `WaterToolClick`), `DirtSweep`, `TerrainEdit`, `SelectBox`, `ObjectSettings`
-  (E dialog), `MapSettings`, `Required` (needs bar), `Finish`, `WaterGrid`, `Tour`, `TestHooks` (the few test stand-ins
-  for real input). `WaterFill.cs`: the pure flood-fill (blocker index, BFS, cancellable). Self-tests, probes, builders and
-  the job tables (`StartJobs`, `BuildJobs` / `TestJobs`) are in `SelfTests/`.
+- `EditorScreen*.cs`: the editor, one partial class, a file per job. The frame: `EditorScreen` (fields, `_Ready`, the per-frame loop, Esc and
+  mouse mode), `StartFlags` (command-line flags), `Scene` (sky, weather), `Hud`, `EscMenu`, `Saving` (autosave, versions, minimap), `Export`
+  (scene, test slot, F5). Tools: `Tools` (setup, `SetTool`, `ProcessTools`), `ToolInput` (`HandleToolInput` -> `ToolKey` / `ToolClick`),
+  `Hand` (what is held), `Wheel`, `Keymap` (F1 list, `ToolChips`), `Hints` (crosshair hint, glow), `Undo`, `Changes` (`ObjectsChanged` /
+  `ObjectsEdited`, `WaterShapeKey`), `Aim` (per-frame aim memo keyed on frame + object / dirt / water versions), `Picking`, `SelectBox`,
+  `Placing`, `Snapping` (direct rules), `Magnet` (near misses, beside, push out), `Moving` (incl. Duplicate), `Delete`, `Paint`,
+  `Gizmo` + `GizmoDrawing` + `GizmoDrag`, `PoolGizmo`, `GoalArea`, `TerrainEdit` (dirt and water as boxes), `DirtSweep`, `DirtFill`,
+  `WaterTool` (Box / Pool, preview job, `WaterToolClick`), `WaterGrid`, `GridSpikes`, `Groups`, `Midpoints`, `MoveStops`, `SnapPoints`, `StepBack`. Windows: `Props` (E window's fields), `NumberDrag`, `ObjectSettings`,
+  `MapSettings`, `Required` (needs bar), `Finish` (Publish) with `Checks`, `ExportTutorial`, `PublishPicture`, `Photo`; `Onboarding`, `Tour`.
+  `TestHooks`: the few test stand-ins for real input. `WaterFill.cs`: the pure flood-fill (blocker index, BFS, cancellable).
+- `SelfTests/`: self-tests, probes, builders and the job tables (`StartJobs`, `BuildJobs` / `TestJobs`). `TestKit` has what they share:
+  `Check`, `Frames` (physics + drawn), `PhysicsFrames`, `ProcessFrames`, `Shot` (after `ShotsInto(dir)`), `Look`.
 - Caches and their keys: `ObjectLayer.Version` (objects, transforms, selection, hover), `ObjectLayer.ShapeVersion`
   (object shapes; also bumped by `ShapeChanged()` when a water-shape setting changes), `DirtAreas.Version` (every dirt
   rebuild), `WaterLayer.Version`. A new way of changing objects, dirt or water must end in one of those bumps
   (`Refresh`, `Rebuild`, `UpdateTransform`, `ObjectsChanged`, `_dirt.Rebuild()`, `RebuildSoon` / `Rebuild`).
-- `DirtAreas.cs` (areas, spheres/strokes, columns, map border, superflat grid, undo snapshots), `WaterLayer.cs` (bodies,
-  fill, previews, volume), `Landscape.cs`, `FlyCamera.cs`, `WorldCoords.cs` (UE cm Z-up -> Godot m Y-up, not mirrored),
+- `DirtAreas.cs` (areas, spheres/strokes, columns, map border, superflat grid, undo snapshots; `.Shapes` distances for the export,
+  `.Drawing`, `.Meshes`), `WaterLayer.cs` (bodies, volume; `.Drawing` previews, pool boxes, exact pixels), `Landscape.cs`, `FlyCamera.cs`, `WorldCoords.cs` (UE cm Z-up -> Godot m Y-up, not mirrored),
   `GamePaths.cs` (all paths from the DrainSim folder; `TestSlotItem` = 3853867804), `BaseWorlds.cs`, `Weathers.cs`.
 - `Objects/`: `Prefabs.cs` (catalogue, groups, Advanced, Legacy), `PlacedObject.cs` (UE transform, FRotator/FQuat), `ObjectLayer`
-  (+ `.Details.cs` drawn models), `AssetModels.cs` (downloaded models: `Looks` table of fits, turns, recolours, cuts, stacks),
+  (`.LookBuilder` draws a piece, `.Details` the drawn models, `.Outline` glow and edges, `.Rungs`), `AssetModels.cs` (downloaded models; `.Looks`:
+  table of fits, turns, recolours, cuts, stacks; `.Reshape`),
   `PaintMaterials.cs` (Poly Haven textures), `Slabs.cs`, `ZoneSymbols.cs`.
-- `SceneExporter.cs` + `Formats/` (`VoxelWriter`, `ExrWriter`, `GameUnits`): export to SaveScenes or the test slot; backs up
+- `SceneExporter.cs` (files, voxels; `.Scene` the JSON, `.Actors` one piece as actors, `.Water` the start pictures, `.DirtBalls`) + `Formats/`
+  (`VoxelWriter`, `ExrWriter`, `GameUnits`): export to SaveScenes or the test slot; backs up
   replaced game files to `user://export_backups/` (30 kept); owner mark `<scene>.dsme` decides whether "Replace scene?" asks.
 - `Ui/`: `UiTheme` (built in code; every root under a CanvasLayer sets `Theme = UiTheme.Shared`), screens, `PrefabPictures`,
   `Badge`, `WorldPreview`.
@@ -312,6 +318,23 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - Invisible objects: every invisible thing the export writes should have a visible outline in the editor.
 
 ## Latest work
+
+### Refactor of the whole code (2026-12-25)
+- The user asked for it; nothing about how the editor behaves was meant to change. Files over 600 lines are split by job (largest now 563,
+  was 1,408): see "Editor (godot/scripts)" for the layout. `Ui/EditorWidgets.cs` is now one file per control.
+- Long functions in steps: drawing a piece (`ObjectLayer.LookBuilder`), the start pictures (`WriteImages`), the scene file (`WriteJson`), `_Ready`,
+  `SyncTerrainProxies`, the pak check. Left long on purpose: tables of small drawings (`DetailModel`, `PrefabPictures.Draw`) and the tests.
+- Dead code, unused imports and comments that sat on the wrong member are cleaned up; the tests share `TestKit`.
+- Checked against the build before it: five levels, a gallery of every piece, the model gallery, the practice level and a dam export
+  the same files (only the random ids differ), all 169 piece pictures are byte for byte the same, screens match. All 36 test runs pass.
+
+### UX round 7 (2026-12-25)
+- Ten testers, 28 points, 25 fixed: [ux-round-7.md](ux-round-7.md). Test: `round12`.
+- **Waiting for the user (3):** Esc drops a number still being typed in the E window; the Ladder cannot be climbed when walking in the editor;
+  importing an own level brings the default start and truck the export wrote.
+- Walking: `FlyCamera.StepUp` goes up edges to 45 cm; `ObjectLayer.WalkLayer` is what the walker meets (stairs: a slope), `PickLayer` what is aimed at.
+- `.dsme` notes beside an export now hold walls with openings and pools, so an own level comes back whole (`LevelProject.EditorNotes`).
+- Not checked: the real game, a real mouse.
 
 ### Walking border, pools on slopes, faster pool search (2026-12-25)
 - **Yellow dotted line** (`DirtAreas.WalkFrame`, a child of the red border): how far players can walk. Within 40 m it shows faintly through

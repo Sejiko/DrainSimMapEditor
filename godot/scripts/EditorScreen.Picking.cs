@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
-using DrainSimMapEditor.Ui;
 using Godot;
-using static DrainSimMapEditor.Ui.Widgets;
 
 namespace DrainSimMapEditor;
 
@@ -95,8 +93,6 @@ public partial class EditorScreen
         return true;
     }
 
-    /// <summary>A click with a selecting tool. add (Ctrl): the aimed one joins the selection or leaves it; same (double
-    /// click): the pieces of its kind connected to it.</summary>
     /// <summary>Playtest 4: a misclick lost several selected pieces. In Move, Rotate and Scale a click beside everything, or one that
     /// just misses a handle, changes nothing (in Scale also with Ctrl held, which there means "one side only": it took the wall
     /// behind the missed handle out). What a click does let go comes back with Ctrl+Z.</summary>
@@ -121,6 +117,8 @@ public partial class EditorScreen
         return true;
     }
 
+    /// <summary>A click with a selecting tool. add (Ctrl): the aimed one joins the selection or leaves it; same (double
+    /// click): the pieces of its kind connected to it.</summary>
     void SelectAt(Vector2 screen, bool add, bool same = false)
     {
         if (Misclick(screen, add)) return;

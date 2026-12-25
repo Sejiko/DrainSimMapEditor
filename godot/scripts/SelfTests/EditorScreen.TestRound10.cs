@@ -14,12 +14,7 @@ public partial class EditorScreen
 {
     async void TestRound10AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        ShotsInto(dir);
         void Raw(Key k, bool down) { Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, KeyLabel = k, Pressed = down }); Input.FlushBufferedEvents(); }
         async Task Tap(Key k) { Raw(k, true); await Frames(2); Raw(k, false); await Frames(2); }
         try
@@ -158,8 +153,8 @@ public partial class EditorScreen
                 Check("an imported pool ends at its walls", got.Count == 1 && got[0] is { X0: 20 - 512, X1: 40 - 512, Y0: 25 - 512, Y1: 50 - 512 }, string.Join("; ", got.Select(b => $"{b.X0 + 512}..{b.X1 + 512}, {b.Y0 + 512}..{b.Y1 + 512}")));
             }
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"round10: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"round10: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

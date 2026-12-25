@@ -1,5 +1,4 @@
 using System.IO;
-using System.Threading.Tasks;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -10,8 +9,6 @@ public partial class EditorScreen
 {
 	async void TestRenameAndQuit()
 	{
-		int fails = 0;
-		void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
 		for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		string oldFolder = _project.Folder, id = _project.Id;
 		int objects = _objects.Objects.Count;
@@ -27,7 +24,7 @@ public partial class EditorScreen
 		Check("renaming to the same title keeps the folder", _project.Name == "renamed_level_4_3", _project.Name);
 		Check("objects untouched", _objects.Objects.Count == objects, $"{_objects.Objects.Count} vs {objects}");
 		CloseMapSettings();
-		GD.Print(fails == 0 ? "rename: all passed" : $"rename: {fails} failed");
-		GetTree().Quit(fails == 0 ? 0 : 1);
+		GD.Print(_fails == 0 ? "rename: all passed" : $"rename: {_fails} failed");
+		GetTree().Quit(_fails == 0 ? 0 : 1);
 	}
 }

@@ -15,12 +15,7 @@ public partial class EditorScreen
 {
     async void TestRound3AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(double x, double y, double z, double yaw, double pitch) => _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
+        ShotsInto(dir);
         void RightClick() => HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = _aimOverride ?? Vector2.Zero });
         void Tap(Key k) => HandleToolInput(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
         try
@@ -209,7 +204,7 @@ public partial class EditorScreen
             await Clear(); var bl = Put("block", 0, 0); _objects.Rebuild(); _objects.SetSelection(new[] { bl }); SetTool(Tool.Move); Look(-500, -400, g0 + 350, 40, -25); await Frames(4); await Shot("arrow_letters");
         }
         catch (Exception e) { Check("no exception", false, e.ToString()); }
-        GD.Print($"round3: {fails} failed");
-        GetTree().Quit(fails > 0 ? 1 : 0);
+        GD.Print($"round3: {_fails} failed");
+        GetTree().Quit(_fails > 0 ? 1 : 0);
     }
 }

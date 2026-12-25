@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DrainSimMapEditor.Paks;
@@ -22,13 +23,13 @@ public partial class PaksPanel : Control
 
     readonly string _workshop;   // Steam's Workshop folder for DrainSim (to name a pak's map), or null
 
-    readonly System.Collections.Generic.List<(string Plugin, int Count)> _needed;   // paks the open level uses and the editor does not have
+    readonly List<(string Plugin, int Count)> _needed;   // paks the open level uses and the editor does not have
 
     /// <summary>Paks found on the computer (null: still looking) and where to look besides the Workshop folder.</summary>
-    System.Collections.Generic.List<PakFinder.Found> _found;
+    List<PakFinder.Found> _found;
     readonly string[] _alsoIn;
 
-    public PaksPanel(string workshopDir = null, System.Collections.Generic.List<(string Plugin, int Count)> needed = null, params string[] alsoIn)
+    public PaksPanel(string workshopDir = null, List<(string Plugin, int Count)> needed = null, params string[] alsoIn)
     {
         _needed = needed ?? new(); _alsoIn = alsoIn;
         _workshop = workshopDir != null && System.IO.Directory.Exists(workshopDir) ? System.IO.Path.GetFullPath(workshopDir) : null;

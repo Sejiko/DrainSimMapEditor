@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
@@ -12,12 +13,8 @@ public partial class EditorScreen
 {
     async void TestRound11AndQuit(string dir)
     {
-        int fails = 0; double longest = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        double longest = 0;
+        ShotsInto(dir);
         try
         {
             await Frames(5);
@@ -70,7 +67,7 @@ public partial class EditorScreen
             }
             GD.Print("idle: " + await Step("", () => { }, () => true)); longest = 0;
             Look(new(-300, -900, g0 + 600), new(0, 0, g0)); await Frames();
-            _waterPool = true; _waterDepth = 100; var steps = new System.Collections.Generic.List<string>();
+            _waterPool = true; _waterDepth = 100; var steps = new List<string>();
             steps.Add(await Step("aim", () => SetTool(Tool.Water), () => _fillPreviewAt != null && _poolPreview != null));
             steps.Add(await Step("click", () => FillWater(_fillPreviewAt.Value, _poolPreview), () => _water.Bodies.Count > 0));
             await Frames(20);
@@ -98,8 +95,8 @@ public partial class EditorScreen
             _aimOverride = null; Look(new(6300, -1500, g0 + 500), new(7400, 300, g0)); await Frames(); await Shot("walk_line");
             Look(new(5900, 5900, g0 + 700), new(7300, 7300, g0)); await Frames(); await Shot("walk_corner");
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"round11: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"round11: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

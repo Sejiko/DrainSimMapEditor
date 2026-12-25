@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
 using Godot;
@@ -93,7 +94,7 @@ public partial class EditorScreen
         var cam = _camera.GlobalPosition;
         bool any = false;
         float nearPx = MidpointNearShare * GetViewport().GetVisibleRect().Size.Y;
-        var tags = new System.Collections.Generic.List<(float D, Vector2 At, string Name, float A, string Detail)>();
+        var tags = new List<(float D, Vector2 At, string Name, float A, string Detail)>();
         foreach (var o in _objects.Objects)
         {
             bool strong = o == _objects.Hovered || _objects.Selected.Contains(o), goal = o.Prefab?.Kind == PrefabKind.Goal;
@@ -152,7 +153,7 @@ public partial class MidTags : Control
     /// its dot, and if that cuts in too it is left out.</summary>
     public Rect2[] Avoid { get => _avoid; set { value ??= System.Array.Empty<Rect2>(); if (value.SequenceEqual(_avoid)) return; _avoid = value; QueueRedraw(); } }
     /// <summary>The tags as drawn last (global rectangles), for tests.</summary>
-    public System.Collections.Generic.List<Rect2> Drawn { get; } = new();
+    public List<Rect2> Drawn { get; } = new();
 
     /// <summary>A small dark plate right of the dot (left of it when the key list is there) with the name, a thin
     /// yellow edge (the dot's colour) on the dot's side.</summary>

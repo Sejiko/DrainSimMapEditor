@@ -14,12 +14,7 @@ public partial class EditorScreen
 {
     async void TestRound8AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        ShotsInto(dir);
         try
         {
             await Frames(5);
@@ -141,8 +136,8 @@ public partial class EditorScreen
             Check("search: plurals and German words find something, nonsense nothing", None == "" && PrefabSearch.Find(Prefabs.Menu(true), "qwertzen").Count == 0, None);
             await Clear(); await Shot("end");
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"round8: {fails} failed");
-        GetTree().Quit(fails > 0 ? 1 : 0);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"round8: {_fails} failed");
+        GetTree().Quit(_fails > 0 ? 1 : 0);
     }
 }

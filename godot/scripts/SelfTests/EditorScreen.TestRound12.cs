@@ -11,12 +11,7 @@ public partial class EditorScreen
 {
     async void TestRound12AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        ShotsInto(dir);
         try
         {
             await Frames(5);
@@ -111,8 +106,8 @@ public partial class EditorScreen
             back.TakeEditorNotes(_project.EditorNotes(_objects.Objects, new[] { pool }));
             Check("import of an own scene: the window wall is one piece again, the pool a pool", parts == 4 && back.Objects.Count == 1 && back.Objects[0].PrefabId == "wall_window" && back.Objects[0].Locked && back.Water.Count(b => b.Pool) == 2 && !back.Water[2].Pool, $"{parts} -> {back.Objects.Count}, pools {back.Water.Count(b => b.Pool)}");
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"round12: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"round12: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

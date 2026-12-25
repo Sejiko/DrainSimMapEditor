@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DrainSimMapEditor.Formats;
@@ -16,8 +17,6 @@ public partial class EditorScreen
 {
     async void TestImportAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
         {   // rotations: FRotator -> FQuat (export) -> FRotator (import) gives the same axes
@@ -80,7 +79,7 @@ public partial class EditorScreen
             o.Yaw = yaw; o.Pitch = pitch; o.Roll = roll;
             return o;
         }
-        var objs = new System.Collections.Generic.List<PlacedObject>
+        var objs = new List<PlacedObject>
         {
             Put("wall", 0, -600, G + 150),
             Put("block", 600, 200, G + 300, 30, 20, 10),
@@ -271,8 +270,8 @@ public partial class EditorScreen
         }
 
         Directory.Delete(dir, recursive: true);
-        GD.Print(fails == 0 ? "IMPORT ALL PASS" : $"IMPORT {fails} FAILED");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        GD.Print(_fails == 0 ? "IMPORT ALL PASS" : $"IMPORT {_fails} FAILED");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 
     /// <summary>`--import-scene path/to/scene.json`: import a scene into a new project in the projects folder, print the

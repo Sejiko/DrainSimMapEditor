@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
 using Godot;
 
@@ -15,10 +14,9 @@ public partial class EditorScreen
         int pass = 0, fail = 0;
         System.IO.Directory.CreateDirectory(dir);
         void Check(string what, bool ok, string note = "") { if (ok) pass++; else fail++; GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {note}"); }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         try
         {
-            await Frames(5); _focusLost = false;
+            await ProcessFrames(5); _focusLost = false;
             // the control of the row called `name`
             T Of<T>(string name) where T : Control
             {
@@ -30,7 +28,7 @@ public partial class EditorScreen
             void Press(string text) => Named(text).EmitSignal(BaseButton.SignalName.Pressed);
 
             // ---- every row is there once, with a control
-            OpenSettingsPage(); await Frames();
+            OpenSettingsPage(); await ProcessFrames(3);
             var names = _settingsPage.FindChildren("*", "HSlider", true, false).Count + _settingsPage.FindChildren("*", "OptionButton", true, false).Count + _settingsPage.FindChildren("*", "CheckButton", true, false).Count;
             Check("the page offers its settings in seven groups", _settingsPage.PageCount == 7 && names >= 35, $"{_settingsPage.PageCount} groups, {names} controls");
             Check("over a level the folders cannot be changed", _settingsPage.FindChildren("*", "LineEdit", true, false).OfType<LineEdit>().Count(l => l.IsVisibleInTree()) == 0);
@@ -42,13 +40,13 @@ public partial class EditorScreen
             await ToSignal(GetTree().CreateTimer(0.3), SceneTreeTimer.SignalName.Timeout);
             bool said = _settingsPage.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.Text.StartsWith("Changed, not saved"));
             Check("a change is announced as not saved, and nothing has changed yet", said && Settings.TurnStep == 15 && _camera.Sensitivity < 0.004f);
-            Press("Save"); await Frames();
+            Press("Save"); await ProcessFrames(3);
             Check("Save closes the page", !SettingsPageOpen);
             Check("mouse, flying", Mathf.IsEqualApprox(_camera.Sensitivity, 0.006f) && _camera.FlyAlongView && Mathf.IsEqualApprox(_camera.Speed, _camera.MaxSpeed), $"{_camera.Sensitivity} {_camera.Speed} of {_camera.MaxSpeed}");
             Check("building: wheel step, hold time", AngleStep == 45 && GrabDelayMs == 200, $"{AngleStep} {GrabDelayMs}");
             Check("screen: beams, frame rate, crosshair, key hints", !_beacons.Visible && _fpsLabel?.Visible == true && _crosshair.Tint == AppSettings.CrosshairColors[2].Color && Settings.KeyHints == AppSettings.KeyHintsOff);
             Check("graphics: shadows, edges", !GetNode<DirectionalLight3D>("Sun").ShadowEnabled && GetTree().Root.Msaa3D == Viewport.Msaa.Msaa8X);
-            Hold(Prefabs.Get("wall")); _camera.Set(WorldCoords.FromUnreal(-600, -600, (float)GroundAt(0, 0) + 250), Mathf.DegToRad(45), -0.5f); await Frames();
+            Hold(Prefabs.Get("wall")); _camera.Set(WorldCoords.FromUnreal(-600, -600, (float)GroundAt(0, 0) + 250), Mathf.DegToRad(45), -0.5f); await ProcessFrames(3);
             _aimOverride = GetViewport().GetVisibleRect().Size / 2; UpdateGhost(); int n0 = _objects.Objects.Count; float yaw0 = _ghost?.Yaw ?? 0;
             OnWheel(1); UpdateGhost(); float turned = Mathf.PosMod((_ghost?.Yaw ?? 0) - yaw0, 45);
             PlaceHeld();
@@ -58,20 +56,20 @@ public partial class EditorScreen
             _aimOverride = null;
 
             // ---- leaving with changes asks; Do not save forgets them
-            OpenSettingsPage(); await Frames(); _settingsPage.Leave(); await Frames();
+            OpenSettingsPage(); await ProcessFrames(3); _settingsPage.Leave(); await ProcessFrames(3);
             Check("leaving without a change closes at once", !SettingsPageOpen);
-            OpenSettingsPage(); await Frames(); Of<HSlider>("Mouse speed").Value = 0.5; _settingsPage.Leave(); await Frames();
+            OpenSettingsPage(); await ProcessFrames(3); Of<HSlider>("Mouse speed").Value = 0.5; _settingsPage.Leave(); await ProcessFrames(3);
             var ask = _settingsPage?.GetChildren().OfType<ConfirmationDialog>().FirstOrDefault(d => d.Visible);
             Check("leaving with a change asks", SettingsPageOpen && ask != null);
             App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, "ask.png"));
-            ask?.EmitSignal(AcceptDialog.SignalName.CustomAction, "drop"); await Frames();
+            ask?.EmitSignal(AcceptDialog.SignalName.CustomAction, "drop"); await ProcessFrames(3);
             Check("Do not save: the old value stays", !SettingsPageOpen && Settings.MouseSensitivity == 2, $"{Settings.MouseSensitivity}");
 
             // ---- reset: this page only
-            OpenSettingsPage(); await Frames(); _settingsPage.OpenPage(3); Press("Reset this page"); await Frames();
+            OpenSettingsPage(); await ProcessFrames(3); _settingsPage.OpenPage(3); Press("Reset this page"); await ProcessFrames(3);
             Check("reset shows and sets the standard values of this page only", _settingsPage.Edited.TurnStep == 15 && !_settingsPage.Edited.SelectAfterPlacing && Of<OptionButton>("One wheel step turns").Text == "15°" && _settingsPage.Edited.MouseSensitivity == 2);
             for (int p = 0; p < _settingsPage.PageCount; p++) { _settingsPage.OpenPage(p); Press("Reset this page"); }
-            await Frames(); _settingsPage.OpenPage(0); Press("Save"); await Frames();
+            await ProcessFrames(3); _settingsPage.OpenPage(0); Press("Save"); await ProcessFrames(3);
             Check("everything reset is back in the editor", AngleStep == 15 && _beacons.Visible && _fpsLabel?.Visible == false && GetNode<DirectionalLight3D>("Sun").ShadowEnabled && GetTree().Root.Msaa3D == Viewport.Msaa.Msaa4X && !_camera.FlyAlongView);
 
             // ---- the file keeps every setting: each saved field changed, written, read again

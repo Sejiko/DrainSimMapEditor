@@ -25,11 +25,11 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- shared helpers
     double GroundAt(double x, double y) => _dirt.SurfaceUu((int)Math.Floor(x / Formats.GameUnits.Voxel), (int)Math.Floor(y / Formats.GameUnits.Voxel));
     static int VoxOf(double uu) => (int)Math.Floor(uu / Formats.GameUnits.Voxel);
-    /// <summary>The 15 cm water cell of a coordinate (uu).</summary>
     /// <summary>The export's standing water per pixel, pools included (what the game starts with).</summary>
     (float[] Depth, double[] Ground) ExportWaterPixels() =>
         new SceneExporter { Level = _landscape.Level, Superflat = _project.Superflat, Dirt = _dirt, Objects = _objects.Objects, Water = _water }.WaterPixels();
 
+    /// <summary>The 15 cm water cell of a coordinate (uu).</summary>
     static int CellOf(double uu) => (int)Math.Floor(uu / WaterLayer.CellUu);
 
     PlacedObject PutAt(string id, double x, double y, double yaw = 0)

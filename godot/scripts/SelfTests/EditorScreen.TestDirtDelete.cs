@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Threading.Tasks;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -10,7 +9,6 @@ public partial class EditorScreen
 {
     async void TestDirtDeleteAndQuit()
     {
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
         await Frames(10);
         _focusLost = false;
         SetTool(Tool.Delete);

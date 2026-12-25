@@ -37,10 +37,9 @@ public partial class EditorScreen
     async void TestSnapFeelAndQuit()
     {
         int fails = 0;
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
         try
         {
-            await Frames(5);
+            await PhysicsFrames(5);
             _water.Bodies.Clear(); _snap = true;
             float g0 = (float)GroundAt(0, 0);
             PlacedObject P(string id, float x, float y, float bottom, float yaw = 0)
@@ -66,7 +65,7 @@ public partial class EditorScreen
             var examples = new Dictionary<string, List<string>>();
             foreach (var (name, objs) in scenes)
             {
-                _objects.Objects.Clear(); _objects.Objects.AddRange(objs); _objects.Rebuild(); await Frames();
+                _objects.Objects.Clear(); _objects.Objects.AddRange(objs); _objects.Rebuild(); await PhysicsFrames(3);
                 foreach (var id in new[] { "wall", "floor", "block", "ramp" })
                 {
                     var c = new Dictionary<string, int> { ["gap"] = 0, ["overlap"] = 0, ["buried"] = 0, ["off"] = 0, ["flicker"] = 0 }; int n = 0;
@@ -75,7 +74,7 @@ public partial class EditorScreen
                         {
                             _camera.Set(WorldCoords.FromUnreal(cx, cy, g0 + cz), WorldCoords.YawFromUnreal(yaw), Mathf.DegToRad(pitch));
                             Hold(Prefabs.Get(id)); _template.Yaw = turn; _followYaw = null;
-                            await Frames(2);
+                            await PhysicsFrames(2);
                             // the pieces' rectangle on screen, grown by a tenth of the screen
                             var pts = objs.SelectMany(o => { var (x, y, z) = o.UnrealAxes(); var m = o.Position + o.TurnedOffset(); return from i in new[] { -.5f, .5f } from j in new[] { -.5f, .5f } from k in new[] { -.5f, .5f } select Screen(m + x * i * o.Size.X + y * j * o.Size.Y + z * k * o.Size.Z); }).ToArray();
                             var view = GetViewport().GetVisibleRect().Size; float grow = view.Y * 0.1f;
@@ -115,8 +114,8 @@ public partial class EditorScreen
             }
             GD.Print($"one ghost update: {sumMs / all:0.000} ms, the slowest {worstMs:0.0} ms");
             {   // held Alt: exactly where aimed; a turn of its own (the wheel) is kept beside a piece, touching or clear of it
-                var w = P("wall", 0, 0, 0); _objects.Objects.Clear(); _objects.Objects.Add(w); _objects.Rebuild(); await Frames();
-                _camera.Set(WorldCoords.FromUnreal(0, -800, g0 + 320), WorldCoords.YawFromUnreal(90), Mathf.DegToRad(-18)); await Frames(2);
+                var w = P("wall", 0, 0, 0); _objects.Objects.Clear(); _objects.Objects.Add(w); _objects.Rebuild(); await PhysicsFrames(3);
+                _camera.Set(WorldCoords.FromUnreal(0, -800, g0 + 320), WorldCoords.YawFromUnreal(90), Mathf.DegToRad(-18)); await PhysicsFrames(2);
                 var spot = new Vector3(-7, -97, g0);
                 PlacedObject At(float yaw, bool ctrl) { Hold(Prefabs.Get("wall")); _template.Yaw = yaw; _followYaw = null; _aimOverride = Screen(spot); InvalidateAim(); _test.FreeHeld = ctrl; UpdateGhost(); _test.FreeHeld = null; return _ghost; }
                 var snapped = At(0, false); float touch = BoxGap(snapped, w);
@@ -134,10 +133,10 @@ public partial class EditorScreen
                 void Say(string what, bool good, string got) { if (!good) fails++; GD.Print($"{(good ? "PASS" : "FAIL")} snap feel: {what} ({got})"); }
                 async Task<PlacedObject> Aim(string id, float turn, Vector3 from, float yaw, float pitch, Vector3 spot)
                 {
-                    _camera.Set(WorldCoords.FromUnreal(from.X, from.Y, g0 + from.Z), WorldCoords.YawFromUnreal(yaw), Mathf.DegToRad(pitch)); await Frames(2);
+                    _camera.Set(WorldCoords.FromUnreal(from.X, from.Y, g0 + from.Z), WorldCoords.YawFromUnreal(yaw), Mathf.DegToRad(pitch)); await PhysicsFrames(2);
                     Hold(Prefabs.Get(id)); _template.Yaw = turn; _followYaw = null; _aimOverride = Screen(spot with { Z = g0 + spot.Z }); InvalidateAim(); UpdateGhost(); return _ghost;
                 }
-                async Task Only(params PlacedObject[] objs) { _objects.Objects.Clear(); _objects.Objects.AddRange(objs); _objects.Rebuild(); await Frames(); }
+                async Task Only(params PlacedObject[] objs) { _objects.Objects.Clear(); _objects.Objects.AddRange(objs); _objects.Rebuild(); await PhysicsFrames(3); }
                 foreach (float top in new[] { 100f, 200f })
                 {
                     var plat = P("floor", 0, 0, top - 20); await Only(plat);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
 using DrainSimMapEditor.Ui;
@@ -19,7 +20,7 @@ public partial class EditorScreen
     static readonly string[] WaterIds = { "water_source", "flood_inflow" };
     /// <summary>What a missing need means (test slot dialog), wording checked by the product owner. Water is checked
     /// apart: without it DrainSim does not load the level at all.</summary>
-    static readonly System.Collections.Generic.Dictionary<string, string> MissingMeans = new()
+    static readonly Dictionary<string, string> MissingMeans = new()
     {
         ["player_start"] = "is missing, so you start in the middle of the map.",
         ["truck_spawn"] = "is missing, so the van with the pump and tools stands in the middle of the map.",
@@ -27,12 +28,12 @@ public partial class EditorScreen
     };
 
     /// <summary>The placeable needs not met yet (water apart).</summary>
-    System.Collections.Generic.List<(string Id, string Name)> MissingNeeds() =>
+    List<(string Id, string Name)> MissingNeeds() =>
         Required.Where(r => !_objects.Objects.Any(o => o.PrefabId == r.Id)).ToList();
 
     /// <summary>A dialog in the editor's look: a coloured header (red: blocked, orange: warning), a text, one row per
     /// item with its icon, and the buttons. `cancelText` null: only the OK button.</summary>
-    void NeedsDialog(Color tone, string title, string intro, System.Collections.Generic.IEnumerable<(Prefab P, string Bb)> rows, string note,
+    void NeedsDialog(Color tone, string title, string intro, IEnumerable<(Prefab P, string Bb)> rows, string note,
                      string okText, string cancelText, System.Action onOk)
     {
         AcceptDialog d = cancelText == null ? new AcceptDialog() : new ConfirmationDialog { CancelButtonText = cancelText };
@@ -134,7 +135,7 @@ public partial class EditorScreen
     }
 
     /// <summary>Yellow, not red (playtest 1): the level loads as long as there is water somewhere in it.</summary>
-    public static string DryGoalsText(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
+    public static string DryGoalsText(IReadOnlyList<PlacedObject> objects, WaterLayer water)
     {
         var goals = objects.Where(o => o.Prefab?.Kind == PrefabKind.Goal).ToList();
         var dry = goals.Where(g => !TouchesWater(g, objects, water)).ToList();
@@ -148,7 +149,7 @@ public partial class EditorScreen
     string DryGoals() => DryGoalsText(_objects.Objects, _water);
     /// <summary>A goal area has standing water in its box, or a source or inflow in, over or right beside it (UX round 6: a goal
     /// high over the pool counted too).</summary>
-    static bool TouchesWater(PlacedObject g, System.Collections.Generic.IReadOnlyList<PlacedObject> objects, WaterLayer water)
+    static bool TouchesWater(PlacedObject g, IReadOnlyList<PlacedObject> objects, WaterLayer water)
     {
         {
             var (ax, ay, _) = g.UnrealAxes();
@@ -174,7 +175,7 @@ public partial class EditorScreen
     }
 
     bool HasWater() => HasWater(_objects.Objects, _water.Bodies.Count);
-    public static bool HasWater(System.Collections.Generic.IReadOnlyList<PlacedObject> objects, int bodies) => bodies > 0 || objects.Any(o => WaterIds.Contains(o.PrefabId));
+    public static bool HasWater(IReadOnlyList<PlacedObject> objects, int bodies) => bodies > 0 || objects.Any(o => WaterIds.Contains(o.PrefabId));
     HBoxContainer _needsBar;
     Label _needsWhy;   // why the Water chip is yellow
     Node3D _beacons;

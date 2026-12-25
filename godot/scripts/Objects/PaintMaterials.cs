@@ -78,7 +78,7 @@ public static class PaintMaterials
         if (!_made.TryGetValue(key, out var made)) _made[key] = made = Create(material, color);
         return made;
     }
-    static readonly System.Collections.Generic.Dictionary<(string, Color), StandardMaterial3D> _made = new();
+    static readonly Dictionary<(string, Color), StandardMaterial3D> _made = new();
 
     static StandardMaterial3D Create(string material, Color color)
     {

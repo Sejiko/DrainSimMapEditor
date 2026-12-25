@@ -259,7 +259,7 @@ public partial class BrowserScreen : Control
     {
         _cards.Clear();
         foreach (var c in _grid.GetChildren()) c.QueueFree();
-        var broken = new System.Collections.Generic.List<(string, string)>();
+        var broken = new List<(string, string)>();
         var projects = LevelProject.List(_app.Settings.EffectiveProjectsDir, broken);
         _tools.Visible = projects.Count > 0;
         if (projects.Count == 0 && broken.Count == 0)

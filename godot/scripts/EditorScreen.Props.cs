@@ -189,7 +189,7 @@ public partial class EditorScreen
     static readonly string[] PourBasics = { "Duration", "DelayAtStart" };
     bool _propsAdvanced;
     /// <summary>A water source's ready-made strengths (Steady is what a new one has).</summary>
-    static readonly (string Name, string Amount, string Hint, System.Collections.Generic.Dictionary<string, double> Values)[] SourcePresets =
+    static readonly (string Name, string Amount, string Hint, Dictionary<string, double> Values)[] SourcePresets =
     {
         ("Trickle", "¼ of steady", "a quarter of the usual water", new() { ["Intensity"] = 0.5, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),
         ("Steady", "the usual", "the usual water source", new() { ["Intensity"] = 2, ["VelocityX"] = 0, ["VelocityY"] = 0, ["Mode"] = 0 }),

@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using DrainSimMapEditor.Formats;
 using DrainSimMapEditor.Objects;
 using Godot;
@@ -12,11 +12,6 @@ public partial class EditorScreen
 {
     async void TestTerrainEditAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        void Look(double x, double y, double z, double yaw, double pitch) =>
-            _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         await Frames(5);
         _focusLost = false;
         double G0 = GroundAt(0, 0), V = GameUnits.Voxel;
@@ -154,7 +149,7 @@ public partial class EditorScreen
             Check("Dirt tool: a sweep over other dirt gets one level top above it; B does nothing to it", area.Flat && System.Math.Abs(area.Raise - 150 - _dirt.RaiseUu) < 1 && !_crosshair.Chips.Any(c => c.Key == "B"), string.Join(", ", _crosshair.Chips.Select(c => $"{c.Key} {c.What}")));
             area = area with { Solid = false, Flat = false, Raise = _dirt.RaiseUu };   // an area of an older level: it stacks on the dirt under it (a new one stands on the ground)
             _dirt.Add(area); await Frames(2);
-            System.Collections.Generic.List<double> Tops() { int i = _dirt.Areas.IndexOf(_dirt.Areas.First(x => x.X0 == area.X0 && x.Y0 == area.Y0 && x.X1 == area.X1)); var t = new System.Collections.Generic.List<double>();
+            List<double> Tops() { int i = _dirt.Areas.IndexOf(_dirt.Areas.First(x => x.X0 == area.X0 && x.Y0 == area.Y0 && x.X1 == area.X1)); var t = new List<double>();
                                   var a = _dirt.Areas[i]; for (int x = a.X0; x <= a.X1; x++) for (int y = a.Y0; y <= a.Y1; y++) t.Add(_dirt.TopUu(i, x, y)); return t; }
             var t0 = Tops();
             // select it as a box and press B
@@ -220,7 +215,7 @@ public partial class EditorScreen
         }
 
         _aimOverride = null;
-        GD.Print(fails == 0 ? "TERRAIN ALL PASS" : $"TERRAIN {fails} FAILED");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        GD.Print(_fails == 0 ? "TERRAIN ALL PASS" : $"TERRAIN {_fails} FAILED");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

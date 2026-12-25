@@ -13,12 +13,7 @@ public partial class EditorScreen
 {
     async void TestRound9AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        ShotsInto(dir);
         void Send(InputEvent e) { Input.ParseInputEvent(e); Input.FlushBufferedEvents(); }
         void Raw(Key k, bool down, bool ctrl = false, bool shift = false) => Send(new InputEventKey { Keycode = k, PhysicalKeycode = k, KeyLabel = k, Pressed = down, CtrlPressed = ctrl, ShiftPressed = shift });
         async Task Tap(Key k, bool ctrl = false) { Raw(k, true, ctrl); await Frames(2); Raw(k, false, ctrl); await Frames(1); }
@@ -142,8 +137,8 @@ public partial class EditorScreen
             Check("a broken line in it is left out", Keys.Write(Keys.Parse("Snap=;Nonsense=Q;Tools=Escape;Next=Nokey;;=;Level=K")) == "Snap=;Level=K", Keys.Write(Keys.Parse("Snap=;Nonsense=Q;Tools=Escape;Next=Nokey;;=;Level=K")));
             Settings.KeyChanges = ""; Keys.Use(""); Keys.TestInView = false; await Tap(Key.E); Check("back to the standard keys", _propsDialog.Visible || _status.Text.Length > 0);
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"round9: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"round9: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

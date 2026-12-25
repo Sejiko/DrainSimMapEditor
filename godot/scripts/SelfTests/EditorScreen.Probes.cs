@@ -1,10 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
-using DrainSimMapEditor.Ui;
 using Godot;
-using static DrainSimMapEditor.Ui.Widgets;
 
 namespace DrainSimMapEditor;
 
@@ -32,7 +30,7 @@ public partial class EditorScreen
         GD.Print($"e: {await Hold(Key.E)}   c: {await Hold(Key.C)}");
         // the ramp: hold W for 3 s, print the speed every half second
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.W, PhysicalKeycode = Key.W, Pressed = true });
-        var ramp = new System.Collections.Generic.List<string>();
+        var ramp = new List<string>();
         for (int i = 0; i < 6; i++) { await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout); ramp.Add($"{_camera.Speed:0.0}"); }
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.W, PhysicalKeycode = Key.W, Pressed = false });
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

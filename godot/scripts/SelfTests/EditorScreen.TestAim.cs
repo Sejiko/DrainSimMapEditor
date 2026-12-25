@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
 using Godot;
 
@@ -11,11 +11,6 @@ public partial class EditorScreen
 {
     async void TestAimAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        void Look(double x, double y, double z, double yaw, double pitch) =>
-            _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         await Frames(5);
         _focusLost = false;
         double G0 = GroundAt(0, 0);
@@ -51,7 +46,7 @@ public partial class EditorScreen
         _objects.Objects.Clear();
         var goal = PutAt("goal_area", 2000, 0); _objects.Rebuild();
         var gv = WaterLayer.CellAt(WorldCoords.FromUnreal(2000, 0, G0));
-        int agree = 0, tries = 0; var bad = new System.Collections.Generic.List<string>();
+        int agree = 0, tries = 0; var bad = new List<string>();
         foreach (var (dx, dy, dz, pitch) in new[] { (-900.0, 0.0, 300.0, -15.0), (-600.0, 0.0, 500.0, -40.0), (-300.0, 0.0, 800.0, -70.0), (-1500.0, 0.0, 150.0, -5.0), (-500.0, 200.0, 250.0, -20.0) })
         {
             _water.Bodies.Clear(); _water.Bodies.Add(new WaterLayer.Body(gv.X - 50, gv.Y - 50, gv.X + 50, gv.Y + 50, G0 + 60)); _water.Rebuild();
@@ -77,7 +72,7 @@ public partial class EditorScreen
         var sameFrame = AimHits(mid, AimMaxM, new Rid[0]);
         Check("a deleted object is no hit, even in the same frame", seenBefore && sameFrame.All(h => h.Position.X * 100 > 700),
               string.Join(", ", sameFrame.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
-        SetTool(Tool.Place); Hold(Objects.Prefabs.Get("wall")); await Frames(4);
+        SetTool(Tool.Place); Hold(Prefabs.Get("wall")); await Frames(4);
         var withGhost = AimHits(mid, AimMaxM, new Rid[0]);
         Check("the held piece's ghost is no hit", withGhost.All(h => h.Object == null && h.Position.X * 100 > 700), string.Join(", ", withGhost.Select(h => $"{h.Kind} at {h.Position.X * 100:0}")));
         SetTool(Tool.Select);
@@ -89,7 +84,7 @@ public partial class EditorScreen
             var back = PutAt("block", 1000, 0); _objects.Rebuild(); SetTool(Tool.Select);
             Look(0, 0, a1.Position.Z, 0, 0); await Frames(4);
             var cand = PickCandidates(mid);
-            var seen = new System.Collections.Generic.List<PlacedObject> { PickObject(mid) };
+            var seen = new List<PlacedObject> { PickObject(mid) };
             for (int i = 0; i < 2; i++) { KeyTap(Key.V); seen.Add(PickObject(mid)); }
             KeyTap(Key.V); bool wraps = PickObject(mid) == seen[0];
             Check("V cycles through every object at the spot (two coincident blocks and one behind), then wraps", cand.Count == 3 && seen.Distinct().Count() == 3 && seen.Contains(back) && wraps,
@@ -103,7 +98,7 @@ public partial class EditorScreen
         {
             _objects.Objects.Clear(); _objects.SetSelection(new PlacedObject[0]); _cycleKey = null;
             var fb = PutAt("block", 600, 0); _objects.Rebuild();
-            _dirt.AddStroke(new System.Collections.Generic.List<DirtAreas.Sphere> { new DirtAreas.Sphere(1000 / Formats.GameUnits.Voxel, 0, Formats.GameUnits.WorldZToVoxel(fb.Position.Z + 50), 4) });
+            _dirt.AddStroke(new List<DirtAreas.Sphere> { new DirtAreas.Sphere(1000 / Formats.GameUnits.Voxel, 0, Formats.GameUnits.WorldZToVoxel(fb.Position.Z + 50), 4) });
             Look(0, 0, fb.Position.Z + 50, 0, 0); await Frames(4);
             bool first = PickObject(mid) == fb;
             KeyTap(Key.V); bool toDirt = PickObject(mid) == null && _status.Text.Contains("2 of 2");
@@ -115,7 +110,7 @@ public partial class EditorScreen
             _objects.Objects.Clear(); _objects.Rebuild(); _objects.SetSelection(new PlacedObject[0]); _cycleKey = null;
             _water.Bodies.Add(new WaterLayer.Body(56, -12, 79, 13, fb.Position.Z + 250)); _water.Rebuild();
             Look(0, 0, fb.Position.Z + 50, 0, 0); await Frames(4);
-            var kinds = new System.Collections.Generic.List<TerrainProxy.Kinds?>();
+            var kinds = new List<TerrainProxy.Kinds?>();
             for (int n = 0; n < 2; n++) { SelectAt(mid, false); kinds.Add((_objects.Selected.FirstOrDefault() as TerrainProxy)?.Kind); KeyTap(Key.V); }
             Check("V cycles between water and the dirt under it", kinds.Contains(TerrainProxy.Kinds.Water) && kinds.Contains(TerrainProxy.Kinds.Blob),
                   $"{string.Join(", ", kinds)}, terrain here {AimedTerrains(mid).Count}, status '{_status.Text}'");
@@ -128,7 +123,7 @@ public partial class EditorScreen
             _objects.Objects.Clear(); var gz = PutAt("goal_area", 1500, 0); _objects.Rebuild();
             SetTool(Tool.Select); Look(1000, 0, G0 + 400, 0, -45); await Frames(4);
             bool picks = PickObject(mid) == gz;
-            SetTool(Tool.Place); Hold(Objects.Prefabs.Get("block")); await Frames(4);
+            SetTool(Tool.Place); Hold(Prefabs.Get("block")); await Frames(4);
             int n0 = _objects.Objects.Count;
             _test.LeftHeld = true; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid }); await Frames(2);
             _test.LeftHeld = false; HandleToolInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid }); await Frames(2); _test.LeftHeld = null;
@@ -207,7 +202,7 @@ public partial class EditorScreen
         }
 
         _aimOverride = null;
-        GD.Print(fails == 0 ? "AIM ALL PASS" : $"AIM {fails} FAILED");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        GD.Print(_fails == 0 ? "AIM ALL PASS" : $"AIM {_fails} FAILED");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

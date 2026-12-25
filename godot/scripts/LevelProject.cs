@@ -15,7 +15,7 @@ namespace DrainSimMapEditor;
 /// backups/ (previous versions of level.json). The folder name is also the scene name used on export
 /// (docs/ui-spec.md, "Project folder").
 /// </summary>
-public class LevelProject
+public partial class LevelProject
 {
     public const int FormatVersion = 2;   // 2: water in 15 cm cells (feature 10)
     public const string LevelFile = "level.json", ThumbnailFile = "thumbnail.jpg", PreviewFile = "preview.jpg", BackupDir = "backups";
@@ -54,7 +54,7 @@ public class LevelProject
     public float[] Camera;
     public readonly List<DirtAreas.Area> Areas = new();
     public readonly List<DirtAreas.Sphere> Spheres = new();
-    public readonly List<Objects.PlacedObject> Objects = new();
+    public readonly List<PlacedObject> Objects = new();
     public readonly List<WaterLayer.Body> Water = new();
 
     public string LevelPath => System.IO.Path.Combine(Folder, LevelFile);
@@ -141,102 +141,6 @@ public class LevelProject
         return list.OrderByDescending(p => p.Modified).ToList();
     }
 
-    /// <summary>One file of a level: the saved level itself, an autosave or an earlier save.</summary>
-    public sealed record Version(string Path, DateTime When, bool Current, bool Auto, int Objects, int Dirt, int Water, string Problem);
-
-    const string AutoPrefix = "auto_", SavePrefix = "level_", StampFormat = "yyyyMMdd_HHmmss_fff";
-
-    /// <summary>What can be loaded of a level, newest first; the saved level leads the list.</summary>
-    public static List<Version> Versions(string folder)
-    {
-        var list = new List<Version>();
-        void Add(string file, bool current)
-        {
-            string name = System.IO.Path.GetFileNameWithoutExtension(file); bool auto = name.StartsWith(AutoPrefix);
-            var when = File.GetLastWriteTime(file);
-            int cut = name.IndexOf('_');
-            if (!current && cut > 0 && DateTime.TryParseExact(name[(cut + 1)..], StampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp)) when = stamp;
-            try
-            {
-                var root = JsonNode.Parse(File.ReadAllText(file)).AsObject();
-                // an earlier save's file is named after the moment it was replaced; what it holds is from its own date
-                when = ParseDate((string)root["modified"]) ?? when;
-                static int Count(JsonNode n) => n is JsonArray a ? a.Count : 0;
-                list.Add(new Version(file, when, current, auto && !current, Count(root["objects"]), Count(root["dirt"]?["areas"]) + Count(root["dirt"]?["spheres"]), Count(root["water"]), null));
-            }
-            catch (Exception e) { list.Add(new Version(file, when, current, auto && !current, 0, 0, 0, e.Message)); }
-        }
-        string main = System.IO.Path.Combine(folder, LevelFile), backups = System.IO.Path.Combine(folder, BackupDir);
-        if (File.Exists(main)) Add(main, true);
-        if (Directory.Exists(backups))
-            foreach (var f in Directory.GetFiles(backups, "*.json").Where(f => System.IO.Path.GetFileName(f) is var n && (n.StartsWith(AutoPrefix) || n.StartsWith(SavePrefix)))) Add(f, false);
-        return list.OrderByDescending(v => v.Current).ThenByDescending(v => v.When).ToList();
-    }
-
-    /// <summary>The newest autosave with changes the saved level does not have, or null.</summary>
-    public Version NewerAutosave() => IsTemporary ? null : Versions(Folder).FirstOrDefault(v => v.Auto && v.Problem == null && v.When > Modified);
-
-    // ---- which window has the level open
-    string OpenMark => System.IO.Path.Combine(Folder, ".open");
-
-    /// <summary>Another editor window has the level open now (nothing is marked).</summary>
-    public bool OpenElsewhere()
-    {
-        try
-        {
-            if (IsTemporary || !File.Exists(OpenMark) || !int.TryParse(File.ReadAllText(OpenMark), out int pid) || pid == System.Environment.ProcessId) return false;
-            return System.Diagnostics.Process.GetProcessById(pid).ProcessName == System.Diagnostics.Process.GetCurrentProcess().ProcessName;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
-    }
-
-    /// <summary>Mark the level as open here. Says whether it is open in another editor window, or was left open by one that did
-    /// not close properly.</summary>
-    public (bool Elsewhere, bool Crashed) MarkOpen()
-    {
-        if (IsTemporary) return (false, false);
-        bool elsewhere = false, crashed = false;
-        try
-        {
-            if (File.Exists(OpenMark))
-            {
-                var me = System.Diagnostics.Process.GetCurrentProcess();
-                if (int.TryParse(File.ReadAllText(OpenMark), out int pid) && pid != me.Id)
-                {
-                    try { elsewhere = System.Diagnostics.Process.GetProcessById(pid).ProcessName == me.ProcessName; } catch (ArgumentException) { }
-                    crashed = !elsewhere;
-                }
-            }
-            if (!elsewhere) File.WriteAllText(OpenMark, System.Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // a read-only folder: the save says so
-        return (elsewhere, crashed);
-    }
-
-    public void MarkClosed()
-    {
-        if (IsTemporary) return;
-        try { if (File.Exists(OpenMark) && File.ReadAllText(OpenMark) == System.Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) File.Delete(OpenMark); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>A level file's content without what changes on every save (its date, the camera, the last export).</summary>
-    static string ContentKey(JsonObject root)
-    {
-        var c = root.DeepClone().AsObject();
-        foreach (var k in new[] { "modified", "camera", "last_exported", "exported_scene" }) c.Remove(k);
-        return c.ToJsonString();
-    }
-    static string ContentKeyOf(string file) { try { return ContentKey(JsonNode.Parse(File.ReadAllText(file)).AsObject()); } catch { return null; } }
-
-    string _diskStamp;   // level.json's date as this window last read or wrote it
-    static string StampOf(string file) { try { return File.Exists(file) ? (string)JsonNode.Parse(File.ReadAllText(file))["modified"] : null; } catch { return null; } }
-    /// <summary>The last Save replaced a level.json another window had written meanwhile (it is kept in backups).</summary>
-    public bool ReplacedOther { get; private set; }
-
-    /// <summary>Another program has written level.json since this one read or wrote it.</summary>
-    public bool ChangedOnDisk => !IsTemporary && StampOf(LevelPath) != _diskStamp;
-
     /// <summary>`version`: load this file of the level (an autosave, an earlier save) instead of level.json.</summary>
     public static LevelProject Load(string folder, string version = null)
     {
@@ -288,7 +192,7 @@ public class LevelProject
                     : new WaterLayer.Body((int)w["x0"], (int)w["y0"], (int)w["x1"], (int)w["y1"], (double)w["level"], (bool?)w["pool"] ?? false, (int?)w["group"] ?? 0)));
         if (root["objects"] is JsonArray objs)
             foreach (var o in objs)
-                Read(o, p._unreadObjects, () => p.Objects.Add(DrainSimMapEditor.Objects.PlacedObject.FromJson(o)));
+                Read(o, p._unreadObjects, () => p.Objects.Add(PlacedObject.FromJson(o)));
 
         void Read(JsonNode node, List<JsonNode> unread, Action add)
         {
@@ -319,33 +223,6 @@ public class LevelProject
         }
         Write(LevelPath, root);
         _diskStamp = (string)root["modified"];
-    }
-
-    /// <summary>An autosave: a file of its own in backups/, level.json stays as you saved it (playtest 1: "Exit without saving"
-    /// kept what autosave wrote). False: nothing new since the last one.</summary>
-    public bool Autosave(int keep)
-    {
-        if (IsTemporary) return false;
-        var root = ToJson(DateTime.Now);
-        string key = ContentKey(root);
-        string backups = System.IO.Path.Combine(Folder, BackupDir);
-        string last = Directory.Exists(backups) ? Directory.GetFiles(backups, AutoPrefix + "*.json").OrderByDescending(f => f).FirstOrDefault() : null;
-        if (last != null && ContentKeyOf(last) == key || ContentKeyOf(LevelPath) == key) return false;
-        Write(NewBackup(AutoPrefix), root);
-        Trim(AutoPrefix, Math.Max(1, keep));
-        return true;
-    }
-
-    string NewBackup(string prefix)
-    {
-        string backups = System.IO.Path.Combine(Folder, BackupDir);
-        Directory.CreateDirectory(backups);
-        return System.IO.Path.Combine(backups, prefix + DateTime.Now.ToString(StampFormat, CultureInfo.InvariantCulture) + ".json");
-    }
-
-    void Trim(string prefix, int keep)
-    {
-        foreach (var old in Directory.GetFiles(System.IO.Path.Combine(Folder, BackupDir), prefix + "*.json").OrderByDescending(f => f).Skip(keep)) File.Delete(old);
     }
 
     static void Write(string path, JsonObject root)
@@ -419,57 +296,6 @@ public class LevelProject
         if (HasPreview) File.Copy(PreviewPath, copy.PreviewPath);
         copy.Save(0);
         return copy;
-    }
-
-    /// <summary>Title, description, badge, the locked and hidden pieces, the walls with an opening and the pools as one line, for the
-    /// exported scene's .dsme file.</summary>
-    public string EditorNotes(IEnumerable<PlacedObject> objects, IEnumerable<WaterLayer.Body> water = null)
-    {
-        var pools = new JsonArray((water ?? Array.Empty<WaterLayer.Body>()).Where(b => b.Pool).Select(b => (JsonNode)new JsonArray(b.X0, b.Y0, b.X1, b.Y1, Math.Round(b.Level, 1), b.Group)).ToArray());
-        var openings = new JsonArray(objects.Where(o => Slabs.IsOpening(o.PrefabId)).Select(o => (JsonNode)o.ToJson()).ToArray());
-        JsonArray Which(Func<PlacedObject, bool> pick) => new(objects.Where(pick).Select(o => (JsonNode)new JsonArray(o.PrefabId, Math.Round(o.Position.X, 1), Math.Round(o.Position.Y, 1), Math.Round(o.Position.Z, 1))).ToArray());
-        return new JsonObject { ["title"] = Title, ["description"] = Description, ["badge"] = Badge, ["locked"] = Which(o => o.Locked), ["hidden"] = Which(o => o.Hidden), ["openings"] = openings, ["pools"] = pools }.ToJsonString();
-    }
-
-    /// <summary>The same back into an imported level; pieces are found by kind and place (5 cm). False: nothing usable in it.</summary>
-    public bool TakeEditorNotes(string line)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(line) || JsonNode.Parse(line) is not JsonObject d) return false;
-            if ((string)d["description"] is string about) Description = about;
-            Badge = (bool?)d["badge"] ?? Badge;
-            foreach (var w in d["openings"] as JsonArray ?? new())
-            {   // a wall with a door or window goes out as the plain walls it is made of: one piece again, when all of them still stand there
-                var whole = PlacedObject.FromJson(w); var parts = new List<PlacedObject>();
-                foreach (var part in Slabs.Plain(new[] { whole }))
-                    if (Objects.FirstOrDefault(o => !parts.Contains(o) && o.Prefab?.Kind == PrefabKind.Mesh && (o.Position + o.TurnedOffset()).DistanceTo(part.Position + part.TurnedOffset()) < 5
-                                                    && Math.Abs(o.Size.X * o.Size.Y * o.Size.Z / Math.Max(1, part.Size.X * part.Size.Y * part.Size.Z) - 1) < 0.05) is { } same) parts.Add(same);
-                    else { parts = null; break; }
-                if (parts is not { Count: > 0 }) continue;
-                Objects[Objects.IndexOf(parts[0])] = whole; Objects.RemoveAll(parts.Contains);
-            }
-            int free = Water.Select(b => b.Group).DefaultIfEmpty(0).Max();
-            foreach (var pool in (d["pools"] as JsonArray ?? new()).GroupBy(b => (int)b[5] > 0 ? (int)b[5] : -1 - b.GetElementIndex()))
-            {   // water read back from the picture knows no pools: what lies in one of ours at its height is that pool
-                free++;
-                for (int i = 0; i < Water.Count; i++)
-                    if (Water[i] is var b && !b.Pool && pool.Any(q => (b.X0 + b.X1) / 2 is var mx && (b.Y0 + b.Y1) / 2 is var my && mx >= (int)q[0] && mx <= (int)q[2] && my >= (int)q[1] && my <= (int)q[3] && Math.Abs(b.Level - (double)q[4]) < 5))
-                        Water[i] = b with { Pool = true, Group = free };
-            }
-            void Each(string key, Action<PlacedObject> set)
-            {
-                foreach (var w in d[key] as JsonArray ?? new())
-                {
-                    var at = new Godot.Vector3((float)w[1], (float)w[2], (float)w[3]);
-                    var o = Objects.Where(o => o.PrefabId == (string)w[0]).OrderBy(o => o.Position.DistanceTo(at)).FirstOrDefault();
-                    if (o != null && o.Position.DistanceTo(at) < 5) set(o);
-                }
-            }
-            Each("locked", o => o.Locked = true); Each("hidden", o => o.Hidden = true);
-            return true;
-        }
-        catch (Exception) { return false; }
     }
 
     /// <summary>New title; the folder (and so the scene name) follows it when that name is free.</summary>

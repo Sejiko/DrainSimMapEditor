@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
 using Godot;
@@ -66,7 +67,7 @@ public partial class EditorScreen
         var terrain = TerrainInBox(min, max);
         _previewTerrain.Clear();
         _objects.SetPreview(null);
-        var sel = add && !(_lookSelected != null && _objects.Selected.Count == 1) ? _objects.Selected.ToList() : new System.Collections.Generic.List<PlacedObject>();
+        var sel = add && !(_lookSelected != null && _objects.Selected.Count == 1) ? _objects.Selected.ToList() : new List<PlacedObject>();
         int had = sel.Count;
         sel.AddRange(inside.Where(o => !sel.Contains(o)));
         sel.AddRange(terrain.Where(t => !sel.OfType<TerrainProxy>().Any(x => SameTerrain(x, t))));
@@ -87,7 +88,7 @@ public partial class EditorScreen
         var oh = o.Size / 2;
         var d = o.Position + o.TurnedOffset() - bc;
         var world = new[] { Vector3.Right, Vector3.Up, Vector3.Back };   // Unreal X, Y, Z as plain axes
-        var axes = new System.Collections.Generic.List<Vector3>(world);
+        var axes = new List<Vector3>(world);
         axes.AddRange(oa);
         foreach (var w in world) foreach (var a in oa) { var c = w.Cross(a); if (c.LengthSquared() > 1e-6f) axes.Add(c.Normalized()); }
         foreach (var l in axes)
@@ -99,23 +100,23 @@ public partial class EditorScreen
         return true;
     }
 
-    System.Collections.Generic.List<PlacedObject> ObjectsInBox(Vector3 min, Vector3 max)
+    List<PlacedObject> ObjectsInBox(Vector3 min, Vector3 max)
     {
         var bc = new Vector3((min.X + max.X) / 2 * 100, (min.Z + max.Z) / 2 * 100, (min.Y + max.Y) / 2 * 100);   // Godot -> Unreal uu
         var bh = new Vector3((max.X - min.X) / 2 * 100, (max.Z - min.Z) / 2 * 100, (max.Y - min.Y) / 2 * 100);
         return _objects.Objects.Where(o => !o.Hidden && !o.Locked && Touches(o, bc, bh)).ToList();
     }
     (Vector3, Vector3)? _previewRect;
-    readonly System.Collections.Generic.List<TerrainProxy> _previewTerrain = new();   // the dirt and water the box being swept would take
+    readonly List<TerrainProxy> _previewTerrain = new();   // the dirt and water the box being swept would take
 
     /// <summary>Dirt and water that lie wholly inside the box seen from above (round 3, 14): a big area the box only
     /// touches stays out, objects standing on it are what was meant then.</summary>
-    System.Collections.Generic.List<TerrainProxy> TerrainInBox(Vector3 min, Vector3 max)
+    List<TerrainProxy> TerrainInBox(Vector3 min, Vector3 max)
     {
         double x0 = min.X * 100 - 1, x1 = max.X * 100 + 1, y0 = min.Z * 100 - 1, y1 = max.Z * 100 + 1, z0 = min.Y * 100, z1 = max.Y * 100;   // Godot -> Unreal uu
         bool In(double ax, double ay, double bx, double by) => ax >= x0 && bx <= x1 && ay >= y0 && by <= y1;
         double C = WaterLayer.CellUu;
-        var list = new System.Collections.Generic.List<TerrainProxy>();
+        var list = new List<TerrainProxy>();
         void Take(TerrainProxy tp)
         {
             tp.PrefabId = ""; tp.Material = "";
@@ -128,7 +129,7 @@ public partial class EditorScreen
         foreach (var g in _dirt.Spheres.GroupBy(s => s.Stroke > 0 ? (s.Stroke, default(DirtAreas.Sphere)) : (0, s)))
             if (g.All(s => In((s.X - s.R) * V, (s.Y - s.R) * V, (s.X + s.R) * V, (s.Y + s.R) * V)))
                 Take(g.Key.Item1 > 0 ? new TerrainProxy { Kind = TerrainProxy.Kinds.Stroke, StrokeId = g.Key.Item1 } : new TerrainProxy { Kind = TerrainProxy.Kinds.Blob, BlobValue = g.First() });
-        var seen = new System.Collections.Generic.HashSet<WaterLayer.Body>();
+        var seen = new HashSet<WaterLayer.Body>();
         foreach (var b in _water.Bodies)
         {
             if (seen.Contains(b) || !In(b.X0 * C, b.Y0 * C, (b.X1 + 1) * C, (b.Y1 + 1) * C)) continue;

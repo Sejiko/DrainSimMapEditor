@@ -25,7 +25,6 @@ public static class Snowman
     /// <summary>The game's shovel (BP_Interaction_Shovel's mesh): 20 x 6 x 134 uu, its origin 17 uu above the blade's tip.</summary>
     public const string ShovelMesh = "/Script/Engine.StaticMesh'/Game/Construction_VOL2/Meshes/SM_Shovel_01.SM_Shovel_01'";
     static readonly Vector3 ShovelBox = new(20, 6, 134);
-    const float ShovelOriginUp = 17;
 
     public static readonly Color Snow = new(0.93f, 0.95f, 0.98f), Coal = new(0.06f, 0.06f, 0.07f), Carrot = new(0.98f, 0.46f, 0.08f),
         Scarf = new(0.80f, 0.10f, 0.10f), Stripe = new(0.12f, 0.55f, 0.25f), Band = new(0.45f, 0.22f, 0.70f), Twig = new(0.38f, 0.24f, 0.12f),

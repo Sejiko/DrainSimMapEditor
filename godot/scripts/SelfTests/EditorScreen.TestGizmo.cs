@@ -1,6 +1,4 @@
-using System.Linq;
-using System.Threading.Tasks;
-using DrainSimMapEditor.Objects;
+using System.Collections.Generic;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -11,11 +9,6 @@ public partial class EditorScreen
 {
     async void TestGizmoAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        void Look(double x, double y, double z, double yaw, double pitch) =>
-            _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch));
         await Frames(5);
         _focusLost = false;
         double G0 = GroundAt(0, 0);
@@ -23,7 +16,7 @@ public partial class EditorScreen
         Check("finding 7: the gizmo travels with the object by default; camera follow is the setting",
               GizmoFollows && GizmoViewFollows == Settings.CameraFollowsGizmo, $"{GizmoFollows} {GizmoViewFollows}");
         // 6.1: the same arrow drag with the gizmo staying put and travelling with the object
-        var results = new System.Collections.Generic.List<Vector3>();
+        var results = new List<Vector3>();
         foreach (bool follow in new[] { false, true })
         {
             GizmoFollows = follow;
@@ -79,7 +72,7 @@ public partial class EditorScreen
         _objects.Objects.Clear();
         var blk = PutAt("block", 0, 0); _objects.Rebuild(); await Frames();
         _objects.SetSelection(new[] { blk }); SetTool(Tool.Move);
-        int wrong = 0, tries = 0; var notes = new System.Collections.Generic.List<string>();
+        int wrong = 0, tries = 0; var notes = new List<string>();
         foreach (var (yaw, pitch, name) in new[] { (90.0, -15.0, "front"), (0.0, -15.0, "side"), (45.0, -80.0, "top"), (60.0, -3.0, "low"), (-90.0, -20.0, "behind") })
         {
             double a = Mathf.DegToRad((float)yaw), dist = 600;
@@ -162,7 +155,7 @@ public partial class EditorScreen
                   $"same node while dragging {n1 == n0}, stretch {sx:0.00}; rebuilt after {n2 != n0}, scale {sx2:0.00}");
             _objects.Objects.Remove(w); _objects.Rebuild();
         }
-        GD.Print(fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {fails} FAILED");
-        GetTree().Quit(fails);
+        GD.Print(_fails == 0 ? "GIZMO ALL PASS" : $"GIZMO {_fails} FAILED");
+        GetTree().Quit(_fails);
     }
 }

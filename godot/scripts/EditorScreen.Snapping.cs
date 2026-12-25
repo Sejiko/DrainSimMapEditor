@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DrainSimMapEditor.Objects;
-using DrainSimMapEditor.Ui;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -272,7 +271,7 @@ public partial class EditorScreen
                 var viewFlat = rayDir with { Z = 0 };
                 float across = viewFlat.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((viewFlat.Normalized().Cross(flat.Normalized()).Length() - 0.35f) / 0.3f, 0, 1);
                 across *= Mathf.Clamp((0.85f - Mathf.Abs(rayDir.Normalized().Z)) / 0.35f, 0, 1);   // steep views: the ground is steady
-                if (tPlane is not float tp && tLine is not float) continue;
+                if (tPlane is not float && tLine is not float) continue;
                 float t = tPlane is not float a ? tLine.Value : tLine is not float b ? a : Mathf.Lerp(a, b, across);
                 pieces[k] = t;
                 p = s.Position with { Z = bottom } + flat * t;

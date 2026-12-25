@@ -20,7 +20,7 @@ public static class ExrReader
         string Str() { int e = Array.IndexOf(b, (byte)0, i); string s = Encoding.ASCII.GetString(b, i, e - i); i = e + 1; return s; }
         while (b[i] != 0)
         {
-            string name = Str(), type = Str();
+            string name = Str(); Str();   // (the type)
             int size = BitConverter.ToInt32(b, i); i += 4;
             int v = i;
             switch (name)

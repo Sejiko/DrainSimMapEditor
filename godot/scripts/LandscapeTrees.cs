@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace DrainSimMapEditor;
@@ -17,15 +18,14 @@ public static class LandscapeTrees
         var levels = Json.ParseString(FileAccess.GetFileAsString(DataFile)).AsGodotDictionary()["levels"].AsGodotDictionary();
         if (!levels.ContainsKey(level.ToString())) return null;
         var d = levels[level.ToString()].AsGodotDictionary();
-        var types = d["foliage_types"].AsStringArray();
         var trees = d["trees"].AsGodotArray();
         var root = new Node3D { Name = "Trees" };
         var cedar = Cedar(); var pine = Pine();
-        var seen = new System.Collections.Generic.HashSet<(int, int)>();   // the three cedar sizes share their spots: one tree there
-        var cedars = new System.Collections.Generic.List<Transform3D>(); var pines = new System.Collections.Generic.List<Transform3D>();
+        var seen = new HashSet<(int, int)>();   // the three cedar sizes share their spots: one tree there
+        var cedars = new List<Transform3D>(); var pines = new List<Transform3D>();
         // which foliage type is the far background card: the three cedar sizes share their spots, the card's spots are its own
         // (the arrays' order does not follow the names in the imports)
-        var spotsOf = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.HashSet<(int, int)>>();
+        var spotsOf = new Dictionary<int, HashSet<(int, int)>>();
         foreach (var tv in trees)
         {
             var t = tv.AsGodotArray();
@@ -33,7 +33,7 @@ public static class LandscapeTrees
             if (!spotsOf.TryGetValue(k, out var hs)) spotsOf[k] = hs = new();
             hs.Add(((int)Math.Round(t[0].AsDouble()), (int)Math.Round(t[1].AsDouble())));
         }
-        var lone = new System.Collections.Generic.HashSet<int>();
+        var lone = new HashSet<int>();
         foreach (var (k, hs) in spotsOf)
         {
             bool shared = false;
@@ -56,7 +56,7 @@ public static class LandscapeTrees
         return root;
     }
 
-    static MultiMeshInstance3D Multi(string name, Mesh mesh, System.Collections.Generic.List<Transform3D> xf)
+    static MultiMeshInstance3D Multi(string name, Mesh mesh, List<Transform3D> xf)
     {
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = xf.Count };
         for (int i = 0; i < xf.Count; i++) mm.SetInstanceTransform(i, xf[i]);

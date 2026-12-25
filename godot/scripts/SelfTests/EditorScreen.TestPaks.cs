@@ -18,8 +18,6 @@ public partial class EditorScreen
 {
     async void TestPaksAndQuit()
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         string tmp = Path.Combine(Path.GetTempPath(), $"dsme-paks-{System.Environment.ProcessId}");
         Directory.CreateDirectory(tmp);
@@ -264,7 +262,7 @@ public partial class EditorScreen
         }
 
         try { Directory.Delete(tmp, true); } catch (Exception) { }
-        GD.Print(fails == 0 ? "paks: all passed" : $"paks: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        GD.Print(_fails == 0 ? "paks: all passed" : $"paks: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -15,12 +14,8 @@ public partial class EditorScreen
 {
     async void TestCrumbleAndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
         async Task Frames(int n = 3) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); }
-        Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), Path.Combine(dir, name + ".png")); }
-        void Look(Vector3 eye, Vector3 at) { _camera.Set(G(eye), 0, 0); _camera.LookTowards(G(at)); InvalidateAim(); }
+        ShotsInto(dir);
         try
         {
             await Frames(10);
@@ -92,8 +87,8 @@ public partial class EditorScreen
             _objects.Objects.Add(o); _objects.Rebuild(); _keymapHidden = true; UpdateKeymap(); SetTool(Tool.Select);
             Look(new(-350, -800, g0 + 320), new(0, 0, g0 + 130)); await Frames(5); await Shot("1_editor");
         }
-        catch (Exception e) { GD.Print("FAIL exception " + e); fails++; }
-        GD.Print($"crumble: {fails} failed");
-        GetTree().Quit(fails == 0 ? 0 : 1);
+        catch (Exception e) { GD.Print("FAIL exception " + e); _fails++; }
+        GD.Print($"crumble: {_fails} failed");
+        GetTree().Quit(_fails == 0 ? 0 : 1);
     }
 }

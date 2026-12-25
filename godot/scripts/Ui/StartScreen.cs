@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using static DrainSimMapEditor.Ui.Widgets;
@@ -68,7 +69,7 @@ public partial class StartScreen : Control
     }
 
     /// <summary>Right side: the most recent levels with their pictures, one click to continue.</summary>
-    void AddRecent(System.Collections.Generic.List<LevelProject> recent)
+    void AddRecent(List<LevelProject> recent)
     {
         var side = Margins(0, 80, 96, 40);
         side.AnchorLeft = 1; side.AnchorRight = 1; side.AnchorBottom = 1;

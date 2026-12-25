@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DrainSimMapEditor.Objects;
@@ -13,11 +12,7 @@ public partial class EditorScreen
 {
     async void TestRound7AndQuit(string dir)
     {
-        int fails = 0;
-        void Check(string what, bool ok, string detail = "") { GD.Print($"{(ok ? "PASS" : "FAIL")} {what} {detail}"); if (!ok) fails++; }
-        async Task Frames(int n = 3) { for (int i = 0; i < n; i++) { await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); } }
-        System.IO.Directory.CreateDirectory(dir);
-        async Task Shot(string name) { for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); App.SavePicture(GetViewport(), System.IO.Path.Combine(dir, name + ".png")); }
+        ShotsInto(dir);
         void Look(double x, double y, double z, double yaw, double pitch) { _camera.Set(WorldCoords.FromUnreal(x, y, z), WorldCoords.YawFromUnreal((float)yaw), Mathf.DegToRad((float)pitch)); InvalidateAim(); }
         try
         {
@@ -217,8 +212,8 @@ public partial class EditorScreen
                 }
             }
         }
-        catch (Exception e) { GD.Print($"FAIL exception {e}"); fails++; }
-        GD.Print($"round7: {fails} failed");
-        GetTree().Quit(fails > 0 ? 1 : 0);
+        catch (Exception e) { GD.Print($"FAIL exception {e}"); _fails++; }
+        GD.Print($"round7: {_fails} failed");
+        GetTree().Quit(_fails > 0 ? 1 : 0);
     }
 }
