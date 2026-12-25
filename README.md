@@ -106,20 +106,25 @@ of the window" can.
 
 **Something is broken?** Say how to repeat it, which version you have (at the bottom of the start page), and add a picture or the level.
 
-## Do I need a fork?
+## Please don't split it into many versions
 
-No, please don't make your own version: several half-finished editors would help nobody. Bring your idea or your change here, so
-that everyone gets it. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+You are allowed to make your own version (a fork), but please think twice. Several versions next to each other mean:
+- **more bugs**: a mistake fixed in one version stays in the others, and nobody knows which one a report is about,
+- **levels that may not open** in another version, or behave differently,
+- **confused players**, who don't know which one to download.
+
+So bring your idea or your change here first, and everyone gets it. [CONTRIBUTING.md](CONTRIBUTING.md) says how. If you do publish your
+own version, please give it another name, and send its bug reports to your own page.
 
 ## License
 
-[DrainSimMapEditor License](LICENSE), in short:
-- You may use the editor for free, for anything, and read and change the code for yourself.
-- You may send changes back to this project.
-- You may not publish the editor or your own version of it elsewhere, or sell it.
-- **Your levels are yours.**
+Open source: [GNU General Public License, version 3](LICENSE) or any later version. Copyright (c) 2026 Sejiko. In short:
+- You may use the editor for free, for anything, and read, change and share it.
+- If you share a changed version, it has to be open source under the same license, with its code.
+- There is no warranty.
+- **Your levels are yours.** The license of the editor does not apply to what you make with it.
 
-This is not an open source license: the code is public so that you can see what the program does and help to improve it.
+This also applies to version 0.5.0, whose download still contains an older license text.
 
 The 3D models, textures and other parts made by other people keep their own licenses: [THIRD-PARTY.md](THIRD-PARTY.md).
 DrainSim and its content belong to their owners. Levels made by others belong to their makers: ask them before you publish something

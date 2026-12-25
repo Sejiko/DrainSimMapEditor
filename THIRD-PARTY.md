@@ -1,6 +1,6 @@
 # Parts made by others
 
-They keep their own licenses. The [license of the editor](LICENSE) does not limit them.
+They keep their own licenses. The editor itself is under the [GNU General Public License 3](LICENSE) or later.
 
 | Part | License | Details |
 |---|---|---|

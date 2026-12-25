@@ -6,8 +6,8 @@ needed. Ideas that cannot be understood without asking back are closed.
 
 ## Code
 1. **Open an issue first** and wait for a yes. Changes that nobody agreed on may be turned down, however good the code is.
-2. Make your change in a copy of the repository on GitHub and send a pull request. The [license](LICENSE) allows such a copy for this;
-   it does not allow publishing a version of your own.
+2. Make your change in a copy of the repository on GitHub and send a pull request. Please don't publish a version of
+   your own instead ([why](README.md#please-dont-split-it-into-many-versions)). Your change comes under the project's [license](LICENSE), GPL 3 or later.
 3. Run `./run_tests.sh`. Everything has to pass.
 4. Say in the pull request what you changed, how you tried it, and add a picture if it can be seen.
 

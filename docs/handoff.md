@@ -335,8 +335,8 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 - **Windows:** all 37 suites pass on the exported program under Proton 11 (drawing on the real graphics card). The release workflow runs a part of them on GitHub's Windows machine (software
   drawing; its result does not stop a release). Steam's folder is read from the registry (`GamePaths.Detect`). There every check that ran passed (Direct3D 12, software
   drawing); most suites ran into their own 30 s limit, so the job only runs `crumble paks rename`. Not checked: DrainSim itself on Windows, a real Windows PC with a graphics card.
-- **Repository:** review rounds moved out (see above), README rewritten for players, building from source is in `CONTRIBUTING.md`, `LICENSE` (own text, source visible, no publishing of forks;
-  not checked by a lawyer), `THIRD-PARTY.md` (goes into the zips, CC BY asks for it), forms for ideas and bugs. Release notes: `docs/releases/<tag>.md`.
+- **Repository:** review rounds moved out (see above), README rewritten for players, building from source is in `CONTRIBUTING.md`, `LICENSE` (GPL 3 or later since the user's decision of 2026-12-25; the 0.5.0 zips still
+  hold an earlier text of our own; the README asks people not to split the project into many versions), `THIRD-PARTY.md` (goes into the zips, CC BY asks for it), forms for ideas and bugs. Release notes: `docs/releases/<tag>.md`.
 ### The user's tutorial test (2026-12-25, night): 12 points
 Tests at the end of `round13`; all suites passed. Checked by script and picture, not yet by the user.
 - **Ready-made examples** (`EditorScreen.TutorialExamples.cs`): hard steps find something to try them on in front of the player (`OnbStep.Example`: pieces, basin, pool, window, source,
