@@ -31,5 +31,5 @@ the variable `GODOT`.
 How the code is laid out, DrainSim's scene format and what was found out about the game: [docs/handoff.md](docs/handoff.md).
 
 ## Releases (maintainer)
-Set the version in `godot/project.godot`, then push a tag such as `v0.5.0`: GitHub builds both programs, runs the tests on Windows and
-publishes them. *Actions › Release › Run workflow* does the same without publishing.
+Set the version in `godot/project.godot`, then push a tag such as `v0.5.0`: GitHub builds both programs and publishes them
+(and runs a part of the tests on Windows). *Actions › Release › Run workflow* does the same without publishing.

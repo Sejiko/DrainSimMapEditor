@@ -76,8 +76,8 @@ jobs:
           name: DrainSimMapEditor-${{ env.VERSION }}
           path: build/*.zip
 
-  # The self-tests on the Windows program that is released. The runner has no graphics card (software drawing), so a miss there does
-  # not stop a release: read the log.
+  # The self-tests on the Windows program that is released. The runner has no graphics card (software drawing), so it is slow
+  # and a release does not wait for it: test the Windows zip under Proton before (docs/handoff.md), and read this log after.
   test-windows:
     needs: build
     runs-on: windows-latest
@@ -103,7 +103,7 @@ jobs:
           path: out/*.log
 
   publish:
-    needs: [build, test-windows]
+    needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
