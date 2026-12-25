@@ -145,7 +145,21 @@ public partial class EditorScreen
                 bool? went = null; ExportScene("round13_test_only", quit: false, done: ok => went = ok);
                 string f = System.IO.Path.Combine(dir, "testonly"); var p = LevelProject.Create(f, "x", "", 0); p.TestOnly = true; p.Save(1); bool kept = LevelProject.Load(p.Folder).TestOnly;
                 Check("a level only for testing: no export, no preview copy, but Play", free && off && preview && play && went == false && kept, $"{free} {off} {preview} {play} {went} {kept}");
-                _project.TestOnly = false; _project.Description = had; CloseFinish(); ToggleEscMenu(false); await Frames();
+                _project.TestOnly = false;
+                // publishing again asks before it replaces the level's own earlier export
+                string scenes = System.IO.Path.Combine(dir, $"scenes{System.Environment.ProcessId}"), wasScenes = Settings.ScenesDirOverride; System.IO.Directory.CreateDirectory(scenes); Settings.ScenesDirOverride = scenes;
+                try
+                {
+                    string json = System.IO.Path.Combine(scenes, SceneName + ".json"); Put("water_source", 0, -400, 0, new(100, 300, 100)); _objects.Rebuild(); await SaveProject();
+                    async Task<bool> Written(DateTime than) { for (int i = 0; i < 900 && (_busy || !System.IO.File.Exists(json) || System.IO.File.GetLastWriteTimeUtc(json) <= than); i++) await Frames(1); await Frames(5); return !_busy && System.IO.File.Exists(json) && System.IO.File.GetLastWriteTimeUtc(json) > than; }
+                    ConfirmationDialog Asked() => _finish.GetChildren().OfType<ConfirmationDialog>().FirstOrDefault(d => !d.IsQueuedForDeletion());
+                    FinishAndExport(); bool asked1 = Asked() != null, first = await Written(DateTime.MinValue); var t1 = System.IO.File.Exists(json) ? System.IO.File.GetLastWriteTimeUtc(json) : default;
+                    ShowFinishForm(); await Frames(); FinishAndExport(); await Frames(10); var q = Asked(); string title = q?.Title; await Shot("replace_export"); q?.GetCancelButton().EmitSignal(BaseButton.SignalName.Pressed); await Frames(10); bool same = !_busy && System.IO.File.GetLastWriteTimeUtc(json) == t1;
+                    FinishAndExport(); await Frames(5); Asked()?.GetOkButton().EmitSignal(BaseButton.SignalName.Pressed); bool again = await Written(t1);
+                    Check("Publish again: asks first; Cancel keeps the earlier export, Replace writes the new one", !asked1 && first && title == "Replace your earlier export?" && same && again, $"{asked1} {first} '{title}' {same} {again}");
+                }
+                finally { Settings.ScenesDirOverride = wasScenes; }
+                _project.Description = had; CloseFinish(); ToggleEscMenu(false); await Frames();
             }
 
             {

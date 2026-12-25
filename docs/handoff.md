@@ -224,7 +224,7 @@ in the real game. Public repository: https://github.com/Sejiko/DrainSimMapEditor
   `PaintMaterials.cs` (Poly Haven textures), `Slabs.cs`, `ZoneSymbols.cs`.
 - `SceneExporter.cs` (files, voxels; `.Scene` the JSON, `.Actors` one piece as actors, `.Water` the start pictures, `.DirtBalls`) + `Formats/`
   (`VoxelWriter`, `ExrWriter`, `GameUnits`): export to SaveScenes or the test slot; backs up
-  replaced game files to `user://export_backups/` (30 kept); owner mark `<scene>.dsme` decides whether "Replace scene?" asks.
+  replaced game files to `user://export_backups/` (30 kept); owner mark `<scene>.dsme` decides which question Publish asks ("Replace scene?" or "Replace your earlier export?").
 - `Ui/`: `UiTheme` (built in code; every root under a CanvasLayer sets `Theme = UiTheme.Shared`), screens, `PrefabPictures`,
   `Badge`, `WorldPreview`.
 - Data: `data/prefab_sizes.json` (measured boxes under `"prefabs"`; hand edits for truck, grate, lamps, barns, fridge: re-running
@@ -336,7 +336,7 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
   descriptions short: paste them on the Steam page.
 - **Settings:** "Reset to defaults" in every block. **First start:** the tutorial is asked right after the settings; new card for the red and the yellow line.
 - **After it:** the "openings" warning is out of the Esc menu (Publish checks only); long tooltips are broken into lines (`Ui/Tooltips.cs`, for all of them).
-- **Open for the user:** ask yes/no before an export replaces the level's own earlier one? (today only a scene of someone else is asked about; old files go to `export_backups`).
+- **Publish asks before it replaces the level's own earlier export** ("Replace your earlier export?", `FinishAndExport`); the preview copy is still replaced without asking.
 
 
 ### Refactor of the whole code (2026-12-25)

@@ -137,9 +137,13 @@ public partial class EditorScreen
     // ---------------------------------------------------------------- export and next steps
     void FinishAndExport()
     {
-        if (!string.IsNullOrEmpty(Settings.ScenesDir) && System.IO.File.Exists(System.IO.Path.Combine(Settings.ScenesDir, SceneName + ".json")) && !_project.WroteScene(Settings.ScenesDir, SceneName))
-            Confirm(_finish, "Replace scene?", $"DrainSim already has a scene called \"{SceneName}\" that this level did not write. DrainSim will not have it any more; the editor keeps a copy of its files for a while (export_backups in its data folder).\nReplace it?", "Replace", ExportNow, careful: true);
-        else ExportNow();
+        string dir = Settings.ScenesDir, file = string.IsNullOrEmpty(dir) ? null : System.IO.Path.Combine(dir, SceneName + ".json");
+        if (file == null || !System.IO.File.Exists(file)) { ExportNow(); return; }
+        const string kept = "The editor keeps a copy of the old files for a while (export_backups in its data folder).";
+        if (_project.WroteScene(dir, SceneName))   // the user: publishing again replaced the earlier export without a word
+            Confirm(_finish, "Replace your earlier export?", $"\"{SceneName}\" is already in DrainSim's level editor (saved {LevelProject.Ago(System.IO.File.GetLastWriteTime(file))}). This export replaces it, and anything you changed on it there is gone.\n\n{kept}", "Replace", ExportNow, careful: true);
+        else
+            Confirm(_finish, "Replace scene?", $"DrainSim already has a scene called \"{SceneName}\" that this level did not write. DrainSim will not have it any more.\n\n{kept}", "Replace", ExportNow, careful: true);
     }
 
     void ExportNow()
