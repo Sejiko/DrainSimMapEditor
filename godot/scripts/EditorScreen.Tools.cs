@@ -63,7 +63,7 @@ public partial class EditorScreen
     float _moveBottom;   // uu: the moved object's lowest point relative to its position
     // history
     /// <summary>Selected: indexes into Objects (undo selects them again).</summary>
-    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water, int[] Selected, TerrainProxy[] SelectedTerrain, bool Superflat);
+    record Snapshot(DirtAreas.Area[] Areas, DirtAreas.Sphere[] Spheres, PlacedObject[] Objects, WaterLayer.Body[] Water, int[] Selected, TerrainProxy[] SelectedTerrain, bool Superflat, int BaseWorld);
     readonly List<Snapshot> _undo = new(), _redo = new();
     string _lastOp;
     ulong _lastOpMs;
@@ -366,7 +366,7 @@ public partial class EditorScreen
         var c = _tool switch
         {
             Tool.Place when _template?.PrefabId == "ramp" => new[] { ("LMB", "place"), ("+ / -", "tilt"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") },
-            Tool.Place when _zoopStart != null => new[] { ("Wheel", "turn"), ("RMB", "cancel") },
+            Tool.Place when _zoopStart != null => new[] { ("RMB", "cancel") },
             Tool.Place => CanZoop ? new[] { ("LMB", "place, hold: a row"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") }
                                   : new[] { ("LMB", "place"), ("Wheel", "turn"), ("Hold Alt", _snap ? "no snapping" : "snap"), ("RMB", "stop placing") },
             Tool.Select when _selStart != null => new[] { ("Wheel", "box height") },
@@ -674,7 +674,7 @@ public partial class EditorScreen
             _markerLegend = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             _markerLegend.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
             var box = new VBoxContainer();
-            box.AddChild(new Label { Text = "Box markers (F2)" });
+            box.AddChild(new Label { Text = Keys.Say("Box markers (F2)") });
             foreach (var (name, color) in ObjectLayer.MarkerLegend)
             {
                 var row = new HBoxContainer();
@@ -1025,6 +1025,7 @@ public partial class EditorScreen
         if (_moving) { Saw("carry"); HoldByWheel(dir); return; }   // push away / pull closer
         if (_tool == Tool.Place && _template != null)
         {
+            if (_zoopStart != null) return;   // a row keeps the turn it began with
             _template.Yaw = Mathf.PosMod(_template.Yaw + SnapTurn(_template, 0, 0, dir), 360);
             _wheelTurned = true;
             if (_followYaw != null) { _followYaw = null; UpdateKeymap(); }   // 3.1: the wheel fixes the turn

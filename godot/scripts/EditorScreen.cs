@@ -385,7 +385,7 @@ public partial class EditorScreen : Node3D
             blobs = _dirt.Spheres.Count(s => s.Stroke == 0);
         string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
         _dirtLabel.Text = areas == 0 && strokes + blobs == 0
-            ? "None yet. Hold Q and pick Dirt to add some."
+            ? Keys.Say("None yet. Hold Q and pick Dirt to add some.")
             : $"{Count(areas, "area", "areas")} (swept boxes)   ·   {Count(strokes, "brush stroke", "brush strokes")}   ·   {Count(blobs, "blob", "blobs")}"
               + (areas > 0 && _objects?.Objects.Any(o => o.PrefabId == "player_start") != true ? "\nNo player start: the player starts on the first area." : "");
     }
@@ -542,7 +542,7 @@ public partial class EditorScreen : Node3D
     {
         _escMenu.Visible = show;
         _camera.InputEnabled = !show;
-        if (show) { _camera.StopLooking(); _dragStart = null; _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
+        if (show) { _camera.StopLooking(); if (_dragStart.HasValue || _waterStart.HasValue) CancelDrag(); _dirt.ShowPreview(null); _water.ShowExact(); ShowMenuWarning(ClosedOpeningsText()); }   // PO: the exact water on Esc (and on export)
     }
 
     async Task ExitToMenu()
@@ -595,6 +595,7 @@ public partial class EditorScreen : Node3D
                 {
                     if (GaugePiece != null) { _objects.SetSelection(Array.Empty<Objects.PlacedObject>()); UpdateProps(); }
                     _dirtCornerZ = double.NaN; _dirtWheelRaise = _dirtSetRaise; _dragStart = start;   // a height set before the sweep holds
+                    _dirtFar = Aim(PointerPosition(mb.Position), AimKind.Solid) is AimHit fh && fh.Position.DistanceTo(_camera.GlobalPosition) > Settings.DirtReachM ? fh.Position : null;
                     _dragStartCorner = _snap && GroundPoint(PointerPosition(mb.Position)) is Vector3 gp ? CornerOf(gp) : null;   // snap: on the nearest spike
                     _dirt.ShowPreview(_sweptDirt = MakeDirt(start, start));
                 }
@@ -785,8 +786,9 @@ public partial class EditorScreen : Node3D
     {
         try
         {
+            var version = LevelProject.Load(_project.Folder, v.Current ? null : v.Path);   // read first: the autosave below pushes the oldest one out
             if (_dirty) { CopyToProject(); _project.Autosave(Settings.BackupsToKeep); }
-            _app.ReopenEditor(LevelProject.Load(_project.Folder, v.Current ? null : v.Path), v);
+            _app.ReopenEditor(version, v);
         }
         catch (Exception e) { Info(_ui, "Load a version", $"It could not be loaded:\n{e.Message}"); }
     }
@@ -1076,7 +1078,7 @@ public partial class EditorScreen : Node3D
             if (thumb == null || thumb.IsEmpty()) thumb = await Capture(new Vector2I(1920, 1080));
             if (_project.Badge) thumb = Badge.Stamp(thumb, await Badge.Render(this));
             var minimap = await CaptureMinimap();
-            var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, EditorNotes = _project.EditorNotes(_objects.Objects), Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
+            var ex = new SceneExporter { Owner = _project.IsTemporary || !markExported ? null : _project.Id, EditorNotes = _project.EditorNotes(_objects.Objects, _water.Bodies), Level = _landscape.Level, Weather = _project.Weather, Superflat = _project.Superflat, Dirt = _dirt, Thumbnail = thumb, Minimap = minimap, Objects = _objects.Objects, Water = _water };
             string msg = ex.Export(dir, name);
             if (ex.UsedPaks.Count > 0)
             {   // the paks go beside the scene JSON (GBs: copied in the background)

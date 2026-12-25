@@ -68,7 +68,7 @@ public partial class EditorScreen
         var space = GetWorld3D().DirectSpaceState; bool nudged = false;
         for (int i = 0; i < AimMaxHits; i++)
         {
-            using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * maxM, uint.MaxValue);
+            using var q = PhysicsRayQueryParameters3D.Create(from, from + dir * maxM, ~ObjectLayer.WalkLayer);
             q.Exclude = skip;
             var hit = space.IntersectRay(q);
             if (hit.Count == 0) break;

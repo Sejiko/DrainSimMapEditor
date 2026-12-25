@@ -26,7 +26,7 @@ public partial class EditorScreen
         if (_inNumber && _propsDialog?.Visible == true) { _propsStale = true; return; }   // a held arrow or a drag goes on: its field must stay
         _propsStale = false;
         foreach (var c in _props.GetChildren()) { _props.RemoveChild(c); c.QueueFree(); }
-        _fields.Clear(); _live.Clear(); _liveLines.Clear();
+        _fields.Clear(); _live.Clear(); _liveLines.Clear(); _mixed.Clear();
         var sel = PropsObjects();
         _props.Visible = sel.Count > 0;
         if (!_props.Visible) { _propsDialog?.Hide(); return; }
@@ -142,8 +142,7 @@ public partial class EditorScreen
                 void SetAll(double v) { Remember($"set:{k}"); foreach (var x in sel) { (x.Settings ??= new())[k] = v; _objects.Refresh(x); } ObjectsEdited(); }
                 spin.ValueChanged += v => InNumber(() => SetAll(v));
                 row.AddChild(spin);
-                if (sel.Any(x => x.Settings == null || !x.Settings.TryGetValue(k, out double xv) || Math.Abs(xv - o.Settings[k]) > 1e-6))
-                    MixedButton(row, () => SetAll(spin.Value));
+                MixedButton(row, () => sel.Any(x => x.Settings == null || !x.Settings.TryGetValue(k, out double xv) || Math.Abs(xv - o.Settings[k]) > 1e-6), () => SetAll(spin.Value));
                 DragToChange(l, spin);
                 if (about is { Length: > 0 } h)
                 {
@@ -230,17 +229,18 @@ public partial class EditorScreen
                 set(x, now);
             }
         }, step, a, b, c);
-        if (sel.Any(x => (get(x) - get(first)).Length() > 0.005f))
-            MixedButton(row, () => { Remember(); var v = get(first); foreach (var x in sel) { set(x, v); _objects.Refresh(x); } ObjectsChanged(); });
+        MixedButton(row, () => sel.Any(x => (get(x) - get(first)).Length() > 0.005f), () => { Remember(); var v = get(first); foreach (var x in sel) { set(x, v); _objects.Refresh(x); } ObjectsChanged(); });
     }
 
-    static void MixedButton(HBoxContainer row, Action same)
+    void MixedButton(HBoxContainer row, Func<bool> mixed, Action same)
     {
+        if (!mixed()) return;
         var b = Btn("mixed: set all", () => { }, "FlatButton");
         b.Pressed += () => { same(); b.QueueFree(); };
         b.TooltipText = "They differ. The field shows the first one's value; click to give it to all of them.";
-        row.AddChild(b);
+        row.AddChild(b); _mixed.Add((b, mixed));
     }
+    readonly List<(Button Button, Func<bool> Mixed)> _mixed = new();   // gone as soon as a typed number made them the same
 
     readonly List<(SpinBox Field, Func<double> Get)> _live = new();   // fields kept in step while a tool changes the piece
 
@@ -308,7 +308,7 @@ public partial class EditorScreen
                 var info = InfoOf(tp);
                 double floor = info.Floor, rim = info.Rim;
                 NumRow(box, "Depth (m)", () => (PoolLevel(tp) - floor) / 100, v => { if (RefillPool(tp, Math.Clamp(floor + v * 100, floor + 5, Math.Max(floor + 5, rim)))) _water.RebuildSoon(); }, 0.1, "over the lowest floor under it; the basin is filled again at that level", 0.05);
-                Note($"{tp.WaterBodies.Sum(b => (b.X1 - b.X0 + 1.0) * (b.Y1 - b.Y0 + 1)) * 0.0225:#,0.0} m²   ·   {(info.SpillFound ? "it overflows at" : "it holds at least")} {(rim - floor) / 100:0.00} m");
+                Note($"{tp.WaterBodies.Sum(b => (b.X1 - b.X0 + 1.0) * (b.Y1 - b.Y0 + 1)) * 0.0225:#,0.0} m²   ·   {info.RimText}");
             }
             else if (sel.All(t => !IsPool(t)))
             {
@@ -389,6 +389,7 @@ public partial class EditorScreen
     {
         RebuildStaleProps();
         foreach (var (field, get) in _live) if (IsInstanceValid(field) && !field.GetLineEdit().HasFocus() && _propsDialog?.Visible == true) field.SetValueNoSignal(get());
+        foreach (var (b, mixed) in _mixed) if (IsInstanceValid(b)) b.Visible = mixed();
         bool refit = false;
         foreach (var (line, say) in _liveLines)
         {

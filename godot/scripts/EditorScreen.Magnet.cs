@@ -157,12 +157,12 @@ public partial class EditorScreen
         g.Position = tc + tx * x + ty * y - g.TurnedOffset();
         g.Position = g.Position with { Z = top + g.HalfHeightUu() };
         if (OnWaterGrid(t) && !(slab && x == 0 && y == 0)) AlignToWaterGrid(g, size: false);
-        if (x != ax || y != ay)
-        {   // the edge it lines up with
-            bool alongX = y != ay;
+        if (x != ax && x != 0 || y != ay && y != 0)
+        {   // the edge it lines up with (snapped to the middle one way hid the edge the other way: side walls were pushed off the floor)
+            bool alongX = y != ay && y != 0;
             var e = tc + (alongX ? ty * (Mathf.Sign(y) * t.Size.Y / 2) : tx * (Mathf.Sign(x) * t.Size.X / 2)) + new Vector3(0, 0, t.Size.Z / 2);
             var d = alongX ? tx * t.Size.X / 2 : ty * t.Size.Y / 2;
-            if ((alongX ? y : x) != 0) { _snapEdge = (e - d, e + d); _onSlabEdge = true; }
+            _snapEdge = (e - d, e + d); _onSlabEdge = true;
         }
         return true;
     }

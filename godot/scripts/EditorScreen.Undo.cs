@@ -26,18 +26,19 @@ public partial class EditorScreen
     Snapshot Capture() => new(_dirt.Areas.ToArray(), _dirt.Spheres.ToArray(), _objects.Objects.Select(o => o.Clone()).ToArray(), _water.Bodies.ToArray(),
         _objects.Objects.Select((o, i) => (o, i)).Where(t => _objects.Selected.Contains(t.o)).Select(t => t.i).ToArray(),
         _objects.Selected.OfType<TerrainProxy>().Select(t => new TerrainProxy { PrefabId = "", Material = "", Kind = t.Kind, StrokeId = t.StrokeId, BlobValue = t.BlobValue, WaterValue = t.WaterValue, AreaValue = t.AreaValue }).ToArray(),
-        _dirt.Superflat);
+        _dirt.Superflat, _project.BaseWorld);
 
     bool UndoRedo(bool redo)
     {
         if (!redo) _onbSawUndo = true;
         var from = redo ? _redo : _undo;
         var to = redo ? _undo : _redo;
+        if (_moving) EndMove();   // (first: a grab that moved nothing takes its own step away)
         if (from.Count == 0) return false;
-        if (_moving) EndMove();
         to.Add(Capture());
         var s = from[^1]; from.RemoveAt(from.Count - 1);
         _lastOp = null;
+        if (s.BaseWorld != _project.BaseWorld) ShowBaseWorld(s.BaseWorld);
         _objects.Objects.Clear();
         _objects.Objects.AddRange(s.Objects.Select(o => o.Clone()));
         _objects.Rebuild();

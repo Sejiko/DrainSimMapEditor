@@ -52,7 +52,8 @@ public partial class EditorScreen
     sealed record PoolInfo(string Key, double Floor, double Spill, bool SpillFound, long Ms, double FirstBarrier)
     {
         /// <summary>The top of what holds the water (the fill counts water up to 3 cm over a wall as held; Spill is past that).</summary>
-        public double Rim => Spill - 4;
+        public double Rim => Math.Max(Floor, Spill - 4);
+        public string RimText => Rim - Floor < 5 ? "not closed in: the water runs out" : $"{(SpillFound ? "overflows at" : "holds at least")} {(Rim - Floor) / 100:0.00} m";
     }
     PoolInfo _poolInfo;
     bool _poolDrag, _poolLifted;
@@ -70,8 +71,10 @@ public partial class EditorScreen
         if (_poolInfo?.Key == key || _poolDrag && _poolInfo != null) return _poolInfo;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double level = tp.WaterBodies[0].Level;
-        double floor = PoolFloor(tp.WaterBodies, level, out _);
+        double floor = PoolFloor(tp.WaterBodies, level, out var deepest);
         var (spill, found, first) = FindSpill(tp.WaterBodies, level);
+        if (found && spill <= level + 1)   // it runs out as it is (a wall was lowered or went): what the basin still holds, from its floor up
+            (spill, found, _) = WaterFill.Spill(Blockers, _water.Ground, new[] { deepest }, floor + 5);   // (a wall whose foot is level with the floor counts from there)
         _poolInfo = new PoolInfo(key, floor, spill, found, sw.ElapsedMilliseconds, first);
         if (OS.HasEnvironment("DSME_POOL_DEBUG")) GD.Print($"[pool] info {_poolInfo.Ms} ms: floor {floor:0}, overflow {spill:0} ({found})");
         return _poolInfo;
@@ -179,6 +182,11 @@ public partial class EditorScreen
         {   // whole on the screen (the height at the crosshair also when its top is above it)
             t.Position = t.Position.Clamp(new Vector2(8, 8), view - sz - new Vector2(8, 8));
         }
+        if (i >= 6 && side == 0 && _crosshair.Hint.Length is var letters and > 0)
+        {   // a gap's label off the line under the crosshair: just below it
+            var line = new Rect2(AimPoint() + new Vector2(-letters * 5 - 14, 22), new Vector2(letters * 10 + 28, 44));
+            if (line.Intersects(new Rect2(t.Position, sz))) t.Position = t.Position with { Y = line.End.Y + 2 };
+        }
         t.Visible = true;
     }
 
@@ -194,7 +202,7 @@ public partial class EditorScreen
         bool hot = (GizmoDragging ? _dragHandle : _hotHandle) == 0;
         _gizmoMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         Gauge(centre, info.Floor, level, info.Rim + 50, PoolText(level, info), hot, AxisColors[2], info.Rim,
-              info.SpillFound ? $"overflows at {(info.Rim - info.Floor) / 100:0.00} m" : $"holds at least {(info.Rim - info.Floor) / 100:0.00} m", info.SpillFound);
+              info.RimText, info.SpillFound);
         _gizmoMesh.SurfaceEnd();
         _handles.Add(new Handle(0, new[] { Screen(Uu(OnGauge(centre, info.Floor))), Screen(Uu(OnGauge(centre, info.Rim + 50))) }, false));
         if (!GizmoDragging) _hotHandle = PickHandle(AimPoint());

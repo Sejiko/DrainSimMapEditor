@@ -40,7 +40,7 @@ public partial class EditorScreen
         int grp = _water.NewGroup(); _water.Bodies.AddRange(rects.Select(r => r with { Pool = true, Group = grp }));
         _water.RebuildSoon();   // the drawn water in the background (the whole map's pass: ~0.45 s on the dam)
         ObjectsChanged();
-        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {pre.Level - floor:0} cm of water{(pre.Wanted != null ? $", as deep as it holds ({_waterDepth:0} cm would run out)" : "")}. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
+        ShowStatus($"Filled {cells * 0.0225:0.0} m² with {pre.Level - PoolFloor(rects, pre.Level, out _):0} cm of water{(pre.Wanted != null ? $", as deep as it holds ({_waterDepth:0} cm would run out)" : "")}. Del on it removes it." + (WaterVolumeWarning() is string w ? "   ·   " + w : ""));
     }
 
     /// <summary>The warning when the level's standing water is over the played limit (WaterLayer.VolumeLimitM3); else null.</summary>

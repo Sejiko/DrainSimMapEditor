@@ -28,8 +28,19 @@ public partial class EditorScreen
     {
         var from = _camera.ProjectRayOrigin(screen);
         var dir = _camera.ProjectRayNormal(screen);
-        return Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM)?.Position ?? from + dir * WaterReachM;
+        if (_dirtFar is Vector3 last)   // begun on ground beyond the reach: the aimed ground at any distance (one click made a block 40 m wide and 32 m high)
+        {
+            if (Aim(screen, AimKind.Solid) is AimHit far0) _dirtFar = last = far0.Position;
+            return last;
+        }
+        if (Aim(screen, AimKind.Solid, AimKind.None, Settings.DirtReachM)?.Position is Vector3 hit) return hit;
+        // past the red border there is no ground: where the ray comes down to the height the sweep began at, as if it went on
+        // (it became the point 5 m ahead: a thin slab metres high)
+        if (dir.Y < 0 && _dragStart is Vector2I s && (float)_dirt.SurfaceUu(s.X, s.Y) / 100 is var floor && (floor - from.Y) / dir.Y is var far && far > 0 && far <= Settings.DirtReachM
+            && from + dir * far is var on && Mathf.Max(Mathf.Abs(on.X), Mathf.Abs(on.Z)) * 100 >= Formats.GameUnits.HalfWorld - 30) return on;
+        return from + dir * WaterReachM;
     }
+    Vector3? _dirtFar;   // a sweep that began beyond the reach: the last ground aimed at
     double _sweepUnder;   // uu: how high the dirt under the sweep is (0: bare ground)
     DirtAreas.Area? _sweptDirt;   // the sweep's current area (crosshair hint)
     double _dirtCornerZ = double.NaN;

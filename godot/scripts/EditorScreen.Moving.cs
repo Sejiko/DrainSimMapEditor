@@ -18,10 +18,13 @@ public partial class EditorScreen
         if (only != null && !keepSelection) _objects.SetSelection(new[] { only });
         else if (o != null && !_objects.Selected.Contains(o)) _objects.SetSelection(new[] { o });
         if (_objects.Selected.Count == 0) { ShowStatus("Aim at an object to move it."); return; }
+        var redo = _redo.ToArray();
         if (remember) Remember();
+        _moveStep = remember ? (_undo[^1], redo) : null; _moveHeld = LeftHeld();
         _moving = true; _moveMode = 0; _moveWheel = false;
         _movePrimary = o ?? _objects.Selected.First();
         _moveStart = _objects.Selected.ToDictionary(x => x, x => x.Position);
+        _moveTurns = _objects.Selected.ToDictionary(x => x, x => new Vector3(x.Yaw, x.Pitch, x.Roll));
         // the point under the crosshair is the handle: it follows the aimed surface, so the object keeps where it was
         // grabbed (no jump to its centre) and sinks into the ground when grabbed above its bottom
         var grab = SurfaceAt(screen) ?? _movePrimary.Position;
@@ -40,6 +43,10 @@ public partial class EditorScreen
         if (_movePrimary is not TerrainProxy) Carried(screen, _objects.BodiesOf(_objects.Selected), out _);   // where it starts from
         UpdateProps();
     }
+
+    bool _moveHeld;   // grabbed with the button down: it drops when the button is up, also when a menu took the release
+    (Snapshot Step, Snapshot[] Redo)? _moveStep;   // the undo step of this grab and what could be redone before it
+    Dictionary<PlacedObject, Vector3> _moveTurns;
 
     ulong _pendingGrabMs;   // Move tool: when the left button went down on an object (the grab starts GrabDelayMs later)
     Vector2 _pendingGrabAt;
@@ -65,6 +72,7 @@ public partial class EditorScreen
             else if (Time.GetTicksMsec() - _pendingGrabMs >= GrabDelayMs) { _pendingGrabMs = 0; StartMove(_pendingGrabAt); }
         }
         if (!_moving) return;
+        if (_moveHeld && !LeftHeld()) { EndMove(); return; }
         var at = AimPoint();
         var start = _moveStart[_movePrimary];
         var target = start;
@@ -321,6 +329,12 @@ public partial class EditorScreen
         if (_gizmoAnchor is Vector3 ga && _movePrimary != null && _moveStart != null && _moveStart.TryGetValue(_movePrimary, out var ms))
             _gizmoAnchor = ga + (_movePrimary.Position - ms);
         _moving = false; _snapEdge = null; _moveGlide = Vector3.Zero;
+        if (_moveStep is var (step, redo) && _undo.Count > 0 && ReferenceEquals(_undo[^1], step)
+            && _moveStart.All(p => p.Key.Position.IsEqualApprox(p.Value) && _moveTurns[p.Key].IsEqualApprox(new Vector3(p.Key.Yaw, p.Key.Pitch, p.Key.Roll))))
+        {   // grabbed and let go where it was: no undo step, and what was undone can still be redone
+            _undo.RemoveAt(_undo.Count - 1); _redo.AddRange(redo);
+        }
+        _moveStep = null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         _objects.Rebuild();   // colliders follow
         Prof("release: objects rebuild", sw); sw.Restart();

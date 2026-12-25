@@ -258,8 +258,8 @@ public partial class EditorScreen
     /// keeps in theirs (playtest 1). It comes back at the end; one who has none of their own keeps what they make here.</summary>
     void TutorialBar()
     {
-        if (_ownBar != null || _hotbar.Ids.SequenceEqual(DefaultHotbar) && _hotbar.Mats.All(string.IsNullOrEmpty)) return;
-        _ownBar = (_hotbar.Ids.ToArray(), _hotbar.Mats.ToArray());
+        if (_hotbar.Ids.SequenceEqual(DefaultHotbar) && _hotbar.Mats.All(string.IsNullOrEmpty)) return;
+        _ownBar ??= (_hotbar.Ids.ToArray(), _hotbar.Mats.ToArray());
         DefaultHotbar.CopyTo(_hotbar.Ids, 0); Array.Fill(_hotbar.Mats, "");
         _hotbar.Refresh();
     }
@@ -280,6 +280,7 @@ public partial class EditorScreen
         bool over = i >= _onbSteps.Length; Settings.TourStep = over ? 0 : i;
         if (Settings.ProjectsDirRunOverride == null) Settings.Save();
         if (over) { StopOnboarding(); ShowStatus("Tutorial done. Esc › Tutorial starts any step again."); return; }
+        if (i != _onbStep) TutorialBar();   // a slot changed on the hotbar's own card: the later cards name the standard ones
         _onbStep = i; _onbDoneAt = -1;
         _onbCounts = new[] { "wall", "player_start", "truck_spawn", "goal_area" }.ToDictionary(id => id, CountOf);
         _onbCamStart = _camera.GlobalPosition;

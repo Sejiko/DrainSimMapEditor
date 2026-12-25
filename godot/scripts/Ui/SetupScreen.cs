@@ -212,7 +212,7 @@ public partial class SetupScreen : Control
         // test in game: the shared test slot Workshop map (docs/test-slot-workshop.md)
         var slot = Card(page, "Play in DrainSim (F5)");
         slot.AddChild(Lbl(Keys.Say("Subscribe to this Workshop map once. F5 puts your level into your own copy of it, so you can play it with the truck."), "Muted", wrap: true));
-        var edit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var edit = new LineEdit { Text = _s.TestSlot, PlaceholderText = "Workshop link or id of the test slot map", SizeFlagsHorizontal = SizeFlags.ExpandFill }; EscFrom(edit, Leave);
         var wrong = Lbl(Keys.Say("This is no Workshop link or number: F5 will not find the map."), wrap: true);
         wrong.AddThemeColorOverride("font_color", UiTheme.Warning);
         void Check() => wrong.Visible = _s.TestSlot.Length > 0 && !_s.TestSlot.All(char.IsAsciiDigit);
@@ -499,7 +499,7 @@ public partial class SetupScreen : Control
     LineEdit FolderRow(VBoxContainer parent, string label, string value, string placeholder, out Label status,
                        Action<string> picked, (string text, Action act)? extra)
     {
-        var edit = new LineEdit { Text = value ?? "", PlaceholderText = placeholder, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var edit = new LineEdit { Text = value ?? "", PlaceholderText = placeholder, SizeFlagsHorizontal = SizeFlags.ExpandFill }; EscFrom(edit, Leave);
         edit.TextChanged += _ => Validate();
         parent.AddChild(Lbl(label));
         var row = HBox(8);

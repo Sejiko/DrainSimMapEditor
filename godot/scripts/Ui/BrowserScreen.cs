@@ -351,13 +351,13 @@ public partial class BrowserScreen : Control
         row.AddChild(del);
         row.AddChild(menu);
         box.AddChild(row);
-        box.AddChild(Line($"{BaseWorlds.Get(p.BaseWorld).Name}   ·   edited {LevelProject.Ago(p.Modified)}" + (p.ListFolder.Length > 0 ? $"   ·   {p.ListFolder}" : "")));
+        box.AddChild(Line($"{BaseWorlds.Get(p.BaseWorld).Name}   ·   edited {LevelProject.Ago(p.Modified)}"));
         // playtest 2, 53: DrainSim keeps what was exported last; only its own editor can update a level on the Workshop
         bool older = p.LastExported is DateTime ex && p.Modified > ex.AddMinutes(1);
-        var state = Line(p.LastExported.HasValue ? $"projects/{p.Name}   ·   exported {LevelProject.Ago(p.LastExported.Value)}{(older ? ", saved since" : "")}" : $"projects/{p.Name}   ·   not exported yet");
+        var state = Line(p.LastExported.HasValue ? $"exported {LevelProject.Ago(p.LastExported.Value)}{(older ? ", saved since" : "")}" : "not exported yet");
         if (older) state.TooltipText += "\n\nDrainSim still has the version you exported. To update it: open the level, Esc > Publish,\nthen upload it again from DrainSim's level editor (only that can update a Workshop level).";
         box.AddChild(state);
-
+        box.AddChild(Line((p.ListFolder.Length > 0 ? $"{p.ListFolder}   ·   " : "") + $"projects/{p.Name}"));   // (a line of its own: folder and export state were cut off)
         card.MouseEntered += () => card.ThemeTypeVariation = "CardHover";
         card.MouseExited += () => card.ThemeTypeVariation = "Card";
         card.GuiInput += e =>

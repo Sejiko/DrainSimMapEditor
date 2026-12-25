@@ -221,6 +221,16 @@ public partial class EditorScreen
     void SetBaseWorld(int level)
     {
         if (_project.BaseWorld == level) return;
+        Remember();
+        ShowBaseWorld(level);
+        ObjectsChanged();
+        _dirty = true; UpdateSavedLabel();
+        int pieces = WaterPieceCount;
+        ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. Objects, dirt and water kept their heights" + (pieces > 0 ? $"; check the {pieces} water piece(s) and fix their source and depth." : "."));
+    }
+
+    void ShowBaseWorld(int level)
+    {
         _project.BaseWorld = level;
         _landscape.Load(level);
         _boundsFrame?.QueueFree();
@@ -229,10 +239,6 @@ public partial class EditorScreen
         _dirt.ClearCache(); _dirt.Rebuild();
         _water.Rebuild();
         UpdateFlyFloor();
-        ObjectsChanged();
-        _dirty = true; UpdateSavedLabel();
-        int pieces = WaterPieceCount;
-        ShowStatus($"Base world: {BaseWorlds.Get(level).Name}. Objects, dirt and water kept their heights" + (pieces > 0 ? $"; check the {pieces} water piece(s) and fix their source and depth." : "."));
     }
 
     void UpdateFlyFloor()

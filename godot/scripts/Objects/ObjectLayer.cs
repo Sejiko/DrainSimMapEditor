@@ -12,6 +12,8 @@ public partial class ObjectLayer : Node3D
 {
     /// <summary>Physics layer of placed objects (layer 1 = ground and dirt).</summary>
     public const uint PickLayer = 1u << 1;
+    /// <summary>What the walker (F) bumps into: every piece's collider, for stairs a slope over the steps instead of their box.</summary>
+    public const uint WalkLayer = 1u << 2;
 
 
     public readonly List<PlacedObject> Objects = new();
@@ -19,7 +21,7 @@ public partial class ObjectLayer : Node3D
     /// <summary>One drawn object: its node, the look it was built for, its pick colliders and meshes (for the glow).</summary>
     sealed class Entry
     {
-        public Node3D Node; public string Key; public Rid[] Bodies; public GeometryInstance3D[] Geometry; public int Glow; public bool Ghosted;
+        public Node3D Node; public string Key; public Rid[] Bodies; public uint[] Layers; public GeometryInstance3D[] Geometry; public int Glow; public bool Ghosted;
         public Vector3 BuiltSize;   // the size the node was built at (ResizeLive stretches it to the object's size)
     }
     readonly Dictionary<PlacedObject, Entry> _nodes = new();
@@ -96,7 +98,7 @@ public partial class ObjectLayer : Node3D
                 if (o.Hidden) { g.SetMeta(LayersMeta, g.Layers); g.Layers = DirtAreas.EditorOnlyLayer; }
                 else if (g.HasMeta(LayersMeta)) { g.Layers = g.GetMeta(LayersMeta).AsUInt32(); g.RemoveMeta(LayersMeta); }
             }
-            foreach (var r in e.Bodies) PhysicsServer3D.BodySetCollisionLayer(r, o.Hidden ? 0 : PickLayer);
+            for (int i = 0; i < e.Bodies.Length; i++) PhysicsServer3D.BodySetCollisionLayer(e.Bodies[i], o.Hidden ? 0 : e.Layers[i]);
         }
         ApplyGlow(o);
     }
@@ -121,10 +123,11 @@ public partial class ObjectLayer : Node3D
     {
         var node = Build(o, ghost: false, false);
         AddChild(node);
+        var bodies = node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>().ToList();
         var e = new Entry
         {
             Node = node, Key = LookKey(o), BuiltSize = o.Size,
-            Bodies = node.FindChildren("*", "StaticBody3D", true, false).Cast<StaticBody3D>().Select(b => b.GetRid()).ToArray(),
+            Bodies = bodies.Select(b => b.GetRid()).ToArray(), Layers = bodies.Select(b => b.CollisionLayer).ToArray(),
             Geometry = node.FindChildren("*", nameof(GeometryInstance3D), true, false).Cast<GeometryInstance3D>().Where(g => !g.HasMeta(WaterMark)).ToArray(),
         };
         _nodes[o] = e;
@@ -601,10 +604,10 @@ void fragment() {
             if (ghost || editorOnly) mi.Layers = DirtAreas.EditorOnlyLayer;
             target.AddChild(mi);
         }
-        void Collider(Shape3D shape, Vector3 at)
+        void Collider(Shape3D shape, Vector3 at, uint layers = PickLayer | WalkLayer)
         {
             if (ghost) return;
-            var body = new StaticBody3D { CollisionLayer = PickLayer, CollisionMask = 0, Position = at };
+            var body = new StaticBody3D { CollisionLayer = layers, CollisionMask = 0, Position = at };
             body.AddChild(new CollisionShape3D { Shape = shape });
             shift.AddChild(body);
         }
@@ -638,7 +641,7 @@ void fragment() {
                 shift.AddChild(mi);
                 if (!ghost)
                 {
-                    var body = new StaticBody3D { CollisionLayer = PickLayer, CollisionMask = 0, Transform = new Transform3D(b, at) };
+                    var body = new StaticBody3D { CollisionLayer = PickLayer | WalkLayer, CollisionMask = 0, Transform = new Transform3D(b, at) };
                     body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = gs } });
                     shift.AddChild(body);
                 }
@@ -919,7 +922,12 @@ void fragment() {
             else if (Slabs.IsOpening(p.Id) && Slabs.Of(p.Id, o.Size) is { Count: > 2 } parts)
                 AddWaterMark(target, new Vector3(parts[2].Size.X, parts[2].Size.Z, parts[2].Size.Y) / 100, new Transform3D(Basis.Identity, c0 + new Vector3(parts[2].Centre.X, parts[2].Centre.Z, parts[2].Centre.Y) / 100));
         }
-        if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0);
+        if (!slabbed) Collider(new BoxShape3D { Size = new Vector3(Mathf.Max(size.X, 0.2f), Mathf.Max(size.Y, 0.2f), Mathf.Max(size.Z, 0.2f)) }, c0, p.Shape == PrefabShape.Steps ? PickLayer : PickLayer | WalkLayer);
+        if (p.Shape == PrefabShape.Steps)   // walked up like the steps are drawn: low at -X, high at +X
+        {
+            var h = size / 2;
+            Collider(new ConvexPolygonShape3D { Points = new Vector3[] { new(-h.X, -h.Y, -h.Z), new(-h.X, -h.Y, h.Z), new(h.X, -h.Y, -h.Z), new(h.X, -h.Y, h.Z), new(h.X, h.Y, -h.Z), new(h.X, h.Y, h.Z) } }, c0, WalkLayer);
+        }
         return root;
     }
 

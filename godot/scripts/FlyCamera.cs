@@ -116,7 +116,7 @@ public partial class FlyCamera : Camera3D
         Walking = on;
         if (on)
         {
-            _body = new CharacterBody3D { Name = "Walker", CollisionLayer = 0, CollisionMask = 1u | (1u << 1), FloorSnapLength = 0.3f };
+            _body = new CharacterBody3D { Name = "Walker", CollisionLayer = 0, CollisionMask = 1u | Objects.ObjectLayer.WalkLayer, FloorSnapLength = 0.3f };
             _body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = Radius, Height = Height } });
             GetParent().AddChild(_body);
             _body.GlobalPosition = GlobalPosition - new Vector3(0, EyeAboveCentre, 0);
@@ -154,9 +154,32 @@ public partial class FlyCamera : Camera3D
         v.X = dir.X; v.Z = dir.Z;
         v.Y -= Gravity * dt;
         _body.Velocity = v;
+        StepUp(dir * dt);
         _body.MoveAndSlide();
+        _eyeLag *= Mathf.Exp(-14 * dt);
         if (_body.GlobalPosition.Y < -200) { _body.GlobalPosition = _walkStart; _body.Velocity = Vector3.Zero; }
-        GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0);
+        GlobalPosition = _body.GlobalPosition + new Vector3(0, EyeAboveCentre, 0) + _eyeLag;
+    }
+
+    const float StepMax = 0.45f;   // Unreal's character walks up edges this high without a jump
+    Vector3 _eyeLag;               // the eyes follow a step softly
+
+    /// <summary>Walking against a low edge (a floor piece, the foot of a ramp, a kerb) steps onto it.</summary>
+    void StepUp(Vector3 move)
+    {
+        if (move == Vector3.Zero || !_body.IsOnFloor()) return;
+        var hit = new KinematicCollision3D(); var at = _body.GlobalTransform;
+        if (!_body.TestMove(at, move, hit) || hit.GetNormal().Y > 0.7f) return;   // free, or a slope it walks up by itself
+        var fwd = move.Normalized(); var feet = at.Origin - new Vector3(0, Height / 2, 0);
+        var over = feet + fwd * (Radius + 0.1f) + new Vector3(0, StepMax + 0.05f, 0);
+        using var q = PhysicsRayQueryParameters3D.Create(over, over + Vector3.Down * (StepMax + 0.05f), _body.CollisionMask, new Godot.Collections.Array<Rid> { _body.GetRid() });
+        var top = _body.GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (top.Count == 0 || top["normal"].AsVector3().Y < 0.7f) return;
+        float h = top["position"].AsVector3().Y - feet.Y;
+        if (h < 0.02f || h > StepMax) return;
+        var up = new Vector3(0, h + 0.02f, 0); var on = fwd * 0.17f;   // far enough in that the round foot rests on the edge
+        if (_body.TestMove(at, up) || _body.TestMove(at.Translated(up), on)) return;
+        _body.GlobalPosition += up + on; _eyeLag -= up + on;
     }
 
     /// <summary>Flying never goes below the ground (dirt or landscape, layer 1): the eye stays at least FloorClearance above

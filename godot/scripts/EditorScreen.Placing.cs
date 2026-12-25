@@ -28,6 +28,7 @@ public partial class EditorScreen
     {
         // a zoop ends on the left button's release; when that release went to a panel instead, the editor stayed
         // in zoop mode and nothing snapped any more. The button's state decides now.
+        if (_zoopStart != null && (ToolMenusOpen || _escMenu.Visible)) CancelDrag();   // Esc or Tab in the middle of a row: nothing is placed
         if (_zoopStart != null && !LeftHeld()) EndZoop();
         if (_zoopStart != null && _tool == Tool.Place) { UpdateZoop(); return; }
         if (_tool != Tool.Place || _template == null || ToolMenusOpen) { _snapEdge = null; if (_ghost != null) { _objects.ShowGhost(null, true); _ghost = null; } return; }
@@ -74,8 +75,12 @@ public partial class EditorScreen
         {   // aimed at the side or the underside of something (PO round 2: nothing hangs at the aimed height any more)
             if (fn.Z > -0.5f && IsLaidPipe(_ghost))
             {   // a lying pipe goes through the wall: centred on the aimed spot (the wall holds it)
+                Vector3 Axis() { var (ax, _, az) = _ghost.UnrealAxes(); return _ghost.Prefab.Shape == PrefabShape.Pipe ? ax : az; }
+                var flat = (fn with { Z = 0 }).Normalized();
+                if (_followYaw != null)   // not turned by hand: across the wall (it lay along it)
+                    _ghost.Yaw = Mathf.PosMod(_ghost.Yaw + Mathf.RadToDeg(Mathf.Atan2(flat.Y, flat.X) - Mathf.Atan2(Axis().Y, Axis().X)), 180);
                 _ghost.Position = fp - _ghost.TurnedOffset();
-                _placeHint = "Through the wall";
+                _placeHint = Mathf.Abs(Axis().Dot(flat)) > 0.5f ? "Through the wall" : null;
             }
             else _placeHint = PlaceAgainst(_ghost, fp, fn);
             _objects.ShowGhost(_ghost, true);

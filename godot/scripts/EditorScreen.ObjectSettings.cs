@@ -44,6 +44,8 @@ public partial class EditorScreen
     /// <summary>Ctrl+Z and Ctrl+Y while the window has the keyboard: the level's history, and the window shows the values then.</summary>
     void PropsKeys(InputEvent e)
     {
+        // a click on a button of the window too: it built the fields again and the number was gone (UX round 7)
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb && _propsDialog.GuiGetFocusOwner() is LineEdit le && !le.GetGlobalRect().HasPoint(mb.Position)) ApplyTypedNumber();
         if (Keys.In(e, _propsDialog.GuiGetFocusOwner() is LineEdit or TextEdit) is not InputEventKey { Pressed: true, CtrlPressed: true } k || k.Keycode is not (Key.Z or Key.Y)) return;
         _propsDialog.SetInputAsHandled();
         bool redo = k.Keycode == Key.Y || k.ShiftPressed;
@@ -174,7 +176,7 @@ public partial class EditorScreen
         del.Disabled = locked || hidden;
         row.AddChild(del);
         box.AddChild(row);
-        var note = Lbl("Hide: not drawn in the editor, still in the game (Alt+H shows all again). Lock: clicks pass through it.", "Muted");
+        var note = Lbl(Keys.Say("Hide: not drawn in the editor, still in the game (Alt+H shows all again). Lock: clicks pass through it."), "Muted");
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart; note.CustomMinimumSize = new Vector2(420, 0);
         box.AddChild(note);
     }
@@ -188,9 +190,8 @@ public partial class EditorScreen
         foreach (var o in objs) { if (unhide) o.Hidden = false; else o.Locked = false; }
         if (objs.Any(o => o.Locked || o.Hidden)) { _objects.Rebuild(); ObjectsChanged(); UpdateProps(); return; }   // still locked or hidden: stays read only
         _propsTarget = null;
-        _objects.Rebuild(); ObjectsChanged();
-        _objects.SetSelection(objs);
-        UpdateProps();
+        _objects.Rebuild(); _objects.SetSelection(objs);   // selected first: with nothing to show the window closed
+        ObjectsChanged();
         ShowStatus($"{(unhide ? "Showing" : "Unlocked")} {objs.Count} object{(objs.Count == 1 ? "" : "s")}.");
     }
 
