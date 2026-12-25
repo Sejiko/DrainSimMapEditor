@@ -208,17 +208,25 @@ public partial class App : Node
 	{
 		if (Keys.In(e, GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) return;
 		GetViewport().SetInputAsHandled();
+		SetFullscreen(!IsFullscreen);
+	}
+
+	public static bool IsFullscreen => DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+
+	/// <summary>F11 and the switch in the first setup and in Settings. False: not possible here (it says why).</summary>
+	public bool SetFullscreen(bool on)
+	{
 		if (Engine.IsEmbeddedInEditor())
 		{
 			const string how = "Fullscreen is not possible while this runs inside Godot's Game tab. In the Game tab's menu turn off " +
 							   "\"Embed Game on Next Play\" (or pick \"Make Game Workspace Floating\") and run again; then F11 works.";
 			if (_editor != null) _editor.Notify(how); else Widgets.Info(this, "Fullscreen", how);
-			return;
+			return false;
 		}
-		bool full = DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
-		DisplayServer.WindowSetMode(full ? (Settings.Maximized ? DisplayServer.WindowMode.Maximized : DisplayServer.WindowMode.Windowed) : DisplayServer.WindowMode.Fullscreen);
-		Settings.Fullscreen = !full;
+		DisplayServer.WindowSetMode(on ? DisplayServer.WindowMode.Fullscreen : Settings.Maximized ? DisplayServer.WindowMode.Maximized : DisplayServer.WindowMode.Windowed);
+		Settings.Fullscreen = on;
 		if (Settings.ProjectsDirRunOverride == null) Settings.Save();
+		return true;
 	}
 
 	/// <summary>Remember the window's screen and state for the next start.</summary>
@@ -247,18 +255,11 @@ public partial class App : Node
 		return AppSettings.DetectUiScale(h, DisplayServer.ScreenGetScale(scr));
 	}
 
-	/// <summary>The biggest interface size at which every menu still fits the window.</summary>
-	public float LargestScale() => GetTree()?.Root is Window root ? Math.Max(0.85f, Math.Min(root.Size.Y / 790f, root.Size.X / 1180f)) : 3;
-
-	float _wantScale = 1; bool _scaleFollows;
-	/// <summary>The interface size, but never so big that a menu does not fit the window (150 % in a small window put Settings,
-	/// the way back, out of reach). Follows the window's size.</summary>
+	/// <summary>The interface size, as chosen: large ones may not fit a small window, that is the user's choice.</summary>
 	public void ApplyScale(float want)
 	{
-		_wantScale = want;
 		if (GetTree()?.Root is not Window root) return;
-		if (!_scaleFollows) { _scaleFollows = true; root.SizeChanged += () => ApplyScale(_wantScale); }
-		float f = Math.Clamp(Math.Min(want, LargestScale()), 0.5f, 3f);
+		float f = Math.Clamp(want, 0.5f, 3f);
 		if (!Mathf.IsEqualApprox(root.ContentScaleFactor, f)) root.ContentScaleFactor = f;
 	}
 

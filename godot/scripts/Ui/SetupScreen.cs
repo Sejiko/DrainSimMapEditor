@@ -54,7 +54,7 @@ public partial class SetupScreen : Control
             list.AddChild(Lbl("Set up the editor", "HeaderLarge"));
             list.AddChild(Lbl("Three things, once. Everything else (controls, autosave, ...) is under Settings, any time.", "Muted", wrap: true));
             // the size first, so the rest of the page is read at a size that suits (PO round 2)
-            SizeRow(Card(list, "1   Text size"));
+            var screen = Card(list, "1   Screen"); SizeRow(screen); FullscreenRow(screen);
             var folders = Card(list, "2   DrainSim");
             GameRow(folders); ScenesRow(folders);
             // it follows from the DrainSim folder: only its status line on the first start (Settings can change it)
@@ -72,7 +72,8 @@ public partial class SetupScreen : Control
             var body = HBox(18); body.SizeFlagsVertical = SizeFlags.ExpandFill;
             col.AddChild(body);
             var tabs = VBox(4); tabs.CustomMinimumSize = new Vector2(210, 0);
-            body.AddChild(tabs);
+            var tabScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };   // large interface sizes: every page stays in reach
+            tabScroll.AddChild(tabs); body.AddChild(tabScroll);
             _scroll = Scroll(body, out var list);
             _pages.Add(new("Files and saving", "where your levels are, how often they are saved", FilesPage, d => { _s.AutosaveMinutes = d.AutosaveMinutes; _s.BackupsToKeep = d.BackupsToKeep; _s.UndoSteps = d.UndoSteps; }));
             _pages.Add(new("Mouse and flying", "how the camera follows your hands", FlyingPage, _s.ResetFlying));
@@ -175,8 +176,8 @@ public partial class SetupScreen : Control
 
     void ScreenPage(VBoxContainer page)
     {
-        var text = Card(page, "Text and messages", d => { _s.KeyHints = d.KeyHints; _s.MessageSeconds = d.MessageSeconds; });
-        SizeRow(text);
+        var text = Card(page, "Screen and messages", d => { _s.KeyHints = d.KeyHints; _s.MessageSeconds = d.MessageSeconds; });
+        SizeRow(text); FullscreenRow(text);
         Choice(text, "Key hints", "Where the keys of the current tool show.", Enumerable.Range(0, AppSettings.KeyHintNames.Length).ToArray(), _s.KeyHints, v => AppSettings.KeyHintNames[v], v => _s.KeyHints = v);
         Choice(text, "Messages go away", "The line under the level's name.", AppSettings.MessageChoices, _s.MessageSeconds, v => v == 0 ? "With the next one" : $"After {v} seconds", v => _s.MessageSeconds = v);
         var cross = Card(page, "Crosshair", d => { _s.CrosshairColor = d.CrosshairColor; _s.CrosshairScale = d.CrosshairScale; });

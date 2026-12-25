@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Godot;
@@ -72,8 +71,9 @@ public partial class SetupScreen
     static void Row(VBoxContainer card, string name, string about, Control control)
     {
         if (card.GetChildCount() > 1) card.AddChild(new HSeparator());
-        var row = HBox(24); row.CustomMinimumSize = new Vector2(0, 46);
-        var words = VBox(0); words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var row = new HFlowContainer { CustomMinimumSize = new Vector2(0, 46) };   // no room beside the name (large interface sizes): the control goes under it
+        row.AddThemeConstantOverride("h_separation", 24);
+        var words = VBox(0); words.CustomMinimumSize = new Vector2(240, 0); words.SizeFlagsHorizontal = SizeFlags.ExpandFill; words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         words.AddChild(Lbl(Keys.Say(name), wrap: true));
         if (about.Length > 0) words.AddChild(Lbl(Keys.Say(about), "Muted", wrap: true));   // the player's own keys (UX round 6)
         row.AddChild(words);
@@ -113,37 +113,21 @@ public partial class SetupScreen
 
     void SizeRow(VBoxContainer card)
     {
-        var o = new OptionButton { FocusMode = FocusModeEnum.None };
-        var sizes = new List<(float Value, string Text)>();
-        void Fill()
-        {
-            if (!IsInstanceValid(o)) return;
-            (sizes, int at) = SizeChoices(_app.LargestScale(), _s.UiScale, _app.DetectedUiScale());
-            o.Clear(); foreach (var (_, text) in sizes) o.AddItem(text);
-            o.Select(at);
-        }
-        Fill();
-        o.ItemSelected += i => { _s.UiScale = sizes[(int)i].Value; _app.ApplyScale(_s.UiScale); };
-        var window = _app.GetTree().Root; void Resized() => Callable.From(Fill).CallDeferred();   // a bigger window has more to choose from
-        window.SizeChanged += Resized; o.TreeExiting += () => window.SizeChanged -= Resized;
-        Row(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", o);
+        float detected = _app.DetectedUiScale(), now = AppSettings.UiScales.OrderBy(f => Math.Abs(f - _s.UiScale)).First();
+        Choice(card, "Interface size", _firstRun ? "Picked for your screen. It changes at once." : "Text, buttons and panels. It changes at once.", AppSettings.UiScales, now,
+            f => $"{f * 100:0}%" + (Math.Abs(f - detected) < 0.01f ? "  (recommended)" : ""), f => { _s.UiScale = f; _app.ApplyScale(f); });
     }
 
-    /// <summary>The interface sizes to choose from: the steps that fit the window, and last the largest it can show. A larger saved
-    /// size stays saved behind that last one, for a bigger window. With the entry in use.</summary>
-    public static (List<(float Value, string Text)> Sizes, int At) SizeChoices(float fits, float now, float recommended)
+    /// <summary>The window's state, not a setting to save: it switches at once and is remembered, like F11.</summary>
+    void FullscreenRow(VBoxContainer card)
     {
-        var all = AppSettings.UiScales; now = all.OrderBy(f => Math.Abs(f - now)).First();
-        bool whole = fits >= all[^1];
-        var list = all.Where(f => whole || f < fits * 0.97f).Select(f => (f, $"{f * 100:0}%" + (Math.Abs(f - recommended) < 0.01f ? "  (recommended)" : ""))).ToList();
-        int at = list.FindIndex(x => x.f == now);
-        if (!whole)
-        {
-            float last = at < 0 ? now : all.First(f => f >= fits * 0.97f);
-            list.Add((last, $"{Math.Min(last, fits) * 100:0}%  (largest for this window)"));
-            if (at < 0) at = list.Count - 1;
-        }
-        return (list, at);
+        var sw = new CheckButton { FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Right };
+        void Show(bool on) { if (!IsInstanceValid(sw)) return; sw.SetPressedNoSignal(on); sw.Text = on ? "On" : "Off"; }
+        Show(App.IsFullscreen);
+        sw.Toggled += on => Show(_app.SetFullscreen(on) ? on : !on);
+        var window = _app.GetTree().Root; void Resized() => Callable.From(() => Show(App.IsFullscreen)).CallDeferred();   // F11 while the page is open
+        window.SizeChanged += Resized; sw.TreeExiting += () => window.SizeChanged -= Resized;
+        Row(card, "Full screen", "F11 switches it any time.", sw);
     }
 
     void GameRow(VBoxContainer card) => _game = FolderRow(card, "DrainSim folder", _s.GameDir, _firstRun ? "" : ".../steamapps/common/DrainSim", out _gameStatus,

@@ -336,7 +336,10 @@ Test: `round13` (one check per point where a check is possible). Checked by scri
   descriptions short: paste them on the Steam page.
 - **Settings:** "Reset to defaults" in every block. **First start:** the tutorial is asked right after the settings; new card for the red and the yellow line.
 - **After it:** the "openings" warning is out of the Esc menu (Publish checks only); long tooltips are broken into lines (`Ui/Tooltips.cs`, for all of them).
-- **Interface size:** the list has only the sizes that fit the window, the last one "(largest for this window)"; a larger saved size stays saved behind it (`SetupScreen.SizeChoices`).
+- **Interface size (user: no limit, no notes in the list):** every size from 75 to 300 % is used as chosen (`App.ApplyScale`). So that Settings stays in reach, the start and Esc menus scroll when too tall (`Widgets.ScrollIfTall`),
+  settings rows put the control under the name when narrow, and the start page hides "Continue" when it would cover the buttons.
+- **Full screen** is a switch in the first setup and in Settings › Screen (`App.SetFullscreen`, same as F11; at once, remembered).
+- **Tests (user):** run them only right before a push. The commits after `76e3efb` are not tested yet.
 - **Publish asks before it replaces the level's own earlier export** ("Replace your earlier export?", `FinishAndExport`); the preview copy is still replaced without asking.
 
 
@@ -617,7 +620,7 @@ The user's own notes on the first plan, plus the known bugs of UX round 4. Not c
 - **Paks:** opening a level names the missing paks and leads to "Find it..."; a pak failing "Check again" is marked and counts as missing.
 - **Tab / tutorial:** each hotbar slot has its own material (`hotbar_materials`), the bar is centred, Enter takes the first hit; the tutorial
   runs with `DefaultHotbar` and gives the player's back. It is only offered on the start screen now.
-- The interface size is capped so that menus fit the window (`App.ApplyScale`).
+- The interface size was capped so that menus fit the window; not any more since 2026-12-25 (the user's wish).
 - **Pool's gap belonged to the wrong room** (found with the round 2 levels): a leak result was used again for every cell the leaking water
   had reached, so a closed room showed its neighbour's gap and an open room "No basin here". `WaterFill.Way.Same` now names the cells it holds for.
 - New suite `round4`. Playtest 2: ten levels (`../DrainSimMapEditor-dev/ux-test-levels/make2.py OUT`, in `~/ux-test-2`, `./play.sh test`) and

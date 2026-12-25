@@ -51,6 +51,21 @@ public static class Widgets
         return c;
     }
 
+    /// <summary>Puts `content` in a frame as tall as it is, or as the window less `spare` when it is taller: then it scrolls
+    /// (a menu at a large interface size: Settings, the way back, was out of reach).</summary>
+    public static ScrollContainer ScrollIfTall(Control content, float spare)
+    {
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        scroll.AddChild(content);
+        void Fit() { if (scroll.IsInsideTree()) scroll.CustomMinimumSize = new Vector2(0, Mathf.Min(content.GetCombinedMinimumSize().Y, scroll.GetViewportRect().Size.Y - spare)); }
+        content.MinimumSizeChanged += Fit;
+        Viewport view = null;
+        scroll.TreeEntered += () => { view = scroll.GetViewport(); view.SizeChanged += Fit; Fit(); };
+        scroll.TreeExiting += () => { if (view != null) view.SizeChanged -= Fit; view = null; };
+        return scroll;
+    }
+
     public static MarginContainer Margins(int left, int top, int right, int bottom)
     {
         var m = new MarginContainer();

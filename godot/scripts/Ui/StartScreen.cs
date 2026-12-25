@@ -20,8 +20,10 @@ public partial class StartScreen : Control
         var margin = Fill(Margins(96, 80, 96, 40));
         AddChild(margin);
         var col = VBox(10);
-        col.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        margin.AddChild(col);
+        col.SizeFlagsHorizontal = col.SizeFlagsVertical = SizeFlags.ExpandFill;
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };   // large interface sizes
+        scroll.AddChild(col);
+        margin.AddChild(scroll);
 
         col.AddChild(Spacer(horizontal: false));
         col.AddChild(Lbl("DRAINSIM", "HeaderSmall"));
@@ -76,6 +78,8 @@ public partial class StartScreen : Control
         side.GrowHorizontal = GrowDirection.Begin;
         side.OffsetLeft = -620;
         AddChild(side);
+        void Fit() => side.Visible = Size.X >= 1175;   // else it would cover the buttons; the levels are under "Edit level" too
+        Resized += Fit; Ready += Fit;
         var col = VBox(12);
         side.AddChild(col);
         col.AddChild(Spacer(horizontal: false));

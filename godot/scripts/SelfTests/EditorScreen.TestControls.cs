@@ -506,10 +506,6 @@ public partial class EditorScreen
               AppSettings.DetectUiScale(1080, 1) == 1f && AppSettings.DetectUiScale(1440, 1) == 1.33f && AppSettings.DetectUiScale(2160, 1) == 2f && AppSettings.DetectUiScale(4320, 1) == 3f);
         Check("ui scale: the desktop's own scale wins when larger (1080 at 150 %)", AppSettings.DetectUiScale(1080, 1.5f) == 1.5f);
         Check("ui scale: small screens stay at 100 %", AppSettings.DetectUiScale(768, 1) == 1f);
-        // only sizes that fit the window are offered; a larger saved one stays saved behind the last entry
-        var (small, smallAt) = Ui.SetupScreen.SizeChoices(1.14f, 1.33f, 1.33f); var (mid100, mid100At) = Ui.SetupScreen.SizeChoices(1.14f, 1f, 1f); var (big, bigAt) = Ui.SetupScreen.SizeChoices(3.2f, 1.33f, 1.33f);
-        Check("ui scale: the list has only sizes that fit", string.Join(" | ", small.Select(s => s.Text)) == "75% | 90% | 100% | 114%  (largest for this window)" && smallAt == 3 && small[3].Value == 1.33f
-              && mid100[mid100At].Text == "100%  (recommended)" && mid100[^1].Value == 1.15f && big.Count == AppSettings.UiScales.Length && big[bigAt].Text == "133%  (recommended)" && Ui.SetupScreen.SizeChoices(1.367f, 1f, 1f).Sizes[^1].Text == "133%  (largest for this window)", string.Join(" | ", small.Select(s => s.Text)));
 
         GD.Print(_fails == 0 ? "CONTROLS ALL PASS" : $"CONTROLS {_fails} FAILED");
         GetTree().Quit(_fails == 0 ? 0 : 1);

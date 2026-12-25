@@ -19,7 +19,7 @@ public partial class EditorScreen
         var panel = new PanelContainer { CustomMinimumSize = new Vector2(420, 0) };
         center.AddChild(panel);
         var box = VBox(10);
-        panel.AddChild(box);
+        panel.AddChild(ScrollIfTall(box, 48));
         box.AddChild(Lbl("MENU", "HeaderSmall"));
         var t = _menuTitle = Lbl(_project.Title, "HeaderMedium");
         t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
