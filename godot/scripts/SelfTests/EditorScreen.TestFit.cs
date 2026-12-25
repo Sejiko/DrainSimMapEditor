@@ -126,7 +126,12 @@ public partial class EditorScreen
                     _keymapHidden = true; _keymapFull = false; UpdateKeymap();
                 }
                 SetTool(Tool.Select); _expert = true; ApplyExpertView(); UpdateKeymap(); await Frames(3); await Check("expert view", _hud, "expert", Parts());
-                _expert = false; ApplyExpertView(); UpdateKeymap(); ShowStatus("");
+                // F2 on and off with the real key: the column is as wide as before (the key chip stayed 415 px wide)
+                _expert = false; ApplyExpertView(); UpdateKeymap(); ShowStatus(""); SetTool(Tool.Move); SetTool(Tool.Select); RefitRightColumn(); await Frames(4);
+                async Task F2() { foreach (bool down in new[] { true, false }) GetViewport().PushInput(new InputEventKey { Keycode = Key.F2, PhysicalKeycode = Key.F2, Pressed = down }); await Frames(6); }
+                var col0 = _rightCol.GetGlobalRect(); await F2(); bool wasOn = _expert; var colOn = _rightCol.GetGlobalRect(); await F2(); var col1 = _rightCol.GetGlobalRect(); ShowStatus("");
+                bool back = wasOn && !_expert && colOn.Size.X > col0.Size.X + 50 && col1.IsEqualApprox(col0); if (!back) fails++;
+                GD.Print($"{(back ? "PASS" : "FAIL")} fits, {at}: the key chip is as wide as before after F2 on and off ({col0.Size} > {colOn.Size} > {col1.Size})");
                 foreach (string hint in new[] { "No basin here: a Pool needs walls or higher ground all round", "Pool 1,234.5 m², as deep as it holds: 12.5 m would run out", "Not walled in: a click fills nothing here" })
                 {
                     _test.Hint = hint; await Frames(3);

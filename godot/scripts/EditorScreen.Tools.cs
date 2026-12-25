@@ -143,6 +143,7 @@ public partial class EditorScreen
         }
         _keymap.MinimumSizeChanged += () => Callable.From(Fit).CallDeferred();
         _posBubble.MinimumSizeChanged += () => Callable.From(Fit).CallDeferred();
+        right.MinimumSizeChanged += () => Callable.From(Fit).CallDeferred();   // a part shown or hidden (the box marker legend: the key chip stayed as wide after F2)
         Callable.From(Fit).CallDeferred();
         ApplyExpertView();   // the position bubble: expert view only
 

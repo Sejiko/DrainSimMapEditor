@@ -310,6 +310,15 @@ command line itself. Climbing can't be tested through it (virtual Space doesn't 
 
 ## Latest work
 
+### Interface at 1920 x 1080, 100 % (2026-12-25)
+- The size that has to look good (PO): 1920 x 1080 at 100 %. Every tool, menu, page and settings window looked through at
+  that size: nothing cut off, no open panels over each other. An upright 1080 x 1920 screen is not a goal (there the paint
+  strip covers part of the key hints and Create level is 34 px too wide).
+- Fixed: the F1 KEYS chip stayed 415 px wide after F2 on and off. The top right column now fits itself when any part of it
+  is shown or hidden (`right.MinimumSizeChanged` in `EditorScreen.Tools.cs`); checked in `--test-fit` with the real key.
+- Open: `--test-fit` says "100 %" but from the settings pages on it runs at the interface size saved on this computer
+  (`DefaultsForTests` leaves `UiScale` alone; the settings page applies it). `Settings.UiScale = scale` in the test cures it.
+
 ### Crumbling dam wall (2026-12-25)
 The user asked for it ("crumbling wall with debris blocks, don't use pak things"). **Tested in the game by the user (2026-12-25), first with plain cubes, then with rocks: "looks good".**
 - `crumbling_wall` (Build, `Objects/CrumblingWall.cs`): one box in the editor, for the water and for picking, with cracks drawn on it in the editor only. The export makes about 20 to 65 pieces of it
